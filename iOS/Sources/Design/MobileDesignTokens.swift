@@ -179,6 +179,351 @@ public struct MobileThemePalette: Sendable, Equatable {
         case .rounded: .rounded
         }
     }
+
+    /// Dynamic Type-scaled heading font honoring installed device custom font selections (M12).
+    public func headingFont(_ style: Font.TextStyle = .title3, baseSize: CGFloat = 20) -> Font {
+        let spec = studio.customFonts.headings
+        if let family = spec.familyName, !family.isEmpty, MobileFontCache.shared.isFamilyAvailable(family) {
+            return Font.custom(family, size: baseSize, relativeTo: style).weight(Self.swiftUIWeight(spec.weight))
+        }
+        return Font.system(style, design: design, weight: Self.swiftUIWeight(spec.weight))
+    }
+
+    /// Dynamic Type-scaled body font honoring installed device custom font selections (M12).
+    public func bodyFont(_ style: Font.TextStyle = .body, baseSize: CGFloat = 17) -> Font {
+        let spec = studio.customFonts.body
+        if let family = spec.familyName, !family.isEmpty, MobileFontCache.shared.isFamilyAvailable(family) {
+            return Font.custom(family, size: baseSize, relativeTo: style).weight(Self.swiftUIWeight(spec.weight))
+        }
+        let bodyDesign: Font.Design = studio.typography == .technicalMono ? .monospaced : .default
+        return Font.system(style, design: bodyDesign, weight: Self.swiftUIWeight(spec.weight))
+    }
+
+    /// Dynamic Type-scaled caption font honoring installed device body font selections (M12).
+    public func captionFont(_ style: Font.TextStyle = .caption, baseSize: CGFloat = 12) -> Font {
+        let spec = studio.customFonts.body
+        if let family = spec.familyName, !family.isEmpty, MobileFontCache.shared.isFamilyAvailable(family) {
+            return Font.custom(family, size: baseSize, relativeTo: style).weight(Self.swiftUIWeight(spec.weight))
+        }
+        return Font.system(style, design: studio.typography == .technicalMono ? .monospaced : .default)
+    }
+
+    /// Dynamic Type-scaled monospaced technical readout font validating fixed-pitch availability (M12).
+    public func technicalFont(_ style: Font.TextStyle = .caption, baseSize: CGFloat = 12) -> Font {
+        let spec = studio.customFonts.technical
+        if let family = spec.familyName, !family.isEmpty, MobileFontCache.shared.isFixedPitchFamily(family) {
+            return Font.custom(family, size: baseSize, relativeTo: style).weight(Self.swiftUIWeight(spec.weight)).monospacedDigit()
+        }
+        return Font.system(style, design: .monospaced, weight: Self.swiftUIWeight(spec.weight)).monospacedDigit()
+    }
+
+    private static func swiftUIWeight(_ choice: StudioFontWeightChoice) -> Font.Weight {
+        switch choice {
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        }
+    }
+}
+
+/// Thread-safe cache of installed iOS/iPadOS UIFont families and fixed-pitch capability (M12).
+public final class MobileFontCache: @unchecked Sendable {
+    public static let shared = MobileFontCache()
+
+    private let lock = NSLock()
+    private var cachedAll: [String]?
+    private var cachedAllSet: Set<String>?
+    private var cachedFixed: [String]?
+    private var cachedFixedSet: Set<String>?
+
+    private init() {}
+
+    private func loadIfNeeded() {
+        guard cachedAll == nil else { return }
+        let sorted = UIFont.familyNames.sorted()
+        var fixed: [String] = []
+        for family in sorted {
+            if let fontName = UIFont.fontNames(forFamilyName: family).first,
+               let font = UIFont(name: fontName, size: 15),
+               font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) {
+                fixed.append(family)
+            } else if family.localizedCaseInsensitiveContains("mono") || family == "Menlo" || family == "Courier" || family == "Courier New" {
+                fixed.append(family)
+            }
+        }
+        cachedAll = sorted
+        cachedAllSet = Set(sorted)
+        cachedFixed = fixed
+        cachedFixedSet = Set(fixed)
+    }
+
+    public var allFamilies: [String] {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        return cachedAll ?? []
+    }
+
+    public var monospacedFamilies: [String] {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        return cachedFixed ?? []
+    }
+
+    public func isFamilyAvailable(_ family: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        return cachedAllSet?.contains(family) ?? false
+    }
+
+    public func isFixedPitchFamily(_ family: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        return cachedFixedSet?.contains(family) ?? false
+    }
+
+    public func supportedWeights(for family: String?) -> [StudioFontWeightChoice] {
+        guard let family, !family.isEmpty else { return StudioFontWeightChoice.allCases }
+        let names = UIFont.fontNames(forFamilyName: family).map { $0.lowercased() }
+        guard !names.isEmpty else { return StudioFontWeightChoice.allCases }
+        var available: [StudioFontWeightChoice] = [.regular]
+        if names.contains(where: { $0.contains("medium") }) { available.append(.medium) }
+        if names.contains(where: { $0.contains("semibold") || $0.contains("demibold") }) { available.append(.semibold) }
+        if names.contains(where: { $0.contains("bold") && !$0.contains("semibold") && !$0.contains("demibold") }) {
+            available.append(.bold)
+        }
+        return available
+    }
+}
+
+/// Touch-friendly iOS/iPadOS trailing alphabetical section index scrubber (M12 / A8).
+/// Uses a full 44 pt touch interaction region, slot-first hit-testing (exact 1:1 letter landing
+/// plus smooth dot-span scrubbing), tactile haptics + floating HUD, and VoiceOver adjustable actions.
+/// Automatically yields to `MobileAlphabetJumpMenu` at Accessibility Dynamic Type sizes.
+public struct MobileAlphabetIndexRail: View {
+    public let anchors: [AlphabetIndexAnchor]
+    public let activeLetter: String?
+    public let onSelect: (AlphabetIndexAnchor) -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var scrubbingLetter: String?
+
+    public init(
+        anchors: [AlphabetIndexAnchor],
+        activeLetter: String? = nil,
+        onSelect: @escaping (AlphabetIndexAnchor) -> Void
+    ) {
+        self.anchors = anchors
+        self.activeLetter = activeLetter
+        self.onSelect = onSelect
+    }
+
+    internal enum MobileRailSlot: Identifiable, Equatable {
+        case anchor(AlphabetIndexAnchor)
+        case dot(id: String, hidden: [AlphabetIndexAnchor])
+
+        var id: String {
+            switch self {
+            case .anchor(let a): return "a-\(a.letter)"
+            case .dot(let id, _): return "d-\(id)"
+            }
+        }
+
+        func contains(letter: String?) -> Bool {
+            guard let letter else { return false }
+            switch self {
+            case .anchor(let a): return a.letter == letter
+            case .dot(_, let hidden): return hidden.contains(where: { $0.letter == letter })
+            }
+        }
+    }
+
+    internal static func displaySlots(for anchors: [AlphabetIndexAnchor], maxVisible: Int) -> [MobileRailSlot] {
+        guard anchors.count > maxVisible, maxVisible >= 5 else {
+            return anchors.map { .anchor($0) }
+        }
+        let anchorBudget = max(3, (maxVisible + 1) / 2)
+        var pickedIndices: [Int] = []
+        pickedIndices.reserveCapacity(anchorBudget)
+        let step = Double(anchors.count - 1) / Double(anchorBudget - 1)
+        for i in 0..<anchorBudget {
+            let idx = Int(round(Double(i) * step))
+            if pickedIndices.last != idx {
+                pickedIndices.append(idx)
+            }
+        }
+        if pickedIndices.last != anchors.count - 1 {
+            pickedIndices[pickedIndices.count - 1] = anchors.count - 1
+        }
+        var slots: [MobileRailSlot] = []
+        for i in pickedIndices.indices {
+            let curIdx = pickedIndices[i]
+            slots.append(.anchor(anchors[curIdx]))
+            if i + 1 < pickedIndices.count {
+                let nextIdx = pickedIndices[i + 1]
+                if nextIdx - curIdx > 1 {
+                    slots.append(.dot(id: "\(curIdx)-\(nextIdx)", hidden: Array(anchors[(curIdx + 1)..<nextIdx])))
+                }
+            }
+        }
+        return slots
+    }
+
+    internal static func resolvedAnchorIndex(
+        forLocationY y: CGFloat,
+        railHeight: CGFloat,
+        anchors: [AlphabetIndexAnchor],
+        slots: [MobileRailSlot]
+    ) -> Int {
+        guard !anchors.isEmpty, !slots.isEmpty else { return 0 }
+        let innerHeight = max(1, railHeight - 24)
+        let slotHeight = max(12, min(18, innerHeight / CGFloat(slots.count)))
+        let stackHeight = slotHeight * CGFloat(slots.count)
+        let stackTopY = 12 + max(0, (innerHeight - stackHeight) / 2)
+        let clampedOffset = min(max(0, y - stackTopY), max(0, stackHeight - 0.001))
+        let slotIdx = min(slots.count - 1, max(0, Int(clampedOffset / max(1, slotHeight))))
+        switch slots[slotIdx] {
+        case .anchor(let anchor):
+            return anchors.firstIndex(where: { $0.letter == anchor.letter }) ?? 0
+        case .dot(_, let hidden):
+            guard !hidden.isEmpty else { return 0 }
+            let slotTopY = stackTopY + CGFloat(slotIdx) * slotHeight
+            let localFrac = min(0.9999, max(0, (y - slotTopY) / max(1, slotHeight)))
+            let pick = min(hidden.count - 1, max(0, Int(localFrac * CGFloat(hidden.count))))
+            let target = hidden[pick]
+            return anchors.firstIndex(where: { $0.letter == target.letter }) ?? 0
+        }
+    }
+
+    private var effectiveActive: String? {
+        scrubbingLetter ?? activeLetter ?? anchors.first?.letter
+    }
+
+    public var body: some View {
+        if !anchors.isEmpty && !typeSize.isAccessibilitySize {
+            GeometryReader { geo in
+                let maxVisible = max(8, Int((geo.size.height - 24) / 15))
+                let slots = Self.displaySlots(for: anchors, maxVisible: maxVisible)
+                let innerHeight = max(1, geo.size.height - 24)
+                let slotHeight = max(12, min(18, innerHeight / CGFloat(max(1, slots.count))))
+
+                ZStack(alignment: .trailing) {
+                    VStack(spacing: 0) {
+                        ForEach(slots) { slot in
+                            let isCurrent = slot.contains(letter: effectiveActive)
+                            switch slot {
+                            case .anchor(let anchor):
+                                Text(anchor.letter)
+                                    .font(.system(size: 11, weight: isCurrent ? .bold : .semibold, design: .rounded))
+                                    .foregroundStyle(isCurrent ? palette.accentColor : palette.secondaryInk)
+                                    .frame(width: 24, height: slotHeight)
+                                    .background(
+                                        isCurrent ? palette.accentSoftFill : .clear,
+                                        in: Capsule()
+                                    )
+                            case .dot:
+                                Circle()
+                                    .fill(isCurrent ? palette.accentColor : palette.secondaryInk.opacity(0.6))
+                                    .frame(width: isCurrent ? 5 : 3.5, height: isCurrent ? 5 : 3.5)
+                                    .frame(width: 24, height: slotHeight)
+                            }
+                        }
+                    }
+                    .frame(width: MobileDesignTokens.minTapTarget, height: geo.size.height, alignment: .trailing)
+                    .padding(.trailing, 2)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                let idx = Self.resolvedAnchorIndex(
+                                    forLocationY: value.location.y,
+                                    railHeight: geo.size.height,
+                                    anchors: anchors,
+                                    slots: slots
+                                )
+                                let target = anchors[idx]
+                                if scrubbingLetter != target.letter {
+                                    scrubbingLetter = target.letter
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                    onSelect(target)
+                                }
+                            }
+                            .onEnded { _ in
+                                scrubbingLetter = nil
+                            }
+                    )
+
+                    if let hud = scrubbingLetter {
+                        Text(hud)
+                            .font(.title2.bold())
+                            .foregroundStyle(palette.onFill)
+                            .frame(width: 48, height: 48)
+                            .background(palette.accentButtonFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .offset(x: -50)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+            .frame(width: MobileDesignTokens.minTapTarget)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Alphabet Index")
+            .accessibilityValue(effectiveActive ?? "")
+            .accessibilityAdjustableAction { direction in
+                guard !anchors.isEmpty else { return }
+                let idx = anchors.firstIndex(where: { $0.letter == effectiveActive }) ?? 0
+                let next = direction == .increment
+                    ? min(anchors.count - 1, idx + 1)
+                    : max(0, idx - 1)
+                onSelect(anchors[next])
+            }
+        }
+    }
+}
+
+/// Accessible 44+ pt section jump menu presented automatically at Accessibility Dynamic Type sizes
+/// (where the slim trailing rail yields) and usable via VoiceOver or keyboard navigation (M12).
+public struct MobileAlphabetJumpMenu: View {
+    public let anchors: [AlphabetIndexAnchor]
+    public let activeLetter: String?
+    public let onSelect: (AlphabetIndexAnchor) -> Void
+
+    @Environment(\.mobileThemePalette) private var palette
+
+    public init(
+        anchors: [AlphabetIndexAnchor],
+        activeLetter: String? = nil,
+        onSelect: @escaping (AlphabetIndexAnchor) -> Void
+    ) {
+        self.anchors = anchors
+        self.activeLetter = activeLetter
+        self.onSelect = onSelect
+    }
+
+    public var body: some View {
+        if !anchors.isEmpty {
+            Menu {
+                ForEach(anchors) { anchor in
+                    Button {
+                        onSelect(anchor)
+                    } label: {
+                        if activeLetter == anchor.letter {
+                            Label(anchor.letter, systemImage: "checkmark")
+                        } else {
+                            Text(anchor.letter)
+                        }
+                    }
+                }
+            } label: {
+                Label(
+                    activeLetter.map { "Index: \($0)" } ?? "Jump to Letter",
+                    systemImage: "textformat.abc"
+                )
+                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+            }
+            .accessibilityLabel(activeLetter.map { "Jump to letter, currently \($0)" } ?? "Jump to letter")
+        }
+    }
 }
 
 extension StudioSRGB {
@@ -278,7 +623,7 @@ public enum MobileDesignTokens {
             scope: look.accentScope, artworkMatching: look.artworkMatching, artworkSeed: seed,
             typographyOverride: look.typographyOverride, coverCornerOverride: look.coverCornerOverride,
             chromeStyleOverride: look.chromeStyleOverride, zebraStyle: look.zebraStyle, ratingGlyph: look.ratingGlyph,
-            accessibility: flags)
+            accessibility: flags, customFonts: look.customFonts, themeOverrides: look.themeOverrides)
     }
 
     public static func palette(cosmetics: CosmeticPreferences = CosmeticPreferences(),

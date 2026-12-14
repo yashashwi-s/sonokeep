@@ -558,14 +558,23 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
-                                .font(.subheadline.weight(.semibold))
+                            let tpl = studio.value.metadataTemplate
+                            let resolved = state.currentTrack.map { tpl.resolve(for: $0) }
+                            let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
+                            let primaryText: String = {
+                                guard let track = state.currentTrack else { return "Not Playing" }
+                                let rendered = resolved?.line1 ?? ""
+                                return rendered.isEmpty ? MobileDesignTokens.trackDisplayTitle(for: track) : rendered
+                            }()
+                            Text(primaryText)
+                                .font(palette.headingFont(.subheadline, baseSize: 15))
                                 .foregroundStyle(palette.primaryInk)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
-                            if let track = state.currentTrack {
-                                Text(subtitle(for: track))
-                                    .font(.caption)
+                            if let track = state.currentTrack, !line2IntentionallyEmpty {
+                                let rendered = resolved?.line2 ?? ""
+                                Text(rendered.isEmpty ? subtitle(for: track) : rendered)
+                                    .font(palette.captionFont(.caption, baseSize: 12))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                             }
@@ -750,6 +759,12 @@ struct IPadStudioControls: View {
             if !metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: type) { Text("Stacked at this width").font(.caption) }
             Picker("Dock", selection: studio.binding(\.listening.iPadDockHeight)) {
                 ForEach(StudioTransportHeight.allCases) { Text($0.displayName).tag($0) }
+            }
+            Toggle("Thumbnail Facets on Songs", isOn: studio.binding(\.iPadThumbnailFacets))
+            if studio.value.iPadThumbnailFacets {
+                Picker("Thumbnail Size", selection: studio.binding(\.iPadThumbnailSize)) {
+                    ForEach(StudioThumbnailSize.allCases) { Text($0.displayName).tag($0) }
+                }
             }
         }
     }

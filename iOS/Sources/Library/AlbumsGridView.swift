@@ -107,10 +107,15 @@ public struct AlbumsGridView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobileStudio) private var studio
 
     @State private var filter: MobileAlbumReleaseFilter
     @State private var sortOption: MobileAlbumSortOption
     @State private var cachedAlbums: [GroupedAlbum] = []
+    @State private var albumAnchors: [AlphabetIndexAnchor] = []
+    @State private var activeAlphabetLetter: String?
+    @State private var pendingScrollAlbumID: String?
+    @State private var visibleAlbumIndices: Set<Int> = []
     @State private var hasLoadedQuery = false
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
@@ -135,47 +140,124 @@ public struct AlbumsGridView: View {
         return [GridItem(.adaptive(minimum: minWidth, maximum: 240), spacing: 16, alignment: .top)]
     }
 
-    public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                releaseTypeFilterBar
+    private static func computeAlbumAnchors(
+        albums: [GroupedAlbum],
+        sort: MobileAlbumSortOption
+    ) -> [AlphabetIndexAnchor] {
+        guard sort == .title || sort == .artist, !albums.isEmpty else { return [] }
+        var seen = Set<String>()
+        var result: [AlphabetIndexAnchor] = []
+        for (idx, album) in albums.enumerated() {
+            let raw = sort == .artist ? album.albumArtist : album.title
+            let letter = LibraryDatabase.alphabetBucket(for: raw)
+            if seen.insert(letter).inserted {
+                result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return result
+    }
 
-                let items = hasLoadedQuery ? cachedAlbums : gridQuery.compute(from: store.groupedAlbums)
-                if items.isEmpty {
-                    ContentUnavailableView(
-                        filter == .all ? "No Albums" : "No \(filter.title)",
-                        systemImage: "square.stack",
-                        description: Text(filter == .all
-                            ? "Albums you sync or import will appear here."
-                            : "No releases classified under \(filter.title).")
-                    )
-                    .padding(.top, 44)
-                } else {
-                    LazyVGrid(columns: gridColumns, spacing: 20) {
-                        ForEach(items) { album in
-                            albumGridCell(album)
+    private func updateScrollActiveAlbumLetter(items: [GroupedAlbum]) {
+        guard sortOption == .title || sortOption == .artist else { return }
+        guard let topIdx = visibleAlbumIndices.min(), items.indices.contains(topIdx) else { return }
+        let raw = sortOption == .artist ? items[topIdx].albumArtist : items[topIdx].title
+        let letter = LibraryDatabase.alphabetBucket(for: raw)
+        if activeAlphabetLetter != letter {
+            activeAlphabetLetter = letter
+        }
+    }
+
+    public var body: some View {
+        let items = hasLoadedQuery ? cachedAlbums : gridQuery.compute(from: store.groupedAlbums)
+        ScrollViewReader { proxy in
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        releaseTypeFilterBar
+
+                        if items.isEmpty {
+                            ContentUnavailableView(
+                                filter == .all ? "No Albums" : "No \(filter.title)",
+                                systemImage: "square.stack",
+                                description: Text(filter == .all
+                                    ? "Albums you sync or import will appear here."
+                                    : "No releases classified under \(filter.title).")
+                            )
+                            .padding(.top, 44)
+                        } else {
+                            LazyVGrid(columns: gridColumns, spacing: 20) {
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, album in
+                                    albumGridCell(album)
+                                        .id(album.id)
+                                        .onAppear {
+                                            visibleAlbumIndices.insert(index)
+                                            updateScrollActiveAlbumLetter(items: items)
+                                        }
+                                        .onDisappear {
+                                            visibleAlbumIndices.remove(index)
+                                            updateScrollActiveAlbumLetter(items: items)
+                                        }
+                                }
+                            }
+                            .padding(.horizontal, metrics.horizontalMargin)
+                            .padding(.bottom, 24)
                         }
                     }
-                    .padding(.horizontal, metrics.horizontalMargin)
-                    .padding(.bottom, 24)
+                    .padding(.top, 8)
+                }
+
+                if studio.value.showAlphabetIndex && !albumAnchors.isEmpty {
+                    MobileAlphabetIndexRail(
+                        anchors: albumAnchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if items.indices.contains(anchor.firstRowIndex) {
+                            proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
+                        }
+                    }
                 }
             }
-            .padding(.top, 8)
+            .onChange(of: pendingScrollAlbumID) { _, targetID in
+                guard let targetID else { return }
+                proxy.scrollTo(targetID, anchor: .top)
+                pendingScrollAlbumID = nil
+            }
         }
         .background(palette.canvasBackground)
         .navigationTitle("Albums")
         .task(id: gridQuery) {
             let request = gridQuery
             let allAlbums = store.groupedAlbums
-            let sorted = await Task.detached(priority: .userInitiated) {
-                request.compute(from: allAlbums)
+            let (sorted, anchors) = await Task.detached(priority: .userInitiated) {
+                let items = request.compute(from: allAlbums)
+                let computed = Self.computeAlbumAnchors(albums: items, sort: request.sort)
+                return (items, computed)
             }.value
             guard !Task.isCancelled else { return }
             cachedAlbums = sorted
+            albumAnchors = anchors
+            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
+                activeAlphabetLetter = anchors.first?.letter
+            } else if activeAlphabetLetter == nil {
+                activeAlphabetLetter = anchors.first?.letter
+            }
             hasLoadedQuery = true
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
+                    MobileAlphabetJumpMenu(
+                        anchors: albumAnchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if items.indices.contains(anchor.firstRowIndex) {
+                            pendingScrollAlbumID = items[anchor.firstRowIndex].id
+                        }
+                    }
+                }
+
                 Menu {
                     Picker("Sort By", selection: $sortOption) {
                         ForEach(MobileAlbumSortOption.allCases) { option in

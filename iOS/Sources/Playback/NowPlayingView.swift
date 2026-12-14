@@ -483,16 +483,21 @@ public struct NowPlayingView: View {
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
-        HStack(spacing: 12) {
+        let tpl = studio.value.metadataTemplate
+        let resolved = tpl.resolve(for: track)
+        let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
+        return HStack(spacing: 12) {
             artworkSquare(cornerRadius: 8, maxDimension: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.displayTitle)
-                    .font(.headline)
+                Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
+                    .font(palette.headingFont(.headline, baseSize: 17))
                     .lineLimit(1)
-                Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if !line2IntentionallyEmpty {
+                    Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
+                        .font(palette.bodyFont(.subheadline, baseSize: 15))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if studio.value.badges.love { loveButton }
@@ -502,17 +507,22 @@ public struct NowPlayingView: View {
     // MARK: - Track Metadata, Love Button & Real Format Telemetry Badge
 
     private func trackMetadataAndLoveRow(for track: Track) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let tpl = studio.value.metadataTemplate
+        let resolved = tpl.resolve(for: track)
+        let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
+        return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(track.displayTitle)
-                    .font(.title3.weight(.semibold))
+                Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
+                    .font(palette.headingFont(.title3, baseSize: 20))
                     .foregroundStyle(.primary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
 
-                Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if !line2IntentionallyEmpty {
+                    Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
+                        .font(palette.bodyFont(.body, baseSize: 17))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

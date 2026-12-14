@@ -6,9 +6,178 @@ import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepIntegrations
 
+/// Complete persistent draft state owned by `InspectorTagsDraftCoordinator` on `AppState` so unsaved
+/// Inspector edits survive tab switches, cross-pane moves, and pane swaps without loss (H4).
+internal struct InspectorTagsDraftSnapshot: Equatable {
+    struct CustomRowEntry: Equatable {
+        var key: String
+        var value: String
+    }
+
+    var heldTracks: [Track]
+    var dirtyFields: Set<String>
+    var mixedFields: Set<String>
+    var addedMultiValues: [String: [String]]
+    var removedMultiValues: [String: [String]]
+    var replacedMultiFields: Set<String>
+    var title: String
+    var album: String
+    var trackNumber: String
+    var trackTotal: String
+    var discNumber: String
+    var discTotal: String
+    var year: String
+    var originalYear: String
+    var releaseDate: String
+    var grouping: String
+    var comment: String
+    var recordLabel: String
+    var catalogNumber: String
+    var bpm: String
+    var musicalKey: String
+    var isCompilation: Bool
+    var isGapless: Bool
+    var artists: [String]
+    var albumArtists: [String]
+    var genres: [String]
+    var composers: [String]
+    var conductors: [String]
+    var performers: [String]
+    var moods: [String]
+    var work: String
+    var movement: String
+    var movementNumber: String
+    var movementTotal: String
+    var orchestra: String
+    var sortTitle: String
+    var sortArtist: String
+    var sortAlbum: String
+    var sortAlbumArtist: String
+    var sortComposer: String
+    var rating: Int
+    var isLoved: Bool
+    var customRows: [CustomRowEntry]
+    var removedCustomKeys: Set<String>
+
+    func buildCommitPayload(tracksByID: [UUID: Track]) -> (tracks: [Track], operationName: String)? {
+        let targetTracks = heldTracks.map { tracksByID[$0.id] ?? $0 }
+        guard !dirtyFields.isEmpty, !targetTracks.isEmpty else { return nil }
+        func multiOp(_ key: String, current: [String]) -> MultiValueOperation {
+            if !mixedFields.contains(key) || replacedMultiFields.contains(key) {
+                return .replace(current)
+            }
+            if let removed = removedMultiValues[key], !removed.isEmpty { return .remove(removed) }
+            if let added = addedMultiValues[key], !added.isEmpty { return .add(added) }
+            return .replace(current)
+        }
+        var changes = BatchTagChange()
+        if dirtyFields.contains("title") { changes.title = title }
+        if dirtyFields.contains("album") { changes.album = album }
+        if dirtyFields.contains("artists") { changes.artists = multiOp("artists", current: artists) }
+        if dirtyFields.contains("albumArtists") { changes.albumArtists = multiOp("albumArtists", current: albumArtists) }
+        if dirtyFields.contains("genres") { changes.genres = multiOp("genres", current: genres) }
+        if dirtyFields.contains("composers") { changes.composers = multiOp("composers", current: composers) }
+        if dirtyFields.contains("conductors") { changes.conductors = multiOp("conductors", current: conductors) }
+        if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
+        if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
+        if dirtyFields.contains("trackNumber"), let n = Int(trackNumber.trimmingCharacters(in: .whitespaces)) { changes.trackNumber = n }
+        if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
+        if dirtyFields.contains("discNumber"), let n = Int(discNumber.trimmingCharacters(in: .whitespaces)) { changes.discNumber = n }
+        if dirtyFields.contains("discTotal"), let n = Int(discTotal.trimmingCharacters(in: .whitespaces)) { changes.discTotal = n }
+        if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces)) { changes.year = n }
+        if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces)) { changes.originalYear = n }
+        if dirtyFields.contains("bpm"), let n = Int(bpm.trimmingCharacters(in: .whitespaces)) { changes.bpm = n }
+        if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
+        if dirtyFields.contains("grouping") { changes.grouping = grouping }
+        if dirtyFields.contains("comment") { changes.comment = comment }
+        if dirtyFields.contains("recordLabel") { changes.recordLabel = recordLabel }
+        if dirtyFields.contains("catalogNumber") { changes.catalogNumber = catalogNumber }
+        if dirtyFields.contains("musicalKey") { changes.musicalKey = musicalKey }
+        if dirtyFields.contains("isCompilation") { changes.isCompilation = isCompilation }
+        if dirtyFields.contains("isGapless") { changes.isGapless = isGapless }
+        if dirtyFields.contains("work") { changes.work = work }
+        if dirtyFields.contains("movement") { changes.movement = movement }
+        if dirtyFields.contains("movementNumber"), let n = Int(movementNumber.trimmingCharacters(in: .whitespaces)) { changes.movementNumber = n }
+        if dirtyFields.contains("movementTotal"), let n = Int(movementTotal.trimmingCharacters(in: .whitespaces)) { changes.movementTotal = n }
+        if dirtyFields.contains("orchestra") { changes.orchestra = orchestra }
+        if dirtyFields.contains("sortTitle") { changes.sortTitle = sortTitle }
+        if dirtyFields.contains("sortArtist") { changes.sortArtist = sortArtist }
+        if dirtyFields.contains("sortAlbum") { changes.sortAlbum = sortAlbum }
+        if dirtyFields.contains("sortAlbumArtist") { changes.sortAlbumArtist = sortAlbumArtist }
+        if dirtyFields.contains("sortComposer") { changes.sortComposer = sortComposer }
+        if dirtyFields.contains("rating") { changes.rating = rating }
+        for row in customRows where dirtyFields.contains("custom:\(row.key)") {
+            let parts = row.value.components(separatedBy: ";")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            changes.customFields[row.key] = .replace(parts)
+        }
+        for key in removedCustomKeys {
+            changes.customFields[key] = .replace([])
+        }
+        let opName = targetTracks.count == 1
+            ? "Inspector Edit (\(targetTracks[0].displayTitle))"
+            : "Inspector Batch Edit (\(targetTracks.count) tracks)"
+        let (updated, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
+        return (updated, opName)
+    }
+
+    static func empty(for tracks: [Track]) -> InspectorTagsDraftSnapshot {
+        let first = tracks.first
+        return InspectorTagsDraftSnapshot(
+            heldTracks: tracks,
+            dirtyFields: [],
+            mixedFields: [],
+            addedMultiValues: [:],
+            removedMultiValues: [:],
+            replacedMultiFields: [],
+            title: first?.title ?? "",
+            album: first?.album ?? "",
+            trackNumber: first?.trackNumber.map(String.init) ?? "",
+            trackTotal: first?.trackTotal.map(String.init) ?? "",
+            discNumber: first?.discNumber.map(String.init) ?? "",
+            discTotal: first?.discTotal.map(String.init) ?? "",
+            year: first?.year.map(String.init) ?? "",
+            originalYear: first?.originalYear.map(String.init) ?? "",
+            releaseDate: first?.releaseDate ?? "",
+            grouping: first?.grouping ?? "",
+            comment: first?.comment ?? "",
+            recordLabel: first?.recordLabel ?? "",
+            catalogNumber: first?.catalogNumber ?? "",
+            bpm: first?.bpm.map(String.init) ?? "",
+            musicalKey: first?.musicalKey ?? "",
+            isCompilation: first?.isCompilation ?? false,
+            isGapless: first?.isGapless ?? false,
+            artists: first?.artists ?? [],
+            albumArtists: first?.albumArtists ?? [],
+            genres: first?.genres ?? [],
+            composers: first?.composers ?? [],
+            conductors: first?.conductors ?? [],
+            performers: first?.performers ?? [],
+            moods: first?.moods ?? [],
+            work: first?.work ?? "",
+            movement: first?.movement ?? "",
+            movementNumber: first?.movementNumber.map(String.init) ?? "",
+            movementTotal: first?.movementTotal.map(String.init) ?? "",
+            orchestra: first?.orchestra ?? "",
+            sortTitle: first?.sortTitle ?? "",
+            sortArtist: first?.sortArtist ?? "",
+            sortAlbum: first?.sortAlbum ?? "",
+            sortAlbumArtist: first?.sortAlbumArtist ?? "",
+            sortComposer: first?.sortComposer ?? "",
+            rating: first?.rating ?? 0,
+            isLoved: first?.isLoved ?? false,
+            customRows: [],
+            removedCustomKeys: []
+        )
+    }
+}
+
 @MainActor
 internal final class InspectorTagsDraftCoordinator: ObservableObject {
     @Published var hasUnsavedChanges: Bool = false
+    /// Complete persisted draft snapshot surviving tab switches, cross-pane moves, and pane swaps (H4).
+    var savedSnapshot: InspectorTagsDraftSnapshot? = nil
     var applyHandler: ((_ onComplete: (@MainActor (Bool) -> Void)?) async -> TagEditCommitOutcome)?
     var discardHandler: (() -> Void)?
     var buildCommitPayload: (() -> (tracks: [Track], operationName: String)?)?
@@ -21,6 +190,7 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
         }
         return await applyHandler { [weak self] ok in
             if ok {
+                self?.savedSnapshot = nil
                 self?.hasUnsavedChanges = false
             }
             onComplete?(ok)
@@ -28,6 +198,7 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
     }
 
     func discard() {
+        savedSnapshot = nil
         discardHandler?()
         hasUnsavedChanges = false
     }
@@ -42,7 +213,7 @@ public struct InspectorDrawerView: View {
 
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
-    @StateObject private var tagsDraftCoordinator = InspectorTagsDraftCoordinator()
+    private var tagsDraftCoordinator: InspectorTagsDraftCoordinator { appState.inspectorTagsDraftCoordinator }
     @State private var heldTagTracks: [Track]? = nil
     @State private var lyricsFollowSelection: Bool = false
     @State private var pendingUnsavedAction: PendingUnsavedAction? = nil
@@ -238,15 +409,22 @@ public struct InspectorDrawerView: View {
             }
         }
         .onDisappear {
-            appState.inspectorUnsavedTransitionHandler = nil
-            appState.hasUnsavedInspectorChanges = false
-            if !appState.showInspector
-                && appState.inspectorTab == .tags
-                && tagsDraftCoordinator.hasUnsavedChanges
-                && !allowLeaveWithoutPrompt
-                && pendingUnsavedAction == nil
-            {
-                handleUnexpectedCloseWithUnsavedEdits()
+            // Preserve dirty drafts when Inspector remains mounted in another right-panel tab;
+            // only clear handler when Inspector is genuinely removed from the arrangement.
+            let stillInRightPanel = appState.studioWorkspace.rightPanelSlots.contains { slot in
+                slot.tabs.contains { $0.content == .inspector }
+            }
+            if !stillInRightPanel {
+                appState.inspectorUnsavedTransitionHandler = nil
+                appState.hasUnsavedInspectorChanges = false
+                if !appState.showInspector
+                    && appState.inspectorTab == .tags
+                    && tagsDraftCoordinator.hasUnsavedChanges
+                    && !allowLeaveWithoutPrompt
+                    && pendingUnsavedAction == nil
+                {
+                    handleUnexpectedCloseWithUnsavedEdits()
+                }
             }
         }
         .alert(
@@ -822,10 +1000,17 @@ private struct InspectorTagsEditorTab: View {
             .background(palette.surface)
         }
         .onAppear {
-            heldTracks = tracks
-            hasPendingSelectionChange = false
-            heldTracksForHeader = nil
-            loadFromTracks(tracks)
+            if let persisted = draftCoordinator.savedSnapshot, !persisted.dirtyFields.isEmpty {
+                // H4: Restore complete dirty draft seamlessly after cross-pane move or pane swap.
+                restore(from: persisted)
+                hasPendingSelectionChange = tracks.map(\.id) != persisted.heldTracks.map(\.id)
+                heldTracksForHeader = persisted.heldTracks
+            } else {
+                heldTracks = tracks
+                hasPendingSelectionChange = false
+                heldTracksForHeader = nil
+                loadFromTracks(tracks)
+            }
             syncDraftCoordinator()
         }
         .onChange(of: hasUnsavedChanges) { _, unsaved in
@@ -843,6 +1028,11 @@ private struct InspectorTagsEditorTab: View {
             syncDraftCoordinator()
         }
         .onDisappear {
+            if !dirtyFields.isEmpty {
+                draftCoordinator.savedSnapshot = captureDraftSnapshot()
+            } else {
+                draftCoordinator.savedSnapshot = nil
+            }
             heldTracksForHeader = nil
         }
         .onChange(of: selectionSignature) { _, _ in
@@ -913,14 +1103,112 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private func discardEditsAndReload() {
+        draftCoordinator.savedSnapshot = nil
         heldTracks = tracks
         hasPendingSelectionChange = false
         loadFromTracks(tracks)
         draftCoordinator.hasUnsavedChanges = false
     }
 
+    private func captureDraftSnapshot() -> InspectorTagsDraftSnapshot {
+        InspectorTagsDraftSnapshot(
+            heldTracks: heldTracks,
+            dirtyFields: dirtyFields,
+            mixedFields: mixedFields,
+            addedMultiValues: addedMultiValues,
+            removedMultiValues: removedMultiValues,
+            replacedMultiFields: replacedMultiFields,
+            title: title,
+            album: album,
+            trackNumber: trackNumber,
+            trackTotal: trackTotal,
+            discNumber: discNumber,
+            discTotal: discTotal,
+            year: year,
+            originalYear: originalYear,
+            releaseDate: releaseDate,
+            grouping: grouping,
+            comment: comment,
+            recordLabel: recordLabel,
+            catalogNumber: catalogNumber,
+            bpm: bpm,
+            musicalKey: musicalKey,
+            isCompilation: isCompilation,
+            isGapless: isGapless,
+            artists: artists,
+            albumArtists: albumArtists,
+            genres: genres,
+            composers: composers,
+            conductors: conductors,
+            performers: performers,
+            moods: moods,
+            work: work,
+            movement: movement,
+            movementNumber: movementNumber,
+            movementTotal: movementTotal,
+            orchestra: orchestra,
+            sortTitle: sortTitle,
+            sortArtist: sortArtist,
+            sortAlbum: sortAlbum,
+            sortAlbumArtist: sortAlbumArtist,
+            sortComposer: sortComposer,
+            rating: rating,
+            isLoved: isLoved,
+            customRows: customRows.map { .init(key: $0.key, value: $0.value) },
+            removedCustomKeys: removedCustomKeys
+        )
+    }
+
+    private func restore(from s: InspectorTagsDraftSnapshot) {
+        heldTracks = s.heldTracks
+        dirtyFields = s.dirtyFields
+        mixedFields = s.mixedFields
+        addedMultiValues = s.addedMultiValues
+        removedMultiValues = s.removedMultiValues
+        replacedMultiFields = s.replacedMultiFields
+        title = s.title
+        album = s.album
+        trackNumber = s.trackNumber
+        trackTotal = s.trackTotal
+        discNumber = s.discNumber
+        discTotal = s.discTotal
+        year = s.year
+        originalYear = s.originalYear
+        releaseDate = s.releaseDate
+        grouping = s.grouping
+        comment = s.comment
+        recordLabel = s.recordLabel
+        catalogNumber = s.catalogNumber
+        bpm = s.bpm
+        musicalKey = s.musicalKey
+        isCompilation = s.isCompilation
+        isGapless = s.isGapless
+        artists = s.artists
+        albumArtists = s.albumArtists
+        genres = s.genres
+        composers = s.composers
+        conductors = s.conductors
+        performers = s.performers
+        moods = s.moods
+        work = s.work
+        movement = s.movement
+        movementNumber = s.movementNumber
+        movementTotal = s.movementTotal
+        orchestra = s.orchestra
+        sortTitle = s.sortTitle
+        sortArtist = s.sortArtist
+        sortAlbum = s.sortAlbum
+        sortAlbumArtist = s.sortAlbumArtist
+        sortComposer = s.sortComposer
+        rating = s.rating
+        isLoved = s.isLoved
+        customRows = s.customRows.map { CustomRow(key: $0.key, value: $0.value) }
+        removedCustomKeys = s.removedCustomKeys
+    }
+
     private func syncDraftCoordinator() {
         draftCoordinator.hasUnsavedChanges = hasUnsavedChanges
+        draftCoordinator.savedSnapshot = hasUnsavedChanges ? captureDraftSnapshot() : nil
         draftCoordinator.applyHandler = { onComplete in
             await applyEdits(onComplete: onComplete)
         }
@@ -1344,6 +1632,7 @@ private struct InspectorTagsEditorTab: View {
                 heldTracks = refreshedIncoming
                 hasPendingSelectionChange = false
                 loadFromTracks(refreshedIncoming)
+                draftCoordinator.savedSnapshot = nil
                 draftCoordinator.hasUnsavedChanges = false
             }
             onComplete?(ok)

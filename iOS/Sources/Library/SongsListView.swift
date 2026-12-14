@@ -119,9 +119,15 @@ public struct SongsListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileLayoutMetrics) private var metrics
+    @Environment(\.mobileStudio) private var studio
     @State private var measuredWidth: CGFloat = 0
     @State private var displayedTracks: [Track] = []
     @State private var loadedQuery: SongListQuery?
+    @State private var selectedArtistFacet: String? = nil
+    @State private var alphabetAnchors: [AlphabetIndexAnchor] = []
+    @State private var activeAlphabetLetter: String? = nil
+    @State private var pendingScrollTrackID: UUID? = nil
+    @State private var visibleSongIndices: Set<Int> = []
 
     @State private var sortOption: MobileSongSortOption = .title
     @State private var sortAscending: Bool = true
@@ -165,52 +171,234 @@ public struct SongsListView: View {
         return "Songs"
     }
 
-    public var body: some View {
-        let items = displayedTracks
+    private static func computeAlphabetAnchors(
+        tracks: [Track],
+        sort: MobileSongSortOption
+    ) -> [AlphabetIndexAnchor] {
+        guard sort == .title || sort == .artist || sort == .album, !tracks.isEmpty else { return [] }
+        var seen = Set<String>()
+        var result: [AlphabetIndexAnchor] = []
+        for (idx, track) in tracks.enumerated() {
+            let value: String
+            switch sort {
+            case .artist:
+                value = (track.sortArtist?.isEmpty == false ? track.sortArtist! : track.artistDisplay)
+            case .album:
+                value = (track.sortAlbum?.isEmpty == false ? track.sortAlbum! : track.album)
+            default:
+                value = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
+            }
+            let letter = LibraryDatabase.alphabetBucket(for: value)
+            if seen.insert(letter).inserted {
+                result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return result
+    }
 
-        Group {
-            if loadedQuery == nil {
-                ProgressView("Loading songs...")
-            } else if items.isEmpty {
-                ContentUnavailableView {
-                    Label(filterOption == .all ? "No Songs" : "No Matching Songs", systemImage: "music.note")
-                } description: {
-                    Text(filterOption == .all
-                        ? "Songs you sync or import will appear here."
-                        : "No songs match the current filter.")
-                } actions: {
-                    if filterOption != .all {
-                        Button("Show All Songs") {
-                            filterOption = .all
+    @ViewBuilder
+    private var iPadThumbnailFacetStrip: some View {
+        let thumbPt = CGFloat(studio.value.iPadThumbnailSize.points)
+        let artists = store.artists
+        if !artists.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    Button {
+                        selectedArtistFacet = nil
+                    } label: {
+                        let isAll = selectedArtistFacet == nil
+                        VStack(spacing: 4) {
+                            ZStack {
+                                Circle().fill(isAll ? palette.accentSoftFill : palette.surfaceBackground)
+                                Image(systemName: "person.2")
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(isAll ? palette.accentColor : palette.secondaryInk)
+                            }
+                            .frame(width: thumbPt, height: thumbPt)
+                            .overlay(Circle().stroke(isAll ? palette.selectionBorder : palette.separator, lineWidth: isAll ? 2 : 0.75))
+                            Text("All")
+                                .font(palette.captionFont(.caption, baseSize: 12))
+                                .foregroundStyle(isAll ? palette.primaryInk : palette.secondaryInk)
+                                .lineLimit(1)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .mobileProminentButtonTint()
+                        .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
                     }
-                }
-            } else if usesTable {
-                iPadSongsTable(items: items)
-            } else {
-                List(selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>())) {
-                    if !isSelecting {
-                        MobilePlayShuffleBar(
-                            playTitle: "Play",
-                            regularMaxWidth: nil,
-                            onPlay: { store.play(tracks: items, startingAt: 0) },
-                            onShuffle: { store.play(tracks: items.shuffled(), startingAt: 0) }
-                        )
-                        .listRowSeparator(.hidden)
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedArtistFacet == nil ? .isSelected : [])
 
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
-                        songRow(track: track, index: index, list: items)
-                            .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
-                            .tag(track.id)
+                    ForEach(artists) { artist in
+                        let isSelected = selectedArtistFacet == artist.name
+                        Button {
+                            selectedArtistFacet = isSelected ? nil : artist.name
+                        } label: {
+                            VStack(spacing: 4) {
+                                MobileArtworkImage(
+                                    artworkHash: artist.artworkHash,
+                                    trackFilePath: artist.tracks.first?.filePath,
+                                    size: thumbPt,
+                                    cornerRadius: thumbPt / 2,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: thumbPt, height: thumbPt)
+                                .overlay(Circle().stroke(isSelected ? palette.selectionBorder : palette.separator.opacity(0.6), lineWidth: isSelected ? 2 : 0.75))
+                                Text(artist.name)
+                                    .font(palette.captionFont(.caption, baseSize: 12))
+                                    .foregroundStyle(isSelected ? palette.primaryInk : palette.secondaryInk)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: max(60, thumbPt + 14))
+                            }
+                            .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(palette.canvasBackground)
-                .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+                .padding(.horizontal, metrics.horizontalMargin)
+                .padding(.vertical, 8)
+            }
+            .background(palette.surfaceBackground)
+            Divider()
+        }
+    }
+
+    private var showsThumbnailFacetStrip: Bool {
+        horizontalSizeClass == .regular && studio.value.iPadThumbnailFacets && !isSelecting
+    }
+
+    private func updateScrollActiveSongLetter(items: [Track]) {
+        guard let topIdx = visibleSongIndices.min(), items.indices.contains(topIdx) else { return }
+        guard sortOption == .title || sortOption == .artist || sortOption == .album else { return }
+        let track = items[topIdx]
+        let value: String
+        switch sortOption {
+        case .artist:
+            value = (track.sortArtist?.isEmpty == false ? track.sortArtist! : track.artistDisplay)
+        case .album:
+            value = (track.sortAlbum?.isEmpty == false ? track.sortAlbum! : track.album)
+        default:
+            value = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
+        }
+        let letter = LibraryDatabase.alphabetBucket(for: value)
+        if activeAlphabetLetter != letter {
+            activeAlphabetLetter = letter
+        }
+    }
+
+    public var body: some View {
+        let items: [Track] = {
+            guard let facet = selectedArtistFacet else { return displayedTracks }
+            return displayedTracks.filter {
+                $0.albumArtistDisplay.caseInsensitiveCompare(facet) == .orderedSame
+                || $0.artistDisplay.caseInsensitiveCompare(facet) == .orderedSame
+            }
+        }()
+        let effectiveAnchors: [AlphabetIndexAnchor] = selectedArtistFacet == nil
+            ? alphabetAnchors
+            : Self.computeAlphabetAnchors(tracks: items, sort: sortOption)
+
+        VStack(spacing: 0) {
+            if showsThumbnailFacetStrip {
+                iPadThumbnailFacetStrip
+            } else if let activeFacet = selectedArtistFacet {
+                HStack(spacing: 10) {
+                    Label("Filtered by \(activeFacet)", systemImage: "line.3.horizontal.decrease.circle.fill")
+                        .font(palette.captionFont(.subheadline, baseSize: 14).weight(.medium))
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer()
+                    Button {
+                        selectedArtistFacet = nil
+                    } label: {
+                        Text("Clear")
+                            .font(palette.captionFont(.subheadline, baseSize: 14).weight(.semibold))
+                            .foregroundStyle(palette.accentColor)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear artist filter \(activeFacet)")
+                }
+                .padding(.horizontal, metrics.horizontalMargin)
+                .background(palette.accentSoftFill)
+                Divider()
+            }
+
+            Group {
+                if loadedQuery == nil {
+                    ProgressView("Loading songs...")
+                } else if items.isEmpty {
+                    ContentUnavailableView {
+                        Label(filterOption == .all ? "No Songs" : "No Matching Songs", systemImage: "music.note")
+                    } description: {
+                        Text(filterOption == .all
+                            ? "Songs you sync or import will appear here."
+                            : "No songs match the current filter.")
+                    } actions: {
+                        if filterOption != .all || selectedArtistFacet != nil {
+                            Button("Show All Songs") {
+                                filterOption = .all
+                                selectedArtistFacet = nil
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                        }
+                    }
+                } else if usesTable {
+                    iPadSongsTable(items: items, anchors: effectiveAnchors)
+                } else {
+                    ScrollViewReader { proxy in
+                        HStack(spacing: 0) {
+                            List(selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>())) {
+                                if !isSelecting {
+                                    MobilePlayShuffleBar(
+                                        playTitle: "Play",
+                                        regularMaxWidth: nil,
+                                        onPlay: { store.play(tracks: items, startingAt: 0) },
+                                        onShuffle: { store.play(tracks: items.shuffled(), startingAt: 0) }
+                                    )
+                                    .listRowSeparator(.hidden)
+                                }
+
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
+                                    songRow(track: track, index: index, list: items)
+                                        .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
+                                        .id(track.id)
+                                        .tag(track.id)
+                                        .onAppear {
+                                            visibleSongIndices.insert(index)
+                                            updateScrollActiveSongLetter(items: items)
+                                        }
+                                        .onDisappear {
+                                            visibleSongIndices.remove(index)
+                                            updateScrollActiveSongLetter(items: items)
+                                        }
+                                }
+                            }
+                            .listStyle(.plain)
+                            .scrollContentBackground(.hidden)
+                            .background(palette.canvasBackground)
+                            .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+
+                            if studio.value.showAlphabetIndex && !isSelecting && !effectiveAnchors.isEmpty {
+                                MobileAlphabetIndexRail(
+                                    anchors: effectiveAnchors,
+                                    activeLetter: activeAlphabetLetter
+                                ) { anchor in
+                                    activeAlphabetLetter = anchor.letter
+                                    if items.indices.contains(anchor.firstRowIndex) {
+                                        proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
+                                    }
+                                }
+                            }
+                        }
+                        .onChange(of: pendingScrollTrackID) { _, targetID in
+                            guard let targetID else { return }
+                            proxy.scrollTo(targetID, anchor: .top)
+                            pendingScrollTrackID = nil
+                        }
+                    }
+                }
             }
         }
         .background(
@@ -224,9 +412,19 @@ public struct SongsListView: View {
         .task(id: query) {
             let request = query
             let library = store.tracks
-            let updated = await Task.detached(priority: .userInitiated) { request.rows(in: library) }.value
+            let (updated, anchors) = await Task.detached(priority: .userInitiated) {
+                let rows = request.rows(in: library)
+                let computedAnchors = Self.computeAlphabetAnchors(tracks: rows, sort: request.sort)
+                return (rows, computedAnchors)
+            }.value
             guard !Task.isCancelled else { return }
             displayedTracks = updated
+            alphabetAnchors = anchors
+            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
+                activeAlphabetLetter = anchors.first?.letter
+            } else if activeAlphabetLetter == nil {
+                activeAlphabetLetter = anchors.first?.letter
+            }
             loadedQuery = request
             if !selectedTrackIDs.isEmpty {
                 selectedTrackIDs.formIntersection(updated.map(\.id))
@@ -247,6 +445,18 @@ public struct SongsListView: View {
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if !isSelecting && studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !effectiveAnchors.isEmpty {
+                    MobileAlphabetJumpMenu(
+                        anchors: effectiveAnchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if items.indices.contains(anchor.firstRowIndex) {
+                            pendingScrollTrackID = items[anchor.firstRowIndex].id
+                        }
+                    }
+                }
+
                 if !isSelecting {
                     Menu {
                         Picker("Filter", selection: $filterOption) {
@@ -371,7 +581,7 @@ public struct SongsListView: View {
         store.play(tracks: items, startingAt: idx)
     }
 
-    private func iPadSongsTable(items: [Track]) -> some View {
+    private func iPadSongsTable(items: [Track], anchors: [AlphabetIndexAnchor]) -> some View {
         let isNonColumnSort = [.recentlyAdded, .mostPlayed, .rating].contains(sortOption)
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -407,6 +617,18 @@ public struct SongsListView: View {
                         .foregroundStyle(palette.accentColor)
                 }
 
+                if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
+                    MobileAlphabetJumpMenu(
+                        anchors: anchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if items.indices.contains(anchor.firstRowIndex) {
+                            pendingScrollTrackID = items[anchor.firstRowIndex].id
+                        }
+                    }
+                }
+
                 Text(MobileLibraryFormatting.songCountLabel(items.count))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -417,83 +639,105 @@ public struct SongsListView: View {
 
             Divider()
 
-            Group {
-                if showsAlbumColumn {
-                    Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
-                        TableColumn("Title", value: \.displayTitle) { track in
-                            tableTitleCell(track: track, items: items)
-                        }
-                        .width(min: 190, ideal: 280)
+            ScrollViewReader { proxy in
+                let indexByID = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
+                HStack(spacing: 0) {
+                    Group {
+                        if showsAlbumColumn {
+                            Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
+                                TableColumn("Title", value: \.displayTitle) { track in
+                                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+                                }
+                                .width(min: 190, ideal: 280)
 
-                        TableColumn("Artist", value: \.artistDisplay) { track in
-                            tableTextCell(track.artistDisplay, track: track, items: items)
-                        }
-                        .width(min: 110, ideal: 160)
+                                TableColumn("Artist", value: \.artistDisplay) { track in
+                                    tableTextCell(track.artistDisplay, track: track, items: items)
+                                }
+                                .width(min: 110, ideal: 160)
 
-                        TableColumn("Album", value: \.album) { track in
-                            tableTextCell(track.album, track: track, items: items)
-                        }
-                        .width(min: 110, ideal: 150)
+                                TableColumn("Album", value: \.album) { track in
+                                    tableTextCell(track.album, track: track, items: items)
+                                }
+                                .width(min: 110, ideal: 150)
 
-                        TableColumn("Time", value: \.effectiveDurationSeconds) { track in
-                            tableTimeCell(track: track, items: items)
+                                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                                    tableTimeCell(track: track, items: items)
+                                }
+                                .width(min: 96, ideal: 112, max: 136)
+                            }
+                        } else {
+                            Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
+                                TableColumn("Title", value: \.displayTitle) { track in
+                                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+                                }
+                                .width(min: 190, ideal: 280)
+
+                                TableColumn("Artist", value: \.artistDisplay) { track in
+                                    tableTextCell(track.artistDisplay, track: track, items: items)
+                                }
+                                .width(min: 110, ideal: 160)
+
+                                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                                    tableTimeCell(track: track, items: items)
+                                }
+                                .width(min: 96, ideal: 112, max: 136)
+                            }
                         }
-                        .width(min: 96, ideal: 112, max: 136)
                     }
-                } else {
-                    Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
-                        TableColumn("Title", value: \.displayTitle) { track in
-                            tableTitleCell(track: track, items: items)
+                    .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+                    .contextMenu(forSelectionType: Track.ID.self) { selectedIDs in
+                        if selectedIDs.count == 1,
+                           let id = selectedIDs.first,
+                           let track = items.first(where: { $0.id == id }) {
+                            songActions(track: track, index: nil, list: items)
+                        } else if !selectedIDs.isEmpty {
+                            let chosen = items.filter { selectedIDs.contains($0.id) }
+                            Button {
+                                store.play(tracks: chosen, startingAt: 0)
+                            } label: {
+                                Label("Play \(MobileLibraryFormatting.songCountLabel(chosen.count))", systemImage: "play")
+                            }
+                            Button {
+                                trackIDsToAddToPlaylist = chosen.map(\.id)
+                            } label: {
+                                Label("Add to Playlist", systemImage: "text.badge.plus")
+                            }
+                            Button {
+                                tracksToEditTags = chosen
+                            } label: {
+                                Label("Edit Tags", systemImage: "tag")
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                removal = SongRemoval(chosen)
+                            } label: {
+                                Label("Remove from Device", systemImage: "trash")
+                            }
                         }
-                        .width(min: 190, ideal: 280)
+                    } primaryAction: { selectedIDs in
+                        guard !isSelecting,
+                              let id = selectedIDs.first,
+                              let track = items.first(where: { $0.id == id }) else { return }
+                        playTrackFromTable(track, in: items)
+                    }
 
-                        TableColumn("Artist", value: \.artistDisplay) { track in
-                            tableTextCell(track.artistDisplay, track: track, items: items)
+                    if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
+                        MobileAlphabetIndexRail(
+                            anchors: anchors,
+                            activeLetter: activeAlphabetLetter
+                        ) { anchor in
+                            activeAlphabetLetter = anchor.letter
+                            if items.indices.contains(anchor.firstRowIndex) {
+                                proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
+                            }
                         }
-                        .width(min: 110, ideal: 160)
-
-                        TableColumn("Time", value: \.effectiveDurationSeconds) { track in
-                            tableTimeCell(track: track, items: items)
-                        }
-                        .width(min: 96, ideal: 112, max: 136)
                     }
                 }
-            }
-            .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
-            .contextMenu(forSelectionType: Track.ID.self) { selectedIDs in
-                if selectedIDs.count == 1,
-                   let id = selectedIDs.first,
-                   let track = items.first(where: { $0.id == id }) {
-                    songActions(track: track, index: nil, list: items)
-                } else if !selectedIDs.isEmpty {
-                    let chosen = items.filter { selectedIDs.contains($0.id) }
-                    Button {
-                        store.play(tracks: chosen, startingAt: 0)
-                    } label: {
-                        Label("Play \(MobileLibraryFormatting.songCountLabel(chosen.count))", systemImage: "play")
-                    }
-                    Button {
-                        trackIDsToAddToPlaylist = chosen.map(\.id)
-                    } label: {
-                        Label("Add to Playlist", systemImage: "text.badge.plus")
-                    }
-                    Button {
-                        tracksToEditTags = chosen
-                    } label: {
-                        Label("Edit Tags", systemImage: "tag")
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        removal = SongRemoval(chosen)
-                    } label: {
-                        Label("Remove from Device", systemImage: "trash")
-                    }
+                .onChange(of: pendingScrollTrackID) { _, targetID in
+                    guard let targetID else { return }
+                    proxy.scrollTo(targetID, anchor: .top)
+                    pendingScrollTrackID = nil
                 }
-            } primaryAction: { selectedIDs in
-                guard !isSelecting,
-                      let id = selectedIDs.first,
-                      let track = items.first(where: { $0.id == id }) else { return }
-                playTrackFromTable(track, in: items)
             }
             .onChange(of: tableSortOrder) { _, nextOrder in
                 guard let primary = nextOrder.first else { return }
@@ -510,7 +754,7 @@ public struct SongsListView: View {
     }
 
     @ViewBuilder
-    private func tableTitleCell(track: Track, items: [Track]) -> some View {
+    private func tableTitleCell(track: Track, rowIndex: Int?, items: [Track]) -> some View {
         let isPlayingThis = store.nowPlayingTrackID == track.id
         let content = HStack(spacing: 10) {
             ZStack {
@@ -554,6 +798,18 @@ public struct SongsListView: View {
 
         if isSelecting {
             content
+                .onAppear {
+                    if let rowIndex {
+                        visibleSongIndices.insert(rowIndex)
+                        updateScrollActiveSongLetter(items: items)
+                    }
+                }
+                .onDisappear {
+                    if let rowIndex {
+                        visibleSongIndices.remove(rowIndex)
+                        updateScrollActiveSongLetter(items: items)
+                    }
+                }
         } else {
             Button {
                 playTrackFromTable(track, in: items)
@@ -563,6 +819,18 @@ public struct SongsListView: View {
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
             .mobileDraggableTrack(track)
+            .onAppear {
+                if let rowIndex {
+                    visibleSongIndices.insert(rowIndex)
+                    updateScrollActiveSongLetter(items: items)
+                }
+            }
+            .onDisappear {
+                if let rowIndex {
+                    visibleSongIndices.remove(rowIndex)
+                    updateScrollActiveSongLetter(items: items)
+                }
+            }
         }
     }
 

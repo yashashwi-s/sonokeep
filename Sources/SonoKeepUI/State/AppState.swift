@@ -183,12 +183,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var studioPreviewPatch: StudioPreviewPatch?
     @Published public var activeArtworkSeed: ArtworkColorSeed?
-    @Published public internal(set) var hasStudioPassEntitlement = false
+    @Published public internal(set) var hasStudioPassEntitlement = false {
+        didSet {
+            if !hasStudioPassEntitlement && oldValue {
+                reconcileEntitlementTheaterAccess()
+            }
+        }
+    }
     @Published public var theaterPresented = false
     @Published public var studioPresented = false
+    @Published var theaterOriginTabID: UUID?
+    @Published var pendingJumpToRowIndex: Int?
     @Published var studioCenterOverride: StudioLibraryViewMode?
     @Published var studioZone: StudioZone = .center
     @Published var studioTab: StudioTab = .look
+    var studioInitialScrollAnchor: String? = nil
     @Published var studioDraft: StudioDraft?
     @Published var studioHistory: [StudioDraft] = []
     @Published var studioCommittedUndoStack: [StudioCommittedUndoEntry] = []
@@ -310,6 +319,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var columnBrowserSelections: [BrowserPaneField: Set<String>] = [:] {
         didSet {
             syncActiveTab()
+            if oldValue != columnBrowserSelections {
+                recomputeDisplayedTracks()
+            }
         }
     }
     @Published public var sortSpec: TrackSortSpec = TrackSortSpec(field: "album", ascending: true) {
@@ -366,8 +378,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var isManageLayoutsSheetPresented: Bool = false
     @Published public var isSidebarCustomizationSheetPresented: Bool = false
     @Published public var hasUnsavedInspectorChanges: Bool = false
+    internal let inspectorTagsDraftCoordinator = InspectorTagsDraftCoordinator()
     public var inspectorUnsavedTransitionHandler: ((@escaping @MainActor () -> Void) -> Void)? = nil
     public var pendingInspectorGuardedAction: (@MainActor () -> Void)? = nil
+
+    public struct StatusBarAggregateStats: Equatable, Sendable {
+        public enum Scope: Equatable, Sendable { case selection, filtered, library }
+        public let scope: Scope
+        public let count: Int
+        public let totalLibraryCount: Int
+        public let durationSeconds: Double
+        public let totalBytes: Int64
+
+        public static let empty = StatusBarAggregateStats(
+            scope: .library,
+            count: 0,
+            totalLibraryCount: 0,
+            durationSeconds: 0,
+            totalBytes: 0
+        )
+    }
+
+    @Published public var statusBarStats: StatusBarAggregateStats = .empty
+    @Published public var previewCreatedTheaterTabIDs: Set<UUID> = []
+    @Published public var focusedRightPanelSlotIndex: Int = 0
+    @Published public var focusedStudioRightSlot: Int? = nil
+    internal var statusBarStatsTask: Task<Void, Never>?
+    internal var statusBarStatsGeneration: UInt64 = 0
 
     public struct NowPlayingReturnSnapshot: Equatable, Sendable {
         public let activeLayoutID: UUID
@@ -420,6 +457,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public var supportsVirtualizedTableForCurrentDestination: Bool {
         guard isVirtualizedLibraryMode else { return false }
+        guard (activeLayout.groupByField?.isEmpty ?? true) else { return false }
         guard !focusFilter.isActive else { return false }
         guard !(studioFilters && (columnBrowserSelections.values.contains { !$0.isEmpty } || extraFacetSelections.values.contains { !$0.isEmpty })) else { return false }
         switch destination {
@@ -1182,7 +1220,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var activeLayoutPersistTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
     private var backupTask: Task<Void, Never>?
-    private var autoDJTopUpTask: Task<Void, Never>?
+    var autoDJTopUpTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
     private var lastSpotlightIndexingEnabled: Bool = true
@@ -2348,6 +2386,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         if !self.selectedTrackIDs.isEmpty {
                             self.refreshResolvedSelectedTracksIfNeeded()
                         }
+                        if self.studioWorkspace.showStatusBar {
+                            self.refreshStatusBarStats()
+                        }
                     }
                 } catch {
                     // Preserve last known window on cancellation/transient failure
@@ -2356,11 +2397,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
-        // C1: In virtualized mode (> 10k tracks), `.albums` (SQLite-backed AlbumGridViewModel) and
-        // `.inbox` (SQLite-backed Inbox) must never trigger full `allTracks` hydration.
+        // C1 & H6: In virtualized mode (> 10k tracks), `.albums` (SQLite-backed AlbumGridViewModel),
+        // `.inbox` (SQLite-backed Inbox), and `.theater` (stage-only) must never trigger full `allTracks` hydration.
         if isVirtualizedLibraryMode {
             switch destination {
-            case .albums, .inbox:
+            case .albums, .inbox, .theater:
                 filterTask?.cancel()
                 if !displayedTracks.isEmpty {
                     displayedTracksRevision &+= 1
@@ -2421,6 +2462,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         self.displayedTracksRevision &+= 1
                         self.displayedTracks = result
                         self.pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+                        if self.studioWorkspace.showStatusBar {
+                            self.refreshStatusBarStats()
+                        }
                     }
                 }
                 return
@@ -2456,6 +2500,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.displayedTracksRevision &+= 1
             self.displayedTracks = result
             pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+            if studioWorkspace.showStatusBar {
+                refreshStatusBarStats()
+            }
             return
         }
 
@@ -2534,6 +2581,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.displayedTracksRevision &+= 1
                 self.displayedTracks = result
                 self.pruneHiddenSelectionIfTableDestination(visibleTracks: result)
+                if self.studioWorkspace.showStatusBar {
+                    self.refreshStatusBarStats()
+                }
             }
         }
     }
@@ -2575,7 +2625,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case .allTracks, .albums, .artists, .genres, .classical, .folders,
              .yearsAndDecades, .hiResAndFormats, .radio, .insights, .devices, .device,
              .tagWorkbench, .libraryHealth, .duplicateFinder, .genreCleanup,
-             .virtualTags, .cueAndConverter, .importExport, .eqAndDSP, .playQueue:
+             .virtualTags, .cueAndConverter, .importExport, .eqAndDSP, .playQueue, .theater:
             base = allTracks
         case .inbox:
             base = allTracks.filter { track in
@@ -4424,6 +4474,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func setGroupByField(_ field: String?) {
         activeLayout.groupByField = field
         persistActiveLayoutEdits()
+        recomputeDisplayedTracks()
     }
 
     public func removeSource(_ source: LibrarySource, deleteTracks: Bool) async {
@@ -7455,7 +7506,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard mode != rightPanel || (mode != .none && activeLayout.effectiveStudioExtensions.rightPanelSlots.isEmpty) else { return }
-        if activeLayout.effectiveStudioExtensions.rightPanelSlots.contains(where: { $0.content == .inspector }) && mode != .artworkInspector {
+        if activeLayout.effectiveStudioExtensions.rightPanelSlots.contains(where: { $0.tabs.contains(where: { $0.content == .inspector }) }) && mode != .artworkInspector {
             runGuardingUnsavedInspectorChanges { [weak self] in
                 self?.commitRightPanelChange(mode, recordUndo: recordUndo)
             }
@@ -7467,6 +7518,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private func rememberCurrentRightPanelIfNonEmpty(forDraft: Bool) {
         let current = studioWorkspace
         guard !current.rightPanelSlots.isEmpty else { return }
+        // H2: When unentitled, never overwrite remembered multi-slot/tabbed premium layout with free fallback.
+        if !forDraft && !hasStudioPassEntitlement {
+            let existing = activeLayout.effectiveStudioExtensions
+            if existing.rightPanelSlots.count >= 2 || existing.rightPanelSlots.contains(where: \.isTabbed) {
+                lastNonEmptyRightPanelByLayout[activeLayout.id] = RememberedRightPanelArrangement(
+                    slots: existing.rightPanelSlots,
+                    splitFraction: existing.rightPanelSplitFraction
+                )
+                return
+            }
+        }
         let saved = RememberedRightPanelArrangement(
             slots: current.rightPanelSlots,
             splitFraction: current.rightPanelSplitFraction
@@ -7590,21 +7652,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.rightPanel = mode
             self.activeLayout.rightPanel = mode
             if !self.isInNowPlaying {
-                if hadExplicitExtensions || slots.count > 1 || (slots.count == 1 && slots[0].content != .inspector && slots[0].content != .upNext && slots[0].content != .liveLyrics) {
-                    var ext = self.activeLayout.effectiveStudioExtensions
-                    ext.rightPanelSlots = slots
-                    ext.rightPanelSplitFraction = splitFraction
-                    self.activeLayout.studioExtensions = ext
-                } else if self.activeLayout.studioExtensions != nil {
-                    self.activeLayout.studioExtensions?.rightPanelSlots = slots
-                    self.activeLayout.studioExtensions?.rightPanelSplitFraction = splitFraction
+                let existingExt = self.activeLayout.effectiveStudioExtensions
+                let hasDormantPremiumSlots = !self.hasStudioPassEntitlement
+                    && (existingExt.rightPanelSlots.count >= 2 || existingExt.rightPanelSlots.contains(where: \.isTabbed))
+                if !hasDormantPremiumSlots {
+                    if hadExplicitExtensions || slots.count > 1 || (slots.count == 1 && (slots[0].isTabbed || (slots[0].content != .inspector && slots[0].content != .upNext && slots[0].content != .liveLyrics))) {
+                        var ext = self.activeLayout.effectiveStudioExtensions
+                        ext.rightPanelSlots = slots
+                        ext.rightPanelSplitFraction = splitFraction
+                        self.activeLayout.studioExtensions = ext
+                    } else if self.activeLayout.studioExtensions != nil {
+                        self.activeLayout.studioExtensions?.rightPanelSlots = slots
+                        self.activeLayout.studioExtensions?.rightPanelSplitFraction = splitFraction
+                    }
                 }
             }
             if !slots.isEmpty {
-                self.lastNonEmptyRightPanelByLayout[self.activeLayout.id] = RememberedRightPanelArrangement(
-                    slots: slots,
-                    splitFraction: splitFraction
-                )
+                let existingExt = self.activeLayout.effectiveStudioExtensions
+                let hasDormantPremiumSlots = !self.hasStudioPassEntitlement
+                    && (existingExt.rightPanelSlots.count >= 2 || existingExt.rightPanelSlots.contains(where: \.isTabbed))
+                if !hasDormantPremiumSlots {
+                    self.lastNonEmptyRightPanelByLayout[self.activeLayout.id] = RememberedRightPanelArrangement(
+                        slots: slots,
+                        splitFraction: splitFraction
+                    )
+                }
             }
             self.persistActiveLayoutEdits()
             if recordUndo {
@@ -7625,7 +7697,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
-        let closingInspector = previousSlots.contains(where: { $0.content == .inspector }) && !slots.contains(where: { $0.content == .inspector })
+        let closingInspector = previousSlots.contains(where: { $0.tabs.contains(where: { $0.content == .inspector }) }) && !slots.contains(where: { $0.tabs.contains(where: { $0.content == .inspector }) })
         if closingInspector {
             runGuardingUnsavedInspectorChanges(perform)
         } else {
@@ -8040,6 +8112,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return candidate
         case .device(let id):
             return pairedDevices.contains(where: { $0.id == id }) ? candidate : .allTracks
+        case .theater:
+            return canAccessTheater ? .theater : .allTracks
         default:
             return candidate
         }
@@ -8047,6 +8121,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
         var diskPrefs = source
+        // Never persist transient or unentitled Theater preview destinations to disk.
+        if diskPrefs.lastDestinationKey == SidebarDestination.theater.persistenceKey, !hasStudioPassEntitlement {
+            diskPrefs.lastDestinationKey = SidebarDestination.allTracks.persistenceKey
+        }
         // M10 & v1.1: Never persist transient Now Playing (.focus / ...0206) as the relaunch layout
         // or overwrite the user's real prior destination/layout toggles when quitting inside Now Playing.
         if isInNowPlaying || diskPrefs.activeLayoutPreset == .focus || diskPrefs.activeLayoutID == WorkspaceLayout.nowPlayingID {
@@ -8095,6 +8173,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             } else {
                 return false
             }
+        } else if destination == .theater && !hasStudioPassEntitlement {
+            effectiveDestKey = preferences.lastDestinationKey ?? SidebarDestination.allTracks.persistenceKey
+            effectiveColumnBrowser = showColumnBrowser
+            effectiveInspector = showInspector
         } else {
             effectiveDestKey = destination.persistenceKey
             effectiveColumnBrowser = showColumnBrowser

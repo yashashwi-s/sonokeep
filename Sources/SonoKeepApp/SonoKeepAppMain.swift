@@ -821,7 +821,41 @@ struct SonoKeepCommands: Commands {
                         }
                     }
                 }
+                Divider()
+                Button("Next Right Panel Tab") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.cycleRightPanelTab(step: 1)
+                }
+                .keyboardShortcut("]", modifiers: [.command, .option])
+                Button("Previous Right Panel Tab") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.cycleRightPanelTab(step: -1)
+                }
+                .keyboardShortcut("[", modifiers: [.command, .option])
+                Button("Move Active Tab Left") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.moveActiveRightPanelTab(delta: -1)
+                }
+                .keyboardShortcut("[", modifiers: [.command, .option, .control])
+                Button("Move Active Tab Right") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.moveActiveRightPanelTab(delta: 1)
+                }
+                .keyboardShortcut("]", modifiers: [.command, .option, .control])
+                Button("Close Active Right Panel Tab") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.closeActiveRightPanelTab()
+                }
+                .keyboardShortcut("w", modifiers: [.command, .option])
             }
+
+            Toggle("Show Status Bar", isOn: Binding(
+                get: { targetState.isStatusBarShown },
+                set: { show in
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.setStatusBarVisible(show)
+                }
+            ))
 
             Button("Columns…") {
                 appDelegate.openOrFrontBrowserWindow()

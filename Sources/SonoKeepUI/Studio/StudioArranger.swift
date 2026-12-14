@@ -5,6 +5,9 @@ struct StudioArranger: View {
     @EnvironmentObject var state: AppState
     @Environment(\.skPalette) private var p
     @State private var customKey = ""
+    @State private var metadataExpanded = false
+    @State private var controlsExpanded = false
+    @State private var toolbarExpanded = false
     private var w: StudioWorkspaceExtensions {
         var value = state.studioWorkspace
         value.viewMode = state.studioCenterMode
@@ -14,20 +17,50 @@ struct StudioArranger: View {
     private func bind<T>(_ key: WritableKeyPath<StudioWorkspaceExtensions,T>) -> Binding<T> {
         Binding(get: { w[keyPath: key] }, set: { v in state.editWorkspace { $0[keyPath: key] = v } })
     }
-    private func zone(_ id: StudioZone, _ title: String, visible: Bool = true) -> some View {
-        let selected = state.studioZone == id
-        return Button { state.studioZone = id } label: {
-            Text(title).font(.caption.weight(.medium)).multilineTextAlignment(.center)
+    private func zone(_ id: StudioZone, _ title: String, visible: Bool = true, rightSlotIndex: Int? = nil) -> some View {
+        let selected: Bool = {
+            guard state.studioZone == id else { return false }
+            if id == .right, let rightSlotIndex, let focused = state.focusedStudioRightSlot {
+                return focused == rightSlotIndex
+            }
+            return true
+        }()
+        return Button {
+            state.studioZone = id
+            state.focusedStudioRightSlot = (id == .right) ? rightSlotIndex : nil
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .padding(.horizontal, 3)
                 .foregroundStyle(selected ? p.accentText : p.secondaryInk)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(selected ? p.accentSoftFill : p.surface, in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(selected ? p.selectionBorder : p.hairline,
                     style: StrokeStyle(lineWidth: selected ? 1.5 : 1, dash: visible ? [] : [3, 2])))
-        }.buttonStyle(.plain).accessibilityLabel(id.rawValue)
+        }.buttonStyle(.plain).accessibilityLabel(rightSlotIndex.map { $0 == 0 ? "Right Side Top Pane" : "Right Side Bottom Pane" } ?? id.rawValue)
+    }
+
+    private func slotDiagramTitle(_ slot: StudioRightPanelSlot) -> String {
+        let base: String
+        switch slot.content {
+        case .trackInfo: base = "Info"
+        case .liveLyrics: base = "Lyrics"
+        case .upNext: base = "Queue"
+        case .artwork: base = "Art"
+        case .inspector: base = "Inspect"
+        }
+        let extra = slot.tabs.count - 1
+        return extra > 0 ? "\(base) +\(extra)" : base
     }
 
     private var diagram: some View {
         VStack(spacing: 4) {
+            if w.transportPlacement == .top {
+                zone(.player, "Transport · \(Int(w.transportHeight.nominalPoints)) pt").frame(height: 24)
+            }
             HStack(spacing: 4) {
                 VStack(spacing: 4) {
                     zone(.sidebar, "Sidebar", visible: state.studioSidebar)
@@ -35,7 +68,7 @@ struct StudioArranger: View {
                 }.frame(width: 48)
                 if w.browserPlacement == .left { zone(.filters, "Filters", visible: state.studioFilters).frame(width: 40) }
                 VStack(spacing: 4) {
-                    if w.browserPlacement == .top { zone(.filters, "Filters", visible: state.studioFilters).frame(height: 28) }
+                    if w.browserPlacement == .top { zone(.filters, w.browserPresentation == .thumbnails ? "Thumbs" : "Filters", visible: state.studioFilters).frame(height: 26) }
                     zone(.center, w.viewMode.displayName)
                 }
                 GeometryReader { rightGeo in
@@ -45,18 +78,21 @@ struct StudioArranger: View {
                         if w.rightPanelSlots.isEmpty {
                             zone(.right, "Right", visible: false)
                         } else if w.rightPanelSlots.count == 1 {
-                            zone(.right, w.rightPanelSlots[0].content.displayName)
+                            zone(.right, slotDiagramTitle(w.rightPanelSlots[0]), rightSlotIndex: 0)
                         } else {
-                            zone(.right, w.rightPanelSlots[0].content.displayName)
+                            zone(.right, slotDiagramTitle(w.rightPanelSlots[0]), rightSlotIndex: 0)
                                 .frame(height: available * topFraction)
-                            zone(.right, w.rightPanelSlots[1].content.displayName)
+                            zone(.right, slotDiagramTitle(w.rightPanelSlots[1]), rightSlotIndex: 1)
                                 .frame(height: available * (1 - topFraction))
                         }
                     }
-                }.frame(width: 62)
+                }.frame(width: 66)
             }
-            zone(.player, "Transport · \(Int(w.transportHeight.nominalPoints)) pt").frame(height: 26)
-        }.padding(6).frame(height: 146).background(p.background, in: RoundedRectangle(cornerRadius: 8))
+            if w.transportPlacement == .bottom {
+                zone(.player, "Transport · \(Int(w.transportHeight.nominalPoints)) pt").frame(height: 24)
+            }
+            zone(.statusBar, "Status Bar", visible: w.showStatusBar).frame(height: 16)
+        }.padding(6).frame(height: 164).background(p.background, in: RoundedRectangle(cornerRadius: 8))
     }
 
     var body: some View {
@@ -82,29 +118,84 @@ struct StudioArranger: View {
             case .filters: filters
             case .center:
                 studioPicker("View", bind(\.viewMode), \.displayName, isStudioPass: \.isStudioPass)
+                Toggle("Show Alphabet Index · Studio Pass", isOn: bind(\.showAlphabetIndex))
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
             case .player:
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Placement · Top is Studio Pass").font(.caption).foregroundStyle(p.secondaryInk)
+                    HStack(spacing: 4) {
+                        ForEach(StudioTransportPlacement.allCases) { place in
+                            let selected = w.transportPlacement == place
+                            Button {
+                                state.editWorkspace { $0.transportPlacement = place }
+                            } label: {
+                                Label(place.displayName, systemImage: place.systemImage)
+                                    .font(.caption.weight(selected ? .semibold : .medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 5)
+                                    .foregroundStyle(selected ? (p.resolved?.accent.onFill.color ?? .white) : p.ink)
+                                    .background(selected ? p.buttonFillColor : p.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(2)
+                    .background(p.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.hairline, lineWidth: 0.75))
+                    .accessibilityLabel("Transport placement")
+                }
                 studioPicker("Height", bind(\.transportHeight), \.displayName, isStudioPass: \.isStudioPass)
                 studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, isStudioPass: \.isStudioPass)
-                LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)], alignment: .leading) {
-                    ForEach(StudioTransportExtra.allCases) { extra in
-                        Toggle(extra.label, isOn: Binding(get: { w.transportExtras.contains(extra) }, set: { on in
-                            state.editWorkspace { value in
-                                value.transportExtras.removeAll { $0 == extra }
-                                if on { value.transportExtras.append(extra) }
-                            }
-                        }))
-                    }
+                DisclosureGroup("Metadata", isExpanded: $metadataExpanded) {
+                    StudioTransportMetadataEditor().padding(.top, 6)
                 }
+                DisclosureGroup("Controls", isExpanded: $controlsExpanded) {
+                    LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)], alignment: .leading) {
+                        ForEach(StudioTransportExtra.allCases) { extra in
+                            Toggle(extra.label, isOn: Binding(get: { w.transportExtras.contains(extra) }, set: { on in
+                                state.editWorkspace { value in
+                                    value.transportExtras.removeAll { $0 == extra }
+                                    if on { value.transportExtras.append(extra) }
+                                }
+                            }))
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                DisclosureGroup("Toolbar Commands", isExpanded: $toolbarExpanded) {
+                    StudioToolbarCommandsEditor().padding(.top, 6)
+                }
+            case .statusBar:
+                Toggle("Show Status Bar · Studio Pass", isOn: bind(\.showStatusBar))
+                Text("Displays selection, filter, or library totals alongside quick Sidebar, Auto-DJ, ReplayGain, EQ, and Right Panel switches.")
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }.controlSize(.small)
+        .onAppear {
+            if state.studioWorkspace.transportMetadata.isStudioPass { metadataExpanded = true }
+            if !state.studioWorkspace.pinnedToolbarCommands.isEmpty { toolbarExpanded = true }
+        }
     }
 
     private var filters: some View {
         Group {
             Toggle("Show Filters", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
             studioPicker("Placement", bind(\.browserPlacement), \.displayName, isStudioPass: \.isStudioPass)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Presentation · Thumbnails is Studio Pass").font(.caption).foregroundStyle(p.secondaryInk)
+                StudioSegmentedControl(
+                    options: [(.text, "Text"), (.thumbnails, "Thumbnails")],
+                    selection: bind(\.browserPresentation)
+                )
+                .accessibilityLabel("Browser presentation")
+            }
+            if w.browserPresentation == .thumbnails {
+                studioPicker("Thumbnail Size", bind(\.thumbnailSize), \.displayName)
+            }
             ForEach(w.browserFacetKeys, id: \.self) { key in
                 HStack {
                     Text(BrowserPaneField(rawValue: key)?.displayName ?? key).lineLimit(1)
@@ -150,13 +241,91 @@ struct StudioArranger: View {
             )
             .accessibilityLabel("Right Side Panes")
             ForEach(w.rightPanelSlots.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 4) {
-                    if w.rightPanelSlots.count == 2 {
-                        Text(i == 0 ? "Top" : "Bottom")
+                let slot = w.rightPanelSlots[i]
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(w.rightPanelSlots.count == 2 ? (i == 0 ? "Top" : "Bottom") : "Pane")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(p.secondaryInk)
+                        Spacer()
+                        let existingModules = Set(slot.tabs.map(\.content))
+                        let inspectorElsewhere = w.rightPanelSlots.indices.contains { $0 != i && w.rightPanelSlots[$0].tabs.contains(where: { $0.content == .inspector }) }
+                        let addable = StudioRightPanelModule.allCases.filter { mod in
+                            !existingModules.contains(mod) && !(mod == .inspector && inspectorElsewhere)
+                        }
+                        if !addable.isEmpty {
+                            Menu("Add Tab") {
+                                ForEach(addable) { mod in
+                                    Button(mod.displayName) { state.addRightPanelTab(slotIndex: i, module: mod) }
+                                }
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                        }
                     }
-                    StudioSlotControl(index: i)
+
+                    if slot.isTabbed {
+                        ForEach(Array(slot.tabs.enumerated()), id: \.element.id) { tabIdx, tab in
+                            HStack(spacing: 6) {
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.caption2)
+                                    .foregroundStyle(p.tertiaryInk)
+                                    .accessibilityHidden(true)
+                                Button {
+                                    state.focusedStudioRightSlot = i
+                                    state.selectRightPanelTab(slotIndex: i, tabID: tab.id)
+                                } label: {
+                                    Label(tab.content.displayName, systemImage: tab.content.systemImage)
+                                        .font(.caption.weight(tab.id == slot.activeTab.id ? .semibold : .regular))
+                                        .foregroundStyle(tab.id == slot.activeTab.id ? p.accentText : p.ink)
+                                }
+                                .buttonStyle(.plain)
+                                Spacer(minLength: 4)
+                                if tab.content != .inspector && tab.content != .upNext {
+                                    Menu(tab.source.displayName) {
+                                        ForEach(StudioPanelSource.allCases) { src in
+                                            Button(src.displayName) {
+                                                state.focusedStudioRightSlot = i
+                                                state.setRightPanelTabSource(slotIndex: i, tabID: tab.id, source: src)
+                                            }
+                                        }
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .fixedSize()
+                                }
+                                if tabIdx > 0 {
+                                    Button {
+                                        state.focusedStudioRightSlot = i
+                                        state.moveRightPanelTab(fromSlot: i, tabID: tab.id, toSlot: i, insertIndex: tabIdx - 1)
+                                    } label: { Image(systemName: "chevron.up").font(.caption2) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Move \(tab.content.displayName) tab up")
+                                }
+                                Button {
+                                    state.focusedStudioRightSlot = i
+                                    state.removeRightPanelTab(slotIndex: i, tabID: tab.id)
+                                } label: { Image(systemName: "xmark").font(.caption2) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Close \(tab.content.displayName) tab")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(p.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .draggable("\(i):\(tab.id.uuidString)")
+                            .dropDestination(for: String.self) { payloads, _ in
+                                guard let payload = payloads.first else { return false }
+                                let parts = payload.split(separator: ":", maxSplits: 1)
+                                guard parts.count == 2,
+                                      let srcSlot = Int(parts[0]),
+                                      let tabID = UUID(uuidString: String(parts[1])) else { return false }
+                                state.focusedStudioRightSlot = i
+                                state.moveRightPanelTab(fromSlot: srcSlot, tabID: tabID, toSlot: i, insertIndex: tabIdx)
+                                return true
+                            }
+                        }
+                    } else {
+                        StudioSlotControl(index: i)
+                    }
                 }
             }
             if w.rightPanelSlots.count == 2 {
@@ -179,9 +348,12 @@ struct StudioArranger: View {
             case .filters:
                 draft.filters = layout.showColumnBrowser
                 value.browserPlacement = .top
+                value.browserPresentation = .text
+                value.thumbnailSize = .medium
                 value.browserFacetKeys = base.browserFacetKeys
             case .center:
                 value.viewMode = base.viewMode
+                value.showAlphabetIndex = false
                 value.albumCaptionTemplate = .standard
                 value.albumCoverZoomPoints = 160
             case .right:
@@ -189,8 +361,13 @@ struct StudioArranger: View {
                 value.rightPanelSplitFraction = 0.44
             case .player:
                 value.transportHeight = .compact
+                value.transportPlacement = .bottom
+                value.transportMetadata = .default
+                value.pinnedToolbarCommands = []
                 value.seekbarStyle = base.seekbarStyle
                 value.transportExtras = base.transportExtras
+            case .statusBar:
+                value.showStatusBar = false
             }
             draft.patch.workspace = value
         }
@@ -209,7 +386,7 @@ struct StudioSlotControl: View {
                 Menu {
                     ForEach(StudioRightPanelModule.allCases) { module in
                         Button(module.displayName) { change(module, slot.source) }
-                            .disabled(module == .inspector && slots.indices.contains { $0 != index && slots[$0].content == .inspector })
+                            .disabled(module == .inspector && slots.indices.contains { $0 != index && slots[$0].tabs.contains(where: { $0.content == .inspector }) })
                     }
                 } label: { Label(slot.content.displayName, systemImage: slot.content.systemImage) }
                 .menuStyle(.borderlessButton)

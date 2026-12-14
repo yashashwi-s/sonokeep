@@ -266,37 +266,41 @@ struct FloatingPlayerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            switch mode.miniPlayerStyle {
-            case .standard:
-                MenuBarMiniPlayerView(onOpenMainWindow: openLibrary)
-                HStack { pin; Spacer(); Button("Show Library", action: openLibrary); more }
-                    .padding(.horizontal, 12).frame(height: 30)
-            case .microStrip:
-                GeometryReader { geo in
-                    HStack(spacing: 9) {
-                        cover(40)
-                        Text(track?.displayTitle ?? "SonoKeep").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                        if geo.size.width >= 292 {
-                            StudioTransport(compact: true)
-                        } else {
-                            let playing = state.playbackStatus == .playing
-                            Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { state.togglePlayPause() }
-                                .labelStyle(.iconOnly)
-                        }
-                        Button("Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
-                            state.listeningBinding(\.miniPlayerStyle).wrappedValue = .compactDeck
-                        }.labelStyle(.iconOnly)
-                        more
-                    }.padding(8)
-                }.frame(height: 56)
-            case .compactDeck:
-                deck
-                if mode.miniPlayerShowQueue {
-                    Divider()
-                    ScrollView { StudioUpNext().padding(14) }.frame(minHeight: 119, maxHeight: 319)
+            if mode.miniPlayerDock != .floating {
+                dockedStrip
+            } else {
+                switch mode.miniPlayerStyle {
+                case .standard:
+                    MenuBarMiniPlayerView(onOpenMainWindow: openLibrary)
+                    HStack { pin; Spacer(); Button("Show Library", action: openLibrary); more }
+                        .padding(.horizontal, 12).frame(height: 30)
+                case .microStrip:
+                    GeometryReader { geo in
+                        HStack(spacing: 9) {
+                            cover(40)
+                            Text(track?.displayTitle ?? "SonoKeep").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            if geo.size.width >= 292 {
+                                StudioTransport(compact: false)
+                            } else {
+                                let playing = state.playbackStatus == .playing
+                                Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { state.togglePlayPause() }
+                                    .labelStyle(.iconOnly)
+                            }
+                            Button("Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
+                                state.listeningBinding(\.miniPlayerStyle).wrappedValue = .compactDeck
+                            }.labelStyle(.iconOnly)
+                            more
+                        }.padding(8)
+                    }.frame(height: 56)
+                case .compactDeck:
+                    deck
+                    if mode.miniPlayerShowQueue {
+                        Divider()
+                        ScrollView { StudioUpNext().padding(14) }.frame(minHeight: 119, maxHeight: 319)
+                    }
                 }
             }
-            if state.studioLocked && mode.miniPlayerStyle.isStudioPass {
+            if state.studioLocked && (mode.miniPlayerStyle.isStudioPass || mode.miniPlayerDock.isStudioPass) && mode.miniPlayerDock == .floating {
                 HStack {
                     Text("Preview")
                     Spacer()
@@ -307,6 +311,63 @@ struct FloatingPlayerView: View {
         }
         .foregroundStyle(p.ink).buttonStyle(.plain).background(p.background)
         .sheet(isPresented: $unlock) { StudioPassSheet() }
+    }
+
+    /// 52 pt full-width desktop-edge docked strip (Studio Pass A7).
+    private var dockedStrip: some View {
+        HStack(spacing: 12) {
+            cover(36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track?.displayTitle ?? "SonoKeep")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+                Text(track?.artistDisplay ?? "Not Playing")
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 130, maxWidth: 240, alignment: .leading)
+
+            StudioTransport(compact: false)
+
+            MiniPlayerTimelineView(
+                progress: state.playbackProgress,
+                isIdle: track == nil,
+                fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0
+            ) { targetSeconds in
+                state.seek(to: targetSeconds)
+            }
+            .frame(minWidth: 160, maxWidth: 380)
+
+            Spacer(minLength: 4)
+
+            if state.studioLocked && mode.miniPlayerDock.isStudioPass {
+                Button("Unlock") { unlock = true }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.accentText)
+                Button("Revert") { state.revertStudioPreview() }
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+            }
+
+            TransportAppVolumeControlView(showReadout: false, sliderWidth: 74)
+
+            Button("Float", systemImage: "macwindow") {
+                state.listeningBinding(\.miniPlayerDock).wrappedValue = .floating
+            }
+            .labelStyle(.iconOnly)
+            .help("Undock to Floating Window")
+            .accessibilityLabel("Float Mini Player")
+
+            more
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 52)
+        .background(p.surface)
+        .overlay(alignment: mode.miniPlayerDock == .topEdge ? .bottom : .top) {
+            Rectangle().fill(p.hairline).frame(height: 0.75)
+        }
     }
     private func cover(_ size: CGFloat) -> some View {
         CachedArtworkView(hash: track?.artworkHash, fallbackPath: track?.filePath, size: size, cornerRadius: p.coverRadius)
@@ -322,6 +383,9 @@ struct FloatingPlayerView: View {
             Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
             Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
                 ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName).tag($0) }
+            }
+            Picker("Position", selection: state.listeningBinding(\.miniPlayerDock)) {
+                ForEach(StudioMiniPlayerDock.allCases) { Text($0.displayName).tag($0) }
             }
             if state.studioLocked { Button("Unlock Studio Pass") { unlock = true } }
             Button("Close Mini Player") { state.toggleMiniPlayer() }
@@ -730,11 +794,13 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 
 /// Always-on-top non-activating floating NSPanel hosting `MenuBarMiniPlayerView`.
 @MainActor
-public final class FloatingMiniPlayerController: NSObject {
+public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     private let appState: AppState
     private var panel: NSPanel?
     private var cancellables: Set<AnyCancellable> = []
     public var onOpenMainWindow: (() -> Void)?
+    private static let floatingFrameKey = "SonoKeepFloatingMiniPlayer.floatingFrame.v2"
+    private var isProgrammaticFrameUpdate = false
 
     public init(appState: AppState) {
         self.appState = appState
@@ -749,32 +815,162 @@ public final class FloatingMiniPlayerController: NSObject {
     }
 
     private var previousStyle: StudioMiniPlayerStyle?
-    private func resizePanel() {
-        guard let panel else { return }
-        syncPanelAppearance()
-        let settings = appState.studioListening
-        let style = settings.miniPlayerStyle
-        let bar: CGFloat = appState.studioLocked && style.isStudioPass ? 28 : 0
-        let drawer = style == .compactDeck && settings.miniPlayerShowQueue
-        let width: CGFloat = style == .standard ? 280 : 320
-        let height: CGFloat = (style == .standard ? 278 : style == .microStrip ? 56 : 224) + bar
-        let strip = style == .microStrip
-        let minSize = NSSize(width: strip ? 260 : width, height: height + (drawer ? 120 : 0))
-        let maxSize = NSSize(width: width, height: height + (drawer ? 320 : 0))
-        let original = panel.frame
-        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? original
-        panel.contentMinSize = .zero
-        panel.contentMaxSize = maxSize
-        panel.contentMinSize = minSize
-        let requested = NSSize(width: strip && previousStyle == style ? min(width, max(260, panel.contentLayoutRect.width)) : width,
-                               height: height + (drawer ? min(320, max(120, panel.contentLayoutRect.height - height)) : 0))
-        var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: requested))
-        frame.origin.x = max(visible.minX, min(original.minX, visible.maxX - frame.width))
-        frame.origin.y = max(visible.minY, min(original.maxY, visible.maxY) - frame.height)
-        panel.setFrame(frame, display: true)
-        panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
-        previousStyle = style
+    private var previousDock: StudioMiniPlayerDock = .floating
+    private var lastFloatingFrame: NSRect?
+
+    private func loadPersistedFloatingFrame() -> NSRect? {
+        guard let raw = UserDefaults.standard.string(forKey: Self.floatingFrameKey) else { return nil }
+        let rect = NSRectFromString(raw)
+        return (rect.width >= 240 && rect.height >= 48) ? rect : nil
     }
+
+    private func persistFloatingFrame(_ frame: NSRect) {
+        guard frame.width >= 240 && frame.height >= 48 else { return }
+        lastFloatingFrame = frame
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: Self.floatingFrameKey)
+    }
+
+    public func windowDidMove(_ notification: Notification) {
+        guard !isProgrammaticFrameUpdate, let panel else { return }
+        let dock = appState.studioListening.miniPlayerDock
+        if dock == .floating {
+            persistFloatingFrame(panel.frame)
+            return
+        }
+        // Drag-away undocking (A7): dragging > 24 pt away from the docked screen edge restores Floating mode.
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? panel.frame
+        let dockedY = dock == .topEdge ? (visible.maxY - 52) : visible.minY
+        if abs(panel.frame.origin.y - dockedY) > 24 {
+            appState.listeningBinding(\.miniPlayerDock).wrappedValue = .floating
+        }
+    }
+
+    public func windowDidEndLiveResize(_ notification: Notification) {
+        guard !isProgrammaticFrameUpdate, let panel, appState.studioListening.miniPlayerDock == .floating else { return }
+        persistFloatingFrame(panel.frame)
+    }
+
+        /// Converts a saved outer floating window frame through `contentRect` and `frameRect` consistently so
+        /// titlebar chrome height never drifts across repeated dock -> undock cycles (M10).
+        internal static func restoredFloatingFrame(
+            savedOuterFrame: NSRect,
+            for panel: NSPanel,
+            minContentSize: NSSize,
+            maxContentSize: NSSize,
+            visibleScreenFrame: NSRect
+        ) -> NSRect {
+            let savedContent = panel.contentRect(forFrameRect: savedOuterFrame)
+            let clampedContentSize = NSSize(
+                width: min(maxContentSize.width, max(minContentSize.width, savedContent.width)),
+                height: min(maxContentSize.height, max(minContentSize.height, savedContent.height))
+            )
+            var frame = panel.frameRect(forContentRect: NSRect(origin: savedContent.origin, size: clampedContentSize))
+            frame.origin.x = max(visibleScreenFrame.minX, min(savedOuterFrame.minX, visibleScreenFrame.maxX - frame.width))
+            frame.origin.y = max(visibleScreenFrame.minY, min(savedOuterFrame.maxY, visibleScreenFrame.maxY) - frame.height)
+            return frame
+        }
+
+        private func computeFloatingFrame(
+            panel: NSPanel,
+            undocking: Bool,
+            savedFloating: NSRect?,
+            sameStyle: Bool,
+            strip: Bool,
+            drawer: Bool,
+            width: CGFloat,
+            height: CGFloat,
+            minSize: NSSize,
+            maxSize: NSSize,
+            visible: NSRect
+        ) -> NSRect {
+            if undocking, let restored = savedFloating, sameStyle {
+                return Self.restoredFloatingFrame(
+                    savedOuterFrame: restored,
+                    for: panel,
+                    minContentSize: minSize,
+                    maxContentSize: maxSize,
+                    visibleScreenFrame: visible
+                )
+            }
+            let original = (undocking ? savedFloating : nil) ?? panel.frame
+            let savedContent = savedFloating.map { panel.contentRect(forFrameRect: $0) }
+            let baseWidth = undocking ? (savedContent?.width ?? width) : panel.contentLayoutRect.width
+            let baseHeight = undocking ? (savedContent?.height ?? height) : panel.contentLayoutRect.height
+            let requested = NSSize(
+                width: strip && sameStyle ? min(width, max(260, baseWidth)) : width,
+                height: height + (drawer ? min(320, max(120, baseHeight - height)) : 0)
+            )
+            var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: requested))
+            frame.origin.x = max(visible.minX, min(original.minX, visible.maxX - frame.width))
+            frame.origin.y = max(visible.minY, min(original.maxY, visible.maxY) - frame.height)
+            return frame
+        }
+
+        private func resizePanel() {
+            guard let panel else { return }
+            syncPanelAppearance()
+            isProgrammaticFrameUpdate = true
+            defer { isProgrammaticFrameUpdate = false }
+
+            let settings = appState.studioListening
+            let dock = settings.miniPlayerDock
+            let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? panel.frame
+
+            if dock != .floating {
+                if previousDock == .floating {
+                    persistFloatingFrame(panel.frame)
+                }
+                let dockedHeight: CGFloat = 52
+                panel.styleMask = [.borderless, .nonactivatingPanel]
+                panel.contentMinSize = NSSize(width: 640, height: dockedHeight)
+                panel.contentMaxSize = NSSize(width: visible.width, height: dockedHeight)
+                let y = dock == .topEdge ? (visible.maxY - dockedHeight) : visible.minY
+                panel.setFrame(NSRect(x: visible.minX, y: y, width: visible.width, height: dockedHeight), display: true)
+                panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
+                previousDock = dock
+                previousStyle = settings.miniPlayerStyle
+                return
+            }
+
+            let undocking = previousDock != .floating
+            if undocking {
+                panel.styleMask = [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel]
+                panel.title = "Mini Player"
+                panel.titlebarAppearsTransparent = true
+            }
+
+            let style = settings.miniPlayerStyle
+            let bar: CGFloat = appState.studioLocked && style.isStudioPass ? 28 : 0
+            let drawer = style == .compactDeck && settings.miniPlayerShowQueue
+            let width: CGFloat = style == .standard ? 280 : 320
+            let height: CGFloat = (style == .standard ? 278 : style == .microStrip ? 56 : 224) + bar
+            let strip = style == .microStrip
+            let minSize = NSSize(width: strip ? 260 : width, height: height + (drawer ? 120 : 0))
+            let maxSize = NSSize(width: width, height: height + (drawer ? 320 : 0))
+            let savedFloating = lastFloatingFrame ?? loadPersistedFloatingFrame()
+            panel.contentMinSize = .zero
+            panel.contentMaxSize = maxSize
+            panel.contentMinSize = minSize
+
+            let frame = computeFloatingFrame(
+                panel: panel,
+                undocking: undocking,
+                savedFloating: savedFloating,
+                sameStyle: previousStyle == style,
+                strip: strip,
+                drawer: drawer,
+                width: width,
+                height: height,
+                minSize: minSize,
+                maxSize: maxSize,
+                visible: visible
+            )
+            panel.setFrame(frame, display: true)
+            persistFloatingFrame(frame)
+            panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
+            previousStyle = style
+            previousDock = .floating
+        }
 
     private func syncPanelAppearance() {
         let palette = SKTokens.palette(
@@ -817,7 +1013,7 @@ public final class FloatingMiniPlayerController: NSObject {
             newPanel.isMovableByWindowBackground = true
             newPanel.isReleasedWhenClosed = false
             newPanel.titlebarAppearsTransparent = true
-            newPanel.setFrameAutosaveName("SonoKeepFloatingMiniPlayer")
+            newPanel.delegate = self
 
             let hosting = NSHostingController(
                 rootView: FloatingPlayerView(openLibrary: { [weak self] in
@@ -829,8 +1025,10 @@ public final class FloatingMiniPlayerController: NSObject {
             hosting.sizingOptions = []
             newPanel.contentViewController = hosting
 
-            if !newPanel.setFrameUsingName("SonoKeepFloatingMiniPlayer"),
-               let screen = NSScreen.main ?? NSScreen.screens.first {
+            if let saved = loadPersistedFloatingFrame() {
+                newPanel.setFrame(saved, display: false)
+                lastFloatingFrame = saved
+            } else if let screen = NSScreen.main ?? NSScreen.screens.first {
                 let vis = screen.visibleFrame
                 let origin = NSPoint(
                     x: vis.maxX - newPanel.frame.width - 24,

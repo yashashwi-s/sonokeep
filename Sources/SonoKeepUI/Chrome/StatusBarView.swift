@@ -1,0 +1,284 @@
+import SwiftUI
+import SonoKeepCore
+
+/// Optional 24 pt workspace footer status bar (Studio Pass chrome; each toggle drives an existing free feature).
+public struct StatusBarView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init() {}
+
+    private struct StatsRefreshKey: Equatable {
+        let selectedIDs: Set<UUID>
+        let destination: SidebarDestination
+        let searchQuery: String
+        let displayedRevision: Int
+        let virtualizedRevision: Int
+        let libraryRevision: Int
+        let hasFilters: Bool
+    }
+
+    private var statsRefreshKey: StatsRefreshKey {
+        StatsRefreshKey(
+            selectedIDs: appState.selectedTrackIDs,
+            destination: appState.destination,
+            searchQuery: appState.searchQuery,
+            displayedRevision: appState.displayedTracksRevision,
+            virtualizedRevision: appState.virtualizedQueryRevision,
+            libraryRevision: appState.libraryDataRevision,
+            hasFilters: appState.hasActiveTrackFilters
+        )
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            // Blueprint A4 strict collapse order:
+            // 1. Drop file size first (< 1020 pt)
+            // 2. Drop filter details second (< 880 pt)
+            // 3. Collapse secondary switches into More third (< 760 pt)
+            let showFileSize = geo.size.width >= 1020
+            let showFilterDetails = geo.size.width >= 880
+            let collapseSwitches = geo.size.width < 760
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+
+                HStack(spacing: 10) {
+                    // Leading: Cached single-scope selection / filtered / library totals (zero body scans)
+                    Text(scopeSummary(includeSize: showFileSize))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    Spacer(minLength: 8)
+
+                    // Center: Active filter summary when applicable (collapses after file size, before switches)
+                    if showFilterDetails, let filterText = activeFilterSummary {
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal.decrease")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(palette.accentText)
+                            Text(filterText)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(palette.ink)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Button {
+                                clearActiveFilters()
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Clear Active Filter")
+                            .accessibilityLabel("Clear active filter")
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(palette.accentSoftFill, in: Capsule())
+                        .frame(maxWidth: 260)
+
+                        Spacer(minLength: 8)
+                    }
+
+                    // Trailing: Compact free-feature switches
+                    HStack(spacing: 8) {
+                        statusToggleButton(
+                            symbol: "sidebar.leading",
+                            label: nil,
+                            active: appState.studioSidebar,
+                            help: "Toggle Sidebar"
+                        ) {
+                            appState.editDetails { $0.sidebar.toggle() }
+                        }
+
+                        if !collapseSwitches {
+                            statusToggleButton(
+                                symbol: "infinity",
+                                label: "Auto-DJ",
+                                active: appState.isAutoDJActive,
+                                help: appState.isAutoDJActive ? "Auto-DJ Active (click to configure)" : "Open Auto-DJ & Queue"
+                            ) {
+                                appState.destination = .playQueue
+                            }
+
+                            statusToggleButton(
+                                symbol: "waveform.path",
+                                label: replayGainShortLabel,
+                                active: appState.preferences.replayGain.mode != .off,
+                                help: "Cycle ReplayGain Mode"
+                            ) {
+                                cycleReplayGain()
+                            }
+
+                            statusToggleButton(
+                                symbol: "slider.vertical.3",
+                                label: "EQ",
+                                active: appState.isEQEnabled,
+                                help: appState.isEQEnabled ? "Disable Equalizer" : "Enable Equalizer"
+                            ) {
+                                appState.setEQEnabled(!appState.isEQEnabled)
+                            }
+                        } else {
+                            Menu {
+                                Button(appState.isAutoDJActive ? "Auto-DJ: Active (Open)" : "Open Auto-DJ & Queue") {
+                                    appState.destination = .playQueue
+                                }
+                                Button("ReplayGain: \(replayGainShortLabel) (Cycle)") {
+                                    cycleReplayGain()
+                                }
+                                Button(appState.isEQEnabled ? "Disable Equalizer" : "Enable Equalizer") {
+                                    appState.setEQEnabled(!appState.isEQEnabled)
+                                }
+                                if activeFilterSummary != nil {
+                                    Divider()
+                                    Button("Clear Active Filter") { clearActiveFilters() }
+                                }
+                            } label: {
+                                Label("More", systemImage: "ellipsis.circle")
+                                    .labelStyle(.iconOnly)
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help("Status Bar Controls")
+                            .accessibilityLabel("More status bar controls")
+                        }
+
+                        statusToggleButton(
+                            symbol: "sidebar.trailing",
+                            label: nil,
+                            active: !appState.studioWorkspace.rightPanelSlots.isEmpty,
+                            help: "Toggle Right Panel (⌥⌘I)"
+                        ) {
+                            appState.toggleRightPanel()
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 23)
+            }
+            .frame(width: geo.size.width, height: 24)
+            .background(palette.surface)
+        }
+        .frame(height: 24)
+        .onAppear {
+            appState.refreshStatusBarStats()
+        }
+        .onChange(of: statsRefreshKey) { _, _ in
+            appState.refreshStatusBarStats()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Status Bar")
+    }
+
+    private func statusToggleButton(
+        symbol: String,
+        label: String?,
+        active: Bool,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: active ? .semibold : .regular))
+                if let label {
+                    Text(label)
+                        .font(.caption2.weight(active ? .semibold : .regular))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(active ? palette.accentText : palette.secondaryInk)
+            .padding(.horizontal, label == nil ? 3 : 5)
+            .padding(.vertical, 2)
+            .background(active ? palette.accentSoftFill : .clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityValue(active ? "On" : "Off")
+    }
+
+    private var replayGainShortLabel: String {
+        switch appState.preferences.replayGain.mode {
+        case .off: return "RG Off"
+        case .track: return "RG Track"
+        case .album: return "RG Album"
+        case .auto: return "RG Auto"
+        }
+    }
+
+    private func cycleReplayGain() {
+        let all = ReplayGainMode.allCases
+        let current = appState.preferences.replayGain.mode
+        let nextIdx = ((all.firstIndex(of: current) ?? 0) + 1) % all.count
+        var settings = appState.preferences.replayGain
+        settings.mode = all[nextIdx]
+        appState.updateReplayGainSettings(settings)
+    }
+
+    private func scopeSummary(includeSize: Bool) -> String {
+        let stats = appState.statusBarStats
+        var parts: [String] = []
+        switch stats.scope {
+        case .selection:
+            parts.append("\(stats.count.formatted()) selected")
+        case .filtered:
+            parts.append("\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks")
+        case .library:
+            parts.append("\(stats.count.formatted()) \(stats.count == 1 ? "track" : "tracks")")
+        }
+        if let formattedDur = formatDuration(stats.durationSeconds) {
+            parts.append(formattedDur)
+        }
+        if includeSize && stats.totalBytes > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: stats.totalBytes, countStyle: .file))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var activeFilterSummary: String? {
+        var bits: [String] = []
+        let query = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty { bits.append("Search · \(query)") }
+        for (field, values) in appState.columnBrowserSelections where !values.isEmpty {
+            let preview = values.sorted().prefix(2).joined(separator: ", ")
+            bits.append("\(field.displayName) · \(preview)")
+        }
+        for (key, values) in appState.extraFacetSelections where !values.isEmpty {
+            let preview = values.sorted().prefix(2).joined(separator: ", ")
+            bits.append("\(key) · \(preview)")
+        }
+        if appState.focusFilter.isActive {
+            bits.append("Filter bar active")
+        }
+        guard !bits.isEmpty else { return nil }
+        return bits.prefix(2).joined(separator: " · ")
+    }
+
+    private func clearActiveFilters() {
+        appState.searchQuery = ""
+        appState.columnBrowserSelections.removeAll()
+        appState.extraFacetSelections.removeAll()
+        appState.clearFocusFilter()
+        appState.recomputeDisplayedTracks()
+    }
+
+    private func formatDuration(_ seconds: Double) -> String? {
+        guard seconds > 0 else { return nil }
+        let total = Int(seconds.rounded())
+        if total < 60 { return "<1 min" }
+        let days = total / 86_400
+        let hours = (total % 86_400) / 3600
+        let mins = (total % 3600) / 60
+        if days > 0 { return "\(days)d \(hours)h" }
+        if hours > 0 { return "\(hours)h \(mins)m" }
+        return "\(mins) min"
+    }
+}

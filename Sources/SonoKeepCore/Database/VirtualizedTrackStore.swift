@@ -1457,6 +1457,430 @@ extension LibraryDatabase {
         )
     }
 
+    internal func requiresExactFallback(
+        parsedQuery: SearchQuery,
+        sourceID: UUID?,
+        broadThreshold: Int = 1_000
+    ) -> Bool {
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsedQuery,
+            sort: TrackSortSpec(),
+            sourceID: sourceID,
+            knownBroadFTSMatch: nil,
+            broadThreshold: broadThreshold
+        )
+        if case .exactFallback = plan { return true }
+        return false
+    }
+
+    internal static func alphabetSortColumn(for field: String) -> String? {
+        switch field {
+        case "title": return "t.effective_sort_title"
+        case "artist": return "t.effective_sort_artist"
+        case "album": return "t.effective_sort_album"
+        case "albumArtist", "album_artist": return "t.effective_sort_album_artist"
+        case "genre": return "t.genre_display"
+        case "composer": return "t.effective_sort_composer"
+        case "work": return "t.work"
+        default: return nil
+        }
+    }
+
+    /// Locale-aware bucket key preserving `#` for digits/symbols, `A`-`Z` for Latin (diacritic-folded),
+    /// and a clean distinct initial/script bucket for non-Latin titles so CJK/Cyrillic/Greek do not collapse into `#`.
+    public static func alphabetBucket(for raw: String, locale: Locale = .current) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let firstChar = trimmed.first else { return "#" }
+        let s = String(firstChar)
+        let folded = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: locale).uppercased()
+        if let scalar = folded.unicodeScalars.first {
+            if scalar.value >= 65 && scalar.value <= 90 {
+                return String(scalar)
+            }
+            if CharacterSet.letters.contains(scalar) {
+                // Group non-Latin scripts cleanly without exploding rail density
+                let v = scalar.value
+                if (0x3040...0x30FF).contains(v) || (0x4E00...0x9FFF).contains(v) || (0xAC00...0xD7AF).contains(v) {
+                    return "漢"
+                }
+                return s.uppercased(with: locale)
+            }
+        }
+        return "#"
+    }
+
+    /// Computes indexed A-Z / `#` / script jump anchors in SQLite without loading full Track rows or intermediate pages.
+    /// Uses SQLite's exact `MAC_LOCALIZED` collation (`ORDER BY ch COLLATE MAC_LOCALIZED`) so bucket offsets
+    /// match sorted rows identically across locales, diacritics, symbols, and scripts (H8, M8).
+    public func fetchAlphabetIndexAnchors(
+        sort: TrackSortSpec,
+        parsedQuery: SearchQuery,
+        sourceID: UUID?,
+        virtualTags: [VirtualTagDefinition],
+        locale: Locale = .current,
+        precomputedFallbackIDs: Set<UUID>? = nil,
+        broadThreshold: Int = 1_000
+    ) throws -> [AlphabetIndexAnchor] {
+        guard let column = Self.alphabetSortColumn(for: sort.field) else {
+            return []
+        }
+        let handle = try requireHandle()
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsedQuery,
+            sort: sort,
+            sourceID: sourceID,
+            knownBroadFTSMatch: nil,
+            broadThreshold: broadThreshold
+        )
+
+        /// Converts SQLite `MAC_LOCALIZED`-ordered `(initial, count)` groups directly into exact bucket offsets.
+        func buildCollationExactAnchors(_ orderedInitialCounts: [(initial: String, count: Int)]) -> [AlphabetIndexAnchor] {
+            var anchors: [AlphabetIndexAnchor] = []
+            var seen = Set<String>()
+            var offset = 0
+            for (initial, cnt) in orderedInitialCounts where cnt > 0 {
+                let bucket = Self.alphabetBucket(for: initial, locale: locale)
+                if seen.insert(bucket).inserted {
+                    anchors.append(AlphabetIndexAnchor(letter: bucket, firstRowIndex: offset))
+                }
+                offset += cnt
+            }
+            return anchors
+        }
+
+        func collectInitialCounts(_ stmt: OpaquePointer) throws -> [(initial: String, count: Int)] {
+            var counts: [(initial: String, count: Int)] = []
+            counts.reserveCapacity(64)
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    counts.append((Self.columnString(stmt, 0), Self.columnInt(stmt, 1)))
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Alphabet anchor query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return counts
+        }
+
+        func collectOrderedColumn(_ stmt: OpaquePointer) throws -> [AlphabetIndexAnchor] {
+            var anchors: [AlphabetIndexAnchor] = []
+            var seen = Set<String>()
+            var rowIndex = 0
+            while true {
+                if (rowIndex & 0x7FF) == 0 { try Task.checkCancellation() }
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    let bucket = Self.alphabetBucket(for: Self.columnString(stmt, 0), locale: locale)
+                    if seen.insert(bucket).inserted {
+                        anchors.append(AlphabetIndexAnchor(letter: bucket, firstRowIndex: rowIndex))
+                    }
+                    rowIndex += 1
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Alphabet anchor query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            return anchors
+        }
+
+        let dir = sort.ascending ? "ASC" : "DESC"
+
+        switch plan {
+        case .emptyResult:
+            return []
+
+        case .broadFTS:
+            // Broad FTS5 pages intentionally paginate in FTS rowid order (`executeBroadFTSPage`) so
+            // 100k-500k result sets stay < 15 ms. Because rows are not alphabetically ordered under
+            // `.broadFTS`, hide the A-Z index rather than jumping to mismatched offsets (M8).
+            return []
+
+        case .emptyQuery:
+            let whereSQL = sourceID != nil ? " WHERE t.source_id = ?" : ""
+            let sql = "SELECT substr(ltrim(COALESCE(\(column), '')), 1, 1) AS ch, COUNT(*) FROM tracks t\(whereSQL) GROUP BY ch ORDER BY ch COLLATE MAC_LOCALIZED \(dir);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID {
+                Self.bindText(stmt, 1, sourceID.uuidString)
+            }
+            return buildCollationExactAnchors(try collectInitialCounts(stmt))
+
+        case .pureSQLFilter(let clauses, let binds, _):
+            let whereSQL = clauses.isEmpty ? "" : " WHERE \(clauses.joined(separator: " AND "))"
+            let sql = "SELECT substr(ltrim(COALESCE(\(column), '')), 1, 1) AS ch, COUNT(*) FROM tracks t\(whereSQL) GROUP BY ch ORDER BY ch COLLATE MAC_LOCALIZED \(dir);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for (i, bind) in binds.enumerated() {
+                bind(stmt, Int32(i + 1))
+            }
+            return buildCollationExactAnchors(try collectInitialCounts(stmt))
+
+        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, let orderBy):
+            guard !rowIDs.isEmpty else { return [] }
+            let placeholders = Array(repeating: "?", count: rowIDs.count).joined(separator: ", ")
+            var clauses = ["t.rowid IN (\(placeholders))"]
+            clauses.append(contentsOf: filterClauses)
+            let sql = "SELECT \(column) FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for rid in rowIDs {
+                sqlite3_bind_int64(stmt, bindIdx, rid)
+                bindIdx += 1
+            }
+            for bind in filterBinds {
+                bind(stmt, bindIdx)
+                bindIdx += 1
+            }
+            return try collectOrderedColumn(stmt)
+
+        case .exactFallback(let fallbackQuery, let orderBy):
+            // Reuse precomputed fallback IDs when supplied by VirtualizedTrackStore (zero double decoding!).
+            let matchedIDs: Set<UUID>
+            if let precomputedFallbackIDs {
+                matchedIDs = precomputedFallbackIDs
+            } else {
+                matchedIDs = try searchTrackIDs(query: fallbackQuery, sourceID: sourceID, virtualTags: virtualTags)
+            }
+            guard !matchedIDs.isEmpty else { return [] }
+            return try withScopedSelectedIDs(
+                matchedIDs,
+                direct: { idList in
+                    let placeholders = Array(repeating: "?", count: idList.count).joined(separator: ", ")
+                    let sql = "SELECT \(column) FROM tracks t WHERE t.id IN (\(placeholders)) ORDER BY \(orderBy);"
+                    let stmt = try prepare(sql)
+                    defer { sqlite3_finalize(stmt) }
+                    for (i, id) in idList.enumerated() {
+                        Self.bindText(stmt, Int32(i + 1), id.uuidString)
+                    }
+                    return try collectOrderedColumn(stmt)
+                },
+                viaTempTable: {
+                    let sql = """
+                    SELECT \(column)
+                    FROM temp_selected_track_ids s
+                    JOIN tracks t ON t.id = s.id
+                    ORDER BY \(orderBy);
+                    """
+                    let stmt = try prepare(sql)
+                    defer { sqlite3_finalize(stmt) }
+                    return try collectOrderedColumn(stmt)
+                }
+            )
+        }
+    }
+
+    /// Lightweight deterministic representative artwork query for cold virtualized Thumbnail Browser facets (M7).
+    /// Matches `fetchDistinctBrowserFacets` multi-value splitting for genres/artists/albumArtists and picks both
+    /// `(artwork_hash, file_path)` from ONE deterministic representative track per facet value.
+    public func fetchFacetRepresentativeArtwork(
+        fields: [BrowserPaneField],
+        sourceID: UUID?
+    ) throws -> [[String: (hash: String?, path: String?)]] {
+        let handle = try requireHandle()
+        var results: [[String: (hash: String?, path: String?)]] = []
+        results.reserveCapacity(fields.count)
+        let whereSQL = sourceID != nil ? " WHERE t.source_id = ?" : ""
+        let decoder = JSONDecoder()
+
+        for field in fields {
+            enum Mode { case scalar(String), jsonArray(String), joinedArray(String) }
+            let mode: Mode?
+            switch field {
+            case .album: mode = .scalar("t.album")
+            case .genre: mode = .jsonArray("t.genres_json")
+            case .artist: mode = .jsonArray("t.artists_json")
+            case .albumArtist: mode = .joinedArray("t.album_artists_json")
+            default: mode = nil
+            }
+            guard let mode else {
+                results.append([:])
+                continue
+            }
+
+            let colName: String
+            switch mode {
+            case .scalar(let c), .jsonArray(let c), .joinedArray(let c): colName = c
+            }
+
+            // Order tracks with non-empty artwork_hash first, then deterministically by file_path ASC,
+            // so the first row seen for every facet value supplies a consistent (hash, path) from ONE track.
+            let sql = """
+            SELECT \(colName), t.artwork_hash, t.file_path
+            FROM tracks t\(whereSQL)
+            ORDER BY CASE WHEN t.artwork_hash IS NOT NULL AND t.artwork_hash != '' THEN 0 ELSE 1 END,
+                     t.file_path ASC;
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID {
+                Self.bindText(stmt, 1, sourceID.uuidString)
+            }
+            var map: [String: (hash: String?, path: String?)] = [:]
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_ROW {
+                    let rawVal = Self.columnString(stmt, 0)
+                    let hash = Self.columnOptionalString(stmt, 1).flatMap { $0.isEmpty ? nil : $0 }
+                    let path = Self.columnOptionalString(stmt, 2)
+                    switch mode {
+                    case .scalar:
+                        let key = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !key.isEmpty && map[key] == nil {
+                            map[key] = (hash, path)
+                        }
+                    case .jsonArray:
+                        if let data = rawVal.data(using: .utf8),
+                           let arr = try? decoder.decode([String].self, from: data) {
+                            for item in arr {
+                                let key = item.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !key.isEmpty && map[key] == nil {
+                                    map[key] = (hash, path)
+                                }
+                            }
+                        }
+                    case .joinedArray:
+                        if let data = rawVal.data(using: .utf8),
+                           let arr = try? decoder.decode([String].self, from: data) {
+                            let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                                .filter { !$0.isEmpty }
+                                .joined(separator: "; ")
+                            if !joined.isEmpty && map[joined] == nil {
+                                map[joined] = (hash, path)
+                            }
+                        }
+                    }
+                } else if rc == SQLITE_DONE {
+                    break
+                } else {
+                    throw SonoKeepError.databaseError("Facet artwork query failed (code \(rc)): \(Self.errorMessage(handle))")
+                }
+            }
+            results.append(map)
+        }
+        return results
+    }
+
+    /// Single-scope SQLite aggregate (count, total duration, total bytes) for Status Bar without hydrating tracks.
+    public func fetchScopeAggregateStats(
+        parsedQuery: SearchQuery,
+        sourceID: UUID?,
+        selectedTrackIDs: Set<UUID>?,
+        virtualTags: [VirtualTagDefinition],
+        precomputedFallbackIDs: Set<UUID>? = nil,
+        broadThreshold: Int = 1_000
+    ) throws -> (count: Int, durationSeconds: Double, totalBytes: Int64) {
+        let handle = try requireHandle()
+        func stepAgg(_ stmt: OpaquePointer) throws -> (Int, Double, Int64) {
+            let rc = sqlite3_step(stmt)
+            if rc == SQLITE_ROW {
+                return (
+                    Self.columnInt(stmt, 0),
+                    sqlite3_column_double(stmt, 1),
+                    Self.columnInt64(stmt, 2)
+                )
+            } else if rc == SQLITE_DONE {
+                return (0, 0, 0)
+            }
+            throw SonoKeepError.databaseError("Scope aggregate query failed (code \(rc)): \(Self.errorMessage(handle))")
+        }
+
+        if let selectedTrackIDs, !selectedTrackIDs.isEmpty {
+            return try withScopedSelectedIDs(
+                selectedTrackIDs,
+                direct: { idList in
+                    let placeholders = Array(repeating: "?", count: idList.count).joined(separator: ", ")
+                    let sql = "SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0) FROM tracks t WHERE t.id IN (\(placeholders));"
+                    let stmt = try prepare(sql)
+                    defer { sqlite3_finalize(stmt) }
+                    for (i, id) in idList.enumerated() {
+                        Self.bindText(stmt, Int32(i + 1), id.uuidString)
+                    }
+                    return try stepAgg(stmt)
+                },
+                viaTempTable: {
+                    let sql = """
+                    SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0)
+                    FROM temp_selected_track_ids s
+                    JOIN tracks t ON t.id = s.id;
+                    """
+                    let stmt = try prepare(sql)
+                    defer { sqlite3_finalize(stmt) }
+                    return try stepAgg(stmt)
+                }
+            )
+        }
+
+        let plan = resolveTrackQueryPlan(
+            parsedQuery: parsedQuery,
+            sort: TrackSortSpec(),
+            sourceID: sourceID,
+            knownBroadFTSMatch: nil,
+            broadThreshold: broadThreshold
+        )
+        switch plan {
+        case .emptyResult:
+            return (0, 0, 0)
+        case .emptyQuery:
+            let whereSQL = sourceID != nil ? " WHERE t.source_id = ?" : ""
+            let sql = "SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0) FROM tracks t\(whereSQL);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID { Self.bindText(stmt, 1, sourceID.uuidString) }
+            return try stepAgg(stmt)
+        case .pureSQLFilter(let clauses, let binds, _):
+            let whereSQL = clauses.isEmpty ? "" : " WHERE \(clauses.joined(separator: " AND "))"
+            let sql = "SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0) FROM tracks t\(whereSQL);"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
+            return try stepAgg(stmt)
+        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, _):
+            guard !rowIDs.isEmpty else { return (0, 0, 0) }
+            let placeholders = Array(repeating: "?", count: rowIDs.count).joined(separator: ", ")
+            var clauses = ["t.rowid IN (\(placeholders))"]
+            clauses.append(contentsOf: filterClauses)
+            let sql = "SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0) FROM tracks t WHERE \(clauses.joined(separator: " AND "));"
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            var bindIdx: Int32 = 1
+            for rid in rowIDs { sqlite3_bind_int64(stmt, bindIdx, rid); bindIdx += 1 }
+            for bind in filterBinds { bind(stmt, bindIdx); bindIdx += 1 }
+            return try stepAgg(stmt)
+        case .broadFTS(let ftsMatch, _, _, let filterClauses, let filterBinds):
+            var clauses = ["tracks_fts MATCH ?"]
+            clauses.append(contentsOf: filterClauses)
+            let sql = """
+            SELECT COUNT(*), COALESCE(SUM(t.duration_seconds), 0), COALESCE(SUM(t.file_size), 0)
+            FROM tracks_fts
+            JOIN tracks t ON t.rowid = tracks_fts.rowid
+            WHERE \(clauses.joined(separator: " AND "));
+            """
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, ftsMatch)
+            for (i, bind) in filterBinds.enumerated() { bind(stmt, Int32(i + 2)) }
+            return try stepAgg(stmt)
+        case .exactFallback(let fallbackQuery, _):
+            let matchedIDs: Set<UUID>
+            if let precomputedFallbackIDs {
+                matchedIDs = precomputedFallbackIDs
+            } else {
+                matchedIDs = try searchTrackIDs(query: fallbackQuery, sourceID: sourceID, virtualTags: virtualTags)
+            }
+            guard !matchedIDs.isEmpty else { return (0, 0, 0) }
+            return try fetchScopeAggregateStats(
+                parsedQuery: SearchQuery(rawQuery: "", root: nil),
+                sourceID: nil,
+                selectedTrackIDs: matchedIDs,
+                virtualTags: virtualTags
+            )
+        }
+    }
+
     private static func stepSummaryRows(
         _ stmt: OpaquePointer,
         reserveCapacity capacity: Int,
@@ -1475,6 +1899,17 @@ extension LibraryDatabase {
             }
         }
         return results
+    }
+}
+
+public struct AlphabetIndexAnchor: Sendable, Hashable, Identifiable {
+    public let letter: String
+    public let firstRowIndex: Int
+    public var id: String { letter }
+
+    public init(letter: String, firstRowIndex: Int) {
+        self.letter = letter
+        self.firstRowIndex = firstRowIndex
     }
 }
 
@@ -1523,9 +1958,24 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         var accessTick: UInt64
     }
 
+    private struct AlphabetAnchorKey: Hashable {
+        let queryKey: QueryKey
+        let localeIdentifier: String
+        let virtualTagsHash: Int
+    }
+
+    private struct ExactFallbackKey: Hashable {
+        let query: String
+        let sourceID: UUID?
+        let virtualTagsHash: Int
+    }
+
     private struct CacheState {
         var pages: [PageKey: CachedPage] = [:]
         var metadata: [CountKey: QueryMetadata] = [:]
+        var alphabetAnchors: [AlphabetAnchorKey: [AlphabetIndexAnchor]] = [:]
+        var exactFallbackIDs: [ExactFallbackKey: Set<UUID>] = [:]
+        var fetchedPageCounter: Int = 0
         var tick: UInt64 = 0
         var generation: UInt64 = 0
     }
@@ -1564,13 +2014,144 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         }
     }
 
+    /// Total SQLite page fetches executed (used for direct-jump instrumentation tests).
+    public var fetchedPageCountForDiagnostics: Int {
+        lock.withLock { $0.fetchedPageCounter }
+    }
+
     /// Clears all cached pages and query metadata. Call whenever the underlying database mutates.
     public func invalidate() {
         lock.withLock { state in
             state.pages.removeAll(keepingCapacity: false)
             state.metadata.removeAll(keepingCapacity: false)
+            state.alphabetAnchors.removeAll(keepingCapacity: false)
+            state.exactFallbackIDs.removeAll(keepingCapacity: false)
             state.generation &+= 1
         }
+    }
+
+    private static func hashVirtualTags(_ virtualTags: [VirtualTagDefinition]) -> Int {
+        var hasher = Hasher()
+        for vt in virtualTags {
+            hasher.combine(vt.key)
+            hasher.combine(vt.expression)
+        }
+        return hasher.finalize()
+    }
+
+    private func cachedOrComputeExactFallbackIDs(
+        trimmedQuery: String,
+        parsed: SearchQuery,
+        sourceID: UUID?,
+        virtualTags: [VirtualTagDefinition],
+        vTagsHash: Int
+    ) async throws -> Set<UUID>? {
+        guard !trimmedQuery.isEmpty else { return nil }
+        let fbKey = ExactFallbackKey(query: trimmedQuery, sourceID: sourceID, virtualTagsHash: vTagsHash)
+        let (cached, generation) = lock.withLock { state -> (Set<UUID>?, UInt64) in
+            (state.exactFallbackIDs[fbKey], state.generation)
+        }
+        if let cached { return cached }
+        // Only precompute & cache when the query actually takes exactFallback.
+        let needsFallback = await database.requiresExactFallback(
+            parsedQuery: parsed,
+            sourceID: sourceID,
+            broadThreshold: broadQuerySortThreshold
+        )
+        guard needsFallback else { return nil }
+        let ids = try await database.searchTrackIDs(query: parsed, sourceID: sourceID, virtualTags: virtualTags)
+        try Task.checkCancellation()
+        lock.withLock { state in
+            guard state.generation == generation else { return }
+            if state.exactFallbackIDs.count >= 8 {
+                state.exactFallbackIDs.removeAll(keepingCapacity: true)
+            }
+            state.exactFallbackIDs[fbKey] = ids
+        }
+        return ids
+    }
+
+    /// Returns cached or SQLite-computed A-Z jump anchors keyed by `(query, sourceID, sort, locale, virtualTags, generation)`.
+    public func alphabetIndexAnchors(
+        sort: TrackSortSpec = TrackSortSpec(),
+        query: String = "",
+        sourceID: UUID? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
+        locale: Locale = .current
+    ) async throws -> [AlphabetIndexAnchor] {
+        guard LibraryDatabase.alphabetSortColumn(for: sort.field) != nil else { return [] }
+        try Task.checkCancellation()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let qKey = QueryKey(query: trimmed, sort: sort, sourceID: sourceID)
+        let vTagsHash = Self.hashVirtualTags(virtualTags)
+        let anchorKey = AlphabetAnchorKey(
+            queryKey: qKey,
+            localeIdentifier: locale.identifier,
+            virtualTagsHash: vTagsHash
+        )
+        let (cached, generation) = lock.withLock { state -> ([AlphabetIndexAnchor]?, UInt64) in
+            (state.alphabetAnchors[anchorKey], state.generation)
+        }
+        if let cached { return cached }
+        let parsed = SearchQueryParser.parse(trimmed)
+        let fallbackIDs = try await cachedOrComputeExactFallbackIDs(
+            trimmedQuery: trimmed,
+            parsed: parsed,
+            sourceID: sourceID,
+            virtualTags: virtualTags,
+            vTagsHash: vTagsHash
+        )
+        let anchors = try await database.fetchAlphabetIndexAnchors(
+            sort: sort,
+            parsedQuery: parsed,
+            sourceID: sourceID,
+            virtualTags: virtualTags,
+            locale: locale,
+            precomputedFallbackIDs: fallbackIDs,
+            broadThreshold: broadQuerySortThreshold
+        )
+        try Task.checkCancellation()
+        lock.withLock { state in
+            guard state.generation == generation else { return }
+            if state.alphabetAnchors.count >= maxCachedMetadataEntries {
+                state.alphabetAnchors.removeAll(keepingCapacity: true)
+            }
+            state.alphabetAnchors[anchorKey] = anchors
+        }
+        return anchors
+    }
+
+    /// Single-scope SQLite aggregate reusing cached exact-fallback match IDs so Status Bar never triggers a second Track scan (H7, H8).
+    public func scopeAggregateStats(
+        query: String = "",
+        sourceID: UUID? = nil,
+        selectedTrackIDs: Set<UUID>? = nil,
+        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
+    ) async throws -> (count: Int, durationSeconds: Double, totalBytes: Int64) {
+        try Task.checkCancellation()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = SearchQueryParser.parse(trimmed)
+        let fallbackIDs: Set<UUID>?
+        if selectedTrackIDs == nil || selectedTrackIDs?.isEmpty == true {
+            let vTagsHash = Self.hashVirtualTags(virtualTags)
+            fallbackIDs = try await cachedOrComputeExactFallbackIDs(
+                trimmedQuery: trimmed,
+                parsed: parsed,
+                sourceID: sourceID,
+                virtualTags: virtualTags,
+                vTagsHash: vTagsHash
+            )
+        } else {
+            fallbackIDs = nil
+        }
+        return try await database.fetchScopeAggregateStats(
+            parsedQuery: parsed,
+            sourceID: sourceID,
+            selectedTrackIDs: selectedTrackIDs,
+            virtualTags: virtualTags,
+            precomputedFallbackIDs: fallbackIDs,
+            broadThreshold: broadQuerySortThreshold
+        )
     }
 
     // MARK: - Synchronous Lock-Protected Cache Access (for NSTableViewDataSource)
@@ -1905,6 +2486,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
 
         lock.withLock { state in
             guard state.generation == lookup.generation else { return }
+            state.fetchedPageCounter += 1
             state.tick &+= 1
             state.pages[pKey] = CachedPage(
                 rows: fetched.rows,

@@ -357,6 +357,12 @@ final class VirtualizedTrackStoreTests: XCTestCase {
             }
         }
         XCTAssertEqual(jazzIDs.count, 300)
+        // M8: Because 300 > broadQuerySortThreshold (200), Jazz uses rowid-ordered broad FTS pagination;
+        // alphabetIndexAnchors MUST propagate broadQuerySortThreshold and stay empty instead of jumping to wrong rows!
+        let jazzAnchors = try await store.alphabetIndexAnchors(sort: sortAlbum, query: "Jazz")
+        XCTAssertTrue(jazzAnchors.isEmpty, "Broad FTS above custom broadQuerySortThreshold (200) must suppress A-Z anchors")
+        let jazzAgg = try await store.scopeAggregateStats(query: "Jazz")
+        XCTAssertEqual(jazzAgg.count, 300)
 
         // 5. Selective search ("Anthology 0042": 10 hits <= threshold) -> globally sorted
         let selectiveCount = try await store.count(matching: "album:\"Anthology 0042\"")
@@ -369,6 +375,11 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         )
         XCTAssertEqual(selectiveDesc.count, 10)
         XCTAssertGreaterThan(selectiveDesc[0].title, selectiveDesc[9].title)
+        let selectiveAnchors = try await store.alphabetIndexAnchors(
+            sort: TrackSortSpec(field: "title", ascending: false),
+            query: "album:\"Anthology 0042\""
+        )
+        XCTAssertFalse(selectiveAnchors.isEmpty, "Selective FTS <= broadQuerySortThreshold (200) must emit sorted anchors")
 
         // 6. Broad search matching ALL 2,400 rows ("Composition")
         let allCompCount = try await store.count(matching: "Composition")

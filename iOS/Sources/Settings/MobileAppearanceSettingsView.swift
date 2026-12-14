@@ -229,6 +229,60 @@ public struct MobileAppearanceSettingsView: View {
                     Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0)
                 }
             }
+            // Device Custom Fonts (Studio Pass · M12)
+            NavigationLink {
+                MobileCustomFontsEditorView()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Custom Fonts · Studio Pass")
+                        Text(look.customFonts.isCustom
+                             ? [look.customFonts.headings.familyName, look.customFonts.body.familyName, look.customFonts.technical.familyName]
+                                .compactMap { $0 }.joined(separator: " · ")
+                             : "System Defaults")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+            }
+            .frame(minHeight: 44)
+
+            // Parent Theme Overrides (Studio Pass · M12)
+            NavigationLink {
+                MobileThemeOverridesEditorView()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Parent Theme Overrides · Studio Pass")
+                        Text(look.themeOverrides.isEmpty
+                             ? "Inherits \(look.skin.shortName) defaults"
+                             : "Custom overrides on \(look.skin.shortName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+            }
+            .frame(minHeight: 44)
+
+            // Two-Line Player Metadata (Studio Pass · M12)
+            Picker("Player Metadata", selection: Binding(
+                get: { studio.value.metadataTemplate.preset },
+                set: { preset in
+                    studio.edit {
+                        $0.metadataTemplate = StudioTransportMetadataTemplate.forPreset(preset)
+                    }
+                }
+            )) {
+                Text("Standard").tag(StudioTransportTemplatePreset.standard)
+                Text("Audiophile · Studio Pass").tag(StudioTransportTemplatePreset.audiophile)
+                Text("Classical · Studio Pass").tag(StudioTransportTemplatePreset.classical)
+                Text("Minimal · Studio Pass").tag(StudioTransportTemplatePreset.minimal)
+            }
+
+            Toggle("Alphabet Index on Lists", isOn: studio.binding(\.showAlphabetIndex))
         }
     }
 
@@ -263,6 +317,8 @@ public struct MobileAppearanceSettingsView: View {
                     let mobile = try JSONDecoder().decode(MobileLayoutExtras.self, from: data)
                     studio.edit {
                         $0.timeline = layout.extensions.seekbarStyle
+                        $0.metadataTemplate = layout.extensions.transportMetadata
+                        $0.showAlphabetIndex = layout.extensions.showAlphabetIndex
                         $0.listening.iPadDockHeight = layout.extensions.transportHeight
                         if let extra = mobile.mobile {
                             $0.listening.mobileStage = extra.stage
@@ -287,7 +343,14 @@ public struct MobileAppearanceSettingsView: View {
             if theme {
                 document = StudioFile(data: try StudioThemeDocument(name: look.skin.shortName, appearance: look).encodeValidated(), type: .studioTheme)
             } else {
-                let workspace = StudioWorkspaceExtensions(transportHeight: settings.listening.iPadDockHeight, seekbarStyle: settings.timeline)
+                let workspace = StudioWorkspaceExtensions(
+                    transportHeight: settings.listening.iPadDockHeight,
+                    transportMetadata: settings.metadataTemplate,
+                    seekbarStyle: settings.timeline,
+                    browserPresentation: settings.iPadThumbnailFacets ? .thumbnails : .text,
+                    thumbnailSize: settings.iPadThumbnailSize,
+                    showAlphabetIndex: settings.showAlphabetIndex
+                )
                 let layout = StudioLayoutDocument(name: "SonoKeep", layout: .init(name: "Mobile", studioExtensions: workspace))
                 let data = try layout.encodeValidated()
                 var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
@@ -342,4 +405,253 @@ private struct StudioFile: FileDocument {
         type = configuration.contentType
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+// MARK: - Device Custom Fonts Editor (M12 / A8)
+
+private struct MobileCustomFontsEditorView: View {
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
+    @State private var searchText = ""
+
+    private var fonts: StudioCustomFonts { studio.value.look.customFonts }
+
+    var body: some View {
+        Form {
+            Section("Preview") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("夜明けのパルス · Dawn Pulse")
+                        .font(palette.headingFont(.headline, baseSize: 17))
+                        .foregroundStyle(palette.primaryInk)
+                    Text("Haruka Tanaka · Neon Horizon")
+                        .font(palette.bodyFont(.subheadline, baseSize: 15))
+                        .foregroundStyle(palette.secondaryInk)
+                    Text("FLAC 24/96 · DR11 · 04:18")
+                        .font(palette.technicalFont(.caption, baseSize: 12))
+                        .foregroundStyle(palette.accentColor)
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section("Roles · Studio Pass") {
+                fontRoleLink(
+                    title: "Headings",
+                    spec: fonts.headings,
+                    monospacedOnly: false
+                ) { next in
+                    studio.edit { $0.look.customFonts.headings = next }
+                }
+
+                fontRoleLink(
+                    title: "Body & Lists",
+                    spec: fonts.body,
+                    monospacedOnly: false
+                ) { next in
+                    studio.edit { $0.look.customFonts.body = next }
+                }
+
+                fontRoleLink(
+                    title: "Technical Readouts",
+                    spec: fonts.technical,
+                    monospacedOnly: true
+                ) { next in
+                    studio.edit { $0.look.customFonts.technical = next }
+                }
+            }
+
+            if fonts.isCustom {
+                Section {
+                    Button("Reset Custom Fonts", role: .destructive) {
+                        studio.edit { $0.look.customFonts = .default }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Custom Fonts")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func fontRoleLink(
+        title: String,
+        spec: StudioFontRoleSpec,
+        monospacedOnly: Bool,
+        onChange: @escaping (StudioFontRoleSpec) -> Void
+    ) -> some View {
+        NavigationLink {
+            MobileFontFamilyPickerView(
+                roleTitle: title,
+                spec: spec,
+                monospacedOnly: monospacedOnly,
+                onChange: onChange
+            )
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(spec.familyName ?? "System Default")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(minHeight: 44)
+        }
+    }
+}
+
+private struct MobileFontFamilyPickerView: View {
+    let roleTitle: String
+    let spec: StudioFontRoleSpec
+    let monospacedOnly: Bool
+    let onChange: (StudioFontRoleSpec) -> Void
+
+    @State private var query = ""
+
+    private var families: [String] {
+        let base = monospacedOnly ? MobileFontCache.shared.monospacedFamilies : MobileFontCache.shared.allFamilies
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return base }
+        return base.filter { $0.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    var body: some View {
+        let supportedWeights = MobileFontCache.shared.supportedWeights(for: spec.familyName)
+        List {
+            Section("Weight") {
+                Picker("Weight", selection: Binding(
+                    get: { supportedWeights.contains(spec.weight) ? spec.weight : .regular },
+                    set: { w in
+                        var copy = spec
+                        copy.weight = w
+                        onChange(copy)
+                    }
+                )) {
+                    ForEach(supportedWeights) { w in
+                        Text(w.displayName).tag(w)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section(monospacedOnly ? "Monospaced Families" : "Installed Families") {
+                Button {
+                    var copy = spec
+                    copy.familyName = nil
+                    onChange(copy)
+                } label: {
+                    HStack {
+                        Text("System Default")
+                        Spacer()
+                        if spec.familyName == nil {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+
+                ForEach(families, id: \.self) { family in
+                    Button {
+                        var copy = spec
+                        copy.familyName = family
+                        let weights = MobileFontCache.shared.supportedWeights(for: family)
+                        if !weights.contains(copy.weight) {
+                            copy.weight = weights.first ?? .regular
+                        }
+                        onChange(copy)
+                    } label: {
+                        HStack {
+                            Text(family)
+                                .font(.custom(family, size: 16, relativeTo: .body))
+                            Spacer()
+                            if spec.familyName == family {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+        }
+        .searchable(text: $query, prompt: "Search fonts")
+        .navigationTitle(roleTitle)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Parent Theme Overrides Editor (M12 / A8)
+
+private struct MobileThemeOverridesEditorView: View {
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
+    @State private var editingDark = true
+
+    private var overrides: StudioThemeInheritanceOverrides { studio.value.look.themeOverrides }
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Inherits \(studio.value.look.skin.displayName). Override individual tokens for Light or Dark mode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Picker("Appearance", selection: $editingDark) {
+                    Text("Light").tag(false)
+                    Text("Dark").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if palette.studio.overridesAdjustedForReadability {
+                    Label("Adjusted for readability", systemImage: "checkmark.shield")
+                        .font(.caption)
+                        .foregroundStyle(palette.accentColor)
+                }
+            }
+
+            Section("Color Tokens · Studio Pass") {
+                overridePicker("Canvas", keyPath: editingDark ? \.dark.canvasHex : \.light.canvasHex, fallback: palette.canvasBackground)
+                overridePicker("Surface", keyPath: editingDark ? \.dark.surfaceHex : \.light.surfaceHex, fallback: palette.surfaceBackground)
+                overridePicker("Sidebar", keyPath: editingDark ? \.dark.sidebarHex : \.light.sidebarHex, fallback: palette.surfaceBackground)
+                overridePicker("Accent", keyPath: editingDark ? \.dark.accentHex : \.light.accentHex, fallback: palette.accentButtonFill)
+            }
+
+            if !overrides.isEmpty {
+                Section {
+                    Button("Reset All Overrides", role: .destructive) {
+                        studio.edit { $0.look.themeOverrides = .empty }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Parent Theme Overrides")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func overridePicker(
+        _ label: String,
+        keyPath: WritableKeyPath<StudioThemeInheritanceOverrides, String?>,
+        fallback: Color
+    ) -> some View {
+        let currentHex = overrides[keyPath: keyPath]
+        return HStack {
+            ColorPicker(label, selection: Binding(
+                get: { currentHex.flatMap(StudioSRGB.init(hex:))?.color ?? fallback },
+                set: { next in
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                    if UIColor(next).getRed(&r, green: &g, blue: &b, alpha: &a) {
+                        let hex = StudioSRGB(red: r, green: g, blue: b).hexString
+                        studio.edit { $0.look.themeOverrides[keyPath: keyPath] = hex }
+                    }
+                }
+            ), supportsOpacity: false)
+            if currentHex != nil {
+                Button("Clear") {
+                    studio.edit { $0.look.themeOverrides[keyPath: keyPath] = nil }
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
+            }
+        }
+        .frame(minHeight: 44)
+    }
 }

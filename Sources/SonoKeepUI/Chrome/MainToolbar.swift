@@ -118,6 +118,10 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                 }
 
                 Toggle("Show Filter Bar", isOn: $appState.showFocusBar)
+                Toggle("Show Status Bar", isOn: Binding(
+                    get: { appState.studioWorkspace.showStatusBar },
+                    set: { show in appState.editWorkspace { $0.showStatusBar = show } }
+                ))
             } label: {
                 Label("View", systemImage: "rectangle.3.group")
             }
@@ -159,6 +163,71 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             }
             .help("Toggle Right Panel (⌥⌘I)")
             .accessibilityValue(isOn ? "On" : "Off")
+        }
+
+        // Studio Pass Quick Command Buttons (up to 4 pinned from shared SonoKeepCommandID catalog; defaults to 0)
+        ToolbarItem(id: "quick-cmd-1", placement: .primaryAction) { quickCommandToolbarSlot(0) }
+        ToolbarItem(id: "quick-cmd-2", placement: .primaryAction) { quickCommandToolbarSlot(1) }
+        ToolbarItem(id: "quick-cmd-3", placement: .primaryAction) { quickCommandToolbarSlot(2) }
+        ToolbarItem(id: "quick-cmd-4", placement: .primaryAction) { quickCommandToolbarSlot(3) }
+    }
+
+    @ViewBuilder
+    private func quickCommandToolbarSlot(_ index: Int) -> some View {
+        let pinned = appState.studioWorkspace.pinnedToolbarCommands
+        if pinned.indices.contains(index) {
+            let cmd = pinned[index]
+            let active = isCommandActive(cmd)
+            let enabled = isCommandEnabled(cmd)
+            Button {
+                appState.performCommand(cmd)
+            } label: {
+                Label(cmd.shortTitle, systemImage: cmd.systemImage)
+                    .symbolVariant(active ? .fill : .none)
+                    .foregroundStyle(
+                        !enabled
+                            ? palette.tertiaryInk
+                            : (active ? palette.accentText : palette.secondaryInk)
+                    )
+            }
+            .disabled(!enabled)
+            .help(cmd.title)
+            .accessibilityLabel(cmd.title)
+            .accessibilityValue(isToggleCommand(cmd) ? (active ? "On" : "Off") : "")
+        }
+    }
+
+    private func isToggleCommand(_ cmd: SonoKeepCommandID) -> Bool {
+        switch cmd {
+        case .toggleTheaterMode, .toggleAutoDJ, .stopAfterCurrent, .toggleEqualizer,
+             .toggleStatusBar, .toggleFocusNowPlaying, .cycleReplayGain:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func isCommandEnabled(_ cmd: SonoKeepCommandID) -> Bool {
+        switch cmd {
+        case .revealCurrentTrack:
+            return appState.currentTrack != nil
+        case .stopAfterCurrent:
+            return appState.currentTrack != nil
+        default:
+            return true
+        }
+    }
+
+    private func isCommandActive(_ cmd: SonoKeepCommandID) -> Bool {
+        switch cmd {
+        case .toggleTheaterMode: return appState.theaterPresented || appState.destination == .theater
+        case .toggleAutoDJ: return appState.isAutoDJActive
+        case .stopAfterCurrent: return appState.stopAfterCurrent
+        case .toggleEqualizer: return appState.isEQEnabled
+        case .toggleStatusBar: return appState.studioWorkspace.showStatusBar
+        case .toggleFocusNowPlaying: return appState.isInNowPlaying
+        case .cycleReplayGain: return appState.preferences.replayGain.mode != .off
+        default: return false
         }
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -184,5 +185,768 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertNil(state.studioPreviewPatch)
         XCTAssertTrue(state.studioListening.miniPlayerAlwaysOnTop, "Independent free listening change must survive Keep Free Changes")
         XCTAssertNotEqual(state.activeLayout.id, originalLayoutID, "Starter copy semantics must be preserved rather than overwriting Songs")
+    }
+
+    func testWave1TabbedRightPanelLifecycleAndSingleInspectorInvariant() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        state.editWorkspace {
+            $0.rightPanelSlots = [
+                StudioRightPanelSlot(content: .inspector, source: .selection),
+                StudioRightPanelSlot(content: .upNext, source: .playing)
+            ]
+        }
+        // Adding a second Inspector into slot 1 must be blocked by the single-Inspector invariant
+        state.addRightPanelTab(slotIndex: 1, module: .inspector, source: .selection)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 1)
+
+        // Adding Live Lyrics to slot 1 succeeds and becomes active tab
+        state.addRightPanelTab(slotIndex: 1, module: .liveLyrics, source: .playing)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 2)
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots[1].isTabbed)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].content, .liveLyrics)
+
+        // Cycling tabs switches back to Up Next
+        state.cycleRightPanelTab(step: 1)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].content, .upNext)
+
+        // Cross-slot drag/move moves Live Lyrics from slot 1 to slot 0
+        let lyricsTabID = try! XCTUnwrap(state.studioWorkspace.rightPanelSlots[1].tabs.first(where: { $0.content == .liveLyrics })?.id)
+        state.moveRightPanelTab(fromSlot: 1, tabID: lyricsTabID, toSlot: 0)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.count, 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 1)
+
+        // Hide and reopen preserves multi-tab slots
+        let snapshot = state.studioWorkspace.rightPanelSlots
+        state.setRightPanelVisible(false)
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots.isEmpty)
+        state.setRightPanelVisible(true)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots, snapshot)
+    }
+
+    func testWave1EmbeddedTheaterTabLifecycleAndRevert() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+        let originTabID = state.activeTabID
+
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.toggleTheater()
+        XCTAssertFalse(state.theaterPresented)
+        XCTAssertEqual(state.destination, .theater)
+        XCTAssertEqual(state.tabs.count, 2)
+
+        // Closing embedded theater returns cleanly to the originating tab
+        state.closeEmbeddedTheater()
+        XCTAssertEqual(state.tabs.count, 1)
+        XCTAssertEqual(state.activeTabID, originTabID)
+        XCTAssertNotEqual(state.destination, .theater)
+
+        // Free user previewing workspaceTab Theater must stay in preview and close cleanly on revert
+        state.hasStudioPassEntitlement = false
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        XCTAssertTrue(state.studioLocked)
+        state.openEmbeddedTheaterTab()
+        XCTAssertEqual(state.destination, .theater)
+        state.revertStudioPreview()
+        XCTAssertNotEqual(state.destination, .theater)
+        XCTAssertNil(state.studioPreviewPatch)
+    }
+
+    func testWave1LockedPreviewRevertRestoresAllWave1Fields() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = false
+
+        let origWorkspace = state.studioWorkspace
+        let origAppearance = state.studioAppearance
+        let origListening = state.studioListening
+
+        state.editWorkspace {
+            $0.transportPlacement = .top
+            $0.showStatusBar = true
+            $0.browserPresentation = .thumbnails
+            $0.showAlphabetIndex = true
+            $0.pinnedToolbarCommands = [.toggleEqualizer, .toggleAutoDJ]
+        }
+        state.editLook {
+            $0.customFonts.headings.familyName = "Georgia"
+            $0.themeOverrides.light.canvasHex = "#F7EFE1"
+        }
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
+
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertEqual(state.studioWorkspace.transportPlacement, .top)
+        XCTAssertTrue(state.studioWorkspace.showStatusBar)
+
+        state.revertStudioPreview()
+        XCTAssertNil(state.studioPreviewPatch)
+        XCTAssertEqual(state.studioWorkspace, origWorkspace)
+        XCTAssertEqual(state.studioAppearance, origAppearance)
+        XCTAssertEqual(state.studioListening, origListening)
+    }
+
+    // MARK: - Wave 1 Remediation Evidence Tests (H1, H2, H3, H4, H6, H9, M8, M9)
+
+    func testWave1BackgroundTheaterPreviewCannotEscapeRevertUndoOrEntitlementLoss() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = false
+
+        // H1 sequence 1: Open locked Theater preview -> switch back to All Tracks -> Revert -> Theater tab MUST be gone!
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.openEmbeddedTheaterTab()
+        XCTAssertEqual(state.destination, .theater)
+        XCTAssertEqual(state.tabs.filter { $0.destination == .theater }.count, 1)
+
+        // Switch away to original All Tracks tab so Theater becomes a BACKGROUND tab
+        if let firstTab = state.tabs.first(where: { $0.destination != .theater }) {
+            state.selectTab(id: firstTab.id)
+        }
+        XCTAssertNotEqual(state.destination, .theater)
+
+        // Revert must clean up the background Theater tab too!
+        state.revertStudioPreview()
+        XCTAssertTrue(state.tabs.allSatisfy { $0.destination != .theater }, "Background preview Theater tab must be removed on Revert")
+        XCTAssertFalse(state.canAccessTheater)
+
+        // H1 sequence 2: Undo removes preview-created Theater tab
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.openEmbeddedTheaterTab()
+        XCTAssertEqual(state.tabs.filter { $0.destination == .theater }.count, 1)
+        state.undoStudio()
+        XCTAssertTrue(state.tabs.allSatisfy { $0.destination != .theater }, "Undo must remove preview-created Theater tab")
+
+        // H1 sequence 3: Entitlement loss revokes licensed embedded Theater tab immediately
+        state.hasStudioPassEntitlement = true
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.openEmbeddedTheaterTab()
+        XCTAssertEqual(state.destination, .theater)
+        state.hasStudioPassEntitlement = false
+        XCTAssertNotEqual(state.destination, .theater)
+        XCTAssertTrue(state.tabs.allSatisfy { $0.destination != .theater }, "Entitlement loss must close embedded Theater tabs")
+    }
+
+    func testWave1EntitlementLossFreeEditRestorationPreservesDormantPremium() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        // Configure premium settings across Look, Workspace, and Listening
+        state.editLook {
+            $0.skin = .obsidian
+            $0.scheme = .dark
+            $0.accentSource = .preset(.amber)
+            $0.customFonts = StudioCustomFonts(
+                headings: StudioFontRoleSpec(familyName: "Georgia", weight: .semibold),
+                body: StudioFontRoleSpec(familyName: "Helvetica Neue", weight: .regular),
+                technical: StudioFontRoleSpec(familyName: "Menlo", weight: .regular)
+            )
+            $0.themeOverrides = StudioThemeInheritanceOverrides(
+                dark: StudioThemeColorOverrideSet(canvasHex: "#101215")
+            )
+        }
+        state.editWorkspace {
+            $0.transportPlacement = .top
+            $0.showStatusBar = true
+            $0.showAlphabetIndex = true
+            $0.rightPanelSlots = [
+                StudioRightPanelSlot(tabs: [
+                    StudioRightPanelTab(content: .trackInfo, source: .selection),
+                    StudioRightPanelTab(content: .liveLyrics, source: .playing)
+                ]),
+                StudioRightPanelSlot(content: .upNext, source: .playing)
+            ]
+        }
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
+
+        // Lose entitlement -> effective UI falls back to free
+        state.hasStudioPassEntitlement = false
+        XCTAssertEqual(state.studioAppearance.skin, .studio)
+        XCTAssertEqual(state.studioWorkspace.transportPlacement, .bottom)
+        XCTAssertFalse(state.studioWorkspace.showStatusBar)
+
+        // Make free edits while unentitled
+        state.editLook { $0.accentSource = .preset(.vermilion) }
+        state.togglePin() // Free listening setting
+
+        // Restore entitlement -> ALL dormant premium settings MUST return intact alongside the free edits!
+        state.hasStudioPassEntitlement = true
+        XCTAssertEqual(state.studioAppearance.skin, .obsidian)
+        XCTAssertEqual(state.studioAppearance.customFonts.headings.familyName, "Georgia")
+        XCTAssertEqual(state.studioAppearance.themeOverrides.dark.canvasHex, "#101215")
+        XCTAssertEqual(state.studioWorkspace.transportPlacement, .top)
+        XCTAssertTrue(state.studioWorkspace.showStatusBar)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.count, 2)
+        XCTAssertEqual(state.studioListening.theaterPresentation, .workspaceTab)
+        XCTAssertEqual(state.studioListening.miniPlayerDock, .topEdge)
+        XCTAssertTrue(state.studioListening.miniPlayerAlwaysOnTop)
+    }
+
+    func testWave1EntitlementRevocationClearsHybridCenterAndPreservesDormantSlotsOnHideReopen() {
+        // H2: Entitlement revocation MUST enforce free fallback on studioCenterOverride (.albumTracks)
+        // AND hiding/reopening the right panel while unentitled MUST NOT overwrite dormant multi-slot/tabbed slots.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        state.editWorkspace {
+            $0.viewMode = .albumTracks
+            $0.rightPanelSlots = [
+                StudioRightPanelSlot(tabs: [
+                    StudioRightPanelTab(content: .trackInfo, source: .selection),
+                    StudioRightPanelTab(content: .liveLyrics, source: .playing)
+                ]),
+                StudioRightPanelSlot(tabs: [
+                    StudioRightPanelTab(content: .upNext, source: .playing),
+                    StudioRightPanelTab(content: .inspector, source: .selection)
+                ])
+            ]
+        }
+        // Also simulate explicit studioCenterOverride = .albumTracks (as set via Layout picker)
+        state.studioCenterOverride = .albumTracks
+        XCTAssertEqual(state.studioCenterMode, .albumTracks)
+
+        // Revoke entitlement -> hybrid center override must immediately fall back to .tracks!
+        state.hasStudioPassEntitlement = false
+        state.reconcileEntitlementTheaterAccess()
+        XCTAssertEqual(state.studioCenterMode, .tracks, "Revoking entitlement must clear/fallback paid .albumTracks center override")
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1)
+
+        // Hide right panel, reopen it, and switch free mode while unentitled
+        state.setRightPanelVisible(false)
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots.isEmpty, "Hiding right panel while unentitled must hide the panel")
+        state.setRightPanelVisible(true)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1, "Reopening while unentitled must show 1 free panel")
+        state.setRightPanel(.queue)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.first?.activeTab.content, .upNext)
+
+        // Restore entitlement -> dormant 2-slot tabbed arrangement MUST come back completely intact!
+        state.hasStudioPassEntitlement = true
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2, "Hide/reopen while unentitled must never erase dormant 2-slot arrangement")
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.count, 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 2)
+    }
+
+    func testWave1TabbedLayoutExportImportPreviewSaveAsCopyReloadRoundTrip() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        let slot0Tabs = [
+            StudioRightPanelTab(content: .trackInfo, source: .selection),
+            StudioRightPanelTab(content: .artwork, source: .playing),
+            StudioRightPanelTab(content: .liveLyrics, source: .playing)
+        ]
+        let slot1Tabs = [
+            StudioRightPanelTab(content: .upNext, source: .playing),
+            StudioRightPanelTab(content: .inspector, source: .selection)
+        ]
+        let ext = StudioWorkspaceExtensions(
+            rightPanelSlots: [
+                StudioRightPanelSlot(tabs: slot0Tabs, activeTabID: slot0Tabs[1].id),
+                StudioRightPanelSlot(tabs: slot1Tabs, activeTabID: slot1Tabs[1].id)
+            ],
+            transportPlacement: .top,
+            showStatusBar: true
+        )
+        let exported = try StudioLayoutDocument(
+            name: "Imported Five Tabs",
+            layout: WorkspaceLayout(name: "Imported Five Tabs", studioExtensions: ext)
+        ).encodeValidated()
+
+        // Import into draft -> preview -> Save as Copy -> verify all 5 tabs survive intact!
+        let draft = try CustomisationStudioView.makeImportedLayoutDraft(from: exported, currentState: state)
+        state.editStudio(draft, preview: true)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.count, 3)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].activeTabID, slot0Tabs[1].id)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].activeTabID, slot1Tabs[1].id)
+
+        state.commitStudioPreview()
+        let reloaded = state.activeLayout.effectiveStudioExtensions.rightPanelSlots
+        XCTAssertEqual(reloaded.count, 2)
+        XCTAssertEqual(reloaded[0].tabs.count, 3)
+        XCTAssertEqual(reloaded[1].tabs.count, 2)
+        XCTAssertEqual(reloaded[0].activeTabID, slot0Tabs[1].id)
+        XCTAssertEqual(reloaded[1].activeTabID, slot1Tabs[1].id)
+    }
+
+    func testWave1SingleInspectorInvariantAndDirtyDraftSurvivalAcrossRelocationAndSwap() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        let track = Track(filePath: "/draft/song.flac", format: .flac, durationSeconds: 200, title: "Original Title", artists: ["Original Artist"], album: "Original Album")
+        state.allTracks = [track]
+        state.tracksByID = [track.id: track]
+        state.selectedTrackIDs = [track.id]
+
+        // Slot 0 has Inspector as an INACTIVE second tab; Slot 1 trying to add Inspector MUST still be blocked!
+        let infoTab = StudioRightPanelTab(content: .trackInfo, source: .selection)
+        let inspectorTab = StudioRightPanelTab(content: .inspector, source: .selection)
+        state.editWorkspace {
+            $0.rightPanelSlots = [
+                StudioRightPanelSlot(tabs: [infoTab, inspectorTab], activeTabID: infoTab.id),
+                StudioRightPanelSlot(content: .upNext, source: .playing)
+            ]
+        }
+        state.addRightPanelTab(slotIndex: 1, module: .inspector, source: .selection)
+        let totalInspectors = state.studioWorkspace.rightPanelSlots
+            .flatMap(\.tabs)
+            .filter { $0.content == .inspector }
+            .count
+        XCTAssertEqual(totalInspectors, 1, "Single-Inspector invariant must hold even when existing Inspector is an inactive tab")
+
+        // H4: Populate a REAL dirty Inspector draft snapshot in the shared coordinator,
+        // switch tabs, move Inspector from Slot 0 -> Slot 1, and swap panes -> edited value MUST survive intact!
+        let snapshot = InspectorTagsDraftSnapshot(
+            heldTracks: [track],
+            dirtyFields: ["title"],
+            mixedFields: [],
+            addedMultiValues: [:],
+            removedMultiValues: [:],
+            replacedMultiFields: [],
+            title: "Relocated Symphony",
+            album: track.album,
+            trackNumber: "",
+            trackTotal: "",
+            discNumber: "",
+            discTotal: "",
+            year: "",
+            originalYear: "",
+            releaseDate: "",
+            grouping: "",
+            comment: "",
+            recordLabel: "",
+            catalogNumber: "",
+            bpm: "",
+            musicalKey: "",
+            isCompilation: false,
+            isGapless: false,
+            artists: track.artists,
+            albumArtists: track.albumArtists,
+            genres: track.genres,
+            composers: [],
+            conductors: [],
+            performers: [],
+            moods: [],
+            work: "",
+            movement: "",
+            movementNumber: "",
+            movementTotal: "",
+            orchestra: "",
+            sortTitle: "",
+            sortArtist: "",
+            sortAlbum: "",
+            sortAlbumArtist: "",
+            sortComposer: "",
+            rating: 0,
+            isLoved: false,
+            customRows: [],
+            removedCustomKeys: []
+        )
+        state.inspectorTagsDraftCoordinator.savedSnapshot = snapshot
+        state.hasUnsavedInspectorChanges = true
+
+        var discardPrompted = false
+        state.inspectorUnsavedTransitionHandler = { action in
+            discardPrompted = true
+            action()
+        }
+        state.selectRightPanelTab(slotIndex: 0, tabID: inspectorTab.id)
+        XCTAssertFalse(discardPrompted, "Switching to Inspector tab must not trigger unsaved-changes guard")
+        state.selectRightPanelTab(slotIndex: 0, tabID: infoTab.id)
+        XCTAssertFalse(discardPrompted, "Switching away from Inspector tab while Inspector stays mounted must not trigger discard prompt")
+
+        // Move Inspector across panes from Slot 0 -> Slot 1, then swap panes!
+        state.moveRightPanelTab(fromSlot: 0, tabID: inspectorTab.id, toSlot: 1, insertIndex: 1)
+        XCTAssertFalse(discardPrompted, "Moving Inspector across panes must preserve draft without discard prompt")
+        XCTAssertEqual(state.inspectorTagsDraftCoordinator.savedSnapshot?.title, "Relocated Symphony")
+        XCTAssertEqual(state.inspectorTagsDraftCoordinator.savedSnapshot?.dirtyFields, ["title"])
+
+        state.editWorkspace { $0.rightPanelSlots.swapAt(0, 1) }
+        XCTAssertFalse(discardPrompted, "Swapping panes must preserve Inspector draft without discard prompt")
+        XCTAssertEqual(state.inspectorTagsDraftCoordinator.savedSnapshot?.title, "Relocated Symphony")
+
+        // Verify the preserved draft commits the exact edited title ("Relocated Symphony")
+        let payload = try XCTUnwrap(state.inspectorTagsDraftCoordinator.savedSnapshot?.buildCommitPayload(tracksByID: state.tracksByID))
+        XCTAssertEqual(payload.tracks.first?.title, "Relocated Symphony")
+
+        // Removing Inspector completely from all slots MUST trigger the unsaved-changes guard!
+        let inspectorSlot = try XCTUnwrap(state.studioWorkspace.rightPanelSlots.firstIndex { $0.tabs.contains { $0.id == inspectorTab.id } })
+        state.removeRightPanelTab(slotIndex: inspectorSlot, tabID: inspectorTab.id)
+        XCTAssertTrue(discardPrompted, "Removing the last Inspector tab must invoke the unsaved-changes guard")
+    }
+
+    func testWave1RightPanelTabForwardAndBackwardDragInsertionIndex() {
+        // M2: Dragging tab 0 forward onto leading insertion indicator of tab 2 MUST land BEFORE tab 2 ([B, A, C]),
+        // matching the rendered leading insertion line!
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = true
+
+        let tabA = StudioRightPanelTab(content: .trackInfo, source: .selection)
+        let tabB = StudioRightPanelTab(content: .artwork, source: .playing)
+        let tabC = StudioRightPanelTab(content: .liveLyrics, source: .playing)
+        state.editWorkspace {
+            $0.rightPanelSlots = [StudioRightPanelSlot(tabs: [tabA, tabB, tabC], activeTabID: tabA.id)]
+        }
+
+        // Forward move: drag A (index 0) onto leading edge of C (index 2) -> [B, A, C]
+        state.moveRightPanelTab(fromSlot: 0, tabID: tabA.id, toSlot: 0, insertIndex: 2)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.map(\.id), [tabB.id, tabA.id, tabC.id])
+
+        // Backward move: drag C (index 2) onto leading edge of B (index 0) -> [C, B, A]
+        state.moveRightPanelTab(fromSlot: 0, tabID: tabC.id, toSlot: 0, insertIndex: 0)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.map(\.id), [tabC.id, tabB.id, tabA.id])
+    }
+
+    func testWave1StatusBarStatsRespectsEveryScopeInRegularAndVirtualizedModes() async throws {
+        // H7: Status Bar statistics MUST reflect the exact active scope (selection, source, manual playlist,
+        // Column Browser facet, Focus Bar filter, combined search) and NEVER fall back to whole-library totals.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.bootstrap()
+        state.hasStudioPassEntitlement = true
+        state.editWorkspace { $0.showStatusBar = true }
+
+        let srcA = LibrarySource(name: "Source A", rootPath: "/srcA", isOnline: true, managementMode: .nonDestructive)
+        let srcB = LibrarySource(name: "Source B", rootPath: "/srcB", isOnline: true, managementMode: .nonDestructive)
+        try await state.database.upsertSource(srcA)
+        try await state.database.upsertSource(srcB)
+        state.sources = [srcA, srcB]
+
+        let t1 = Track(sourceID: srcA.id, filePath: "/srcA/1.flac", fileSize: 10_000_000, format: .flac, durationSeconds: 100, title: "Alpha Jazz", artists: ["Miles"], album: "Blue", genres: ["Jazz"])
+        let t2 = Track(sourceID: srcA.id, filePath: "/srcA/2.mp3", fileSize: 4_000_000, format: .mp3, durationSeconds: 200, title: "Beta Jazz", artists: ["Miles"], album: "Blue", genres: ["Jazz"])
+        let t3 = Track(sourceID: srcB.id, filePath: "/srcB/3.flac", fileSize: 15_000_000, format: .flac, durationSeconds: 300, title: "Gamma Classical", artists: ["Bach"], album: "Goldberg", genres: ["Classical"])
+        let t4 = Track(sourceID: srcB.id, filePath: "/srcB/4.flac", fileSize: 20_000_000, format: .flac, durationSeconds: 400, title: "Delta Rock", artists: ["Queen"], album: "Night", genres: ["Rock"])
+        try await state.database.upsertTracks([t1, t2, t3, t4])
+
+        let playlist = ManualPlaylist(name: "Two Picks", trackIDs: [t1.id, t3.id])
+        try await state.database.upsertManualPlaylist(playlist)
+        state.manualPlaylists = [playlist]
+
+        // Force virtualized mode with low threshold (2) so virtualized branches & non-virtualized fallbacks BOTH execute!
+        state.virtualizationThreshold = 2
+        await state.reloadTracksFromDatabase()
+        func waitStats(expectedCount: Int, expectedBytes: Int64) async {
+            for _ in 0..<60 {
+                if state.statusBarStats.count == expectedCount && state.statusBarStats.totalBytes == expectedBytes { return }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+
+        // 1. Whole library scope (4 tracks)
+        state.destination = .allTracks
+        state.selectedTrackIDs = []
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 4, expectedBytes: 49_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 4)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 49_000_000)
+
+        // 2. Selection scope (2 selected tracks -> 14 MB, 300s)
+        state.selectedTrackIDs = [t1.id, t2.id]
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 2, expectedBytes: 14_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 2)
+        XCTAssertEqual(state.statusBarStats.scope, .selection)
+        XCTAssertEqual(state.statusBarStats.durationSeconds, 300, accuracy: 0.1)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 14_000_000)
+        state.selectedTrackIDs = []
+
+        // 3. Source scope (srcB -> 2 tracks: t3 + t4 = 35 MB)
+        state.destination = .source(srcB.id)
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 2, expectedBytes: 35_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 2)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 35_000_000)
+
+        // 4. Manual playlist scope (t1 + t3 -> 2 tracks, 25 MB)
+        state.destination = .manualPlaylist(playlist.id)
+        try? await Task.sleep(for: .milliseconds(80))
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 2, expectedBytes: 25_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 2)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 25_000_000)
+
+        // 5. Column Browser facet filter in virtualized mode (genre = Jazz -> 2 tracks, 14 MB, NOT 4!)
+        state.destination = .allTracks
+        state.showColumnBrowser = true
+        state.columnBrowserSelections = [.genre: ["Jazz"]]
+        try? await Task.sleep(for: .milliseconds(120))
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 2, expectedBytes: 14_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 2)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 14_000_000)
+
+        // 6. Focus Bar lossless filter combined with Jazz facet -> ONLY t1 (1 track, 10 MB!)
+        state.focusFilter.onlyLossless = true
+        try? await Task.sleep(for: .milliseconds(120))
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 1, expectedBytes: 10_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 1)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 10_000_000)
+
+        // 7. Combined search query ("Alpha") + facet -> still 1 track (t1)
+        state.searchQuery = "Alpha"
+        try? await Task.sleep(for: .milliseconds(120))
+        state.refreshStatusBarStats()
+        await waitStats(expectedCount: 1, expectedBytes: 10_000_000)
+        XCTAssertEqual(state.statusBarStats.count, 1)
+        XCTAssertEqual(state.statusBarStats.totalBytes, 10_000_000)
+    }
+
+    func testWave1ColdGroupedLibraryDisablesVirtualizationAndAlignsAnchors() async throws {
+        // M8: Cold virtualized library with groupByField set MUST disable supportsVirtualizedTableForCurrentDestination
+        // so AppState and TrackTableView agree and hydrate tracks instead of showing an empty grouped table.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.bootstrap()
+        state.virtualizationThreshold = 3
+        let tracks = [
+            Track(filePath: "/grp/1.flac", format: .flac, durationSeconds: 120, title: "One", artists: ["A"], album: "Alpha"),
+            Track(filePath: "/grp/2.flac", format: .flac, durationSeconds: 120, title: "Two", artists: ["A"], album: "Alpha"),
+            Track(filePath: "/grp/3.flac", format: .flac, durationSeconds: 120, title: "Three", artists: ["Z"], album: "Zulu"),
+            Track(filePath: "/grp/4.flac", format: .flac, durationSeconds: 120, title: "Four", artists: ["Z"], album: "Zulu")
+        ]
+        try await state.database.upsertTracks(tracks)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.supportsVirtualizedTableForCurrentDestination)
+
+        state.setGroupByField("album")
+        XCTAssertFalse(state.supportsVirtualizedTableForCurrentDestination, "Grouping must disable virtualized table path in AppState to match TrackTableView")
+        for _ in 0..<40 {
+            if state.displayedTracks.count == 4 { break }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(state.displayedTracks.count, 4, "Cold grouped library must hydrate displayedTracks")
+        let anchors = TrackTableView.inMemoryAlphabetAnchors(tracks: state.displayedTracks, sortField: "album", groupByField: "album")
+        XCTAssertEqual(anchors.map(\.letter), ["A", "Z"])
+        XCTAssertEqual(anchors.map(\.firstRowIndex), [0, 3])
+    }
+
+    func testWave1MiniPlayerDockUndockPreservesFloatingFrameWithRealTitledPanel() {
+        // M10: Real titled NSPanel dock/undock cycle MUST convert through contentRect/frameRect consistently
+        // with zero titlebar height drift across repeated cycles.
+        let panel = NSPanel(
+            contentRect: NSRect(x: 200, y: 300, width: 320, height: 224),
+            styleMask: [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Mini Player"
+        let minContent = NSSize(width: 320, height: 224)
+        let maxContent = NSSize(width: 320, height: 544)
+        let visible = NSRect(x: 0, y: 0, width: 1440, height: 875)
+
+        let initialOuter = panel.frame
+        let initialContent = panel.contentRect(forFrameRect: initialOuter)
+        XCTAssertGreaterThan(initialOuter.height, initialContent.height, "Titled panel must include nonzero titlebar chrome")
+
+        var currentOuter = initialOuter
+        for cycle in 1...3 {
+            let restored = FloatingMiniPlayerController.restoredFloatingFrame(
+                savedOuterFrame: currentOuter,
+                for: panel,
+                minContentSize: minContent,
+                maxContentSize: maxContent,
+                visibleScreenFrame: visible
+            )
+            XCTAssertEqual(restored.origin.x, initialOuter.origin.x, accuracy: 0.5, "X drifted on cycle \(cycle)")
+            XCTAssertEqual(restored.origin.y, initialOuter.origin.y, accuracy: 0.5, "Y drifted on cycle \(cycle)")
+            XCTAssertEqual(restored.width, initialOuter.width, accuracy: 0.5, "Width drifted on cycle \(cycle)")
+            XCTAssertEqual(restored.height, initialOuter.height, accuracy: 0.5, "Titlebar height drifted on cycle \(cycle)")
+            let restoredContent = panel.contentRect(forFrameRect: restored)
+            XCTAssertEqual(restoredContent.height, initialContent.height, accuracy: 0.5, "Content height drifted on cycle \(cycle)")
+            currentOuter = restored
+        }
+    }
+
+    func testWave1NativeToolbarAllowsCustomizationAndOverflowsWhenNarrow() async throws {
+        // Native NSToolbar evidence: allowsUserCustomization == true and narrow width with .iconAndLabel overflows cleanly.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        state.preferences.hasCompletedOnboarding = true
+        state.hasStudioPassEntitlement = true
+        state.editWorkspace {
+            $0 = StudioWorkspaceExtensions(
+                pinnedToolbarCommands: [.toggleAutoDJ, .toggleEqualizer, .cycleReplayGain, .toggleTheaterMode]
+            )
+        }
+        let root = MainWindowView()
+            .environmentObject(state)
+            .environment(\.skPalette, SKTokens.palette(for: .studio, accent: .system))
+            .frame(width: 720, height: 600)
+        let host = NSHostingView(rootView: root)
+        host.frame = NSRect(origin: .zero, size: NSSize(width: 720, height: 600))
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        window.layoutIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+
+        let toolbar = try XCTUnwrap(window.toolbar, "MainWindowView must attach a native NSToolbar")
+        XCTAssertTrue(toolbar.allowsUserCustomization, "Main NSToolbar must support native macOS toolbar customization")
+        toolbar.displayMode = .iconAndLabel
+        window.setContentSize(NSSize(width: 640, height: 600))
+        window.layoutIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        let totalItems = toolbar.items.count
+        let visibleItems = toolbar.visibleItems?.count ?? totalItems
+        XCTAssertGreaterThanOrEqual(totalItems, 4, "Toolbar must register customizable and pinned items")
+        XCTAssertLessThan(visibleItems, totalItems, "Narrow toolbar with icon+label mode must overflow trailing items into macOS overflow menu")
+    }
+
+    func testWave1TheaterDoesNotHydrateVirtualizedLibrary() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(
+            appDataDirectory: dir,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.bootstrap()
+        state.virtualizationThreshold = 100
+        var tracks: [Track] = []
+        tracks.reserveCapacity(250)
+        for i in 0..<250 {
+            tracks.append(Track(filePath: "/virt/\(i).flac", format: .flac, durationSeconds: 180, title: "Track \(i)", artists: ["Artist \(i % 10)"], album: "Album \(i % 5)"))
+        }
+        try await state.database.upsertTracks(tracks)
+        await state.reloadTracksFromDatabase()
+        for _ in 0..<40 {
+            if state.virtualizedRowCount == 250 { break }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.allTracks.isEmpty)
+
+        state.hasStudioPassEntitlement = true
+        state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
+        state.openEmbeddedTheaterTab()
+        try? await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(state.destination, .theater)
+        XCTAssertTrue(state.allTracks.isEmpty, "Opening Theater from a cold virtualized library must never trigger full-library hydration")
+        XCTAssertTrue(state.tracksByID.isEmpty, "Opening Theater from a cold virtualized library must never build tracksByID")
+    }
+
+    func testWave1AlphabetRailExactHitTestingAndGroupedTableAnchors() {
+        // Sparse 3-letter index on a 600 pt tall rail must map each rendered slot's center 1:1
+        let geom = AlphabetIndexRail.slotGeometry(railHeight: 600, displayedSlotCount: 3)
+        for idx in 0..<3 {
+            let centerY = geom.stackTopY + (CGFloat(idx) + 0.5) * geom.slotHeight
+            let resolved = AlphabetIndexRail.resolvedAnchorIndex(
+                forLocationY: centerY,
+                railHeight: 600,
+                anchorCount: 3,
+                displayedSlotCount: 3
+            )
+            XCTAssertEqual(resolved, idx, "Sparse slot \(idx) at Y=\(centerY) must hit index \(idx)")
+        }
+
+        // H9: Condensed 27-letter index in 200 pt height must:
+        // 1. Expose all 27 letters with zero drops
+        // 2. Map EVERY visible .anchor slot's exact rendered center Y 1:1 to that exact anchor (# -> 0, Z -> 26, zero drift!)
+        // 3. Interpolate within every .dot slot so EVERY hidden letter inside that dot is reachable by scrubbing!
+        let letters = ["#"] + (65...90).map { String(UnicodeScalar($0)!) }
+        let anchors = letters.enumerated().map { AlphabetIndexAnchor(letter: $1, firstRowIndex: $0 * 10) }
+        let slots = AlphabetIndexRail.displaySlots(for: anchors, maxVisible: 14)
+        let condensedGeom = AlphabetIndexRail.slotGeometry(railHeight: 200, displayedSlotCount: slots.count)
+        var coveredCount = 0
+        for (slotIdx, slot) in slots.enumerated() {
+            let slotTopY = condensedGeom.stackTopY + CGFloat(slotIdx) * condensedGeom.slotHeight
+            let centerY = slotTopY + condensedGeom.slotHeight * 0.5
+            switch slot {
+            case .anchor(let anchor):
+                coveredCount += 1
+                let resolved = AlphabetIndexRail.resolvedAnchorIndex(
+                    forLocationY: centerY,
+                    railHeight: 200,
+                    anchors: anchors,
+                    slots: slots
+                )
+                XCTAssertEqual(
+                    anchors[resolved].letter,
+                    anchor.letter,
+                    "Visible anchor slot '\(anchor.letter)' center Y=\(centerY) must hit '\(anchor.letter)' (got '\(anchors[resolved].letter)')"
+                )
+            case .dot(_, let hidden):
+                coveredCount += hidden.count
+                var hitHidden = Set<String>()
+                for step in 0..<(hidden.count * 4) {
+                    let frac = (CGFloat(step) + 0.5) / CGFloat(hidden.count * 4)
+                    let y = slotTopY + frac * condensedGeom.slotHeight
+                    let resolved = AlphabetIndexRail.resolvedAnchorIndex(
+                        forLocationY: y,
+                        railHeight: 200,
+                        anchors: anchors,
+                        slots: slots
+                    )
+                    hitHidden.insert(anchors[resolved].letter)
+                }
+                for h in hidden {
+                    XCTAssertTrue(hitHidden.contains(h.letter), "Scrubbing dot slot must reach hidden letter '\(h.letter)'")
+                }
+            }
+        }
+        XCTAssertEqual(coveredCount, anchors.count, "Condensed rail must preserve access to every single anchor with zero drops")
+
+        // Grouped TrackTableView anchors + effective sort values
+        let t1 = Track(filePath: "/g/1.flac", title: "The Beatles Song", artists: ["Alpha"], album: "Alpha Album", sortTitle: "Beatles Song")
+        let t2 = Track(filePath: "/g/2.flac", title: "Second Song", artists: ["Alpha"], album: "Alpha Album")
+        let t3 = Track(filePath: "/g/3.flac", title: "Zulu Song", artists: ["Zulu"], album: "Zulu Album")
+        let flatTitleAnchors = TrackTableView.inMemoryAlphabetAnchors(tracks: [t1, t2, t3], sortField: "title")
+        XCTAssertEqual(flatTitleAnchors.first?.letter, "B", "Effective sortTitle ('Beatles Song') must be used instead of displayTitle ('The Beatles Song')")
+
+        let groupedAlbumAnchors = TrackTableView.inMemoryAlphabetAnchors(tracks: [t1, t2, t3], sortField: "album", groupByField: "album")
+        XCTAssertEqual(groupedAlbumAnchors.map { $0.letter }, ["A", "Z"])
+        XCTAssertEqual(groupedAlbumAnchors[0].firstRowIndex, 0, "First group header sits at row 0")
+        XCTAssertEqual(groupedAlbumAnchors[1].firstRowIndex, 3, "Second group header sits after header 0 + 2 tracks = row 3")
+    }
+
+    func testWave1FontGuardrailsRejectProportionalTechnicalAndSizeRowHeight() {
+        let appearance = StudioAppearancePreferences(
+            skin: .paper,
+            scheme: .light,
+            accentSource: .preset(.vermilion),
+            customFonts: StudioCustomFonts(
+                headings: StudioFontRoleSpec(familyName: "Georgia", weight: .semibold),
+                body: StudioFontRoleSpec(familyName: "Helvetica Neue", weight: .regular),
+                technical: StudioFontRoleSpec(familyName: "Georgia", weight: .regular) // Deliberately proportional imported technical font
+            )
+        )
+        let palette = SKTokens.palette(appearance: appearance, dark: false)
+        let techNS = palette.technicalNSFont(size: 12)
+        XCTAssertNotEqual(techNS.familyName, "Georgia", "Proportional font must be rejected for technical readouts")
+        let rowHeight = palette.effectiveTableRowHeight(density: .compact, textSize: .large)
+        XCTAssertGreaterThanOrEqual(rowHeight, CGFloat(SKRowDensity.compact.tableRowHeight(for: .large)))
     }
 }

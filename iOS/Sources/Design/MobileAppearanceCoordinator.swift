@@ -19,6 +19,56 @@ struct MobileStudioSettings: Codable, Equatable {
     var shelf = StudioHomeShelfStyle.standard
     var smart = SmartShelfVisibility.automatic
     var meters = false
+    var metadataTemplate = StudioTransportMetadataTemplate.default
+    var showAlphabetIndex = true
+    var iPadThumbnailFacets = false
+    var iPadThumbnailSize = StudioThumbnailSize.medium
+
+    enum CodingKeys: String, CodingKey {
+        case look, listening, timeline, badges, shelf, smart, meters
+        case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize
+    }
+
+    init(
+        look: StudioAppearancePreferences = .default,
+        listening: StudioListeningPreferences = .default,
+        timeline: StudioSeekbarStyle = .classicBar,
+        badges: MobileBadges = MobileBadges(),
+        shelf: StudioHomeShelfStyle = .standard,
+        smart: SmartShelfVisibility = .automatic,
+        meters: Bool = false,
+        metadataTemplate: StudioTransportMetadataTemplate = .default,
+        showAlphabetIndex: Bool = true,
+        iPadThumbnailFacets: Bool = false,
+        iPadThumbnailSize: StudioThumbnailSize = .medium
+    ) {
+        self.look = look
+        self.listening = listening
+        self.timeline = timeline
+        self.badges = badges
+        self.shelf = shelf
+        self.smart = smart
+        self.meters = meters
+        self.metadataTemplate = metadataTemplate
+        self.showAlphabetIndex = showAlphabetIndex
+        self.iPadThumbnailFacets = iPadThumbnailFacets
+        self.iPadThumbnailSize = iPadThumbnailSize
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.look = try c.decodeIfPresent(StudioAppearancePreferences.self, forKey: .look) ?? .default
+        self.listening = try c.decodeIfPresent(StudioListeningPreferences.self, forKey: .listening) ?? .default
+        self.timeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .timeline) ?? .classicBar
+        self.badges = try c.decodeIfPresent(MobileBadges.self, forKey: .badges) ?? MobileBadges()
+        self.shelf = try c.decodeIfPresent(StudioHomeShelfStyle.self, forKey: .shelf) ?? .standard
+        self.smart = try c.decodeIfPresent(SmartShelfVisibility.self, forKey: .smart) ?? .automatic
+        self.meters = try c.decodeIfPresent(Bool.self, forKey: .meters) ?? false
+        self.metadataTemplate = try c.decodeIfPresent(StudioTransportMetadataTemplate.self, forKey: .metadataTemplate) ?? .default
+        self.showAlphabetIndex = try c.decodeIfPresent(Bool.self, forKey: .showAlphabetIndex) ?? true
+        self.iPadThumbnailFacets = try c.decodeIfPresent(Bool.self, forKey: .iPadThumbnailFacets) ?? false
+        self.iPadThumbnailSize = try c.decodeIfPresent(StudioThumbnailSize.self, forKey: .iPadThumbnailSize) ?? .medium
+    }
 
     static func migrated(_ prefs: CosmeticPreferences) -> Self {
         let theme = StudioSkinID.migrated(freeTheme: prefs.freeTheme, supporterTheme: prefs.supporterTheme)
@@ -37,21 +87,38 @@ struct MobileStudioSettings: Codable, Equatable {
         copy.badges = .init()
         copy.shelf = .standard
         copy.meters = false
+        copy.metadataTemplate = .default
+        copy.iPadThumbnailFacets = false
         return copy
     }
 
     var patch: StudioPreviewPatch {
-        StudioPreviewPatch(appearance: look, workspace: .init(seekbarStyle: timeline), listening: listening)
+        StudioPreviewPatch(
+            appearance: look,
+            workspace: .init(
+                transportMetadata: metadataTemplate,
+                seekbarStyle: timeline,
+                browserPresentation: iPadThumbnailFacets ? .thumbnails : .text,
+                thumbnailSize: iPadThumbnailSize,
+                showAlphabetIndex: showAlphabetIndex
+            ),
+            listening: listening
+        )
     }
 
     var requiresPass: Bool {
         let scope: StudioPlatformScope = UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
-        let iPadOnlyPaid = scope == .iPadOS && (listening.iPadSplitRatio != 0.46 || listening.iPadDockHeight.isStudioPass)
+        let iPadOnlyPaid = scope == .iPadOS && (
+            listening.iPadSplitRatio != 0.46
+            || listening.iPadDockHeight.isStudioPass
+            || iPadThumbnailFacets
+        )
         return !patch.paidFeaturesInPreview(for: scope).isEmpty
             || look.accentScope == .fullAtmosphere
             || timeline.isStudioPass
             || shelf.isStudioPass
             || iPadOnlyPaid
+            || metadataTemplate.isStudioPass
             || badges != MobileBadges()
             || meters
     }
@@ -117,7 +184,27 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 
     private func commit(_ next: MobileStudioSettings) {
-        saved = next
+        if owned {
+            saved = next
+        } else {
+            // H2 parity: merge only explicitly changed free fields into persisted settings so dormant
+            // Studio Pass customizations (skins, custom fonts, overrides, stages) survive entitlement loss.
+            var merged = saved
+            let baseFree = saved.free
+            let editedFree = next.free
+            merged.look = saved.look.mergingFreeChanges(from: editedFree.look, baselineFree: baseFree.look)
+            merged.listening = saved.listening.mergingFreeChanges(from: editedFree.listening, baselineFree: baseFree.listening)
+            if editedFree.timeline != baseFree.timeline, !editedFree.timeline.isStudioPass, !saved.timeline.isStudioPass {
+                merged.timeline = editedFree.timeline
+            }
+            if editedFree.smart != baseFree.smart {
+                merged.smart = editedFree.smart
+            }
+            if editedFree.showAlphabetIndex != baseFree.showAlphabetIndex {
+                merged.showAlphabetIndex = editedFree.showAlphabetIndex
+            }
+            saved = merged
+        }
         preview = nil
         previewLabel = nil
         draft = nil

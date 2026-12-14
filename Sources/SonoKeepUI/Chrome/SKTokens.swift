@@ -381,6 +381,107 @@ public enum SKTokens {
             return accent.opacity(0.42)
         }
 
+        public var resolvedCustomFonts: StudioCustomFonts {
+            resolved?.customFonts ?? .default
+        }
+
+        public var overridesAdjustedForReadability: Bool {
+            resolved?.overridesAdjustedForReadability ?? false
+        }
+
+        private static func swiftUIWeight(_ choice: StudioFontWeightChoice) -> Font.Weight {
+            switch choice {
+            case .regular: return .regular
+            case .medium: return .medium
+            case .semibold: return .semibold
+            case .bold: return .bold
+            }
+        }
+
+        private static func nsWeight(_ choice: StudioFontWeightChoice) -> NSFont.Weight {
+            switch choice {
+            case .regular: return .regular
+            case .medium: return .medium
+            case .semibold: return .semibold
+            case .bold: return .bold
+            }
+        }
+
+        private func customNSFont(
+            for spec: StudioFontRoleSpec,
+            size: CGFloat,
+            fallbackDesign: NSFontDescriptor.SystemDesign,
+            requireFixedPitch: Bool = false
+        ) -> NSFont {
+            StudioFontCache.shared.resolveNSFont(
+                familyName: spec.familyName,
+                weight: spec.weight,
+                size: size,
+                fallbackDesign: fallbackDesign,
+                requireFixedPitch: requireFixedPitch
+            )
+        }
+
+        public func headingFont(size: CGFloat) -> Font {
+            let spec = resolvedCustomFonts.headings
+            if let family = spec.familyName, !family.isEmpty,
+               StudioFontCache.shared.isFamilyAvailable(family) {
+                return Font.custom(family, size: size).weight(Self.swiftUIWeight(spec.weight))
+            }
+            let design: Font.Design = {
+                switch resolved?.typography ?? .system {
+                case .system: return .default
+                case .editorialSerif: return .serif
+                case .technicalMono: return .monospaced
+                case .rounded: return .rounded
+                }
+            }()
+            return Font.system(size: size, weight: Self.swiftUIWeight(spec.weight), design: design)
+        }
+
+        public func bodyFont(size: CGFloat) -> Font {
+            let spec = resolvedCustomFonts.body
+            if let family = spec.familyName, !family.isEmpty,
+               StudioFontCache.shared.isFamilyAvailable(family) {
+                return Font.custom(family, size: size).weight(Self.swiftUIWeight(spec.weight))
+            }
+            let design: Font.Design = (resolved?.typography == .technicalMono) ? .monospaced : .default
+            return Font.system(size: size, weight: Self.swiftUIWeight(spec.weight), design: design)
+        }
+
+        public func technicalFont(size: CGFloat) -> Font {
+            let spec = resolvedCustomFonts.technical
+            if let family = spec.familyName, !family.isEmpty,
+               StudioFontCache.shared.isFixedPitchFamily(family) {
+                return Font.custom(family, size: size).weight(Self.swiftUIWeight(spec.weight)).monospacedDigit()
+            }
+            return Font.system(size: size, weight: Self.swiftUIWeight(spec.weight), design: .monospaced).monospacedDigit()
+        }
+
+        public func bodyNSFont(size: CGFloat, bold: Bool = false) -> NSFont {
+            var spec = resolvedCustomFonts.body
+            if bold { spec.weight = .semibold }
+            let design: NSFontDescriptor.SystemDesign = (resolved?.typography == .technicalMono) ? .monospaced : .default
+            return customNSFont(for: spec, size: size, fallbackDesign: design, requireFixedPitch: false)
+        }
+
+        public func technicalNSFont(size: CGFloat) -> NSFont {
+            customNSFont(for: resolvedCustomFonts.technical, size: size, fallbackDesign: .monospaced, requireFixedPitch: true)
+        }
+
+        /// Computes table row height accounting for actual installed body AND technical font line metrics so tall fonts never clip.
+        public func effectiveTableRowHeight(density: SKRowDensity, textSize: SKTextSize) -> CGFloat {
+            let base = CGFloat(density.tableRowHeight(for: textSize))
+            guard resolvedCustomFonts.body.isCustom || resolvedCustomFonts.technical.isCustom else { return base }
+            let bodyFont = bodyNSFont(size: CGFloat(textSize.bodyFontSize))
+            let techFont = technicalNSFont(size: CGFloat(max(10, textSize.captionFontSize)))
+            let bodyLineHeight = ceil(bodyFont.ascender - bodyFont.descender + bodyFont.leading)
+            let techLineHeight = ceil(techFont.ascender - techFont.descender + techFont.leading)
+            let tallest = max(bodyLineHeight, techLineHeight)
+            let minPadding: CGFloat = density == .compact ? 8 : 12
+            return max(base, tallest + minPadding)
+        }
+
         /// Direct AppKit NSColor accessors for bridged views (TrackTableView, headers, chrome).
         public var backgroundNSColor: NSColor {
             if let resolved { return resolved.surfaces.canvas.ns }
@@ -508,7 +609,9 @@ public enum SKTokens {
                                  reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
                                  differentiateWithoutColor: NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor,
                                  reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion),
-            hostSystemAccentFallback: StudioSRGB(ns: .controlAccentColor))
+            hostSystemAccentFallback: StudioSRGB(ns: .controlAccentColor),
+            customFonts: a.customFonts,
+            themeOverrides: a.themeOverrides)
         let legacy: SKAccentColor
         if case .preset(let preset) = a.accentSource { legacy = preset.legacyFreeAccent } else { legacy = .system }
         return Palette(resolved: r, preset: a.skin.legacyFreeTheme, accentColor: legacy,
@@ -965,5 +1068,135 @@ struct StudioPrimaryButton: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 6)
                 .stroke(enabled && palette.resolved?.accent.fillNeedsKeyline == true ? palette.selectionBorder : .clear))
             .opacity(configuration.isPressed ? 0.78 : 1)
+    }
+}
+
+/// Thread-safe cache of installed macOS font families, fixed-pitch capabilities, and resolved NSFont faces (M9).
+public final class StudioFontCache: @unchecked Sendable {
+    public static let shared = StudioFontCache()
+
+    private struct Key: Hashable {
+        let family: String
+        let weight: StudioFontWeightChoice
+        let sizeTenths: Int
+        let designRaw: String
+        let requireFixedPitch: Bool
+    }
+
+    private let lock = NSLock()
+    private var fontCache: [Key: NSFont] = [:]
+    private var cachedFamilies: Set<String>?
+    private var cachedFixedPitchFamilies: Set<String>?
+
+    private init() {}
+
+    private func loadFamilySetsIfNeeded() -> (all: Set<String>, fixedPitch: Set<String>) {
+        if let all = cachedFamilies, let fixed = cachedFixedPitchFamilies {
+            return (all, fixed)
+        }
+        let families = NSFontManager.shared.availableFontFamilies
+        let allSet = Set(families)
+        var fixedSet = Set<String>()
+        for family in families {
+            if let font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 13),
+               font.isFixedPitch || NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask) {
+                fixedSet.insert(family)
+            }
+        }
+        cachedFamilies = allSet
+        cachedFixedPitchFamilies = fixedSet
+        return (allSet, fixedSet)
+    }
+
+    public func isFamilyAvailable(_ family: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return loadFamilySetsIfNeeded().all.contains(family)
+    }
+
+    public func isFixedPitchFamily(_ family: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return loadFamilySetsIfNeeded().fixedPitch.contains(family)
+    }
+
+    public func resolveNSFont(
+        familyName: String?,
+        weight: StudioFontWeightChoice,
+        size: CGFloat,
+        fallbackDesign: NSFontDescriptor.SystemDesign,
+        requireFixedPitch: Bool
+    ) -> NSFont {
+        let normalizedFamily = (familyName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Key(
+            family: normalizedFamily,
+            weight: weight,
+            sizeTenths: Int((size * 10).rounded()),
+            designRaw: fallbackDesign.rawValue,
+            requireFixedPitch: requireFixedPitch
+        )
+        lock.lock()
+        if let cached = fontCache[key] {
+            lock.unlock()
+            return cached
+        }
+        let sets = loadFamilySetsIfNeeded()
+        lock.unlock()
+
+        let resolved: NSFont
+        let familyPermitted: Bool = {
+            guard !normalizedFamily.isEmpty, sets.all.contains(normalizedFamily) else { return false }
+            if requireFixedPitch {
+                return sets.fixedPitch.contains(normalizedFamily)
+            }
+            return true
+        }()
+
+        if familyPermitted {
+            let traits: NSFontTraitMask = (weight == .bold || weight == .semibold) ? .boldFontMask : []
+            let weightInt: Int = {
+                switch weight {
+                case .regular: return 5
+                case .medium: return 6
+                case .semibold: return 8
+                case .bold: return 9
+                }
+            }()
+            if let matched = NSFontManager.shared.font(withFamily: normalizedFamily, traits: traits, weight: weightInt, size: size) {
+                resolved = matched
+            } else {
+                resolved = Self.systemFallback(size: size, weight: weight, design: fallbackDesign)
+            }
+        } else {
+            resolved = Self.systemFallback(size: size, weight: weight, design: fallbackDesign)
+        }
+
+        lock.lock()
+        if fontCache.count > 256 {
+            fontCache.removeAll(keepingCapacity: true)
+        }
+        fontCache[key] = resolved
+        lock.unlock()
+        return resolved
+    }
+
+    private static func systemFallback(
+        size: CGFloat,
+        weight: StudioFontWeightChoice,
+        design: NSFontDescriptor.SystemDesign
+    ) -> NSFont {
+        let nsWeight: NSFont.Weight = {
+            switch weight {
+            case .regular: return .regular
+            case .medium: return .medium
+            case .semibold: return .semibold
+            case .bold: return .bold
+            }
+        }()
+        let base = NSFont.systemFont(ofSize: size, weight: nsWeight)
+        if let desc = base.fontDescriptor.withDesign(design), let designed = NSFont(descriptor: desc, size: size) {
+            return designed
+        }
+        return base
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import SonoKeepCore
 
 enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters" }
-enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport" }
+enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport", statusBar = "Status Bar" }
 
 struct RememberedRightPanelArrangement: Equatable {
     var slots: [StudioRightPanelSlot]
@@ -77,7 +77,8 @@ extension AppState {
         var layout = activeLayout
         layout.rightPanel = rightPanel
         var value = layout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
-        if isInNowPlaying || rightPanel != activeLayout.rightPanel {
+        if isInNowPlaying || rightPanel == .none || rightPanel != activeLayout.rightPanel
+            || (!hasStudioPassEntitlement && rightPanel != value.panelMode) {
             layout.studioExtensions = nil
             value.rightPanelSlots = layout.effectiveStudioExtensions.rightPanelSlots
         }
@@ -85,7 +86,9 @@ extension AppState {
     }
     var studioCenterMode: StudioLibraryViewMode {
         if let mode = studioPreviewPatch?.workspace?.viewMode { return mode }
-        if let override = studioCenterOverride { return override }
+        if let override = studioCenterOverride {
+            return (hasStudioPassEntitlement || !override.isStudioPass) ? override : .tracks
+        }
         if destination == .albums { return .albums }
         let mode = studioWorkspace.viewMode
         if activeLayout.primaryDestination == .albums && mode == .albums { return .tracks }
@@ -133,9 +136,7 @@ extension AppState {
 
     public var studioListening: StudioListeningPreferences {
         if let preview = studioPreviewPatch?.listening { return preview }
-        var saved = preferences.effectiveStudioListening
-        if !hasStudioPassEntitlement { saved.miniPlayerStyle = .standard }
-        return saved
+        return preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
     }
 
     func listeningBinding<T>(_ key: WritableKeyPath<StudioListeningPreferences, T>, theater: Bool = false) -> Binding<T> {
@@ -153,13 +154,563 @@ extension AppState {
         listeningBinding(\.miniPlayerAlwaysOnTop).wrappedValue = !studioListening.miniPlayerAlwaysOnTop
     }
 
+    public var canAccessTheater: Bool {
+        hasStudioPassEntitlement || studioDraft?.theater == true
+    }
+
     public func toggleTheater(_ stage: StudioTheaterStage? = nil) {
-        if theaterPresented { theaterPresented = false; return }
+        if theaterPresented {
+            theaterPresented = false
+            return
+        }
+        if destination == .theater {
+            closeEmbeddedTheater()
+            return
+        }
         studioPresented = false
         if !hasStudioPassEntitlement || stage != nil {
             listeningBinding(\.theaterStage, theater: true).wrappedValue = stage ?? studioListening.theaterStage
         }
+        if studioListening.theaterPresentation == .workspaceTab {
+            openEmbeddedTheaterTab()
+        } else {
+            theaterPresented = true
+        }
+    }
+
+    public func openEmbeddedTheaterTab() {
+        if !hasStudioPassEntitlement {
+            // Ensure preview mode & theater authorization are explicitly active when entering from unentitled state.
+            if studioDraft == nil {
+                var draft = currentDraft
+                var nextListening = studioListening
+                nextListening.theaterPresentation = .workspaceTab
+                draft.patch.listening = nextListening
+                draft.theater = true
+                editStudio(draft, preview: true)
+            } else {
+                editDetails { $0.theater = true }
+            }
+        }
+        if let existing = tabs.first(where: { $0.destination == .theater }) {
+            selectTab(id: existing.id)
+            return
+        }
+        theaterOriginTabID = activeTabID
+        openNewTab(destination: .theater, title: "Theater")
+        if !hasStudioPassEntitlement {
+            previewCreatedTheaterTabIDs.insert(activeTabID)
+        }
+    }
+
+    public func closeEmbeddedTheater() {
+        let origin = theaterOriginTabID
+        let theaterTabs = tabs.filter { $0.destination == .theater }
+        for theaterTab in theaterTabs {
+            previewCreatedTheaterTabIDs.remove(theaterTab.id)
+            if tabs.count > 1 {
+                closeTab(id: theaterTab.id)
+            } else {
+                destination = .allTracks
+            }
+        }
+        if destination == .theater {
+            destination = .allTracks
+        }
+        if let origin, tabs.contains(where: { $0.id == origin }) {
+            selectTab(id: origin)
+        }
+        theaterOriginTabID = nil
+    }
+
+    public func closePreviewCreatedTheaterTabs() {
+        let targetIDs = previewCreatedTheaterTabIDs
+        let origin = theaterOriginTabID
+        previewCreatedTheaterTabIDs.removeAll()
+        for id in targetIDs {
+            if let tab = tabs.first(where: { $0.id == id }) {
+                if tabs.count > 1 {
+                    closeTab(id: tab.id)
+                } else {
+                    destination = .allTracks
+                }
+            }
+        }
+        if !canAccessTheater {
+            // Also purge any background Theater tab created before entitlement loss.
+            for tab in tabs where tab.destination == .theater {
+                if tabs.count > 1 {
+                    closeTab(id: tab.id)
+                } else {
+                    destination = .allTracks
+                }
+            }
+            if destination == .theater {
+                destination = .allTracks
+            }
+            theaterPresented = false
+        }
+        if let origin, tabs.contains(where: { $0.id == origin }), !tabs.contains(where: { $0.id == activeTabID }) {
+            selectTab(id: origin)
+        }
+        if !tabs.contains(where: { $0.destination == .theater }) {
+            theaterOriginTabID = nil
+        }
+    }
+
+    public func reconcileEntitlementTheaterAccess() {
+        guard !hasStudioPassEntitlement else { return }
+        if studioDraft?.theater == true {
+            studioDraft?.theater = false
+        }
+        if studioCenterOverride?.isStudioPass == true {
+            studioCenterOverride = nil
+        }
+        theaterPresented = false
+        closePreviewCreatedTheaterTabs()
+    }
+
+    public func expandEmbeddedTheaterToWindow() {
+        let wasPreview = !hasStudioPassEntitlement
+        closeEmbeddedTheater()
+        if wasPreview {
+            editDetails { $0.theater = true }
+        }
         theaterPresented = true
+    }
+
+    // MARK: - Tabbed Right Panel Slot Mutations (Wave 1 A2)
+
+    func selectRightPanelTab(slotIndex: Int, tabID: UUID) {
+        editWorkspace { w in
+            guard w.rightPanelSlots.indices.contains(slotIndex) else { return }
+            if w.rightPanelSlots[slotIndex].tabs.contains(where: { $0.id == tabID }) {
+                w.rightPanelSlots[slotIndex].activeTabID = tabID
+            }
+        }
+    }
+
+    func addRightPanelTab(slotIndex: Int, module: StudioRightPanelModule, source: StudioPanelSource = .playing) {
+        editWorkspace { w in
+            guard w.rightPanelSlots.indices.contains(slotIndex) else { return }
+            if module == .inspector {
+                // Only one Inspector across the entire arrangement.
+                for idx in w.rightPanelSlots.indices where idx != slotIndex {
+                    if w.rightPanelSlots[idx].tabs.contains(where: { $0.content == .inspector }) {
+                        return
+                    }
+                }
+            }
+            w.rightPanelSlots[slotIndex].addTab(content: module, source: source)
+        }
+    }
+
+    func removeRightPanelTab(slotIndex: Int, tabID: UUID) {
+        editWorkspace { w in
+            guard w.rightPanelSlots.indices.contains(slotIndex) else { return }
+            let becameEmpty = w.rightPanelSlots[slotIndex].removeTab(id: tabID)
+            if becameEmpty {
+                w.rightPanelSlots.remove(at: slotIndex)
+            }
+        }
+    }
+
+    func moveRightPanelTab(fromSlot: Int, tabID: UUID, toSlot: Int, insertIndex: Int? = nil) {
+        editWorkspace { w in
+            guard w.rightPanelSlots.indices.contains(fromSlot),
+                  w.rightPanelSlots.indices.contains(toSlot),
+                  let srcIdx = w.rightPanelSlots[fromSlot].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+            let moving = w.rightPanelSlots[fromSlot].tabs[srcIdx]
+            if fromSlot == toSlot {
+                var targetIdx = min(max(0, insertIndex ?? srcIdx), w.rightPanelSlots[fromSlot].tabs.count)
+                if srcIdx < targetIdx {
+                    targetIdx -= 1
+                }
+                guard srcIdx != targetIdx,
+                      targetIdx >= 0,
+                      targetIdx < w.rightPanelSlots[fromSlot].tabs.count else { return }
+                w.rightPanelSlots[fromSlot].tabs.remove(at: srcIdx)
+                w.rightPanelSlots[fromSlot].tabs.insert(moving, at: targetIdx)
+                return
+            }
+            // Prevent duplicate module in destination slot.
+            guard !w.rightPanelSlots[toSlot].tabs.contains(where: { $0.content == moving.content }) else { return }
+            let empty = w.rightPanelSlots[fromSlot].removeTab(id: tabID)
+            let destPos = min(max(0, insertIndex ?? w.rightPanelSlots[toSlot].tabs.count), w.rightPanelSlots[toSlot].tabs.count)
+            w.rightPanelSlots[toSlot].tabs.insert(moving, at: destPos)
+            w.rightPanelSlots[toSlot].activeTabID = moving.id
+            if empty {
+                w.rightPanelSlots.remove(at: fromSlot)
+            }
+        }
+    }
+
+    func setRightPanelTabSource(slotIndex: Int, tabID: UUID, source: StudioPanelSource) {
+        editWorkspace { w in
+            guard w.rightPanelSlots.indices.contains(slotIndex),
+                  let idx = w.rightPanelSlots[slotIndex].tabs.firstIndex(where: { $0.id == tabID }) else { return }
+            let module = w.rightPanelSlots[slotIndex].tabs[idx].content
+            w.rightPanelSlots[slotIndex].tabs[idx].source = StudioRightPanelTab.canonicalSource(for: module, requested: source)
+        }
+    }
+
+    public func cycleRightPanelTab(step: Int = 1) {
+        editWorkspace { w in
+            let slots = w.rightPanelSlots
+            let targetIdx: Int?
+            if slots.indices.contains(focusedRightPanelSlotIndex), slots[focusedRightPanelSlotIndex].isTabbed {
+                targetIdx = focusedRightPanelSlotIndex
+            } else {
+                targetIdx = slots.firstIndex(where: \.isTabbed)
+            }
+            guard let idx = targetIdx else { return }
+            w.rightPanelSlots[idx].selectNextTab(step: step)
+        }
+    }
+
+    public func moveActiveRightPanelTab(delta: Int) {
+        editWorkspace { w in
+            let slots = w.rightPanelSlots
+            let idx = slots.indices.contains(focusedRightPanelSlotIndex) ? focusedRightPanelSlotIndex : 0
+            guard slots.indices.contains(idx), slots[idx].tabs.count > 1 else { return }
+            let activeID = slots[idx].activeTab.id
+            guard let curPos = slots[idx].tabs.firstIndex(where: { $0.id == activeID }) else { return }
+            let destPos = min(max(0, curPos + delta), slots[idx].tabs.count - 1)
+            guard destPos != curPos else { return }
+            let item = w.rightPanelSlots[idx].tabs.remove(at: curPos)
+            w.rightPanelSlots[idx].tabs.insert(item, at: destPos)
+        }
+    }
+
+    public func closeActiveRightPanelTab() {
+        let slots = studioWorkspace.rightPanelSlots
+        let idx = slots.indices.contains(focusedRightPanelSlotIndex) ? focusedRightPanelSlotIndex : 0
+        guard slots.indices.contains(idx) else { return }
+        removeRightPanelTab(slotIndex: idx, tabID: slots[idx].activeTab.id)
+    }
+
+    /// Recomputes cached single-scope Status Bar statistics asynchronously (SQLite for virtualized libraries,
+    /// zero reductions inside SwiftUI `body`).
+    public func refreshStatusBarStats() {
+        statusBarStatsTask?.cancel()
+        statusBarStatsGeneration &+= 1
+        let gen = statusBarStatsGeneration
+
+        let selectedIDs = selectedTrackIDs
+        let isVirtualized = isVirtualizedLibraryMode
+        let supportsVirtTable = supportsVirtualizedTableForCurrentDestination
+        let totalLibraryCount = isVirtualized ? libraryStats.totalTracks : allTracks.count
+        let query = searchQuery
+        let sourceID = virtualizedActiveSourceID
+        let vTags = virtualTags
+        let isFiltered = hasActiveTrackFilters
+        let currentDest = destination
+
+        // Fast path for non-virtualized small libraries when no SQLite query is needed
+        if !isVirtualized {
+            let libraryTracks = allTracks
+            let visibleTracks = displayedTracks
+            let libDur = libraryStats.totalDurationSeconds > 0
+                ? libraryStats.totalDurationSeconds
+                : libraryTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+            let libBytes = libraryStats.totalBytes > 0
+                ? libraryStats.totalBytes
+                : libraryTracks.reduce(Int64(0)) { $0 + $1.fileSize }
+
+            if !selectedIDs.isEmpty {
+                let selectedSnapshot = selectedIDs.compactMap { tracksByID[$0] }
+                let dur = selectedSnapshot.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+                let bytes = selectedSnapshot.reduce(Int64(0)) { $0 + $1.fileSize }
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .selection,
+                    count: selectedIDs.count,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: dur,
+                    totalBytes: bytes
+                )
+            } else if currentDest == .albums || currentDest == .theater {
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .library,
+                    count: totalLibraryCount,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: libDur,
+                    totalBytes: libBytes
+                )
+            } else if isFiltered || (visibleTracks.count < totalLibraryCount && totalLibraryCount > 0) {
+                let dur = visibleTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+                let bytes = visibleTracks.reduce(Int64(0)) { $0 + $1.fileSize }
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .filtered,
+                    count: visibleTracks.count,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: dur,
+                    totalBytes: bytes
+                )
+            } else {
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .library,
+                    count: totalLibraryCount,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: libDur,
+                    totalBytes: libBytes
+                )
+            }
+            return
+        }
+
+        // Virtualized large-library path: single consistent aggregate off the main thread (H7, H8).
+        let libraryDuration = libraryStats.totalDurationSeconds
+        let libraryBytes = libraryStats.totalBytes
+        let store = virtualizedTrackStore
+
+        // When virtualized table is disabled (Column Browser facets, Focus Filter, Playlists, Grouping),
+        // aggregate the actual visible scope asynchronously instead of reporting whole-library totals.
+        if !supportsVirtTable {
+            if selectedIDs.isEmpty && (currentDest == .albums || currentDest == .theater) {
+                statusBarStats = StatusBarAggregateStats(
+                    scope: .library,
+                    count: totalLibraryCount,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: libraryDuration,
+                    totalBytes: libraryBytes
+                )
+                return
+            }
+            if !selectedIDs.isEmpty {
+                let capturedDisplayed = displayedTracks
+                statusBarStatsTask = Task.detached(priority: .utility) { [weak self] in
+                    let inMemorySelected = capturedDisplayed.filter { selectedIDs.contains($0.id) }
+                    let stats: AppState.StatusBarAggregateStats
+                    if inMemorySelected.count == selectedIDs.count && !inMemorySelected.isEmpty {
+                        let dur = inMemorySelected.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+                        let bytes = inMemorySelected.reduce(Int64(0)) { $0 + $1.fileSize }
+                        stats = AppState.StatusBarAggregateStats(
+                            scope: .selection,
+                            count: inMemorySelected.count,
+                            totalLibraryCount: totalLibraryCount,
+                            durationSeconds: dur,
+                            totalBytes: bytes
+                        )
+                    } else {
+                        let agg = (try? await store.scopeAggregateStats(
+                            query: "",
+                            sourceID: nil,
+                            selectedTrackIDs: selectedIDs,
+                            virtualTags: vTags
+                        )) ?? (count: selectedIDs.count, durationSeconds: 0, totalBytes: 0)
+                        stats = AppState.StatusBarAggregateStats(
+                            scope: .selection,
+                            count: agg.count,
+                            totalLibraryCount: totalLibraryCount,
+                            durationSeconds: agg.durationSeconds,
+                            totalBytes: agg.totalBytes
+                        )
+                    }
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self, self.statusBarStatsGeneration == gen else { return }
+                        self.statusBarStats = stats
+                    }
+                }
+                return
+            }
+            let capturedDisplayed = displayedTracks
+            statusBarStatsTask = Task.detached(priority: .utility) { [weak self] in
+                let dur = capturedDisplayed.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
+                let bytes = capturedDisplayed.reduce(Int64(0)) { $0 + $1.fileSize }
+                let scope: AppState.StatusBarAggregateStats.Scope = (isFiltered || capturedDisplayed.count < totalLibraryCount) ? .filtered : .library
+                let stats = AppState.StatusBarAggregateStats(
+                    scope: scope,
+                    count: capturedDisplayed.count,
+                    totalLibraryCount: totalLibraryCount,
+                    durationSeconds: dur,
+                    totalBytes: bytes
+                )
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, self.statusBarStatsGeneration == gen else { return }
+                    self.statusBarStats = stats
+                }
+            }
+            return
+        }
+
+        if selectedIDs.isEmpty && !isFiltered && sourceID == nil {
+            statusBarStats = StatusBarAggregateStats(
+                scope: .library,
+                count: totalLibraryCount,
+                totalLibraryCount: totalLibraryCount,
+                durationSeconds: libraryDuration,
+                totalBytes: libraryBytes
+            )
+            return
+        }
+
+        statusBarStatsTask = Task.detached(priority: .utility) { [weak self] in
+            let agg: (count: Int, durationSeconds: Double, totalBytes: Int64) = (try? await store.scopeAggregateStats(
+                query: query,
+                sourceID: sourceID,
+                selectedTrackIDs: selectedIDs.isEmpty ? nil : selectedIDs,
+                virtualTags: vTags
+            )) ?? (count: selectedIDs.isEmpty ? totalLibraryCount : selectedIDs.count, durationSeconds: 0, totalBytes: 0)
+            guard !Task.isCancelled else { return }
+            let scope: AppState.StatusBarAggregateStats.Scope = !selectedIDs.isEmpty
+                ? .selection
+                : ((isFiltered || agg.count < totalLibraryCount) ? .filtered : .library)
+            let stats = AppState.StatusBarAggregateStats(
+                scope: scope,
+                count: agg.count,
+                totalLibraryCount: totalLibraryCount,
+                durationSeconds: agg.durationSeconds,
+                totalBytes: agg.totalBytes
+            )
+            await MainActor.run { [weak self] in
+                guard let self, self.statusBarStatsGeneration == gen else { return }
+                self.statusBarStats = stats
+            }
+        }
+    }
+
+    // MARK: - Shared Command Helpers (Status Bar, Toolbar Quick Commands & Shortcuts)
+
+    public var isStatusBarShown: Bool { studioWorkspace.showStatusBar }
+
+    public func setStatusBarVisible(_ show: Bool) {
+        editWorkspace { $0.showStatusBar = show }
+    }
+
+    public var isAutoDJActive: Bool { activeAutoDJSeed != nil }
+
+    public func stopAutoDJ() {
+        activeAutoDJSeed = nil
+        autoDJTopUpTask?.cancel()
+    }
+
+    public var isEQEnabled: Bool { preferences.eqEnabled }
+
+    public func setEQEnabled(_ enabled: Bool) {
+        preferences.eqEnabled = enabled
+        playbackEngine.equalizer.isEnabled = enabled
+        savePreferences()
+    }
+
+    public func updateReplayGainSettings(_ settings: ReplayGainSettings) {
+        preferences.replayGain = settings
+        playbackEngine.applyPreferences(preferences)
+        savePreferences()
+    }
+
+    public func stopPlayback() {
+        playbackEngine.stop()
+        playbackStatus = .stopped
+    }
+
+    public func toggleMute() {
+        isMuted.toggle()
+    }
+
+    public func setVolume(_ value: Float) {
+        volume = min(1.0, max(0.0, value))
+    }
+
+    // MARK: - Shared Command Dispatcher (Toolbar Quick Commands, Command Palette & Shortcuts)
+
+    public func performCommand(_ command: SonoKeepCommandID) {
+        switch command {
+        case .playPause: togglePlayPause()
+        case .stop: stopPlayback()
+        case .nextTrack: Task { await nextTrack() }
+        case .previousTrack: Task { await previousTrack() }
+        case .stopAfterCurrent: stopAfterCurrent.toggle()
+        case .toggleShuffle:
+            let all = ShuffleMode.allCases
+            shuffleMode = all[((all.firstIndex(of: shuffleMode) ?? 0) + 1) % all.count]
+        case .cycleRepeat:
+            let all = RepeatMode.allCases
+            repeatMode = all[((all.firstIndex(of: repeatMode) ?? 0) + 1) % all.count]
+        case .volumeUp: setVolume(min(1.0, volume + 0.05))
+        case .volumeDown: setVolume(max(0.0, volume - 0.05))
+        case .toggleMute: toggleMute()
+        case .seekForward5: seek(to: min(currentTrack?.effectiveDurationSeconds ?? 0, playbackProgress.currentTimeSeconds + 5))
+        case .seekBackward5: seek(to: max(0, playbackProgress.currentTimeSeconds - 5))
+        case .seekForward30: seek(to: min(currentTrack?.effectiveDurationSeconds ?? 0, playbackProgress.currentTimeSeconds + 30))
+        case .seekBackward30: seek(to: max(0, playbackProgress.currentTimeSeconds - 30))
+        case .loveCurrentTrack: Task { await toggleLoveCurrentSelection() }
+        case .rate0: Task { await rateCurrentSelection(0) }
+        case .rateHalf: Task { await rateCurrentSelection(10) }
+        case .rate1: Task { await rateCurrentSelection(20) }
+        case .rate1Half: Task { await rateCurrentSelection(30) }
+        case .rate2: Task { await rateCurrentSelection(40) }
+        case .rate2Half: Task { await rateCurrentSelection(50) }
+        case .rate3: Task { await rateCurrentSelection(60) }
+        case .rate3Half: Task { await rateCurrentSelection(70) }
+        case .rate4: Task { await rateCurrentSelection(80) }
+        case .rate4Half: Task { await rateCurrentSelection(90) }
+        case .rate5: Task { await rateCurrentSelection(100) }
+        case .toggleAutoDJ:
+            if isAutoDJActive {
+                stopAutoDJ()
+            } else {
+                destination = .playQueue
+            }
+        case .openAutoDJRules, .showQueue: destination = .playQueue
+        case .playNextSelection:
+            if !selectedTracks.isEmpty { playNext(selectedTracks) }
+        case .playLastSelection:
+            if !selectedTracks.isEmpty { appendToQueue(selectedTracks) }
+        case .clearQueue: clearQueue()
+        case .focusSearch:
+            NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.focusSearch"), object: nil, userInfo: ["stateID": ObjectIdentifier(self)])
+        case .openCommandPalette: isCommandPalettePresented.toggle()
+        case .revealCurrentTrack:
+            NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.revealCurrentTrack"), object: nil, userInfo: ["stateID": ObjectIdentifier(self)])
+        case .goToAllTracks: destination = .allTracks
+        case .goToAlbums: destination = .albums
+        case .goToArtists: destination = .artists
+        case .goToFolders: destination = .folders
+        case .goToInbox: destination = .inbox
+        case .newWorkspaceTab: openNewTab(destination: destination)
+        case .closeWorkspaceTab:
+            if tabs.count > 1 { closeTab(id: activeTabID) }
+        case .toggleSidebar: editDetails { $0.sidebar.toggle() }
+        case .toggleColumnBrowser: editDetails { $0.filters.toggle() }
+        case .toggleRightPanel: toggleRightPanel()
+        case .toggleStatusBar: editWorkspace { $0.showStatusBar.toggle() }
+        case .openCustomisationStudio: studioPresented.toggle()
+        case .switchRightPanelNextTab: cycleRightPanelTab(step: 1)
+        case .switchRightPanelPreviousTab: cycleRightPanelTab(step: -1)
+        case .switchLayout1: applyLayoutAtSlotIndex(0)
+        case .switchLayout2: applyLayoutAtSlotIndex(1)
+        case .switchLayout3: applyLayoutAtSlotIndex(2)
+        case .switchLayout4: applyLayoutAtSlotIndex(3)
+        case .toggleTheaterMode: toggleTheater()
+        case .toggleMiniPlayer: toggleMiniPlayer()
+        case .toggleMiniPlayerPin: togglePin()
+        case .toggleFocusNowPlaying:
+            if isInNowPlaying { exitNowPlaying() } else { enterNowPlaying() }
+        case .openAudioOutput:
+            refreshAudioDevices()
+            showAudioOutputPopover.toggle()
+        case .openEqualizer: destination = .eqAndDSP
+        case .toggleEqualizer: setEQEnabled(!isEQEnabled)
+        case .cycleReplayGain:
+            let all = ReplayGainMode.allCases
+            let nextIdx = ((all.firstIndex(of: preferences.replayGain.mode) ?? 0) + 1) % all.count
+            var rg = preferences.replayGain
+            rg.mode = all[nextIdx]
+            updateReplayGainSettings(rg)
+        case .openTagWorkbench: destination = .tagWorkbench
+        case .openLibraryHealth: destination = .libraryHealth
+        case .speedIncrease, .speedDecrease, .speedReset, .addBookmark, .showBookmarks,
+             .toggleSkipInAutomation, .switchLibrary:
+            // Wave 2 / Wave 3 command handlers wire directly into these shared IDs.
+            break
+        }
+    }
+
+    private func applyLayoutAtSlotIndex(_ idx: Int) {
+        guard savedLayouts.indices.contains(idx) else { return }
+        applyLayout(savedLayouts[idx])
     }
 
     func editLook(_ change: (inout StudioAppearancePreferences) -> Void) {
@@ -176,6 +727,7 @@ extension AppState {
         var next = studioWorkspace
         next.viewMode = studioCenterMode
         change(&next)
+        next.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(next.rightPanelSlots)
         var draft = currentDraft
         draft.patch.workspace = next
         editStudio(draft)
@@ -223,17 +775,30 @@ extension AppState {
                 self.applyStudio(next)
             }
         }
-        if let slots = next.patch.workspace?.rightPanelSlots, slots != studioWorkspace.rightPanelSlots {
-            runGuardingUnsavedInspectorChanges(apply)
+        if let slots = next.patch.workspace?.rightPanelSlots {
+            let currentHasInspector = studioWorkspace.rightPanelSlots.contains { slot in
+                slot.tabs.contains { $0.content == .inspector }
+            }
+            let nextHasInspector = slots.contains { slot in
+                slot.tabs.contains { $0.content == .inspector }
+            }
+            if currentHasInspector && !nextHasInspector {
+                runGuardingUnsavedInspectorChanges(apply)
+            } else {
+                apply()
+            }
         } else { apply() }
     }
 
     func discardStudioDraft() {
-        if !hasStudioPassEntitlement { theaterPresented = false }
         studioPreviewPatch = nil
         studioDraft = nil
         studioHistory.removeAll()
         lastNonEmptyDraftRightPanel = nil
+        if !hasStudioPassEntitlement {
+            theaterPresented = false
+            closePreviewCreatedTheaterTabs()
+        }
     }
 
     var canUndoStudio: Bool {
@@ -242,14 +807,26 @@ extension AppState {
 
     func undoStudio() {
         if studioDraft != nil {
-            runGuardingUnsavedInspectorChanges { [weak self] in
+            let nextDraft = studioHistory.last
+            let currentHasInspector = studioWorkspace.rightPanelSlots.contains { $0.tabs.contains { $0.content == .inspector } }
+            let nextSlots = nextDraft?.patch.workspace?.rightPanelSlots ?? activeLayout.effectiveStudioExtensions.rightPanelSlots
+            let nextHasInspector = nextSlots.contains { $0.tabs.contains { $0.content == .inspector } }
+            let performUndo = { [weak self] in
                 guard let self else { return }
                 self.studioDraft = self.studioHistory.popLast()
                 self.studioPreviewPatch = self.studioDraft?.patch
                 if self.studioDraft == nil {
                     self.lastNonEmptyDraftRightPanel = nil
-                    if !self.hasStudioPassEntitlement { self.theaterPresented = false }
                 }
+                if !self.canAccessTheater {
+                    self.theaterPresented = false
+                    self.closePreviewCreatedTheaterTabs()
+                }
+            }
+            if currentHasInspector && !nextHasInspector {
+                runGuardingUnsavedInspectorChanges(performUndo)
+            } else {
+                performUndo()
             }
             return
         }
@@ -373,13 +950,31 @@ extension AppState {
         guard hasStudioPassEntitlement || draft.additions.isEmpty else { return }
         let before = StudioUndoSnapshot(self)
         if let a = draft.patch.appearance {
-            preferences.studioAppearance = a
-            preferences.themePreset = a.skin.legacyFreeTheme
-            if case .preset(let preset) = a.accentSource { preferences.accentColor = preset.legacyFreeAccent }
+            let persistedToSave: StudioAppearancePreferences
+            if hasStudioPassEntitlement {
+                persistedToSave = a
+            } else {
+                let existing = preferences.effectiveStudioAppearance
+                let baseFree = existing.resolvedForEntitlement(hasStudioPass: false)
+                persistedToSave = existing.mergingFreeChanges(from: a.resolvedForEntitlement(hasStudioPass: false), baselineFree: baseFree)
+            }
+            preferences.studioAppearance = persistedToSave
+            let effective = persistedToSave.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+            preferences.themePreset = effective.skin.legacyFreeTheme
+            if case .preset(let preset) = effective.accentSource { preferences.accentColor = preset.legacyFreeAccent }
             else { preferences.accentColor = .system }
         }
         if let listening = draft.patch.listening {
-            preferences.studioListening = listening
+            if hasStudioPassEntitlement {
+                preferences.studioListening = listening
+            } else {
+                let existing = preferences.effectiveStudioListening
+                let baseFree = existing.resolvedForEntitlement(hasStudioPass: false)
+                preferences.studioListening = existing.mergingFreeChanges(
+                    from: listening.resolvedForEntitlement(hasStudioPass: false, baseline: baseFree),
+                    baselineFree: baseFree
+                )
+            }
         }
         preferences.textSize = draft.text
         preferences.rowDensity = draft.density
@@ -391,13 +986,27 @@ extension AppState {
             layout.showColumnBrowser = draft.filters
             if let columns = draft.columns { layout.columns = columns }
             if let w = draft.patch.workspace {
-                layout.studioExtensions = w
-                layout.columnBrowserPanes = w.browserFacetKeys.compactMap(BrowserPaneField.init(rawValue:))
-                layout.rightPanel = w.panelMode
-                if !w.rightPanelSlots.isEmpty {
+                let mergedWorkspace: StudioWorkspaceExtensions
+                if hasStudioPassEntitlement {
+                    var clean = w
+                    clean.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(w.rightPanelSlots)
+                    mergedWorkspace = clean
+                } else {
+                    let existing = layout.effectiveStudioExtensions
+                    let baseFree = existing.resolvedForEntitlement(hasStudioPass: false)
+                    mergedWorkspace = existing.mergingFreeChanges(
+                        from: w.resolvedForEntitlement(hasStudioPass: false),
+                        baselineFree: baseFree
+                    )
+                }
+                layout.studioExtensions = mergedWorkspace
+                let effectiveW = mergedWorkspace.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+                layout.columnBrowserPanes = effectiveW.browserFacetKeys.compactMap(BrowserPaneField.init(rawValue:))
+                layout.rightPanel = effectiveW.panelMode
+                if !mergedWorkspace.rightPanelSlots.isEmpty {
                     lastNonEmptyRightPanelByLayout[layout.id] = RememberedRightPanelArrangement(
-                        slots: w.rightPanelSlots,
-                        splitFraction: w.rightPanelSplitFraction
+                        slots: mergedWorkspace.rightPanelSlots,
+                        splitFraction: mergedWorkspace.rightPanelSplitFraction
                     )
                 }
             }
@@ -415,7 +1024,9 @@ extension AppState {
                 }
             }
             activeLayout = layout
-            if let w = draft.patch.workspace { studioCenterOverride = w.viewMode }
+            if let w = draft.patch.workspace {
+                studioCenterOverride = w.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement).viewMode
+            }
             rightPanel = layout.rightPanel
             showColumnBrowser = layout.showColumnBrowser
             persistActiveLayoutEdits()
@@ -463,7 +1074,9 @@ extension AppState {
 
 extension StudioWorkspaceExtensions {
     var panelMode: RightPanelMode {
-        if rightPanelSlots.contains(where: { $0.content == .inspector }) { return .artworkInspector }
+        if rightPanelSlots.contains(where: { slot in slot.tabs.contains(where: { $0.content == .inspector }) }) {
+            return .artworkInspector
+        }
         switch rightPanelSlots.first?.content {
         case .upNext: return .queue
         case .liveLyrics: return .lyrics

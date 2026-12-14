@@ -39,6 +39,9 @@ public struct TrackTableView: View {
     }
 
     @State private var availableWidth: CGFloat = 0
+    @State private var alphabetAnchors: [AlphabetIndexAnchor] = []
+    @State private var activeAlphabetLetter: String?
+    @State private var localPendingJumpRow: Int?
     private var effectiveColumns: [TableColumnConfig] {
         var cols = appState.studioDraft?.columns ?? appState.activeLayout.columns
         if !cols.contains(where: { $0.id == "integrity" }) {
@@ -61,6 +64,42 @@ public struct TrackTableView: View {
                 leading[i].width = leading[i].id == "duration" ? 62 : usable * (leading[i].id == "artist" ? 0.4 : 0.6)
             }
             return leading + cols.filter { !priority.contains($0.id) }
+        }
+        if availableWidth >= 720 {
+            let visibleIndices = cols.indices.filter { cols[$0].isVisible }
+            let spacingBudget = CGFloat(visibleIndices.count) * 6 + 12
+            let totalVisible = visibleIndices.reduce(CGFloat(0)) { $0 + CGFloat(cols[$1].width) } + spacingBudget
+            if totalVisible > availableWidth {
+                let minWidths: [String: CGFloat] = [
+                    "title": 136,
+                    "artist": 100,
+                    "album": 100,
+                    "albumArtist": 100,
+                    "genre": 70,
+                    "composer": 92,
+                    "work": 92,
+                    "movement": 88,
+                    "conductor": 88,
+                    "format": 66,
+                    "integrity": 96
+                ]
+                var reducible: CGFloat = 0
+                for idx in visibleIndices {
+                    if let floorW = minWidths[cols[idx].id] {
+                        reducible += max(0, CGFloat(cols[idx].width) - floorW)
+                    }
+                }
+                if reducible > 0 {
+                    let excess = totalVisible - availableWidth
+                    let ratio = min(1.0, excess / reducible)
+                    for idx in visibleIndices {
+                        if let floorW = minWidths[cols[idx].id] {
+                            let slack = max(0, CGFloat(cols[idx].width) - floorW)
+                            cols[idx].width = Double((CGFloat(cols[idx].width) - slack * ratio).rounded(.down))
+                        }
+                    }
+                }
+            }
         }
         return cols
     }
@@ -200,48 +239,233 @@ public struct TrackTableView: View {
         }
     }
 
+    private struct AlphabetTaskKey: Equatable {
+        let enabled: Bool
+        let useVirtualized: Bool
+        let sortSpec: TrackSortSpec
+        let displayedRevision: Int
+        let virtualizedRevision: Int
+        let query: String
+        let sourceID: UUID?
+        let groupByField: String?
+    }
+
+    private nonisolated static func effectiveSortText(for track: Track, sortField: String) -> String {
+        func firstNonEmpty(_ primary: String?, _ fallback: String) -> String {
+            if let primary, !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return primary
+            }
+            return fallback
+        }
+        switch sortField {
+        case "artist": return firstNonEmpty(track.sortArtist, track.artistDisplay)
+        case "album": return firstNonEmpty(track.sortAlbum, track.album)
+        case "albumArtist", "album_artist": return firstNonEmpty(track.sortAlbumArtist, track.albumArtistDisplay)
+        case "composer": return firstNonEmpty(track.sortComposer, track.composerDisplay)
+        case "genre": return track.genreDisplay
+        case "work": return track.work ?? ""
+        default: return firstNonEmpty(track.sortTitle, track.displayTitle)
+        }
+    }
+
+    internal nonisolated static func inMemoryAlphabetAnchors(
+        tracks: [Track],
+        sortField: String,
+        groupByField: String? = nil,
+        locale: Locale = .current
+    ) -> [AlphabetIndexAnchor] {
+        guard !tracks.isEmpty else { return [] }
+        if let groupByField, !groupByField.isEmpty {
+            guard ["album", "artist", "composer", "work", "genre"].contains(groupByField) else {
+                return []
+            }
+            var orderedKeys: [String] = []
+            var titlesByKey: [String: String] = [:]
+            var countsByKey: [String: Int] = [:]
+            for track in tracks {
+                let title: String = {
+                    switch groupByField {
+                    case "album": return track.album.isEmpty ? "(No Album)" : track.album
+                    case "artist": return track.artistDisplay.isEmpty ? "(Unknown Artist)" : track.artistDisplay
+                    case "composer": return track.composerDisplay.isEmpty ? "(No Composer)" : track.composerDisplay
+                    case "work": return (track.work ?? "").isEmpty ? "(No Work)" : (track.work ?? "")
+                    case "genre": return track.genreDisplay.isEmpty ? "(No Genre)" : track.genreDisplay
+                    default: return track.album.isEmpty ? "(No Album)" : track.album
+                    }
+                }()
+                let key = title.lowercased()
+                if countsByKey[key] == nil {
+                    orderedKeys.append(key)
+                    titlesByKey[key] = title
+                    countsByKey[key] = 1
+                } else {
+                    countsByKey[key, default: 0] += 1
+                }
+            }
+            var seen = Set<String>()
+            var anchors: [AlphabetIndexAnchor] = []
+            var rowOffset = 0
+            for key in orderedKeys {
+                let title = titlesByKey[key] ?? ""
+                let letter = LibraryDatabase.alphabetBucket(for: title, locale: locale)
+                if seen.insert(letter).inserted {
+                    anchors.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: rowOffset))
+                }
+                rowOffset += 1 + (countsByKey[key] ?? 0)
+            }
+            return anchors
+        }
+
+        guard ["title", "artist", "album", "albumArtist", "album_artist", "composer", "genre", "work"].contains(sortField) else {
+            return []
+        }
+        var seen = Set<String>()
+        var anchors: [AlphabetIndexAnchor] = []
+        for (idx, track) in tracks.enumerated() {
+            let value = effectiveSortText(for: track, sortField: sortField)
+            let letter = LibraryDatabase.alphabetBucket(for: value, locale: locale)
+            if seen.insert(letter).inserted {
+                anchors.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return anchors
+    }
+
+    internal static func anchorLetter(forTopRow topRow: Int, in anchors: [AlphabetIndexAnchor]) -> String? {
+        guard !anchors.isEmpty else { return nil }
+        var lo = 0
+        var hi = anchors.count - 1
+        var best = 0
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if anchors[mid].firstRowIndex <= topRow {
+                best = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return anchors[best].letter
+    }
+
     public var body: some View {
         let useVirtualized = (customTracks == nil)
             && appState.supportsVirtualizedTableForCurrentDestination
             && (appState.activeLayout.groupByField?.isEmpty ?? true)
-        AppKitTrackTableRepresentable(
-            appState: appState,
-            tracks: customTracks ?? appState.displayedTracks,
-            displayedTracksRevision: appState.displayedTracksRevision,
-            customTracksRevision: customTracksRevision,
-            isUsingAppStateDisplayedTracks: customTracks == nil,
-            isVirtualizedMode: useVirtualized,
-            virtualizedRowCount: appState.virtualizedRowCount,
-            virtualizedQueryRevision: appState.virtualizedQueryRevision,
-            virtualizedQuery: appState.searchQuery,
-            virtualizedSourceID: appState.virtualizedActiveSourceID,
-            virtualizedSortSpec: appState.virtualizedActiveSortSpec,
-            columns: effectiveColumns,
-            sortSpec: appState.sortSpec,
-            groupByField: appState.activeLayout.groupByField,
-            destination: appState.destination,
-            selectedTrackIDs: appState.selectedTrackIDs,
-            currentTrackID: appState.currentTrack?.id,
-            playbackStatus: appState.playbackStatus,
-            virtualTags: appState.virtualTags,
-            textSize: textSize,
-            rowDensity: rowDensity,
-            palette: palette,
-            pendingRevealTrackID: pendingRevealTrackID,
-            onRevealCompleted: onRevealCompleted
+        let showIndexRail = (customTracks == nil) && appState.studioWorkspace.showAlphabetIndex
+        let effectiveJumpRow = localPendingJumpRow ?? appState.pendingJumpToRowIndex
+        let taskKey = AlphabetTaskKey(
+            enabled: showIndexRail,
+            useVirtualized: useVirtualized,
+            sortSpec: useVirtualized ? appState.virtualizedActiveSortSpec : appState.sortSpec,
+            displayedRevision: appState.displayedTracksRevision,
+            virtualizedRevision: appState.virtualizedQueryRevision,
+            query: appState.searchQuery,
+            sourceID: appState.virtualizedActiveSourceID,
+            groupByField: appState.activeLayout.groupByField
         )
-        .background(GeometryReader { geo in
-            Color.clear.onChange(of: geo.size.width, initial: true) { _, width in availableWidth = width.rounded() }
-        })
-        .overlay(alignment: .topTrailing) {
-            if availableWidth > 0 && effectiveColumns.filter(\.isVisible).reduce(0, { $0 + $1.width }) > availableWidth {
-                Image(systemName: "chevron.right").font(.caption.bold()).padding(4)
-                    .foregroundStyle(palette.accentText).background(palette.surface)
-                    .accessibilityLabel("More columns to the right").allowsHitTesting(false)
+        HStack(spacing: 0) {
+            AppKitTrackTableRepresentable(
+                appState: appState,
+                tracks: customTracks ?? appState.displayedTracks,
+                displayedTracksRevision: appState.displayedTracksRevision,
+                customTracksRevision: customTracksRevision,
+                isUsingAppStateDisplayedTracks: customTracks == nil,
+                isVirtualizedMode: useVirtualized,
+                virtualizedRowCount: appState.virtualizedRowCount,
+                virtualizedQueryRevision: appState.virtualizedQueryRevision,
+                virtualizedQuery: appState.searchQuery,
+                virtualizedSourceID: appState.virtualizedActiveSourceID,
+                virtualizedSortSpec: appState.virtualizedActiveSortSpec,
+                columns: effectiveColumns,
+                sortSpec: appState.sortSpec,
+                groupByField: appState.activeLayout.groupByField,
+                destination: appState.destination,
+                selectedTrackIDs: appState.selectedTrackIDs,
+                currentTrackID: appState.currentTrack?.id,
+                playbackStatus: appState.playbackStatus,
+                virtualTags: appState.virtualTags,
+                textSize: textSize,
+                rowDensity: rowDensity,
+                palette: palette,
+                pendingRevealTrackID: pendingRevealTrackID,
+                onRevealCompleted: onRevealCompleted,
+                pendingJumpToRowIndex: effectiveJumpRow,
+                onJumpCompleted: {
+                    localPendingJumpRow = nil
+                    if appState.pendingJumpToRowIndex != nil {
+                        appState.pendingJumpToRowIndex = nil
+                    }
+                },
+                onVisibleTopRowChanged: { topRow in
+                    if let letter = Self.anchorLetter(forTopRow: topRow, in: alphabetAnchors),
+                       activeAlphabetLetter != letter {
+                        activeAlphabetLetter = letter
+                    }
+                }
+            )
+            .background(GeometryReader { geo in
+                Color.clear.onChange(of: geo.size.width, initial: true) { _, width in availableWidth = width.rounded() }
+            })
+            .overlay(alignment: .topTrailing) {
+                if availableWidth > 0 && effectiveColumns.filter(\.isVisible).reduce(0, { $0 + $1.width }) > availableWidth {
+                    Image(systemName: "chevron.right").font(.caption.bold()).padding(4)
+                        .foregroundStyle(palette.accentText).background(palette.surface)
+                        .accessibilityLabel("More columns to the right").allowsHitTesting(false)
+                }
+            }
+
+            if showIndexRail && !alphabetAnchors.isEmpty {
+                AlphabetIndexRail(
+                    anchors: alphabetAnchors,
+                    activeLetter: activeAlphabetLetter
+                ) { anchor in
+                    activeAlphabetLetter = anchor.letter
+                    localPendingJumpRow = anchor.firstRowIndex
+                }
             }
         }
         .task(id: appState.activeLayout.id) {
             ensureIntegrityColumnPersistedIfMissing()
+        }
+        .task(id: taskKey) {
+            guard taskKey.enabled else {
+                alphabetAnchors = []
+                activeAlphabetLetter = nil
+                return
+            }
+            if taskKey.useVirtualized {
+                let fetched = (try? await appState.virtualizedTrackStore.alphabetIndexAnchors(
+                    sort: taskKey.sortSpec,
+                    query: taskKey.query,
+                    sourceID: taskKey.sourceID,
+                    virtualTags: appState.virtualTags
+                )) ?? []
+                guard !Task.isCancelled else { return }
+                alphabetAnchors = fetched
+            } else {
+                let snapshot = appState.displayedTracks
+                let field = taskKey.sortSpec.field
+                let group = taskKey.groupByField
+                if snapshot.count > 2_000 {
+                    let computed = await Task.detached(priority: .userInitiated) {
+                        Self.inMemoryAlphabetAnchors(tracks: snapshot, sortField: field, groupByField: group)
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    alphabetAnchors = computed
+                } else {
+                    alphabetAnchors = Self.inMemoryAlphabetAnchors(
+                        tracks: snapshot,
+                        sortField: field,
+                        groupByField: group
+                    )
+                }
+            }
+            if let active = activeAlphabetLetter, !alphabetAnchors.contains(where: { $0.letter == active }) {
+                activeAlphabetLetter = alphabetAnchors.first?.letter
+            } else if activeAlphabetLetter == nil {
+                activeAlphabetLetter = alphabetAnchors.first?.letter
+            }
         }
         .accessibilityLabel("Tracks table")
     }
@@ -1258,6 +1482,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let palette: SKTokens.Palette
     let pendingRevealTrackID: UUID?
     let onRevealCompleted: (() -> Void)?
+    var pendingJumpToRowIndex: Int? = nil
+    var onJumpCompleted: (() -> Void)? = nil
+    var onVisibleTopRowChanged: ((Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(appState: appState)
@@ -1283,7 +1510,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
         tableView.allowsTypeSelect = true
-        tableView.rowHeight = CGFloat(rowDensity.tableRowHeight(for: textSize))
+        tableView.rowHeight = palette.effectiveTableRowHeight(density: rowDensity, textSize: textSize)
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
         tableView.gridStyleMask = []
@@ -1347,6 +1574,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         context.coordinator.tableView = tableView
         scrollView.documentView = tableView
+        context.coordinator.attachScrollObserver(to: scrollView)
 
         DispatchQueue.main.async { [weak tableView] in
             guard let tableView, let win = tableView.window else { return }
@@ -1378,6 +1606,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted,
+            pendingJumpToRowIndex: pendingJumpToRowIndex,
+            onJumpCompleted: onJumpCompleted,
+            onVisibleTopRowChanged: onVisibleTopRowChanged,
             customTracksRevision: customTracksRevision
         )
 
@@ -1415,6 +1646,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             palette: palette,
             pendingRevealTrackID: pendingRevealTrackID,
             onRevealCompleted: onRevealCompleted,
+            pendingJumpToRowIndex: pendingJumpToRowIndex,
+            onJumpCompleted: onJumpCompleted,
+            onVisibleTopRowChanged: onVisibleTopRowChanged,
             customTracksRevision: customTracksRevision
         )
     }
@@ -1478,8 +1712,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var columnResizePersistTask: Task<Void, Never>?
         private var pendingResizedColumns: [TableColumnConfig]?
         private var revealObserverToken: NotificationObserverToken?
+        private var scrollBoundsObserverToken: NotificationObserverToken?
         private var pendingRevealTrackID: UUID?
         private var onRevealCompleted: (() -> Void)?
+        private var pendingJumpToRowIndex: Int?
+        private var onJumpCompleted: (() -> Void)?
+        private var onVisibleTopRowChanged: ((Int) -> Void)?
+        private var lastReportedVisibleTopRow: Int = -1
 
         private static let editableColumns: Set<String> = [
             "title", "artist", "album", "albumArtist", "genre", "year",
@@ -1509,6 +1748,32 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
             }
             self.revealObserverToken = NotificationObserverToken(token)
+        }
+
+        func attachScrollObserver(to scrollView: NSScrollView) {
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            let clipView = scrollView.contentView
+            let token = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: clipView,
+                queue: .main
+            ) { [weak self, weak scrollView] _ in
+                Task { @MainActor [weak self, weak scrollView] in
+                    guard let self, let scrollView, let tableView = self.tableView else { return }
+                    var visibleRect = scrollView.contentView.bounds
+                    let insets = scrollView.contentView.contentInsets
+                    visibleRect.origin.y += insets.top
+                    visibleRect.size.height = max(0, visibleRect.size.height - insets.top - insets.bottom)
+                    let range = tableView.rows(in: visibleRect)
+                    guard range.length > 0 else { return }
+                    let topRow = max(0, range.location)
+                    if topRow != self.lastReportedVisibleTopRow {
+                        self.lastReportedVisibleTopRow = topRow
+                        self.onVisibleTopRowChanged?(topRow)
+                    }
+                }
+            }
+            self.scrollBoundsObserverToken = NotificationObserverToken(token)
         }
 
         func isGroupRow(at row: Int) -> Bool {
@@ -1607,19 +1872,24 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             palette newPalette: SKTokens.Palette,
             pendingRevealTrackID externalPendingRevealTrackID: UUID?,
             onRevealCompleted: (() -> Void)?,
+            pendingJumpToRowIndex externalPendingJumpRow: Int? = nil,
+            onJumpCompleted: (() -> Void)? = nil,
+            onVisibleTopRowChanged: ((Int) -> Void)? = nil,
             customTracksRevision: Int? = nil
         ) {
             guard let tableView else { return }
 
             let isInitialLoad = (lastTracksCount == -1)
             let editingNow = isInlineEditing || tableView.editedRow != -1
-            let rowMetricChanged = (newTextSize != currentTextSize) || (newRowDensity != currentRowDensity)
+            let rowMetricChanged = (newTextSize != currentTextSize)
+                || (newRowDensity != currentRowDensity)
+                || (newPalette.resolvedCustomFonts != currentPalette.resolvedCustomFonts)
             let paletteChanged = newPalette.resolved != currentPalette.resolved || (newPalette.preset != currentPalette.preset) || (newPalette.accentColor != currentPalette.accentColor)
             currentTextSize = newTextSize
             currentRowDensity = newRowDensity
             currentPalette = newPalette
             if rowMetricChanged && !editingNow {
-                tableView.rowHeight = CGFloat(newRowDensity.tableRowHeight(for: newTextSize))
+                tableView.rowHeight = newPalette.effectiveTableRowHeight(density: newRowDensity, textSize: newTextSize)
                 tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<max(1, tableView.numberOfRows)))
                 tableView.reloadData()
                 refreshVisibleRowViews(on: tableView)
@@ -1632,6 +1902,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
             if let externalPendingRevealTrackID {
                 self.pendingRevealTrackID = externalPendingRevealTrackID
+            }
+            if let onJumpCompleted {
+                self.onJumpCompleted = onJumpCompleted
+            }
+            if let onVisibleTopRowChanged {
+                self.onVisibleTopRowChanged = onVisibleTopRowChanged
+            }
+            if let externalPendingJumpRow {
+                self.pendingJumpToRowIndex = externalPendingJumpRow
             }
 
             let vtagsChanged = (newVirtualTags != self.virtualTags)
@@ -1765,6 +2044,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if pendingRevealTrackID != nil {
                         attemptRevealPendingTrack(on: tableView)
                     }
+                    if pendingJumpToRowIndex != nil {
+                        attemptJumpToPendingRow(on: tableView)
+                    }
                 }
                 return
             } else if self.isVirtualizedMode {
@@ -1882,6 +2164,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if pendingRevealTrackID != nil {
                     attemptRevealPendingTrack(on: tableView)
                 }
+                if pendingJumpToRowIndex != nil {
+                    attemptJumpToPendingRow(on: tableView)
+                }
             }
         }
 
@@ -1959,6 +2244,34 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             pendingRevealTrackID = targetID
             if let tableView {
                 attemptRevealPendingTrack(on: tableView)
+            }
+        }
+
+        private func attemptJumpToPendingRow(on tableView: NSTableView) {
+            guard let targetRow = pendingJumpToRowIndex else { return }
+            pendingJumpToRowIndex = nil
+            let total = numberOfRows(in: tableView)
+            guard total > 0 else {
+                onJumpCompleted?()
+                return
+            }
+            let clamped = max(0, min(total - 1, targetRow))
+            if let scrollView = tableView.enclosingScrollView {
+                let insets = scrollView.contentView.contentInsets
+                let rowRect = tableView.rect(ofRow: clamped)
+                let desiredY = rowRect.origin.y - insets.top
+                let minY = -insets.top
+                let docHeight = tableView.bounds.height
+                let visibleHeight = max(0, scrollView.contentView.bounds.height - insets.top - insets.bottom)
+                let maxY = max(minY, minY + docHeight - visibleHeight)
+                let clampedY = min(max(minY, desiredY), maxY)
+                scrollView.contentView.scroll(to: NSPoint(x: scrollView.contentView.bounds.origin.x, y: clampedY))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            } else {
+                tableView.scrollRowToVisible(clamped)
+            }
+            if let completion = onJumpCompleted {
+                Task { @MainActor in completion() }
             }
         }
 
@@ -2306,7 +2619,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            let base = CGFloat(currentRowDensity.tableRowHeight(for: currentTextSize))
+            let base = currentPalette.effectiveTableRowHeight(density: currentRowDensity, textSize: currentTextSize)
             if isVirtualizedMode { return base }
             guard rows.indices.contains(row) else { return base }
             if case .groupHeader = rows[row] {
@@ -2496,7 +2809,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let bodyPt = CGFloat(currentTextSize.bodyFontSize)
                 let baseFont: NSFont
                 if Self.monospacedColumns.contains(colID) {
-                    baseFont = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                    if currentPalette.resolvedCustomFonts.technical.isCustom {
+                        baseFont = currentPalette.technicalNSFont(size: bodyPt)
+                    } else {
+                        baseFont = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                    }
                 } else if colID == "title" {
                     baseFont = currentPalette.tableFont(size: bodyPt, weight: isPlayingRow ? .semibold : .regular)
                 } else {
@@ -2636,7 +2953,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             let bodyPt = CGFloat(currentTextSize.bodyFontSize)
             if Self.monospacedColumns.contains(colID) {
-                cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                if currentPalette.resolvedCustomFonts.technical.isCustom {
+                    cell.labelField.font = currentPalette.technicalNSFont(size: bodyPt)
+                } else {
+                    cell.labelField.font = NSFont.monospacedDigitSystemFont(ofSize: bodyPt, weight: isPlayingRow ? .semibold : .regular)
+                }
             } else if colID == "title" {
                 cell.labelField.font = currentPalette.tableFont(size: bodyPt, weight: isPlayingRow ? .semibold : .regular)
             } else {
@@ -4359,6 +4680,9 @@ public enum TrackNumberColumnPolicy {
 
 private extension SKTokens.Palette {
     func tableFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        if resolvedCustomFonts.body.isCustom {
+            return bodyNSFont(size: size, bold: weight == .semibold || weight == .bold)
+        }
         let design: NSFontDescriptor.SystemDesign
         switch resolved?.typography {
         case .editorialSerif: design = .serif

@@ -179,6 +179,807 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertLessThanOrEqual(count, 20)
     }
 
+    func testWave1V1ToV2MigrationAndTabbedSlotInvariants() throws {
+        // 1. Legacy v1 StudioRightPanelSlot JSON (no `tabs` array) migrates cleanly to single-tab slot
+        let v1SlotJSON = """
+        {"id":"11111111-1111-1111-1111-111111111111","content":"upNext","source":"playing"}
+        """
+        let decodedSlot = try JSONDecoder().decode(StudioRightPanelSlot.self, from: Data(v1SlotJSON.utf8))
+        XCTAssertEqual(decodedSlot.tabs.count, 1)
+        XCTAssertEqual(decodedSlot.content, .upNext)
+        XCTAssertFalse(decodedSlot.isTabbed)
+
+        // 2. Adding tabs, preventing duplicates, cycling, and removing tabs
+        var slot = decodedSlot
+        slot.addTab(content: .trackInfo, source: .selection)
+        slot.addTab(content: .trackInfo, source: .playing) // duplicate module must not double-add
+        XCTAssertEqual(slot.tabs.count, 2)
+        XCTAssertTrue(slot.isTabbed)
+        XCTAssertEqual(slot.content, .trackInfo)
+        slot.selectNextTab(step: 1)
+        XCTAssertEqual(slot.content, .upNext)
+        let activeID = slot.activeTabID
+        XCTAssertFalse(slot.removeTab(id: activeID))
+        XCTAssertEqual(slot.tabs.count, 1)
+        XCTAssertFalse(slot.isTabbed)
+
+        // 3. v1 .sonokeeptheme JSON decodes cleanly with v2 validator
+        let v1ThemeJSON = """
+        {
+          "kind": "sonokeeptheme",
+          "version": 1,
+          "name": "Classic Paper",
+          "skin": "paper",
+          "scheme": "light",
+          "accentSource": {"preset": {"_0": "vermilion"}},
+          "accentScope": "controlsAndSelections",
+          "artworkMatching": "off",
+          "zebraStyle": "subtle",
+          "ratingGlyph": "stars"
+        }
+        """
+        let v1Theme = try StudioThemeDocument.decodeValidated(from: Data(v1ThemeJSON.utf8))
+        XCTAssertEqual(v1Theme.version, 1)
+        XCTAssertEqual(v1Theme.toAppearancePreferences().skin, .paper)
+
+        // 4. v2 .sonokeeptheme with parent inheritance & custom fonts round-trips cleanly
+        let customAppearance = StudioAppearancePreferences(
+            skin: .paper,
+            scheme: .light,
+            accentSource: .preset(.vermilion),
+            customFonts: StudioCustomFonts(
+                headings: StudioFontRoleSpec(familyName: "Georgia", weight: .semibold),
+                body: StudioFontRoleSpec(familyName: "Helvetica Neue", weight: .regular),
+                technical: StudioFontRoleSpec(familyName: "Menlo", weight: .regular)
+            ),
+            themeOverrides: StudioThemeInheritanceOverrides(
+                light: StudioThemeColorOverrideSet(canvasHex: "#FAF3E4", surfaceHex: "#FFFDF8")
+            )
+        )
+        let v2Doc = StudioThemeDocument(name: "Warm Studio", appearance: customAppearance)
+        let v2Data = try v2Doc.encodeValidated()
+        let v2Decoded = try StudioThemeDocument.decodeValidated(from: v2Data)
+        XCTAssertEqual(v2Decoded.version, 2)
+        XCTAssertEqual(v2Decoded.parentSkin, .paper)
+        XCTAssertEqual(v2Decoded.toAppearancePreferences().customFonts, customAppearance.customFonts)
+        XCTAssertEqual(v2Decoded.toAppearancePreferences().themeOverrides, customAppearance.themeOverrides)
+    }
+
+    func testWave1TransportMetadataTemplateResolutionAndBadgeSuppression() {
+        let track = Track(
+            filePath: "/Music/KindOfBlue/01 So What.flac",
+            format: .flac,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            dynamicRangeDR: 14,
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"],
+            year: 1959
+        )
+        let standard = StudioTransportMetadataTemplate(preset: .standard).resolve(for: track)
+        XCTAssertEqual(standard.line1, "So What")
+        XCTAssertEqual(standard.line2, "Miles Davis · Kind of Blue")
+        XCTAssertFalse(standard.includesTechnicalBadge)
+
+        let audiophile = StudioTransportMetadataTemplate(preset: .audiophile).resolve(for: track)
+        XCTAssertEqual(audiophile.line1, "So What")
+        XCTAssertTrue(audiophile.line2.contains("FLAC"))
+        XCTAssertTrue(audiophile.line2.contains("96 kHz"))
+        XCTAssertTrue(audiophile.line2.contains("24-bit"))
+        XCTAssertTrue(audiophile.line2.contains("DR14"))
+        XCTAssertTrue(audiophile.includesTechnicalBadge, "Duplicate technical badge should suppress when template already renders technical tokens")
+
+        // Missing fields must never leave orphaned separators or empty line 1
+        let sparseTrack = Track(filePath: "/Music/Track01.flac", title: "Untitled Sketch")
+        let classical = StudioTransportMetadataTemplate(preset: .classical).resolve(for: sparseTrack)
+        XCTAssertEqual(classical.line1, "Untitled Sketch", "Line 1 must fall back to display title when work/composer missing")
+        XCTAssertFalse(classical.line2.hasPrefix("·"))
+        XCTAssertFalse(classical.line2.hasSuffix("·"))
+    }
+
+    func testWave1ParentThemeOverridesMaintainContrast() {
+        // Deliberately hostile dark-on-dark / light-on-light canvas override must auto-clamp text for >= 4.5:1 readability
+        let hostileLight = StudioThemeInheritanceOverrides(
+            light: StudioThemeColorOverrideSet(canvasHex: "#181818", surfaceHex: "#202020", sidebarHex: "#121212")
+        )
+        let resolved = StudioColorResolver.resolve(
+            skin: .paper,
+            isDark: false,
+            accentSource: .preset(.vermilion),
+            themeOverrides: hostileLight
+        )
+        XCTAssertTrue(resolved.overridesAdjustedForReadability)
+        for bg in resolved.surfaces.allReadingBackgrounds {
+            XCTAssertGreaterThanOrEqual(resolved.surfaces.text.contrastRatio(against: bg), 4.5)
+            XCTAssertGreaterThanOrEqual(resolved.surfaces.detail.contrastRatio(against: bg), 4.5)
+        }
+    }
+
+    func testWave1AlphabetIndexAnchorsAndNonAlphaHiding() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let tracks = [
+            Track(filePath: "/m/1.flac", title: "1999", artists: ["Prince"], album: "1999"),
+            Track(filePath: "/m/2.flac", title: "All Blues", artists: ["Miles Davis"], album: "Kind of Blue"),
+            Track(filePath: "/m/3.flac", title: "Blue in Green", artists: ["Miles Davis"], album: "Kind of Blue"),
+            Track(filePath: "/m/4.flac", title: "So What", artists: ["Miles Davis"], album: "Kind of Blue"),
+            Track(filePath: "/m/5.flac", title: "Zebra", artists: ["Beach House"], album: "Teen Dream")
+        ]
+        try await db.upsertTracks(tracks)
+
+        let store = VirtualizedTrackStore(database: db, pageSize: 2)
+        let titleAnchors = try await store.alphabetIndexAnchors(
+            sort: TrackSortSpec(field: "title", ascending: true),
+            query: "",
+            sourceID: nil
+        )
+        XCTAssertEqual(titleAnchors.map(\.letter), ["#", "A", "B", "S", "Z"])
+        XCTAssertEqual(titleAnchors.first(where: { $0.letter == "S" })?.firstRowIndex, 3)
+        XCTAssertEqual(titleAnchors.first(where: { $0.letter == "Z" })?.firstRowIndex, 4)
+
+        // Non-alphabetical sort (duration) must hide rail by returning empty anchors
+        let durationAnchors = try await store.alphabetIndexAnchors(
+            sort: TrackSortSpec(field: "duration", ascending: true),
+            query: "",
+            sourceID: nil
+        )
+        XCTAssertTrue(durationAnchors.isEmpty)
+    }
+
+    func testWave1StudioPassEntitlementAndFallback() {
+        var workspace = StudioWorkspaceExtensions(
+            rightPanelSlots: [
+                StudioRightPanelSlot(tabs: [
+                    StudioRightPanelTab(content: .trackInfo, source: .selection),
+                    StudioRightPanelTab(content: .artwork, source: .playing)
+                ]),
+                StudioRightPanelSlot(content: .upNext, source: .playing)
+            ],
+            transportPlacement: .top,
+            transportMetadata: StudioTransportMetadataTemplate(preset: .audiophile),
+            showStatusBar: true,
+            browserPresentation: .thumbnails,
+            thumbnailSize: .large,
+            showAlphabetIndex: true,
+            pinnedToolbarCommands: [.toggleEqualizer, .toggleAutoDJ]
+        )
+        let features = Set(workspace.usedStudioPassFeatures)
+        XCTAssertTrue(features.contains(.topTransport))
+        XCTAssertTrue(features.contains(.tabbedRightPanel))
+        XCTAssertTrue(features.contains(.stackedRightPanel))
+        XCTAssertTrue(features.contains(.transportMetadataTemplate))
+        XCTAssertTrue(features.contains(.statusBar))
+        XCTAssertTrue(features.contains(.thumbnailBrowser))
+        XCTAssertTrue(features.contains(.alphabetIndex))
+        XCTAssertTrue(features.contains(.customToolbarCommands))
+
+        let freeResolved = workspace.resolvedForEntitlement(hasStudioPass: false)
+        XCTAssertEqual(freeResolved.transportPlacement, .bottom)
+        XCTAssertEqual(freeResolved.transportMetadata, .default)
+        XCTAssertFalse(freeResolved.showStatusBar)
+        XCTAssertEqual(freeResolved.browserPresentation, .text)
+        XCTAssertFalse(freeResolved.showAlphabetIndex)
+        XCTAssertTrue(freeResolved.pinnedToolbarCommands.isEmpty)
+        XCTAssertEqual(freeResolved.rightPanelSlots.count, 1)
+        XCTAssertFalse(freeResolved.rightPanelSlots[0].isTabbed)
+
+        // Original saved premium settings remain untouched
+        XCTAssertEqual(workspace.transportPlacement, .top)
+        workspace.showStatusBar = true
+        XCTAssertTrue(workspace.showStatusBar)
+    }
+
+    // MARK: - Wave 1 Remediation Evidence Tests (H2, H5, H7, H8, M5, M7, M8)
+
+    func testWave1HostileMixedOverridesMaintainContrastUnderNormalAndIncreasedContrast() {
+        let hostile = StudioThemeInheritanceOverrides(
+            light: StudioThemeColorOverrideSet(
+                canvasHex: "#000000",
+                surfaceHex: "#FFFFFF",
+                sidebarHex: "#888888",
+                accentHex: "#FFFF00"
+            ),
+            dark: StudioThemeColorOverrideSet(
+                canvasHex: "#FFFFFF",
+                surfaceHex: "#000000",
+                sidebarHex: "#777777",
+                accentHex: "#001133"
+            )
+        )
+        for isDark in [false, true] {
+            for incContrast in [false, true] {
+                let minText: Double = incContrast ? 7.0 : 4.5
+                let minAccent: Double = incContrast ? 7.0 : 4.5
+                let resolved = StudioColorResolver.resolve(
+                    skin: isDark ? .graphite : .paper,
+                    isDark: isDark,
+                    accentSource: .preset(.vermilion),
+                    accessibility: StudioAccessibilityFlags(
+                        increaseContrast: incContrast,
+                        reduceTransparency: false,
+                        differentiateWithoutColor: false,
+                        reduceMotion: false
+                    ),
+                    themeOverrides: hostile
+                )
+                XCTAssertTrue(resolved.overridesAdjustedForReadability, "Hostile overrides must report readability adjustment (dark=\(isDark), inc=\(incContrast))")
+                for bg in resolved.surfaces.allReadingBackgrounds {
+                    XCTAssertGreaterThanOrEqual(
+                        resolved.surfaces.text.contrastRatio(against: bg),
+                        minText,
+                        "Primary text failed contrast on dark=\(isDark) inc=\(incContrast)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        resolved.surfaces.detail.contrastRatio(against: bg),
+                        minText,
+                        "Detail text failed contrast on dark=\(isDark) inc=\(incContrast)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        resolved.accent.foreground.contrastRatio(against: bg),
+                        minAccent,
+                        "Accent foreground failed contrast on dark=\(isDark) inc=\(incContrast)"
+                    )
+                }
+                XCTAssertGreaterThanOrEqual(
+                    resolved.accent.onFill.contrastRatio(against: resolved.accent.fill),
+                    minText,
+                    "Button onFill failed contrast on dark=\(isDark) inc=\(incContrast)"
+                )
+            }
+        }
+        XCTAssertEqual(hostile.light.canvasHex, "#000000")
+        XCTAssertEqual(hostile.dark.canvasHex, "#FFFFFF")
+    }
+
+    func testWave1MidLuminanceAndPresetIncreaseContrastMeetSevenToOne() {
+        // H5: Ordinary mid-luminance grays and all 10 curated presets MUST hit >= 7.0:1 button contrast under Increase Contrast
+        // while keeping swatch == requested.
+        let midCustomHexes = ["#777777", "#808080", "#6E7B8B", "#7A6F5D"]
+        let flags = StudioAccessibilityFlags(
+            increaseContrast: true,
+            reduceTransparency: false,
+            differentiateWithoutColor: false,
+            reduceMotion: false
+        )
+        for hex in midCustomHexes {
+            let requested = StudioSRGB(hex: hex)!
+            for isDark in [false, true] {
+                let resolved = StudioColorResolver.resolve(
+                    skin: isDark ? .graphite : .paper,
+                    isDark: isDark,
+                    accentSource: .custom(hex: hex),
+                    accessibility: flags
+                )
+                XCTAssertEqual(resolved.accent.swatch, requested, "Swatch must preserve requested custom color \(hex)")
+                XCTAssertGreaterThanOrEqual(
+                    resolved.accent.onFill.contrastRatio(against: resolved.accent.fill),
+                    7.0,
+                    "Mid-luminance custom accent \(hex) failed 7:1 Increase Contrast button fill (dark=\(isDark))"
+                )
+                for bg in resolved.surfaces.allReadingBackgrounds {
+                    XCTAssertGreaterThanOrEqual(
+                        resolved.accent.foreground.contrastRatio(against: bg),
+                        7.0,
+                        "Mid-luminance custom accent \(hex) failed 7:1 foreground contrast (dark=\(isDark))"
+                    )
+                }
+            }
+        }
+        for preset in StudioAccentPresetID.allCases {
+            for isDark in [false, true] {
+                let resolved = StudioColorResolver.resolve(
+                    skin: isDark ? .studio : .paper,
+                    isDark: isDark,
+                    accentSource: .preset(preset),
+                    accessibility: flags
+                )
+                XCTAssertGreaterThanOrEqual(
+                    resolved.accent.onFill.contrastRatio(against: resolved.accent.fill),
+                    7.0,
+                    "Preset \(preset.rawValue) failed 7:1 Increase Contrast button fill (dark=\(isDark))"
+                )
+                for bg in resolved.surfaces.allReadingBackgrounds {
+                    XCTAssertGreaterThanOrEqual(
+                        resolved.accent.foreground.contrastRatio(against: bg),
+                        7.0,
+                        "Preset \(preset.rawValue) failed 7:1 foreground contrast (dark=\(isDark))"
+                    )
+                }
+            }
+        }
+    }
+
+    func testWave1ImportValidationRejectsOversizedTokensInvalidKeysAndDuplicateInspectors() throws {
+        // M5: Build every invalid fixture by mutating ONE field of an otherwise completely valid encoded StudioLayoutDocument,
+        // and assert the SPECIFIC StudioDocumentError.invalidField(field:...) so unrelated decoding failures cannot pass.
+        let baseDoc = StudioLayoutDocument(name: "Valid Base", layout: WorkspaceLayout(name: "Valid Base"))
+        let baseData = try baseDoc.encodeValidated()
+        func makeMutatedData(_ mutateExtensions: (inout [String: Any]) -> Void) throws -> Data {
+            var root = try XCTUnwrap(JSONSerialization.jsonObject(with: baseData) as? [String: Any])
+            var ext = try XCTUnwrap(root["extensions"] as? [String: Any])
+            mutateExtensions(&ext)
+            root["extensions"] = ext
+            return try JSONSerialization.data(withJSONObject: root)
+        }
+        func assertInvalidField(_ data: Data, expectedField: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertThrowsError(try StudioLayoutDocument.decodeValidated(from: data), file: file, line: line) { error in
+                guard case StudioDocumentError.invalidField(let field, _) = error else {
+                    XCTFail("Expected StudioDocumentError.invalidField(\(expectedField)), got \(error)", file: file, line: line)
+                    return
+                }
+                XCTAssertEqual(field, expectedField, file: file, line: line)
+            }
+        }
+
+        // 1. Oversized line1Tokens array (> 8 tokens)
+        let oversizedData = try makeMutatedData { ext in
+            ext["transportMetadata"] = [
+                "preset": "custom",
+                "line1Tokens": [
+                    ["title": [:]], ["artist": [:]], ["album": [:]], ["year": [:]],
+                    ["genre": [:]], ["format": [:]], ["bitDepth": [:]], ["sampleRate": [:]], ["dynamicRange": [:]]
+                ],
+                "line2Tokens": []
+            ]
+        }
+        assertInvalidField(oversizedData, expectedField: "transportMetadata.line1Tokens")
+
+        // 2. Invalid custom field key
+        let badKeyData = try makeMutatedData { ext in
+            ext["transportMetadata"] = [
+                "preset": "custom",
+                "line1Tokens": [["customField": ["_0": "<script>alert(1)</script>"]]],
+                "line2Tokens": []
+            ]
+        }
+        assertInvalidField(badKeyData, expectedField: "transportMetadata.line1Tokens")
+
+        // 3. Unsupported separator
+        let badSepData = try makeMutatedData { ext in
+            ext["transportMetadata"] = [
+                "preset": "custom",
+                "line1Tokens": [["title": [:]], ["separator": ["_0": " ||| "]], ["artist": [:]]],
+                "line2Tokens": []
+            ]
+        }
+        assertInvalidField(badSepData, expectedField: "transportMetadata.line1Tokens")
+
+        // 4. Duplicate Inspector across two slots
+        let id1 = UUID().uuidString
+        let id2 = UUID().uuidString
+        let dupInspectorData = try makeMutatedData { ext in
+            ext["rightPanelSlots"] = [
+                ["id": UUID().uuidString, "tabs": [["id": id1, "content": "inspector", "source": "selection"]], "activeTabID": id1],
+                ["id": UUID().uuidString, "tabs": [["id": id2, "content": "inspector", "source": "selection"]], "activeTabID": id2]
+            ]
+        }
+        assertInvalidField(dupInspectorData, expectedField: "rightPanelSlots")
+
+        // 5. Too many right panel slots (> 2) must be rejected before normalization!
+        let s1 = UUID().uuidString
+        let s2 = UUID().uuidString
+        let s3 = UUID().uuidString
+        let threeSlotsData = try makeMutatedData { ext in
+            ext["rightPanelSlots"] = [
+                ["id": UUID().uuidString, "tabs": [["id": s1, "content": "trackInfo", "source": "selection"]], "activeTabID": s1],
+                ["id": UUID().uuidString, "tabs": [["id": s2, "content": "upNext", "source": "playing"]], "activeTabID": s2],
+                ["id": UUID().uuidString, "tabs": [["id": s3, "content": "liveLyrics", "source": "playing"]], "activeTabID": s3]
+            ]
+        }
+        assertInvalidField(threeSlotsData, expectedField: "rightPanelSlots")
+
+        // 6. Duplicate tab module inside one slot must be rejected before normalization!
+        let d1 = UUID().uuidString
+        let d2 = UUID().uuidString
+        let dupTabModuleData = try makeMutatedData { ext in
+            ext["rightPanelSlots"] = [
+                [
+                    "id": UUID().uuidString,
+                    "tabs": [
+                        ["id": d1, "content": "upNext", "source": "playing"],
+                        ["id": d2, "content": "upNext", "source": "playing"]
+                    ],
+                    "activeTabID": d1
+                ]
+            ]
+        }
+        assertInvalidField(dupTabModuleData, expectedField: "rightPanelSlots")
+
+        // 7. More than 4 pinned toolbar commands must be rejected before normalization!
+        let fivePinnedData = try makeMutatedData { ext in
+            ext["pinnedToolbarCommands"] = [
+                "toggleAutoDJ", "toggleEqualizer", "cycleReplayGain", "toggleTheaterMode", "toggleStatusBar"
+            ]
+        }
+        assertInvalidField(fivePinnedData, expectedField: "pinnedToolbarCommands")
+
+        // 8. Valid 2-slot, 5-tab layout encodes & decodes cleanly preserving all 5 tabs & active IDs
+        let slot0Tabs = [
+            StudioRightPanelTab(content: .trackInfo, source: .selection),
+            StudioRightPanelTab(content: .artwork, source: .playing),
+            StudioRightPanelTab(content: .liveLyrics, source: .playing)
+        ]
+        let slot1Tabs = [
+            StudioRightPanelTab(content: .upNext, source: .playing),
+            StudioRightPanelTab(content: .inspector, source: .selection)
+        ]
+        let validExt = StudioWorkspaceExtensions(
+            rightPanelSlots: [
+                StudioRightPanelSlot(tabs: slot0Tabs, activeTabID: slot0Tabs[1].id),
+                StudioRightPanelSlot(tabs: slot1Tabs, activeTabID: slot1Tabs[1].id)
+            ],
+            transportPlacement: .top,
+            showStatusBar: true
+        )
+        let validDoc = StudioLayoutDocument(name: "Five Tabs", layout: WorkspaceLayout(name: "Five Tabs", studioExtensions: validExt))
+        let encoded = try validDoc.encodeValidated()
+        let decoded = try StudioLayoutDocument.decodeValidated(from: encoded)
+        XCTAssertEqual(decoded.extensions.rightPanelSlots.count, 2)
+        XCTAssertEqual(decoded.extensions.rightPanelSlots[0].tabs.count, 3)
+        XCTAssertEqual(decoded.extensions.rightPanelSlots[1].tabs.count, 2)
+        XCTAssertEqual(decoded.extensions.rightPanelSlots[0].activeTabID, slot0Tabs[1].id)
+        XCTAssertEqual(decoded.extensions.rightPanelSlots[1].activeTabID, slot1Tabs[1].id)
+    }
+
+    func testWave1MultiValuedFacetArtworkMatchesSplitFacetsDeterministically() async throws {
+        // M7: Multi-valued genres & artists split identically to fetchDistinctBrowserFacets,
+        // and both (hash, path) come from ONE deterministic track.
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-m7-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let db = try LibraryDatabase(url: tmpDir.appendingPathComponent("m7.sqlite"))
+
+        let tNoArt = Track(
+            filePath: "/m7/01-noart.flac",
+            format: .flac,
+            durationSeconds: 120,
+            artworkHash: nil,
+            title: "No Art",
+            artists: ["Miles", "Elena"],
+            album: "Split Album",
+            albumArtists: ["Miles", "Elena"],
+            genres: ["Jazz", "Electronic"]
+        )
+        let tWithArt = Track(
+            filePath: "/m7/02-art.flac",
+            format: .flac,
+            durationSeconds: 180,
+            artworkHash: "hash-shared-art",
+            title: "With Art",
+            artists: ["Miles", "Elena"],
+            album: "Split Album",
+            albumArtists: ["Miles", "Elena"],
+            genres: ["Jazz", "Electronic"]
+        )
+        try await db.upsertTracks([tNoArt, tWithArt])
+
+        let artMaps = try await db.fetchFacetRepresentativeArtwork(fields: [.genre, .artist, .albumArtist], sourceID: nil)
+        XCTAssertEqual(artMaps.count, 3)
+
+        // Every split individual value must match the deterministic track with artwork (hash AND path from tWithArt)
+        for genre in ["Jazz", "Electronic"] {
+            let entry = try XCTUnwrap(artMaps[0][genre], "Missing split genre artwork for \(genre)")
+            XCTAssertEqual(entry.hash, "hash-shared-art")
+            XCTAssertEqual(entry.path, "/m7/02-art.flac")
+        }
+        for artist in ["Miles", "Elena"] {
+            let entry = try XCTUnwrap(artMaps[1][artist], "Missing split artist artwork for \(artist)")
+            XCTAssertEqual(entry.hash, "hash-shared-art")
+            XCTAssertEqual(entry.path, "/m7/02-art.flac")
+        }
+        let joinedAlbumArtist = try XCTUnwrap(artMaps[2]["Miles; Elena"], "Album Artist must match joined facet format")
+        XCTAssertEqual(joinedAlbumArtist.hash, "hash-shared-art")
+        XCTAssertEqual(joinedAlbumArtist.path, "/m7/02-art.flac")
+    }
+
+    func testWave1DormantPremiumPreservationOnFreeMerge() {
+        let savedLook = StudioAppearancePreferences(
+            skin: .obsidian,
+            scheme: .dark,
+            accentSource: .preset(.amber),
+            customFonts: StudioCustomFonts(
+                headings: StudioFontRoleSpec(familyName: "Georgia", weight: .semibold),
+                body: StudioFontRoleSpec(familyName: "Helvetica Neue", weight: .regular),
+                technical: StudioFontRoleSpec(familyName: "Menlo", weight: .regular)
+            ),
+            themeOverrides: StudioThemeInheritanceOverrides(
+                dark: StudioThemeColorOverrideSet(canvasHex: "#101215")
+            )
+        )
+        let baseFreeLook = savedLook.resolvedForEntitlement(hasStudioPass: false)
+        var editedFreeLook = baseFreeLook
+        editedFreeLook.accentSource = .preset(.vermilion)
+        let mergedLook = savedLook.mergingFreeChanges(from: editedFreeLook, baselineFree: baseFreeLook)
+        XCTAssertEqual(mergedLook.skin, .obsidian)
+        XCTAssertEqual(mergedLook.customFonts, savedLook.customFonts)
+        XCTAssertEqual(mergedLook.themeOverrides, savedLook.themeOverrides)
+        XCTAssertEqual(mergedLook.lastFreeAccent, .preset(.vermilion))
+
+        let savedWorkspace = StudioWorkspaceExtensions(
+            rightPanelSlots: [
+                StudioRightPanelSlot(tabs: [
+                    StudioRightPanelTab(content: .trackInfo, source: .selection),
+                    StudioRightPanelTab(content: .liveLyrics, source: .playing)
+                ]),
+                StudioRightPanelSlot(content: .upNext, source: .playing)
+            ],
+            transportPlacement: .top,
+            showStatusBar: true,
+            browserPresentation: .thumbnails,
+            showAlphabetIndex: true
+        )
+        let baseFreeWS = savedWorkspace.resolvedForEntitlement(hasStudioPass: false)
+        var editedFreeWS = baseFreeWS
+        editedFreeWS.hideEmptySidebarSections = true
+        let mergedWS = savedWorkspace.mergingFreeChanges(from: editedFreeWS, baselineFree: baseFreeWS)
+        XCTAssertEqual(mergedWS.transportPlacement, .top)
+        XCTAssertEqual(mergedWS.rightPanelSlots.count, 2)
+        XCTAssertTrue(mergedWS.showStatusBar)
+        XCTAssertTrue(mergedWS.hideEmptySidebarSections)
+
+        let savedListening = StudioListeningPreferences(
+            theaterStage: .hifiConsole,
+            theaterPresentation: .workspaceTab,
+            miniPlayerStyle: .compactDeck,
+            miniPlayerDock: .topEdge,
+            miniPlayerAlwaysOnTop: false
+        )
+        let baseFreeListening = savedListening.resolvedForEntitlement(hasStudioPass: false)
+        var editedFreeListening = baseFreeListening
+        editedFreeListening.miniPlayerAlwaysOnTop = true
+        let mergedListening = savedListening.mergingFreeChanges(from: editedFreeListening, baselineFree: baseFreeListening)
+        XCTAssertEqual(mergedListening.theaterPresentation, .workspaceTab)
+        XCTAssertEqual(mergedListening.miniPlayerDock, .topEdge)
+        XCTAssertTrue(mergedListening.miniPlayerAlwaysOnTop)
+    }
+
+    func testWave1Scale200kAlphabetAnchorsUnloadedPageJumpAndScopedStats() async throws {
+        // H7, H8, M7, M8: 200,000-track SQLite scale verification
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-200k-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let dbURL = tmpDir.appendingPathComponent("scale200k.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let prefixes = [
+            "01", "Alpha", "Bravo", "Charlie", "Delta", "Éclair", "Foxtrot", "Golf",
+            "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar",
+            "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor",
+            "Whiskey", "Xray", "Yankee", "Zulu", "夜明け"
+        ]
+        let batchSize = 10_000
+        let totalCount = 200_000
+        for batchStart in stride(from: 0, to: totalCount, by: batchSize) {
+            var batch: [Track] = []
+            batch.reserveCapacity(batchSize)
+            for i in batchStart..<(batchStart + batchSize) {
+                let p = prefixes[i % prefixes.count]
+                let artist = "Artist \(p)"
+                let album = "Album \(p) \(i % 40)"
+                batch.append(Track(
+                    filePath: "/scale200k/\(i).flac",
+                    fileSize: 30_000_000,
+                    format: .flac,
+                    durationSeconds: 240.0,
+                    artworkHash: "art-\(i % 28)",
+                    title: "\(p) Track \(i)",
+                    artists: [artist],
+                    album: album,
+                    albumArtists: [artist],
+                    genres: [i % 2 == 0 ? "Jazz" : "Classical"],
+                    year: i % 5 == 0 ? 1995 : 2020
+                ))
+            }
+            try await db.upsertTracks(batch)
+        }
+
+        let store = VirtualizedTrackStore(database: db, pageSize: 200)
+        let sort = TrackSortSpec(field: "title", ascending: true)
+
+        // 1. Cold alphabet index computation on 200k tracks
+        let coldStart = ContinuousClock.now
+        let anchors = try await store.alphabetIndexAnchors(sort: sort, query: "", sourceID: nil)
+        let coldElapsed = coldStart.duration(to: .now)
+        let coldMs = Double(coldElapsed.components.seconds) * 1000.0 + Double(coldElapsed.components.attoseconds) / 1e15
+        XCTAssertTrue(anchors.contains(where: { $0.letter == "#" }))
+        XCTAssertTrue(anchors.contains(where: { $0.letter == "E" }))
+        XCTAssertTrue(anchors.contains(where: { $0.letter == "S" }))
+        XCTAssertTrue(anchors.contains(where: { $0.letter == "Z" }))
+        XCTAssertTrue(anchors.contains(where: { $0.letter == "漢" }), "Non-Latin CJK must get distinct bucket instead of collapsing into #")
+        XCTAssertLessThan(coldMs, 500.0, "Cold 200k alphabet index took \(coldMs) ms")
+
+        // 2. Warm cached hit
+        let warmStart = ContinuousClock.now
+        let warmAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "", sourceID: nil)
+        let warmElapsed = warmStart.duration(to: .now)
+        let warmMs = Double(warmElapsed.components.seconds) * 1000.0 + Double(warmElapsed.components.attoseconds) / 1e15
+        XCTAssertEqual(warmAnchors, anchors)
+        XCTAssertLessThan(warmMs, 25.0, "Warm cached 200k alphabet index took \(warmMs) ms")
+
+        // 3. Direct jump to unloaded "S" and "Z" sections must fetch ONLY the destination page
+        //    AND verify the EXACT row at firstRowIndex starts with "S" / "Z" (proving collation alignment, M8)!
+        let pagesBefore = store.fetchedPageCountForDiagnostics
+        let sAnchor = try XCTUnwrap(anchors.first(where: { $0.letter == "S" }))
+        let zAnchor = try XCTUnwrap(anchors.first(where: { $0.letter == "Z" }))
+        let jumpStart = ContinuousClock.now
+        let sPage = try await store.prefetchPage(pageIndex: sAnchor.firstRowIndex / store.pageSize, sort: sort, query: "", sourceID: nil)
+        let zPage = try await store.prefetchPage(pageIndex: zAnchor.firstRowIndex / store.pageSize, sort: sort, query: "", sourceID: nil)
+        let jumpElapsed = jumpStart.duration(to: .now)
+        let jumpMs = Double(jumpElapsed.components.seconds) * 1000.0 + Double(jumpElapsed.components.attoseconds) / 1e15
+        let pagesAfter = store.fetchedPageCountForDiagnostics
+        XCTAssertEqual(pagesAfter - pagesBefore, 2, "Direct jumps to S and Z must load exactly 2 pages, never intermediate pages")
+        let sLocalIdx = sAnchor.firstRowIndex % store.pageSize
+        let zLocalIdx = zAnchor.firstRowIndex % store.pageSize
+        XCTAssertEqual(LibraryDatabase.alphabetBucket(for: sPage[sLocalIdx].title), "S", "Row at S anchor offset must start with S (got \(sPage[sLocalIdx].title))")
+        XCTAssertEqual(LibraryDatabase.alphabetBucket(for: zPage[zLocalIdx].title), "Z", "Row at Z anchor offset must start with Z (got \(zPage[zLocalIdx].title))")
+        if sLocalIdx > 0 {
+            XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: sPage[sLocalIdx - 1].title), "S", "Row immediately before S anchor must precede S")
+        }
+        XCTAssertLessThan(jumpMs, 250.0, "Direct unloaded jumps at 200k took \(jumpMs) ms")
+
+        // 4. Single-scope SQLite Status Bar aggregate on 200k tracks
+        let aggStart = ContinuousClock.now
+        let fullStats = try await store.scopeAggregateStats(
+            query: "",
+            sourceID: nil,
+            selectedTrackIDs: nil,
+            virtualTags: VirtualTagDefinition.builtIns
+        )
+        let aggElapsed = aggStart.duration(to: .now)
+        let aggMs = Double(aggElapsed.components.seconds) * 1000.0 + Double(aggElapsed.components.attoseconds) / 1e15
+        XCTAssertEqual(fullStats.count, totalCount)
+        XCTAssertEqual(fullStats.durationSeconds, Double(totalCount) * 240.0, accuracy: 0.1)
+        XCTAssertEqual(fullStats.totalBytes, Int64(totalCount) * 30_000_000)
+        XCTAssertLessThan(aggMs, 750.0, "200k scope aggregate took \(aggMs) ms")
+
+        // 5. H8 & M8 broadened 200k query benchmarks:
+        //    (a) Broad pureSQLFilter ("year:1995" -> 40,000 matches, alphabetically sorted):
+        //        verify BOTH exact destination rows at S & Z offsets AND preceding row boundary!
+        let yearStart = ContinuousClock.now
+        let yearAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "year:1995", sourceID: nil)
+        let yearStats = try await store.scopeAggregateStats(query: "year:1995", sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        let yearS = try XCTUnwrap(yearAnchors.first(where: { $0.letter == "S" }))
+        let yearZ = try XCTUnwrap(yearAnchors.first(where: { $0.letter == "Z" }))
+        let yearSPage = try await store.prefetchPage(pageIndex: yearS.firstRowIndex / store.pageSize, sort: sort, query: "year:1995", sourceID: nil)
+        let yearZPage = try await store.prefetchPage(pageIndex: yearZ.firstRowIndex / store.pageSize, sort: sort, query: "year:1995", sourceID: nil)
+        let yearElapsed = yearStart.duration(to: .now)
+        let yearMs = Double(yearElapsed.components.seconds) * 1000.0 + Double(yearElapsed.components.attoseconds) / 1e15
+        XCTAssertEqual(yearStats.count, totalCount / 5)
+        let yearSLocal = yearS.firstRowIndex % store.pageSize
+        let yearZLocal = yearZ.firstRowIndex % store.pageSize
+        XCTAssertEqual(LibraryDatabase.alphabetBucket(for: yearSPage[yearSLocal].title), "S", "Broad filtered S anchor must land on S track (got \(yearSPage[yearSLocal].title))")
+        XCTAssertEqual(LibraryDatabase.alphabetBucket(for: yearZPage[yearZLocal].title), "Z", "Broad filtered Z anchor must land on Z track (got \(yearZPage[yearZLocal].title))")
+        if yearSLocal > 0 {
+            XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: yearSPage[yearSLocal - 1].title), "S", "Row before broad filtered S anchor must precede S")
+        }
+        XCTAssertLessThan(yearMs, 1500.0, "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
+
+        //    (b) Broad FTS ("genre:Jazz" -> 100,000 matches, rowid-ordered pagination for < 15 ms 500k scale):
+        //        anchors MUST hide (return empty) because rows are not alphabetically ordered, while stats report exact 100,000!
+        let jazzStart = ContinuousClock.now
+        let jazzAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "genre:Jazz", sourceID: nil)
+        let jazzStats = try await store.scopeAggregateStats(query: "genre:Jazz", sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        let jazzElapsed = jazzStart.duration(to: .now)
+        let jazzMs = Double(jazzElapsed.components.seconds) * 1000.0 + Double(jazzElapsed.components.attoseconds) / 1e15
+        XCTAssertTrue(jazzAnchors.isEmpty, "Broad FTS pages use FTS rowid order, so A-Z anchors must stay hidden rather than jumping to unrelated rows (M8)")
+        XCTAssertEqual(jazzStats.count, totalCount / 2)
+        XCTAssertLessThan(jazzMs, 1500.0, "200k genre:Jazz stats took \(jazzMs) ms")
+
+        let cjkStart = ContinuousClock.now
+        let cjkAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "夜明け", sourceID: nil)
+        let cjkStats = try await store.scopeAggregateStats(query: "夜明け", sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        let cjkElapsed = cjkStart.duration(to: .now)
+        let cjkMs = Double(cjkElapsed.components.seconds) * 1000.0 + Double(cjkElapsed.components.attoseconds) / 1e15
+        XCTAssertEqual(cjkAnchors.map(\.letter), ["漢"])
+        XCTAssertGreaterThan(cjkStats.count, 7_000)
+        XCTAssertLessThan(cjkMs, 1500.0, "200k CJK free-text SQL fast-path took \(cjkMs) ms")
+
+        let vtStart = ContinuousClock.now
+        let vtAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "virtual:decade:1990s", sourceID: nil)
+        let vtStats = try await store.scopeAggregateStats(query: "virtual:decade:1990s", sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        let vtElapsed = vtStart.duration(to: .now)
+        let vtMs = Double(vtElapsed.components.seconds) * 1000.0 + Double(vtElapsed.components.attoseconds) / 1e15
+        XCTAssertEqual(vtStats.count, totalCount / 5)
+        XCTAssertFalse(vtAnchors.isEmpty)
+
+        // 6. Cold virtualized facet representative artwork returns real hashes without full hydration
+        let artMaps = try await db.fetchFacetRepresentativeArtwork(fields: [.genre, .albumArtist], sourceID: nil)
+        XCTAssertEqual(artMaps.count, 2)
+        XCTAssertNotNil(artMaps[0]["Jazz"]?.hash)
+        XCTAssertNotNil(artMaps[1]["Artist Sierra"]?.hash)
+
+        print(String(format: "[200k SCALE METRICS] coldAlpha=%.2fms warmAlpha=%.2fms dualJump=%.2fms scopeAgg=%.2fms year1995=%.2fms jazzStats=%.2fms cjk=%.2fms vtag=%.2fms pagesLoaded=%d",
+                     coldMs, warmMs, jumpMs, aggMs, yearMs, jazzMs, cjkMs, vtMs, pagesAfter - pagesBefore))
+    }
+
+    func testWave1FreeTextCJKPerformerMoodStyleAndCustomFieldParity() async throws {
+        // H7/H8: Single free-text CJK search matching ONLY performers, moods, styles, or custom-field VALUES
+        // must produce identical visible rows, alphabet anchors, and Status Bar aggregate stats,
+        // while rejecting decoy matches that only appear in custom-field KEYS.
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-cjk-parity-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let db = try LibraryDatabase(url: tmpDir.appendingPathComponent("cjk_parity.sqlite"))
+
+        let performerTrack = Track(
+            filePath: "/cjk/1.flac", fileSize: 11_000_000, format: .flac, durationSeconds: 201,
+            title: "Alpha Suite", artists: ["Studio Ensemble"], album: "Sessions",
+            performers: ["チェロ奏者 佐藤"]
+        )
+        let moodTrack = Track(
+            filePath: "/cjk/2.flac", fileSize: 12_000_000, format: .flac, durationSeconds: 202,
+            title: "Bravo Etude", artists: ["Studio Ensemble"], album: "Sessions",
+            moods: ["静寂の夜"]
+        )
+        let styleTrack = Track(
+            filePath: "/cjk/3.flac", fileSize: 13_000_000, format: .flac, durationSeconds: 203,
+            title: "Charlie Sonata", artists: ["Studio Ensemble"], album: "Sessions",
+            styles: ["室内楽モダン"]
+        )
+        let customValTrack = Track(
+            filePath: "/cjk/4.flac", fileSize: 14_000_000, format: .flac, durationSeconds: 204,
+            title: "Delta Nocturne", artists: ["Studio Ensemble"], album: "Sessions",
+            customFields: ["EDITION": ["特製リマスター"]]
+        )
+        let customKeyDecoy = Track(
+            filePath: "/cjk/5.flac", fileSize: 15_000_000, format: .flac, durationSeconds: 205,
+            title: "Zulu Decoy", artists: ["Studio Ensemble"], album: "Sessions",
+            customFields: ["チェロ奏者": ["Plain Value Only"]]
+        )
+        try await db.upsertTracks([performerTrack, moodTrack, styleTrack, customValTrack, customKeyDecoy])
+
+        let store = VirtualizedTrackStore(database: db, pageSize: 50)
+        let sort = TrackSortSpec(field: "title", ascending: true)
+
+        let cases: [(query: String, expectedTrack: Track, expectedLetter: String)] = [
+            ("チェロ奏者", performerTrack, "A"),
+            ("静寂", moodTrack, "B"),
+            ("室内楽", styleTrack, "C"),
+            ("特製リマスター", customValTrack, "D")
+        ]
+
+        for testCase in cases {
+            let page = try await store.fetchPage(offset: 0, limit: 50, sort: sort, query: testCase.query, sourceID: nil)
+            let anchors = try await store.alphabetIndexAnchors(sort: sort, query: testCase.query, sourceID: nil)
+            let stats = try await store.scopeAggregateStats(query: testCase.query, sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+
+            XCTAssertEqual(page.map(\.id), [testCase.expectedTrack.id], "Visible rows mismatch for '\(testCase.query)'")
+            XCTAssertEqual(anchors.map(\.letter), [testCase.expectedLetter], "Alphabet anchor mismatch for '\(testCase.query)'")
+            XCTAssertEqual(anchors.first?.firstRowIndex, 0)
+            XCTAssertEqual(stats.count, 1, "Status Bar stats count mismatch for '\(testCase.query)'")
+            XCTAssertEqual(stats.totalBytes, testCase.expectedTrack.fileSize, "Status Bar bytes mismatch for '\(testCase.query)'")
+            XCTAssertEqual(stats.durationSeconds, testCase.expectedTrack.durationSeconds, accuracy: 0.1)
+        }
+
+        // Quoted trailing whitespace ("静寂 ") must preserve rawNeedle and return 0 across page, anchors, AND stats!
+        let quotedSpaceQuery = "\"静寂 \""
+        let qsPage = try await store.fetchPage(offset: 0, limit: 50, sort: sort, query: quotedSpaceQuery, sourceID: nil)
+        let qsAnchors = try await store.alphabetIndexAnchors(sort: sort, query: quotedSpaceQuery, sourceID: nil)
+        let qsStats = try await store.scopeAggregateStats(query: quotedSpaceQuery, sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        XCTAssertTrue(qsPage.isEmpty, "Quoted trailing whitespace must not match '静寂の夜'")
+        XCTAssertTrue(qsAnchors.isEmpty, "Quoted trailing whitespace anchors must agree with empty page")
+        XCTAssertEqual(qsStats.count, 0, "Quoted trailing whitespace stats must agree with empty page")
+
+        // NFC/NFD byte-sequence LIKE pattern parity: stored NFD decomposed Japanese dakuten ("か\u{3099}" = "が")
+        // matched by NFC precomposed query ("が") across page, anchors, and stats!
+        let nfdPerformer = "か\u{3099}きくけこ"
+        let nfdTrack = Track(
+            filePath: "/cjk/6.flac", fileSize: 16_000_000, format: .flac, durationSeconds: 206,
+            title: "Echo Sonata", artists: ["Studio Ensemble"], album: "Sessions",
+            performers: [nfdPerformer]
+        )
+        try await db.upsertTracks([nfdTrack])
+        store.invalidate()
+        let nfcQuery = "がき"
+        let nfcPage = try await store.fetchPage(offset: 0, limit: 50, sort: sort, query: nfcQuery, sourceID: nil)
+        let nfcAnchors = try await store.alphabetIndexAnchors(sort: sort, query: nfcQuery, sourceID: nil)
+        let nfcStats = try await store.scopeAggregateStats(query: nfcQuery, sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
+        XCTAssertEqual(nfcPage.map(\.id), [nfdTrack.id], "NFC query must match NFD-stored performer")
+        XCTAssertEqual(nfcAnchors.map(\.letter), ["E"])
+        XCTAssertEqual(nfcStats.count, 1)
+    }
+
     private func makeSplitImage(leftRGB: (UInt8, UInt8, UInt8), rightRGB: (UInt8, UInt8, UInt8)) -> CGImage {
         let side = 64
         var bytes = [UInt8](repeating: 255, count: side * side * 4)

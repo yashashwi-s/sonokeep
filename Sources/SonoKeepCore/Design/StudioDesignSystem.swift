@@ -938,9 +938,47 @@ public struct ResolvedStudioPalette: Sendable, Hashable {
     public let zebraStyle: StudioZebraStyle
     public let ratingGlyph: StudioRatingGlyph
     public let accessibility: StudioAccessibilityFlags
+    public let customFonts: StudioCustomFonts
+    public let overridesAdjustedForReadability: Bool
 }
 
 public enum StudioColorResolver {
+    private static func clampedSurfaceForCoherentReadability(_ color: StudioSRGB, isDark: Bool) -> (color: StudioSRGB, adjusted: Bool) {
+        let lum = color.relativeLuminance
+        // Dark surfaces capped at luminance <= 0.065 guarantee white (#FFFFFF) achieves >= 9.13:1 (well over 7.0:1).
+        // Light surfaces floored at luminance >= 0.78 guarantee black (#000000) achieves >= 16.6:1 (well over 7.0:1).
+        let targetMaxDark = 0.065
+        let targetMinLight = 0.78
+        if isDark ? (lum <= targetMaxDark) : (lum >= targetMinLight) {
+            return (color, false)
+        }
+        let base = color.oklch
+        var lo = isDark ? 0.0 : base.l
+        var hi = isDark ? base.l : 1.0
+        var best = isDark ? StudioSRGB(hex: "#16181C")! : StudioSRGB(hex: "#F4F6F9")!
+        let cappedChroma = min(base.c, 0.06)
+        for _ in 0..<18 {
+            let mid = (lo + hi) * 0.5
+            let cand = StudioSRGB.fromOKLCH(StudioSRGB.OKLCH(l: mid, c: cappedChroma, h: base.h))
+            if isDark {
+                if cand.relativeLuminance <= targetMaxDark {
+                    best = cand
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            } else {
+                if cand.relativeLuminance >= targetMinLight {
+                    best = cand
+                    hi = mid
+                } else {
+                    lo = mid
+                }
+            }
+        }
+        return (best, true)
+    }
+
     /// Pure, deterministic, zero-allocation color resolution shared by Mac (`SKTokens`), iPhone, and iPad (`MobileDesignTokens`).
     public static func resolve(
         skin: StudioSkinID,
@@ -955,15 +993,77 @@ public enum StudioColorResolver {
         zebraStyle: StudioZebraStyle = .off,
         ratingGlyph: StudioRatingGlyph = .stars,
         accessibility: StudioAccessibilityFlags = .standard,
-        hostSystemAccentFallback: StudioSRGB? = nil
+        hostSystemAccentFallback: StudioSRGB? = nil,
+        customFonts: StudioCustomFonts = .default,
+        themeOverrides: StudioThemeInheritanceOverrides = .empty
     ) -> ResolvedStudioPalette {
         var surfaces = StudioSurfacePalette.palette(for: skin, isDark: isDark)
+        let activeOverrides = themeOverrides.overrides(isDark: isDark)
+        var overridesAdjusted = false
+        let minTextRatio = accessibility.increaseContrast ? 7.0 : 4.5
+        let minEdgeRatio = accessibility.increaseContrast ? 4.5 : 3.0
 
-        // Increase Contrast raises text/detail targets toward 7:1 and edge visibility toward 4.5:1.
+        if !activeOverrides.isEmpty {
+            let rawCanvas = activeOverrides.canvasHex.flatMap(StudioSRGB.init(hex:)) ?? surfaces.canvas
+            let rawSurface = activeOverrides.surfaceHex.flatMap(StudioSRGB.init(hex:)) ?? surfaces.surface
+            let rawSidebar = activeOverrides.sidebarHex.flatMap(StudioSRGB.init(hex:)) ?? surfaces.sidebar
+
+            let cRes = clampedSurfaceForCoherentReadability(rawCanvas, isDark: isDark)
+            let sRes = clampedSurfaceForCoherentReadability(rawSurface, isDark: isDark)
+            let sbRes = clampedSurfaceForCoherentReadability(rawSidebar, isDark: isDark)
+            if cRes.adjusted || sRes.adjusted || sbRes.adjusted {
+                overridesAdjusted = true
+            }
+
+            let canvas = cRes.color
+            let surface = sRes.color
+            let sidebar = sbRes.color
+            let raisedCandidate = surface.mixed(with: isDark ? .white : .black, amount: isDark ? 0.05 : 0.025)
+            let rRes = clampedSurfaceForCoherentReadability(raisedCandidate, isDark: isDark)
+            let raised = rRes.color
+            let readingBgs = [canvas, surface, sidebar, raised]
+
+            var text = surfaces.text
+            if readingBgs.contains(where: { text.contrastRatio(against: $0) < minTextRatio }) {
+                text = isDark ? .white : .black
+                overridesAdjusted = true
+            }
+
+            let detailRes = surfaces.detail.readableForeground(
+                against: readingBgs,
+                isDarkScheme: isDark,
+                minRatio: minTextRatio,
+                fallbackInk: text
+            )
+            if detailRes.wasAdjusted { overridesAdjusted = true }
+
+            let hairlineRes = surfaces.hairline.readableForeground(
+                against: [canvas, surface],
+                isDarkScheme: isDark,
+                minRatio: accessibility.increaseContrast ? 4.5 : 1.35,
+                fallbackInk: detailRes.color
+            )
+            let selectionCandidate = surface.mixed(with: text, amount: isDark ? 0.12 : 0.08)
+            let selRes = clampedSurfaceForCoherentReadability(selectionCandidate, isDark: isDark)
+            surfaces = StudioSurfacePalette(
+                canvas: canvas,
+                surface: surface,
+                sidebar: sidebar,
+                raised: raised,
+                hairline: hairlineRes.color,
+                text: text,
+                detail: detailRes.color,
+                selection: selRes.color
+            )
+        }
+
+        let effectiveAccentSource: StudioAccentSource = activeOverrides.accentHex.map { .custom(hex: $0) } ?? accentSource
+
+        // Increase Contrast raises text/detail targets toward 7:1 and edge visibility toward 4.5:1 across all reading surfaces.
         if accessibility.increaseContrast {
             let strongText: StudioSRGB = isDark ? .white : .black
             let strongDetail = surfaces.detail.readableForeground(
-                against: surfaces.allReadingBackgrounds,
+                against: surfaces.allReadingBackgrounds + [surfaces.selection],
                 isDarkScheme: isDark,
                 minRatio: 7.0,
                 fallbackInk: strongText
@@ -986,8 +1086,55 @@ public enum StudioColorResolver {
             )
         }
 
-        let minTextRatio = accessibility.increaseContrast ? 7.0 : 4.5
-        let minEdgeRatio = accessibility.increaseContrast ? 4.5 : 3.0
+        /// Independently solves button fill and its white/black label so `onFill` ALWAYS meets
+        /// `minContrast` (`>= 4.5:1` standard, `>= 7.0:1` under Increase Contrast) even for mid-luminance
+        /// hues like `#777777`, while keeping `swatch` equal to the user's requested color (H5).
+        func solvedFillAndLabel(
+            requested: StudioSRGB,
+            minContrast: Double
+        ) -> (fill: StudioSRGB, onFill: StudioSRGB, wasAdjusted: Bool) {
+            let directLabel = requested.bestOnFillLabel
+            if directLabel.contrastRatio(against: requested) >= minContrast {
+                return (requested, directLabel, false)
+            }
+            let base = requested.oklch
+            var bestDark: StudioSRGB? = nil
+            var lo = 0.0, hi = base.l
+            for _ in 0..<24 {
+                let mid = (lo + hi) * 0.5
+                let cand = StudioSRGB.fromOKLCH(StudioSRGB.OKLCH(l: mid, c: base.c, h: base.h))
+                if StudioSRGB.white.contrastRatio(against: cand) >= minContrast {
+                    bestDark = cand
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            var bestLight: StudioSRGB? = nil
+            lo = base.l; hi = 1.0
+            for _ in 0..<24 {
+                let mid = (lo + hi) * 0.5
+                let cand = StudioSRGB.fromOKLCH(StudioSRGB.OKLCH(l: mid, c: base.c, h: base.h))
+                if StudioSRGB.black.contrastRatio(against: cand) >= minContrast {
+                    bestLight = cand
+                    hi = mid
+                } else {
+                    lo = mid
+                }
+            }
+            switch (bestDark, bestLight) {
+            case (let d?, let l?):
+                return abs(d.oklch.l - base.l) <= abs(l.oklch.l - base.l)
+                    ? (d, .white, true)
+                    : (l, .black, true)
+            case (let d?, nil):
+                return (d, .white, true)
+            case (nil, let l?):
+                return (l, .black, true)
+            case (nil, nil):
+                return (isDark ? .white : .black, isDark ? .black : .white, true)
+            }
+        }
 
         func resolveRoles(
             for source: StudioAccentSource,
@@ -998,7 +1145,7 @@ public enum StudioColorResolver {
             case .system:
                 let fallbackFill = hostSystemAccentFallback
                     ?? (isDark ? StudioSRGB(hex: "#80B6FF")! : StudioSRGB(hex: "#4078D6")!)
-                let onFill = fallbackFill.bestOnFillLabel
+                let solved = solvedFillAndLabel(requested: fallbackFill, minContrast: minTextRatio)
                 let fgRes = fallbackFill.readableForeground(
                     against: targetSurfaces.allReadingBackgrounds,
                     isDarkScheme: isDark,
@@ -1008,16 +1155,16 @@ public enum StudioColorResolver {
                 let ring = fgRes.color.contrastRatio(against: targetSurfaces.surface) >= minEdgeRatio
                     ? fgRes.color
                     : targetSurfaces.text
-                let softWash = targetSurfaces.surface.mixed(with: fallbackFill, amount: washFraction)
+                let softWash = targetSurfaces.surface.mixed(with: solved.fill, amount: washFraction)
                 return ResolvedStudioAccentRoles(
                     swatch: fallbackFill,
-                    fill: fallbackFill,
-                    onFill: onFill,
+                    fill: solved.fill,
+                    onFill: solved.onFill,
                     foreground: fgRes.color,
                     softWash: softWash,
                     ring: ring,
-                    fillNeedsKeyline: fallbackFill.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
-                    foregroundWasAdjustedForReadability: fgRes.wasAdjusted,
+                    fillNeedsKeyline: solved.fill.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
+                    foregroundWasAdjustedForReadability: fgRes.wasAdjusted || solved.wasAdjusted,
                     usesHostSystemAccent: true
                 )
 
@@ -1040,9 +1187,10 @@ public enum StudioColorResolver {
 
             case .preset(let preset):
                 let pair = preset.swatchAndFill(isDark: isDark)
+                let solved = solvedFillAndLabel(requested: pair.fill, minContrast: minTextRatio)
                 var fg = preset.foreground(isDark: isDark)
-                var adjusted = false
-                if accessibility.increaseContrast {
+                var adjusted = solved.wasAdjusted
+                if accessibility.increaseContrast || !targetSurfaces.allReadingBackgrounds.allSatisfy({ fg.contrastRatio(against: $0) >= minTextRatio }) {
                     let res = fg.readableForeground(
                         against: targetSurfaces.allReadingBackgrounds,
                         isDarkScheme: isDark,
@@ -1050,27 +1198,27 @@ public enum StudioColorResolver {
                         fallbackInk: targetSurfaces.text
                     )
                     fg = res.color
-                    adjusted = res.wasAdjusted
+                    adjusted = adjusted || res.wasAdjusted
                 }
                 let ring = fg.contrastRatio(against: targetSurfaces.surface) >= minEdgeRatio
                     ? fg
                     : targetSurfaces.text
-                let softWash = targetSurfaces.surface.mixed(with: pair.fill, amount: washFraction)
+                let softWash = targetSurfaces.surface.mixed(with: solved.fill, amount: washFraction)
                 return ResolvedStudioAccentRoles(
                     swatch: pair.fill,
-                    fill: pair.fill,
-                    onFill: pair.onFill,
+                    fill: solved.fill,
+                    onFill: solved.onFill,
                     foreground: fg,
                     softWash: softWash,
                     ring: ring,
-                    fillNeedsKeyline: pair.fill.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
+                    fillNeedsKeyline: solved.fill.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
                     foregroundWasAdjustedForReadability: adjusted,
                     usesHostSystemAccent: false
                 )
 
             case .custom(let hex):
                 let entered = StudioSRGB(hex: hex) ?? StudioAccentPresetID.vermilion.swatchAndFill(isDark: isDark).fill
-                let onFill = entered.bestOnFillLabel
+                let solved = solvedFillAndLabel(requested: entered, minContrast: minTextRatio)
                 let fgRes = entered.readableForeground(
                     against: targetSurfaces.allReadingBackgrounds,
                     isDarkScheme: isDark,
@@ -1080,22 +1228,25 @@ public enum StudioColorResolver {
                 let ring = fgRes.color.contrastRatio(against: targetSurfaces.surface) >= minEdgeRatio
                     ? fgRes.color
                     : targetSurfaces.text
-                let softWash = targetSurfaces.surface.mixed(with: entered, amount: washFraction)
+                let softWash = targetSurfaces.surface.mixed(with: solved.fill, amount: washFraction)
                 return ResolvedStudioAccentRoles(
                     swatch: entered,
-                    fill: entered,
-                    onFill: onFill,
+                    fill: solved.fill,
+                    onFill: solved.onFill,
                     foreground: fgRes.color,
                     softWash: softWash,
                     ring: ring,
-                    fillNeedsKeyline: entered.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
-                    foregroundWasAdjustedForReadability: fgRes.wasAdjusted,
+                    fillNeedsKeyline: solved.fill.contrastRatio(against: targetSurfaces.surface) < minEdgeRatio,
+                    foregroundWasAdjustedForReadability: fgRes.wasAdjusted || solved.wasAdjusted,
                     usesHostSystemAccent: false
                 )
             }
         }
 
-        let manualRoles = resolveRoles(for: accentSource, targetSurfaces: surfaces)
+        let manualRoles = resolveRoles(for: effectiveAccentSource, targetSurfaces: surfaces)
+        if activeOverrides.accentHex != nil && manualRoles.foregroundWasAdjustedForReadability {
+            overridesAdjusted = true
+        }
 
         // Apply artwork matching rules strictly per matrix:
         // - Off: manual accent everywhere; transport stays flat canvas (or gentle manual wash if Full Atmosphere scope).
@@ -1186,7 +1337,9 @@ public enum StudioColorResolver {
             chromeStyle: chromeStyleOverride ?? skin.defaultChromeStyle,
             zebraStyle: zebraStyle,
             ratingGlyph: ratingGlyph,
-            accessibility: accessibility
+            accessibility: accessibility,
+            customFonts: customFonts,
+            overridesAdjustedForReadability: overridesAdjusted
         )
     }
 }
@@ -1274,20 +1427,137 @@ public enum StudioPanelSource: String, Codable, CaseIterable, Sendable, Hashable
     public var displayName: String { self == .playing ? "Playing" : "Selection" }
 }
 
-public struct StudioRightPanelSlot: Codable, Sendable, Hashable {
-    public var content: StudioRightPanelModule
-    public var source: StudioPanelSource
+public struct StudioRightPanelSlot: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var tabs: [StudioRightPanelTab]
+    public var activeTabID: UUID
 
-    public init(content: StudioRightPanelModule, source: StudioPanelSource = .playing) {
-        self.content = content
-        switch content {
-        case .upNext:
-            self.source = .playing
-        case .inspector:
-            self.source = .selection
-        case .artwork, .trackInfo, .liveLyrics:
-            self.source = source
+    public var activeTab: StudioRightPanelTab {
+        tabs.first(where: { $0.id == activeTabID }) ?? tabs[0]
+    }
+
+    public var isTabbed: Bool { tabs.count > 1 }
+
+    public var content: StudioRightPanelModule {
+        get { activeTab.content }
+        set {
+            guard let idx = tabs.firstIndex(where: { $0.id == activeTabID }) ?? tabs.indices.first else { return }
+            tabs[idx].content = newValue
+            tabs[idx].source = StudioRightPanelTab.canonicalSource(for: newValue, requested: tabs[idx].source)
         }
+    }
+
+    public var source: StudioPanelSource {
+        get { activeTab.source }
+        set {
+            guard let idx = tabs.firstIndex(where: { $0.id == activeTabID }) ?? tabs.indices.first else { return }
+            tabs[idx].source = StudioRightPanelTab.canonicalSource(for: tabs[idx].content, requested: newValue)
+        }
+    }
+
+    public init(id: UUID = UUID(), content: StudioRightPanelModule, source: StudioPanelSource = .playing) {
+        self.id = id
+        let tab = StudioRightPanelTab(content: content, source: source)
+        self.tabs = [tab]
+        self.activeTabID = tab.id
+    }
+
+    public init(id: UUID = UUID(), tabs: [StudioRightPanelTab], activeTabID: UUID? = nil) {
+        self.id = id
+        var unique: [StudioRightPanelTab] = []
+        var seen = Set<StudioRightPanelModule>()
+        for tab in tabs {
+            if seen.insert(tab.content).inserted {
+                unique.append(StudioRightPanelTab(id: tab.id, content: tab.content, source: tab.source))
+            }
+        }
+        if unique.isEmpty {
+            unique = [StudioRightPanelTab(content: .inspector, source: .selection)]
+        }
+        self.tabs = unique
+        if let activeTabID, unique.contains(where: { $0.id == activeTabID }) {
+            self.activeTabID = activeTabID
+        } else {
+            self.activeTabID = unique[0].id
+        }
+    }
+
+    public mutating func addTab(content: StudioRightPanelModule, source: StudioPanelSource = .playing) {
+        guard !tabs.contains(where: { $0.content == content }) else {
+            if let existing = tabs.first(where: { $0.content == content }) {
+                activeTabID = existing.id
+            }
+            return
+        }
+        let tab = StudioRightPanelTab(content: content, source: source)
+        tabs.append(tab)
+        activeTabID = tab.id
+    }
+
+    public mutating func removeTab(id tabID: UUID) -> Bool {
+        guard let idx = tabs.firstIndex(where: { $0.id == tabID }) else { return false }
+        tabs.remove(at: idx)
+        if tabs.isEmpty { return true }
+        if activeTabID == tabID {
+            activeTabID = tabs[min(idx, tabs.count - 1)].id
+        }
+        return false
+    }
+
+    public mutating func selectNextTab(step: Int = 1) {
+        guard tabs.count > 1, let idx = tabs.firstIndex(where: { $0.id == activeTabID }) else { return }
+        let next = (idx + step + tabs.count) % tabs.count
+        activeTabID = tabs[next].id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, tabs, activeTabID, content, source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedID = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        if let decodedTabs = try container.decodeIfPresent([StudioRightPanelTab].self, forKey: .tabs) {
+            // Preserve raw decoded tabs so StudioLayoutDocument.validate() rejects empty/duplicate slots strictly (M5).
+            self.id = decodedID
+            self.tabs = decodedTabs
+            if let activeID = try container.decodeIfPresent(UUID.self, forKey: .activeTabID),
+               decodedTabs.contains(where: { $0.id == activeID }) {
+                self.activeTabID = activeID
+            } else {
+                self.activeTabID = decodedTabs.first?.id ?? UUID()
+            }
+        } else {
+            let module = try container.decode(StudioRightPanelModule.self, forKey: .content)
+            let src = try container.decodeIfPresent(StudioPanelSource.self, forKey: .source) ?? .playing
+            let tab = StudioRightPanelTab(content: module, source: src)
+            self.id = decodedID
+            self.tabs = [tab]
+            self.activeTabID = tab.id
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(tabs, forKey: .tabs)
+        try container.encode(activeTabID, forKey: .activeTabID)
+        try container.encode(content, forKey: .content)
+        try container.encode(source, forKey: .source)
+    }
+
+    public static func == (lhs: StudioRightPanelSlot, rhs: StudioRightPanelSlot) -> Bool {
+        lhs.tabs.map(\.content) == rhs.tabs.map(\.content)
+            && lhs.tabs.map(\.source) == rhs.tabs.map(\.source)
+            && lhs.activeTab.content == rhs.activeTab.content
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        for tab in tabs {
+            hasher.combine(tab.content)
+            hasher.combine(tab.source)
+        }
+        hasher.combine(activeTab.content)
     }
 }
 
@@ -1553,11 +1823,13 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     /// Preserved free fallback so a refunded/revoked entitlement degrades predictably.
     public var lastFreeSkin: StudioSkinID
     public var lastFreeAccent: StudioAccentSource
+    public var customFonts: StudioCustomFonts
+    public var themeOverrides: StudioThemeInheritanceOverrides
 
     public static let `default` = StudioAppearancePreferences()
 
     public init(
-        schemaVersion: Int = 1,
+        schemaVersion: Int = 2,
         skin: StudioSkinID = .studio,
         scheme: StudioColorSchemePreference = .automatic,
         accentSource: StudioAccentSource = .system,
@@ -1570,7 +1842,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         ratingGlyph: StudioRatingGlyph = .stars,
         recentCustomHexes: [String] = [],
         lastFreeSkin: StudioSkinID = .studio,
-        lastFreeAccent: StudioAccentSource = .system
+        lastFreeAccent: StudioAccentSource = .system,
+        customFonts: StudioCustomFonts = .default,
+        themeOverrides: StudioThemeInheritanceOverrides = .empty
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1586,6 +1860,37 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.recentCustomHexes = Array(recentCustomHexes.prefix(5))
         self.lastFreeSkin = lastFreeSkin.isStudioPass ? .studio : lastFreeSkin
         self.lastFreeAccent = lastFreeAccent.isStudioPass ? .system : lastFreeAccent
+        self.customFonts = customFonts
+        self.themeOverrides = themeOverrides
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, skin, scheme, accentSource, accentScope, artworkMatching,
+             typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
+             ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
+             customFonts, themeOverrides
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            schemaVersion: try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1,
+            skin: try c.decodeIfPresent(StudioSkinID.self, forKey: .skin) ?? .studio,
+            scheme: try c.decodeIfPresent(StudioColorSchemePreference.self, forKey: .scheme) ?? .automatic,
+            accentSource: try c.decodeIfPresent(StudioAccentSource.self, forKey: .accentSource) ?? .system,
+            accentScope: try c.decodeIfPresent(StudioAccentScope.self, forKey: .accentScope) ?? .controlsAndSelections,
+            artworkMatching: try c.decodeIfPresent(StudioArtworkMatchingMode.self, forKey: .artworkMatching) ?? .off,
+            typographyOverride: try c.decodeIfPresent(StudioTypographyStyle.self, forKey: .typographyOverride),
+            coverCornerOverride: try c.decodeIfPresent(StudioCoverCornerStyle.self, forKey: .coverCornerOverride),
+            chromeStyleOverride: try c.decodeIfPresent(StudioChromeStyle.self, forKey: .chromeStyleOverride),
+            zebraStyle: try c.decodeIfPresent(StudioZebraStyle.self, forKey: .zebraStyle) ?? .off,
+            ratingGlyph: try c.decodeIfPresent(StudioRatingGlyph.self, forKey: .ratingGlyph) ?? .stars,
+            recentCustomHexes: try c.decodeIfPresent([String].self, forKey: .recentCustomHexes) ?? [],
+            lastFreeSkin: try c.decodeIfPresent(StudioSkinID.self, forKey: .lastFreeSkin) ?? .studio,
+            lastFreeAccent: try c.decodeIfPresent(StudioAccentSource.self, forKey: .lastFreeAccent) ?? .system,
+            customFonts: try c.decodeIfPresent(StudioCustomFonts.self, forKey: .customFonts) ?? .default,
+            themeOverrides: try c.decodeIfPresent(StudioThemeInheritanceOverrides.self, forKey: .themeOverrides) ?? .empty
+        )
     }
 
     public var usedStudioPassFeatures: [StudioPassFeature] {
@@ -1600,6 +1905,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         }
         if artworkMatching == .fullAtmosphere { used.append(.fullAtmosphereArtwork) }
         if let typographyOverride, typographyOverride != skin.defaultTypography { used.append(.typographyOverride) }
+        if customFonts.isCustom { used.append(.customFonts) }
+        if !themeOverrides.isEmpty { used.append(.themeInheritance) }
         if coverCornerOverride == .softSquircle { used.append(.softSquircleCovers) }
         if chromeStyleOverride == .softCard { used.append(.softCardChrome) }
         if ratingGlyph.isStudioPass { used.append(.customRatingGlyph) }
@@ -1619,10 +1926,45 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         }
         if copy.accentScope == .fullAtmosphere { copy.accentScope = .controlsAndSelections }
         copy.typographyOverride = nil
+        copy.customFonts = .default
+        copy.themeOverrides = .empty
         if copy.coverCornerOverride == .softSquircle { copy.coverCornerOverride = .classic }
         if copy.chromeStyleOverride == .softCard { copy.chromeStyleOverride = .hairline }
         if copy.ratingGlyph.isStudioPass { copy.ratingGlyph = .stars }
         return copy
+    }
+
+    /// Merges only explicitly changed free fields from an unentitled edit into this persisted configuration,
+    /// keeping dormant Studio Pass selections (premium skin, custom fonts, parent overrides, etc.) intact.
+    public func mergingFreeChanges(
+        from editedFree: StudioAppearancePreferences,
+        baselineFree: StudioAppearancePreferences
+    ) -> StudioAppearancePreferences {
+        var merged = self
+        if editedFree.skin != baselineFree.skin, !editedFree.skin.isStudioPass {
+            merged.lastFreeSkin = editedFree.skin
+            if !merged.skin.isStudioPass {
+                merged.skin = editedFree.skin
+            }
+        }
+        if editedFree.scheme != baselineFree.scheme {
+            merged.scheme = editedFree.scheme
+        }
+        if editedFree.accentSource != baselineFree.accentSource, !editedFree.accentSource.isStudioPass {
+            merged.lastFreeAccent = editedFree.accentSource
+            if !merged.accentSource.isStudioPass {
+                merged.accentSource = editedFree.accentSource
+            }
+        }
+        if editedFree.coverCornerOverride != baselineFree.coverCornerOverride,
+           editedFree.coverCornerOverride != .softSquircle,
+           merged.coverCornerOverride != .softSquircle {
+            merged.coverCornerOverride = editedFree.coverCornerOverride
+        }
+        if editedFree.zebraStyle != baselineFree.zebraStyle {
+            merged.zebraStyle = editedFree.zebraStyle
+        }
+        return merged
     }
 }
 
@@ -1641,9 +1983,17 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
     public var albumCoverZoomPoints: Double
     public var albumCaptionTemplate: StudioCaptionTemplate
     public var transportHeight: StudioTransportHeight
+    public var transportPlacement: StudioTransportPlacement
+    public var transportMetadata: StudioTransportMetadataTemplate
     public var seekbarStyle: StudioSeekbarStyle
     public var transportExtras: [StudioTransportExtra]
     public var hideEmptySidebarSections: Bool
+    public var showStatusBar: Bool
+    public var browserPresentation: StudioBrowserPresentation
+    public var thumbnailSize: StudioThumbnailSize
+    public var showAlphabetIndex: Bool
+    /// Up to 4 quick-action command buttons pinned on the macOS toolbar (default: empty).
+    public var pinnedToolbarCommands: [SonoKeepCommandID]
 
     public static let `default` = StudioWorkspaceExtensions()
 
@@ -1661,22 +2011,104 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         albumCoverZoomPoints: Double = 160.0,
         albumCaptionTemplate: StudioCaptionTemplate = .standard,
         transportHeight: StudioTransportHeight = .compact,
+        transportPlacement: StudioTransportPlacement = .bottom,
+        transportMetadata: StudioTransportMetadataTemplate = .default,
         seekbarStyle: StudioSeekbarStyle = .waveformBar,
         transportExtras: [StudioTransportExtra] = [.albumArt, .love, .rating, .fileBadge, .signalPath, .shuffleRepeat, .queue, .eq, .volume],
-        hideEmptySidebarSections: Bool = false
+        hideEmptySidebarSections: Bool = false,
+        showStatusBar: Bool = false,
+        browserPresentation: StudioBrowserPresentation = .text,
+        thumbnailSize: StudioThumbnailSize = .medium,
+        showAlphabetIndex: Bool = false,
+        pinnedToolbarCommands: [SonoKeepCommandID] = []
     ) {
         self.viewMode = viewMode
         self.sidebarArtworkMode = sidebarArtworkMode
         self.browserPlacement = browserPlacement
         self.browserFacetKeys = Self.normalizedFacets(browserFacetKeys)
-        self.rightPanelSlots = Array(rightPanelSlots.prefix(2))
+        self.rightPanelSlots = Self.validatedRightPanelSlots(rightPanelSlots)
         self.rightPanelSplitFraction = min(max(rightPanelSplitFraction, 0.25), 0.75)
         self.albumCoverZoomPoints = min(max(albumCoverZoomPoints, 96.0), 320.0)
         self.albumCaptionTemplate = albumCaptionTemplate
         self.transportHeight = transportHeight
+        self.transportPlacement = transportPlacement
+        self.transportMetadata = transportMetadata
         self.seekbarStyle = seekbarStyle
         self.transportExtras = transportExtras
         self.hideEmptySidebarSections = hideEmptySidebarSections
+        self.showStatusBar = showStatusBar
+        self.browserPresentation = browserPresentation
+        self.thumbnailSize = thumbnailSize
+        self.showAlphabetIndex = showAlphabetIndex
+        self.pinnedToolbarCommands = Self.normalizedToolbarCommands(pinnedToolbarCommands)
+    }
+
+    public static func validatedRightPanelSlots(_ raw: [StudioRightPanelSlot]) -> [StudioRightPanelSlot] {
+        var result: [StudioRightPanelSlot] = []
+        var inspectorAssigned = false
+        for slot in raw.prefix(2) {
+            var seenInSlot = Set<StudioRightPanelModule>()
+            var cleanTabs: [StudioRightPanelTab] = []
+            for tab in slot.tabs {
+                if tab.content == .inspector {
+                    if inspectorAssigned { continue }
+                    inspectorAssigned = true
+                }
+                guard seenInSlot.insert(tab.content).inserted else { continue }
+                cleanTabs.append(StudioRightPanelTab(id: tab.id, content: tab.content, source: tab.source))
+            }
+            if !cleanTabs.isEmpty {
+                result.append(StudioRightPanelSlot(id: slot.id, tabs: cleanTabs, activeTabID: slot.activeTabID))
+            }
+        }
+        return result
+    }
+
+    public static func normalizedToolbarCommands(_ raw: [SonoKeepCommandID]) -> [SonoKeepCommandID] {
+        var seen = Set<SonoKeepCommandID>()
+        var out: [SonoKeepCommandID] = []
+        for id in raw where id.isToolbarQuickActionEligible && seen.insert(id).inserted {
+            out.append(id)
+            if out.count == 4 { break }
+        }
+        return out
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case viewMode, sidebarArtworkMode, browserPlacement, browserFacetKeys, rightPanelSlots,
+             rightPanelSplitFraction, albumCoverZoomPoints, albumCaptionTemplate, transportHeight,
+             transportPlacement, transportMetadata, seekbarStyle, transportExtras,
+             hideEmptySidebarSections, showStatusBar, browserPresentation, thumbnailSize,
+             showAlphabetIndex, pinnedToolbarCommands
+    }
+
+    /// Preserves raw decoded arrays/bounds so `StudioLayoutDocument.validate()` rejects malformed imports
+    /// instead of silently normalizing them during decoding (M5).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.viewMode = try c.decodeIfPresent(StudioLibraryViewMode.self, forKey: .viewMode) ?? .tracks
+        self.sidebarArtworkMode = try c.decodeIfPresent(StudioSidebarArtworkMode.self, forKey: .sidebarArtworkMode) ?? .off
+        self.browserPlacement = try c.decodeIfPresent(StudioBrowserPlacement.self, forKey: .browserPlacement) ?? .top
+        self.browserFacetKeys = try c.decodeIfPresent([String].self, forKey: .browserFacetKeys) ?? [
+            BrowserPaneField.genre.rawValue,
+            BrowserPaneField.albumArtist.rawValue,
+            BrowserPaneField.album.rawValue
+        ]
+        self.rightPanelSlots = try c.decodeIfPresent([StudioRightPanelSlot].self, forKey: .rightPanelSlots) ?? []
+        self.rightPanelSplitFraction = try c.decodeIfPresent(Double.self, forKey: .rightPanelSplitFraction) ?? 0.44
+        self.albumCoverZoomPoints = try c.decodeIfPresent(Double.self, forKey: .albumCoverZoomPoints) ?? 160.0
+        self.albumCaptionTemplate = try c.decodeIfPresent(StudioCaptionTemplate.self, forKey: .albumCaptionTemplate) ?? .standard
+        self.transportHeight = try c.decodeIfPresent(StudioTransportHeight.self, forKey: .transportHeight) ?? .compact
+        self.transportPlacement = try c.decodeIfPresent(StudioTransportPlacement.self, forKey: .transportPlacement) ?? .bottom
+        self.transportMetadata = try c.decodeIfPresent(StudioTransportMetadataTemplate.self, forKey: .transportMetadata) ?? .default
+        self.seekbarStyle = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .seekbarStyle) ?? .waveformBar
+        self.transportExtras = try c.decodeIfPresent([StudioTransportExtra].self, forKey: .transportExtras) ?? [.albumArt, .love, .rating, .fileBadge, .signalPath, .shuffleRepeat, .queue, .eq, .volume]
+        self.hideEmptySidebarSections = try c.decodeIfPresent(Bool.self, forKey: .hideEmptySidebarSections) ?? false
+        self.showStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showStatusBar) ?? false
+        self.browserPresentation = try c.decodeIfPresent(StudioBrowserPresentation.self, forKey: .browserPresentation) ?? .text
+        self.thumbnailSize = try c.decodeIfPresent(StudioThumbnailSize.self, forKey: .thumbnailSize) ?? .medium
+        self.showAlphabetIndex = try c.decodeIfPresent(Bool.self, forKey: .showAlphabetIndex) ?? false
+        self.pinnedToolbarCommands = try c.decodeIfPresent([SonoKeepCommandID].self, forKey: .pinnedToolbarCommands) ?? []
     }
 
     public static func normalizedFacets(_ raw: [String]) -> [String] {
@@ -1704,14 +2136,21 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         if viewMode.isStudioPass { used.append(.albumAndTracksHybrid) }
         if sidebarArtworkMode.isStudioPass { used.append(.sidebarArtworkCard) }
         if browserPlacement.isStudioPass { used.append(.leftColumnBrowser) }
+        if browserPresentation.isStudioPass { used.append(.thumbnailBrowser) }
         if browserFacetKeys.count > 4 || browserFacetKeys.contains(where: { $0.hasPrefix("custom:") || $0.hasPrefix("virtual:") }) {
             used.append(.extendedBrowserFacets)
         }
         if rightPanelSlots.count >= 2 { used.append(.stackedRightPanel) }
+        if rightPanelSlots.contains(where: \.isTabbed) { used.append(.tabbedRightPanel) }
         if albumCoverZoomPoints < 128.0 || albumCoverZoomPoints > 224.0 { used.append(.extendedCoverZoom) }
         if albumCaptionTemplate.detailTokens != StudioCaptionTemplate.standard.detailTokens { used.append(.customCaptionTemplate) }
+        if showAlphabetIndex { used.append(.alphabetIndex) }
         if transportHeight.isStudioPass { used.append(.studioTransportHeight) }
+        if transportPlacement.isStudioPass { used.append(.topTransport) }
+        if transportMetadata.isStudioPass { used.append(.transportMetadataTemplate) }
         if seekbarStyle.isStudioPass { used.append(.premiumSeekbarStyle) }
+        if showStatusBar { used.append(.statusBar) }
+        if !pinnedToolbarCommands.isEmpty { used.append(.customToolbarCommands) }
         return used
     }
 
@@ -1721,24 +2160,70 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         if copy.viewMode.isStudioPass { copy.viewMode = .tracks }
         copy.sidebarArtworkMode = .off
         copy.browserPlacement = .top
+        copy.browserPresentation = .text
         let standardFacets = copy.browserFacetKeys.filter { !$0.hasPrefix("custom:") && !$0.hasPrefix("virtual:") }
         copy.browserFacetKeys = Self.normalizedFacets(Array(standardFacets.prefix(4)))
         if copy.rightPanelSlots.count > 1 {
             copy.rightPanelSlots = Array(copy.rightPanelSlots.prefix(1))
         }
+        copy.rightPanelSlots = copy.rightPanelSlots.map { slot in
+            StudioRightPanelSlot(id: slot.id, content: slot.content, source: slot.source)
+        }
         copy.albumCoverZoomPoints = min(max(copy.albumCoverZoomPoints, 128.0), 224.0)
         copy.albumCaptionTemplate.detailTokens = StudioCaptionTemplate.standard.detailTokens
+        copy.showAlphabetIndex = false
         copy.transportHeight = .compact
+        copy.transportPlacement = .bottom
+        copy.transportMetadata = .default
         if copy.seekbarStyle.isStudioPass { copy.seekbarStyle = .waveformBar }
+        copy.showStatusBar = false
+        copy.pinnedToolbarCommands = []
         return copy
+    }
+
+    /// Merges only explicitly changed free fields from an unentitled edit into this persisted workspace,
+    /// preserving dormant Studio Pass geometry (top transport, stacked/tabbed slots, status bar, thumbnails, etc.).
+    public func mergingFreeChanges(
+        from editedFree: StudioWorkspaceExtensions,
+        baselineFree: StudioWorkspaceExtensions
+    ) -> StudioWorkspaceExtensions {
+        var merged = self
+        if editedFree.viewMode != baselineFree.viewMode, !editedFree.viewMode.isStudioPass, !merged.viewMode.isStudioPass {
+            merged.viewMode = editedFree.viewMode
+        }
+        let hasDormantCustomFacets = merged.browserFacetKeys.count > 4
+            || merged.browserFacetKeys.contains(where: { $0.hasPrefix("custom:") || $0.hasPrefix("virtual:") })
+        if editedFree.browserFacetKeys != baselineFree.browserFacetKeys, !hasDormantCustomFacets {
+            merged.browserFacetKeys = editedFree.browserFacetKeys
+        }
+        let hasDormantPanelArrangement = merged.rightPanelSlots.count >= 2 || merged.rightPanelSlots.contains(where: \.isTabbed)
+        if editedFree.rightPanelSlots != baselineFree.rightPanelSlots, !hasDormantPanelArrangement {
+            merged.rightPanelSlots = Self.validatedRightPanelSlots(editedFree.rightPanelSlots)
+        }
+        let hasDormantZoom = merged.albumCoverZoomPoints < 128.0 || merged.albumCoverZoomPoints > 224.0
+        if abs(editedFree.albumCoverZoomPoints - baselineFree.albumCoverZoomPoints) >= 1, !hasDormantZoom {
+            merged.albumCoverZoomPoints = editedFree.albumCoverZoomPoints
+        }
+        if editedFree.seekbarStyle != baselineFree.seekbarStyle, !editedFree.seekbarStyle.isStudioPass, !merged.seekbarStyle.isStudioPass {
+            merged.seekbarStyle = editedFree.seekbarStyle
+        }
+        if editedFree.transportExtras != baselineFree.transportExtras {
+            merged.transportExtras = editedFree.transportExtras
+        }
+        if editedFree.hideEmptySidebarSections != baselineFree.hideEmptySidebarSections {
+            merged.hideEmptySidebarSections = editedFree.hideEmptySidebarSections
+        }
+        return merged
     }
 }
 
 public struct StudioListeningPreferences: Codable, Sendable, Hashable {
     public var theaterStage: StudioTheaterStage
     public var theaterBackdrop: StudioTheaterBackdrop
+    public var theaterPresentation: StudioTheaterPresentation
     public var theaterUseNativeFullScreen: Bool
     public var miniPlayerStyle: StudioMiniPlayerStyle
+    public var miniPlayerDock: StudioMiniPlayerDock
     public var miniPlayerAlwaysOnTop: Bool
     public var miniPlayerShowQueue: Bool
     public var mobileStage: StudioMobileStage
@@ -1751,8 +2236,10 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
     public init(
         theaterStage: StudioTheaterStage = .albumStage,
         theaterBackdrop: StudioTheaterBackdrop = .album,
+        theaterPresentation: StudioTheaterPresentation = .window,
         theaterUseNativeFullScreen: Bool = false,
         miniPlayerStyle: StudioMiniPlayerStyle = .standard,
+        miniPlayerDock: StudioMiniPlayerDock = .floating,
         miniPlayerAlwaysOnTop: Bool = false,
         miniPlayerShowQueue: Bool = false,
         mobileStage: StudioMobileStage = .standard,
@@ -1762,14 +2249,40 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
     ) {
         self.theaterStage = theaterStage
         self.theaterBackdrop = theaterBackdrop
+        self.theaterPresentation = theaterPresentation
         self.theaterUseNativeFullScreen = theaterUseNativeFullScreen
         self.miniPlayerStyle = miniPlayerStyle
+        self.miniPlayerDock = miniPlayerDock
         self.miniPlayerAlwaysOnTop = miniPlayerAlwaysOnTop
         self.miniPlayerShowQueue = miniPlayerShowQueue
         self.mobileStage = mobileStage
         self.iPadArrangement = iPadArrangement
         self.iPadSplitRatio = min(max(iPadSplitRatio, 0.35), 0.65)
         self.iPadDockHeight = iPadDockHeight
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case theaterStage, theaterBackdrop, theaterPresentation, theaterUseNativeFullScreen,
+             miniPlayerStyle, miniPlayerDock, miniPlayerAlwaysOnTop, miniPlayerShowQueue,
+             mobileStage, iPadArrangement, iPadSplitRatio, iPadDockHeight
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            theaterStage: try c.decodeIfPresent(StudioTheaterStage.self, forKey: .theaterStage) ?? .albumStage,
+            theaterBackdrop: try c.decodeIfPresent(StudioTheaterBackdrop.self, forKey: .theaterBackdrop) ?? .album,
+            theaterPresentation: try c.decodeIfPresent(StudioTheaterPresentation.self, forKey: .theaterPresentation) ?? .window,
+            theaterUseNativeFullScreen: try c.decodeIfPresent(Bool.self, forKey: .theaterUseNativeFullScreen) ?? false,
+            miniPlayerStyle: try c.decodeIfPresent(StudioMiniPlayerStyle.self, forKey: .miniPlayerStyle) ?? .standard,
+            miniPlayerDock: try c.decodeIfPresent(StudioMiniPlayerDock.self, forKey: .miniPlayerDock) ?? .floating,
+            miniPlayerAlwaysOnTop: try c.decodeIfPresent(Bool.self, forKey: .miniPlayerAlwaysOnTop) ?? false,
+            miniPlayerShowQueue: try c.decodeIfPresent(Bool.self, forKey: .miniPlayerShowQueue) ?? false,
+            mobileStage: try c.decodeIfPresent(StudioMobileStage.self, forKey: .mobileStage) ?? .standard,
+            iPadArrangement: try c.decodeIfPresent(StudioIPadArrangement.self, forKey: .iPadArrangement) ?? .library,
+            iPadSplitRatio: try c.decodeIfPresent(Double.self, forKey: .iPadSplitRatio) ?? 0.46,
+            iPadDockHeight: try c.decodeIfPresent(StudioTransportHeight.self, forKey: .iPadDockHeight) ?? .compact
+        )
     }
 
     /// Resolves paid listening fields to safe free equivalents while keeping independent free toggles intact.
@@ -1781,8 +2294,12 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
         var copy = self
         copy.theaterStage = baseline.theaterStage
         copy.theaterBackdrop = baseline.theaterBackdrop
+        copy.theaterPresentation = baseline.theaterPresentation
         if copy.miniPlayerStyle.isStudioPass {
             copy.miniPlayerStyle = baseline.miniPlayerStyle.isStudioPass ? .standard : baseline.miniPlayerStyle
+        }
+        if copy.miniPlayerDock.isStudioPass {
+            copy.miniPlayerDock = .floating
         }
         if copy.mobileStage.isStudioPass {
             copy.mobileStage = baseline.mobileStage.isStudioPass ? .standard : baseline.mobileStage
@@ -1791,6 +2308,24 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
             copy.iPadArrangement = baseline.iPadArrangement.isStudioPass ? .library : baseline.iPadArrangement
         }
         return copy
+    }
+
+    /// Merges only explicitly changed free toggles from an unentitled edit while preserving dormant paid modes.
+    public func mergingFreeChanges(
+        from editedFree: StudioListeningPreferences,
+        baselineFree: StudioListeningPreferences
+    ) -> StudioListeningPreferences {
+        var merged = self
+        if editedFree.miniPlayerAlwaysOnTop != baselineFree.miniPlayerAlwaysOnTop {
+            merged.miniPlayerAlwaysOnTop = editedFree.miniPlayerAlwaysOnTop
+        }
+        if editedFree.miniPlayerShowQueue != baselineFree.miniPlayerShowQueue {
+            merged.miniPlayerShowQueue = editedFree.miniPlayerShowQueue
+        }
+        if editedFree.theaterUseNativeFullScreen != baselineFree.theaterUseNativeFullScreen {
+            merged.theaterUseNativeFullScreen = editedFree.theaterUseNativeFullScreen
+        }
+        return merged
     }
 }
 
@@ -1802,20 +2337,30 @@ public enum StudioPassFeature: Sendable, Hashable {
     case customAccentPicker
     case fullAtmosphereArtwork
     case typographyOverride
+    case customFonts
+    case themeInheritance
     case softSquircleCovers
     case softCardChrome
     case customRatingGlyph
     case albumAndTracksHybrid
     case stackedRightPanel
+    case tabbedRightPanel
     case sidebarArtworkCard
     case leftColumnBrowser
+    case thumbnailBrowser
     case extendedBrowserFacets
     case extendedCoverZoom
     case customCaptionTemplate
+    case alphabetIndex
     case studioTransportHeight
+    case topTransport
+    case transportMetadataTemplate
     case premiumSeekbarStyle
+    case statusBar
+    case customToolbarCommands
     case theaterMode
     case miniPlayerVariant
+    case miniPlayerDocking
     case mobilePlayerStage
     case homeShelfStyle
     case iPadWorkspaceCustomisation
@@ -1828,20 +2373,30 @@ public enum StudioPassFeature: Sendable, Hashable {
         case .customAccentPicker: return "Custom Color Picker"
         case .fullAtmosphereArtwork: return "Full Atmosphere Artwork Matching"
         case .typographyOverride: return "Custom Typography Pairing"
+        case .customFonts: return "Custom Installed Fonts"
+        case .themeInheritance: return "Parent Theme Overrides"
         case .softSquircleCovers: return "Soft Squircle Covers (14 pt)"
         case .softCardChrome: return "Soft Card Chrome"
         case .customRatingGlyph: return "Custom Rating Glyphs"
         case .albumAndTracksHybrid: return "Album & Tracks Hybrid View"
         case .stackedRightPanel: return "Stacked Dual Right Panel"
+        case .tabbedRightPanel: return "Tabbed Right Panel Slots"
         case .sidebarArtworkCard: return "Sidebar Now-Playing Artwork Card"
         case .leftColumnBrowser: return "Left Rail Column Browser"
+        case .thumbnailBrowser: return "Thumbnail Browser Facets"
         case .extendedBrowserFacets: return "5-Pane & Custom/Virtual Facets"
         case .extendedCoverZoom: return "Extended Cover Zoom"
         case .customCaptionTemplate: return "Custom Album Card Captions"
+        case .alphabetIndex: return "A-Z Alphabet Index Rail"
         case .studioTransportHeight: return "Studio Transport Deck"
+        case .topTransport: return "Top Transport Placement"
+        case .transportMetadataTemplate: return "Transport Metadata Template"
         case .premiumSeekbarStyle: return "Minimal Line & Live Mini-Spectrum"
+        case .statusBar: return "Footer Status Bar"
+        case .customToolbarCommands: return "Custom Toolbar Commands"
         case .theaterMode: return "Theater Mode"
         case .miniPlayerVariant: return "Micro Strip & Compact Mini Player"
+        case .miniPlayerDocking: return "Mini Player Screen-Edge Docking"
         case .mobilePlayerStage: return "Studio Now Playing Stages"
         case .homeShelfStyle: return "Custom Home Shelf Styles"
         case .iPadWorkspaceCustomisation: return "iPad Workspace & Dock Layouts"
@@ -1901,6 +2456,12 @@ public struct StudioPreviewPatch: Sendable, Hashable {
         if let listening {
             if (platform == .macOS || platform == .all), listening.miniPlayerStyle.isStudioPass {
                 result.append(.miniPlayerVariant)
+            }
+            if (platform == .macOS || platform == .all), listening.miniPlayerDock.isStudioPass {
+                result.append(.miniPlayerDocking)
+            }
+            if (platform == .macOS || platform == .all), listening.theaterPresentation.isStudioPass {
+                result.append(.theaterMode)
             }
             if (platform == .iOS || platform == .iPadOS || platform == .all), listening.mobileStage.isStudioPass {
                 result.append(.mobilePlayerStage)
@@ -2105,18 +2666,24 @@ public enum StudioDocumentError: Error, LocalizedError, Equatable {
 
 public struct StudioThemeDocument: Codable, Sendable, Hashable {
     public static let kindIdentifier = "sonokeeptheme"
-    public static let currentVersion = 1
+    public static let currentVersion = 2
+    public static let supportedVersions: ClosedRange<Int> = 1...2
     public static let maxBytes = 256 * 1024
 
     public var kind: String
     public var version: Int
     public var name: String
     public var skin: StudioSkinID
+    /// Built-in parent skin identifier for v2 theme inheritance (always a built-in skin to prevent recursive or missing external dependencies).
+    public var parentSkin: StudioSkinID?
     public var scheme: StudioColorSchemePreference
     public var accentSource: StudioAccentSource
     public var accentScope: StudioAccentScope
     public var artworkMatching: StudioArtworkMatchingMode
     public var typography: StudioTypographyStyle?
+    public var customFonts: StudioCustomFonts?
+    public var lightOverrides: StudioThemeColorOverrideSet?
+    public var darkOverrides: StudioThemeColorOverrideSet?
     public var coverCorner: StudioCoverCornerStyle?
     public var chromeStyle: StudioChromeStyle?
     public var zebraStyle: StudioZebraStyle
@@ -2127,11 +2694,15 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
         self.version = Self.currentVersion
         self.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         self.skin = appearance.skin
+        self.parentSkin = appearance.skin
         self.scheme = appearance.scheme
         self.accentSource = appearance.accentSource
         self.accentScope = appearance.accentScope
         self.artworkMatching = appearance.artworkMatching
         self.typography = appearance.typographyOverride
+        self.customFonts = appearance.customFonts.isCustom ? appearance.customFonts : nil
+        self.lightOverrides = appearance.themeOverrides.light.isEmpty ? nil : appearance.themeOverrides.light
+        self.darkOverrides = appearance.themeOverrides.dark.isEmpty ? nil : appearance.themeOverrides.dark
         self.coverCorner = appearance.coverCornerOverride
         self.chromeStyle = appearance.chromeStyleOverride
         self.zebraStyle = appearance.zebraStyle
@@ -2139,8 +2710,9 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
     }
 
     public func toAppearancePreferences() -> StudioAppearancePreferences {
-        StudioAppearancePreferences(
-            skin: skin,
+        let resolvedSkin = parentSkin ?? skin
+        return StudioAppearancePreferences(
+            skin: resolvedSkin,
             scheme: scheme,
             accentSource: accentSource,
             accentScope: accentScope,
@@ -2149,7 +2721,12 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
             coverCornerOverride: coverCorner,
             chromeStyleOverride: chromeStyle,
             zebraStyle: zebraStyle,
-            ratingGlyph: ratingGlyph
+            ratingGlyph: ratingGlyph,
+            customFonts: customFonts ?? .default,
+            themeOverrides: StudioThemeInheritanceOverrides(
+                light: lightOverrides ?? .empty,
+                dark: darkOverrides ?? .empty
+            )
         )
     }
 
@@ -2157,7 +2734,7 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
         guard kind == Self.kindIdentifier else {
             throw StudioDocumentError.invalidKind(expected: Self.kindIdentifier, actual: kind)
         }
-        guard version == Self.currentVersion else {
+        guard Self.supportedVersions.contains(version) else {
             throw StudioDocumentError.unsupportedVersion(version)
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2166,6 +2743,15 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
         }
         if case .custom(let hex) = accentSource, StudioSRGB(hex: hex) == nil {
             throw StudioDocumentError.invalidField(field: "accentSource", reason: "Enter six sRGB hex digits.")
+        }
+        for (label, set) in [("lightOverrides", lightOverrides), ("darkOverrides", darkOverrides)] {
+            if let set {
+                for hex in [set.canvasHex, set.surfaceHex, set.sidebarHex, set.accentHex].compactMap({ $0 }) {
+                    if StudioSRGB(hex: hex) == nil {
+                        throw StudioDocumentError.invalidField(field: label, reason: "Invalid sRGB hex override '\(hex)'.")
+                    }
+                }
+            }
         }
     }
 
@@ -2263,6 +2849,36 @@ public struct StudioLayoutDocument: Codable, Sendable, Hashable {
         }
         guard extensions.rightPanelSlots.count <= 2 else {
             throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "At most 2 right panels are allowed.")
+        }
+        var totalInspectors = 0
+        var seenSlotIDs = Set<UUID>()
+        for slot in extensions.rightPanelSlots {
+            guard seenSlotIDs.insert(slot.id).inserted else {
+                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate panel slot ID.")
+            }
+            guard !slot.tabs.isEmpty else {
+                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Panel slot must contain at least one tab.")
+            }
+            var seenTabIDs = Set<UUID>()
+            var seenModules = Set<StudioRightPanelModule>()
+            for tab in slot.tabs {
+                guard seenTabIDs.insert(tab.id).inserted else {
+                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate tab ID in panel slot.")
+                }
+                guard seenModules.insert(tab.content).inserted else {
+                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate module '\(tab.content.displayName)' in panel slot.")
+                }
+                if tab.content == .inspector { totalInspectors += 1 }
+            }
+        }
+        guard totalInspectors <= 1 else {
+            throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "At most one Inspector module is allowed across the layout.")
+        }
+        try extensions.transportMetadata.validate()
+        guard extensions.pinnedToolbarCommands.count <= 4,
+              Set(extensions.pinnedToolbarCommands).count == extensions.pinnedToolbarCommands.count,
+              extensions.pinnedToolbarCommands.allSatisfy(\.isToolbarQuickActionEligible) else {
+            throw StudioDocumentError.invalidField(field: "pinnedToolbarCommands", reason: "Up to 4 unique eligible toolbar commands are allowed.")
         }
         guard extensions.rightPanelSplitFraction.isFinite,
               (0.25...0.75).contains(extensions.rightPanelSplitFraction) else {

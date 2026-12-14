@@ -7,6 +7,7 @@ public struct MiniPlayerBar: View {
     @ObservedObject public var controller: MobilePlaybackController
     public var onOpenNowPlaying: () -> Void
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileStudio) private var studio
 
     public init(
         controller: MobilePlaybackController,
@@ -23,15 +24,20 @@ public struct MiniPlayerBar: View {
                     artworkThumbnail
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.displayTitle)
-                            .font(.subheadline.weight(.medium))
+                        let tpl = studio.value.metadataTemplate
+                        let resolved = tpl.resolve(for: track)
+                        let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
+                        Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
+                            .font(palette.headingFont(.subheadline, baseSize: 15))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
 
-                        Text(subtitleText(for: track))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        if !line2IntentionallyEmpty {
+                            Text(resolved.line2.isEmpty ? subtitleText(for: track) : resolved.line2)
+                                .font(palette.captionFont(.caption, baseSize: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 

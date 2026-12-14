@@ -5,6 +5,7 @@ import SonoKeepCore
 struct CustomisationStudioView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
+    var initialScrollAnchor: String? = nil
     @State private var keepAccent = false
     @State private var keepSize = true
     @State private var error: String?
@@ -30,16 +31,26 @@ struct CustomisationStudioView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
             Divider()
-            ScrollView {
-                Group {
-                    switch state.studioTab {
-                    case .look: StudioLook()
-                    case .layout: StudioArranger()
-                    case .modes: StudioModes()
-                    case .starters: starters
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        switch state.studioTab {
+                        case .look: StudioLook()
+                        case .layout: StudioArranger()
+                        case .modes: StudioModes()
+                        case .starters: starters
+                        }
+                    }.padding(14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .id(state.studioTab)
+                .onAppear {
+                    if let anchor = initialScrollAnchor {
+                        DispatchQueue.main.async {
+                            proxy.scrollTo(anchor, anchor: .bottom)
+                        }
                     }
-                }.padding(14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
-            }.id(state.studioTab)
+                }
+            }
             Divider()
             HStack {
                 Menu("Export") {
@@ -105,23 +116,41 @@ struct CustomisationStudioView: View {
                 state.beginStudioPreview(.init(appearance: document.toAppearancePreferences()))
                 state.studioTab = .look
             } else {
-                let document = try StudioLayoutDocument.decodeValidated(from: data)
-                var w = document.extensions
-                guard w.rightPanelSlots.filter({ $0.content == .inspector }).count <= 1,
-                      w.browserFacetKeys.allSatisfy({ BrowserPaneField(rawValue: $0) != nil || $0.hasPrefix("virtual:") || $0.hasPrefix("custom:") })
-                else { throw StudioDocumentError.invalidField(field: "layout", reason: "Invalid facets or duplicate Inspector.") }
-                w.rightPanelSlots = w.rightPanelSlots.map { .init(content: $0.content, source: $0.source) }
-                let known = state.activeLayout.columns + TableColumnConfig.defaults
-                let columns = document.columns.map { entry in
-                    TableColumnConfig(id: entry.id, title: known.first { $0.id == entry.id }?.title ?? entry.id,
-                                      width: entry.width, isVisible: entry.isVisible, isVirtualTag: entry.id.hasPrefix("virtual:"))
-                }
-                let draft = StudioDraft(patch: .init(workspace: w), sidebar: document.showSidebar, filters: document.showColumnBrowser,
-                                        text: state.studioText, density: state.studioDensity, columns: columns.isEmpty ? nil : columns, name: document.name)
+                let draft = try Self.makeImportedLayoutDraft(from: data, currentState: state)
                 state.editStudio(draft, preview: true)
                 state.studioTab = .layout
             }
         } catch { self.error = error.localizedDescription }
+    }
+
+    @MainActor
+    internal static func makeImportedLayoutDraft(from data: Data, currentState state: AppState) throws -> StudioDraft {
+        let document = try StudioLayoutDocument.decodeValidated(from: data)
+        var w = document.extensions
+        let totalInspectors = w.rightPanelSlots.reduce(0) { count, slot in
+            count + slot.tabs.filter { $0.content == .inspector }.count
+        }
+        guard totalInspectors <= 1,
+              w.browserFacetKeys.allSatisfy({ BrowserPaneField(rawValue: $0) != nil || $0.hasPrefix("virtual:") || $0.hasPrefix("custom:") })
+        else {
+            throw StudioDocumentError.invalidField(field: "layout", reason: "Invalid facets or duplicate Inspector.")
+        }
+        // Preserve full slot IDs, ordered tabs, activeTabIDs, and per-tab sources through centralized validation.
+        w.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(w.rightPanelSlots)
+        let known = state.activeLayout.columns + TableColumnConfig.defaults
+        let columns = document.columns.map { entry in
+            TableColumnConfig(id: entry.id, title: known.first { $0.id == entry.id }?.title ?? entry.id,
+                              width: entry.width, isVisible: entry.isVisible, isVirtualTag: entry.id.hasPrefix("virtual:"))
+        }
+        return StudioDraft(
+            patch: .init(workspace: w),
+            sidebar: document.showSidebar,
+            filters: document.showColumnBrowser,
+            text: state.studioText,
+            density: state.studioDensity,
+            columns: columns.isEmpty ? nil : columns,
+            name: document.name
+        )
     }
 }
 
@@ -140,6 +169,11 @@ struct StudioModes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Theater Mode · Studio Pass").font(.headline)
+            StudioSegmentedControl(
+                options: StudioTheaterPresentation.allCases.map { ($0, $0.displayName) },
+                selection: state.listeningBinding(\.theaterPresentation, theater: true)
+            )
+            .accessibilityLabel("Theater presentation")
             Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }
@@ -148,15 +182,26 @@ struct StudioModes: View {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
                 }
             }
-            Toggle("Native full screen", isOn: state.listeningBinding(\.theaterUseNativeFullScreen, theater: true))
-            Button("Open Theater Mode") { state.toggleTheater() }
+            if state.studioListening.theaterPresentation == .window {
+                Toggle("Native full screen", isOn: state.listeningBinding(\.theaterUseNativeFullScreen, theater: true))
+            }
+            Button(state.studioListening.theaterPresentation == .workspaceTab ? "Open Theater Tab" : "Open Theater Mode") {
+                state.toggleTheater()
+            }
             Divider()
             Text("Floating Mini Player").font(.headline)
-            Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
-                ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
+            StudioSegmentedControl(
+                options: StudioMiniPlayerDock.allCases.map { ($0, $0.displayName) },
+                selection: state.listeningBinding(\.miniPlayerDock)
+            )
+            .accessibilityLabel("Mini Player position")
+            if state.studioListening.miniPlayerDock == .floating {
+                Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
+                    ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
+                }
             }
             Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
-            if state.studioListening.miniPlayerStyle == .compactDeck {
+            if state.studioListening.miniPlayerDock == .floating && state.studioListening.miniPlayerStyle == .compactDeck {
                 Toggle("Show Up Next", isOn: state.listeningBinding(\.miniPlayerShowQueue))
             }
             Button("Toggle Mini Player") { state.toggleMiniPlayer() }

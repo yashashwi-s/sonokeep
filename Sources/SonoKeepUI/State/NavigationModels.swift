@@ -30,8 +30,9 @@ public enum SidebarDestination: Hashable, Sendable {
     case devices
     case device(UUID)
 
-    // Queue
+    // Queue & Listening
     case playQueue
+    case theater
 
     // Playlists & Sources
     case manualPlaylist(UUID)
@@ -62,6 +63,7 @@ public enum SidebarDestination: Hashable, Sendable {
         case .importExport: return "Import & Export"
         case .eqAndDSP: return "EQ & Audio DSP"
         case .playQueue: return "Queue & History"
+        case .theater: return "Theater"
         case .manualPlaylist: return "Playlist"
         case .smartPlaylist: return "Smart Playlist"
         case .source: return "Source"
@@ -113,6 +115,7 @@ public enum SidebarDestination: Hashable, Sendable {
         case .devices: return "devices"
         case .device(let id): return "device:\(id.uuidString)"
         case .playQueue: return "playQueue"
+        case .theater: return "theater"
         case .manualPlaylist(let id): return "manualPlaylist:\(id.uuidString)"
         case .smartPlaylist(let id): return "smartPlaylist:\(id.uuidString)"
         case .source(let id): return "source:\(id.uuidString)"
@@ -144,6 +147,7 @@ public enum SidebarDestination: Hashable, Sendable {
         case "insights:yearInReview": self = .insights(.yearInReview)
         case "devices": self = .devices
         case "playQueue": self = .playQueue
+        case "theater": self = .theater
         default:
             if let raw = persistenceKey.split(separator: ":", maxSplits: 1).dropFirst().first,
                let uuid = UUID(uuidString: String(raw)) {

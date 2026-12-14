@@ -18,16 +18,23 @@ public struct TransportBarView: View {
     @State private var showQueuePopover: Bool = false
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepFadeSeconds: Double = 5.0
 
-    public init() {}
+    public let placement: StudioTransportPlacement
+
+    public init(placement: StudioTransportPlacement = .bottom) {
+        self.placement = placement
+    }
 
     private var height: CGFloat { appState.studioWorkspace.transportHeight.nominalPoints }
+    private var popoverArrowEdge: Edge { placement == .top ? .bottom : .top }
     private func shows(_ extra: StudioTransportExtra) -> Bool { appState.studioWorkspace.transportExtras.contains(extra) }
 
     public var body: some View {
         VStack(spacing: 0) {
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            if placement == .bottom {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            }
 
             GeometryReader { geo in
                 let barWidth = geo.size.width
@@ -69,6 +76,12 @@ public struct TransportBarView: View {
             }
             .frame(height: height)
             .background(palette.resolved?.transportBackground.color ?? palette.surface)
+
+            if placement == .top {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            }
         }
         .frame(height: height)
         .onAppear {
@@ -116,13 +129,18 @@ public struct TransportBarView: View {
             }
 
             if let track = appState.currentTrack {
+                let template = appState.studioWorkspace.transportMetadata
+                let resolvedMeta = template.resolve(for: track, virtualTags: appState.virtualTags)
+                let secondaryLine = (template == .default && resolvedMeta.line2.isEmpty)
+                    ? artistAlbumLine(for: track)
+                    : resolvedMeta.line2
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Button {
                             revealCurrentTrack()
                         } label: {
-                            Text(track.displayTitle)
-                                .font(.callout.weight(.medium))
+                            Text(resolvedMeta.line1)
+                                .font(palette.resolvedCustomFonts.headings.isCustom ? palette.headingFont(size: 13) : .callout.weight(.medium))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -131,6 +149,7 @@ public struct TransportBarView: View {
                         .layoutPriority(2)
                         .help("Go to Current Track (⌘L)")
                         .accessibilityLabel("Go to \(track.displayTitle) in library")
+                        .accessibilityValue("\(resolvedMeta.line1). \(secondaryLine)")
 
                         Spacer(minLength: 4)
 
@@ -161,31 +180,36 @@ public struct TransportBarView: View {
                         }
                     }
 
+                    let showTechBadge = !resolvedMeta.includesTechnicalBadge
                     let file = compactFormatBadge ? track.formatBadge : formatSignature(for: track)
-                    let dr = shows(.measuredDR) ? track.dynamicRangeDR.map { "DR\($0)" } : nil
-                    let primaryFormat = [shows(.fileBadge) ? "File · \(file)" : nil, dr].compactMap { $0 }.joined(separator: " · ")
+                    let dr = (showTechBadge && shows(.measuredDR)) ? track.dynamicRangeDR.map { "DR\($0)" } : nil
+                    let primaryFormat = showTechBadge ? [shows(.fileBadge) ? "File · \(file)" : nil, dr].compactMap { $0 }.joined(separator: " · ") : ""
+                    let secondaryFont: Font = palette.resolvedCustomFonts.body.isCustom ? palette.bodyFont(size: 12) : .subheadline
+                    let techFont: Font = palette.resolvedCustomFonts.technical.isCustom ? palette.technicalFont(size: 11) : .caption.monospacedDigit()
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
-                            Text(artistAlbumLine(for: track))
-                                .font(.subheadline)
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(minWidth: 96, alignment: .leading)
+                        if !primaryFormat.isEmpty {
+                            HStack(spacing: 6) {
+                                Text(secondaryLine)
+                                    .font(secondaryFont)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .frame(minWidth: 96, alignment: .leading)
 
-                            Spacer(minLength: 4)
+                                Spacer(minLength: 4)
 
-                            Text(primaryFormat)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                Text(primaryFormat)
+                                    .font(techFont)
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
                         }
 
-                        if shows(.fileBadge) && primaryFormat != track.formatBadge {
+                        if showTechBadge && shows(.fileBadge) && primaryFormat != track.formatBadge {
                             HStack(spacing: 6) {
-                                Text(artistAlbumLine(for: track))
-                                    .font(.subheadline)
+                                Text(secondaryLine)
+                                    .font(secondaryFont)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
@@ -194,15 +218,15 @@ public struct TransportBarView: View {
                                 Spacer(minLength: 4)
 
                                 Text(track.formatBadge)
-                                    .font(.caption.monospacedDigit())
+                                    .font(techFont)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                             }
                         }
 
-                        Text(artistAlbumLine(for: track))
-                            .font(.subheadline)
+                        Text(secondaryLine)
+                            .font(secondaryFont)
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -405,7 +429,7 @@ public struct TransportBarView: View {
                 .help("Sleep Timer Active")
                 .accessibilityLabel("Sleep Timer")
                 .accessibilityValue(sleepTimerAccessibilitySummary)
-                .popover(isPresented: $showSleepTimerPopover, arrowEdge: .top) {
+                .popover(isPresented: $showSleepTimerPopover, arrowEdge: popoverArrowEdge) {
                     sleepTimerPopover
                         .skThemedPresentation(appState: appState)
                 }
@@ -479,7 +503,7 @@ public struct TransportBarView: View {
             .help("\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
             .accessibilityLabel("Audio Output and AirPlay")
             .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
-            .popover(isPresented: $appState.showAudioOutputPopover, arrowEdge: .top) {
+            .popover(isPresented: $appState.showAudioOutputPopover, arrowEdge: popoverArrowEdge) {
                 AudioOutputPopoverView()
                     .skThemedPresentation(appState: appState)
             }
@@ -501,7 +525,7 @@ public struct TransportBarView: View {
                 .help("Equalizer & Effects (⇧⌘E)")
                 .accessibilityLabel("Equalizer and Effects")
                 .accessibilityValue(dspActive ? "Active" : "Bypassed")
-                .popover(isPresented: $showEQPopover, arrowEdge: .top) {
+                .popover(isPresented: $showEQPopover, arrowEdge: popoverArrowEdge) {
                     EQAndDSPView(isPopover: true) {
                         showEQPopover = false
                         appState.destination = .eqAndDSP
@@ -525,7 +549,7 @@ public struct TransportBarView: View {
                 .help("Up Next (\(upcomingCount))")
                 .accessibilityLabel("Up Next Queue")
                 .accessibilityValue("\(upcomingCount) upcoming \(upcomingCount == 1 ? "track" : "tracks")")
-                .popover(isPresented: $showQueuePopover, arrowEdge: .top) {
+                .popover(isPresented: $showQueuePopover, arrowEdge: popoverArrowEdge) {
                     QueuePopoverContent(
                         onOpenAutoDJ: {
                             showQueuePopover = false

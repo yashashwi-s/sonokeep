@@ -5,6 +5,7 @@ import SonoKeepCore
 
 /// The library stays mounted, retaining its split views, selection, scroll anchors and tab.
 struct TheaterModeView: View {
+    var embedded: Bool = false
     var capturedFrame: AudioTelemetryFrame? = nil
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
@@ -35,37 +36,48 @@ struct TheaterModeView: View {
                    let image = listening.theaterBackdrop == .artist ? portrait : sleeve {
                     Image(nsImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 56).opacity(0.42).clipped()
+                        .blur(radius: 76).opacity(0.28).clipped()
+                    p.background.opacity(0.32)
                 }
                 stage(geo.size)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, 50).padding(.bottom, state.studioDraft == nil ? 82 : 124)
+                    .padding(.top, 50)
+                    .padding(.bottom, embedded ? 16 : (state.studioDraft == nil ? 82 : 124))
                 VStack(spacing: 0) {
-                    header.onHover { hovered = $0 }.focusSection()
+                    header(compact: geo.size.width < 640).onHover { hovered = $0 }.focusSection()
                     Spacer()
-                    VStack(spacing: 0) {
-                        transport
-                        if state.studioDraft != nil { StudioPassPreviewBar() }
-                    }.onHover { hovered = $0 }.focusSection()
+                    if !embedded {
+                        VStack(spacing: 0) {
+                            transport
+                            if state.studioDraft != nil { StudioPassPreviewBar() }
+                        }.onHover { hovered = $0 }.focusSection()
+                    }
                 }
                 .focused($focused)
                 .tint(p.playerAccent)
-                .opacity(show ? 1 : 0).allowsHitTesting(show)
+                .opacity(embedded || show ? 1 : 0).allowsHitTesting(embedded || show)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: show)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .foregroundStyle(p.ink)
-            .background(TheaterWindow(native: listening.theaterUseNativeFullScreen, visible: $visible) { event in
-                wake()
-                if event.type == .scrollWheel { pausedSync = true }
-                guard event.type == .keyDown, !(event.window?.firstResponder is NSTextView) else { return false }
-                if event.keyCode == 53 { state.toggleTheater(); return true }
-                if event.keyCode == 49 && !focused && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
-                    state.togglePlayPause()
-                    return true
+            .background {
+                if !embedded {
+                    TheaterWindow(native: listening.theaterUseNativeFullScreen, visible: $visible) { event in
+                        wake()
+                        if event.type == .scrollWheel { pausedSync = true }
+                        guard event.type == .keyDown, !(event.window?.firstResponder is NSTextView) else { return false }
+                        if event.keyCode == 53 { state.toggleTheater(); return true }
+                        if event.keyCode == 49 && !focused && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
+                            state.togglePlayPause()
+                            return true
+                        }
+                        return false
+                    }
                 }
-                return false
-            })
+            }
+            .onExitCommand {
+                if embedded { state.closeEmbeddedTheater() }
+            }
         }
         .onContinuousHover { if case .active = $0 { wake() } }
         .task(id: lastInput) {
@@ -96,10 +108,35 @@ struct TheaterModeView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            Button("Exit Theater", systemImage: "arrow.down.right.and.arrow.up.left") { state.toggleTheater() }
-            Spacer()
+    private func header(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
+            if embedded {
+                // Tab bar already supplies the tab close affordance when multiple tabs exist;
+                // only show an explicit Close button when Theater is the sole tab.
+                if state.tabs.count <= 1 {
+                    Button {
+                        state.closeEmbeddedTheater()
+                    } label: {
+                        Label("Close Theater", systemImage: "xmark")
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+                Button {
+                    state.expandEmbeddedTheaterToWindow()
+                } label: {
+                    if compact {
+                        Label("Full Window", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .labelStyle(.iconOnly)
+                    } else {
+                        Label("Full Window", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                }
+                .help("Expand Theater Mode to full window")
+                .accessibilityLabel("Expand Theater Mode to full window")
+            } else {
+                Button("Exit Theater", systemImage: "arrow.down.right.and.arrow.up.left") { state.toggleTheater() }
+            }
+            Spacer(minLength: 4)
             Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }.labelsHidden().fixedSize()
@@ -108,7 +145,10 @@ struct TheaterModeView: View {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
                 }.labelsHidden().fixedSize()
             }
-        }.padding(.horizontal, 22).frame(height: 48).background(p.surface)
+        }
+        .padding(.horizontal, compact ? 12 : 22)
+        .frame(height: compact ? 40 : 48)
+        .background(p.surface)
     }
 
     @ViewBuilder private func stage(_ size: CGSize) -> some View {

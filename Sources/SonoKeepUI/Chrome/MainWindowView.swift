@@ -62,8 +62,13 @@ public struct MainWindowView: View {
     private var canDock: Bool {
         width >= (appState.studioWorkspace.rightPanelSlots.isEmpty ? 1060 : 1350) + max(0, editorWidth - 312)
     }
-    private var dockHeight: CGFloat {
-        appState.studioWorkspace.transportHeight.nominalPoints + (appState.studioDraft == nil ? 0 : 42)
+    private var bottomDockHeight: CGFloat {
+        let transportAtBottom: CGFloat = appState.studioWorkspace.transportPlacement == .bottom
+            ? appState.studioWorkspace.transportHeight.nominalPoints
+            : 0
+        let previewBarHeight: CGFloat = appState.studioDraft == nil ? 0 : 42
+        let statusBarHeight: CGFloat = appState.studioWorkspace.showStatusBar ? 24 : 0
+        return transportAtBottom + previewBarHeight + statusBarHeight
     }
     private var resolvedPalette: SKTokens.Palette {
         SKTokens.palette(appearance: appState.studioAppearance, dark: scheme == .dark,
@@ -78,7 +83,8 @@ public struct MainWindowView: View {
                         .updating($resizing) { value, delta, _ in delta = -value.translation.width }
                         .onEnded { editorWidth = min(380, max(288, editorWidth - $0.translation.width)) })
                     .help("Drag to resize Studio")
-                CustomisationStudioView().frame(width: min(380, max(288, editorWidth + resizing)))
+                CustomisationStudioView(initialScrollAnchor: appState.studioInitialScrollAnchor)
+                    .frame(width: min(380, max(288, editorWidth + resizing)))
             }
         }
     }
@@ -125,7 +131,7 @@ public struct MainWindowView: View {
                 if shouldShowLibrarySearchBar {
                     librarySearchBar
                 }
-                if isFilterBarVisible && !appState.isInNowPlaying {
+                if isFilterBarVisible && !appState.isInNowPlaying && appState.destination != .theater {
                     FilterBar(
                         availableDecades: availableDecades,
                         availableGenres: availableGenres
@@ -140,7 +146,7 @@ public struct MainWindowView: View {
                 }
             }
             .background(palette.background)
-            .frame(minWidth: 480)
+            .frame(minWidth: 420)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .hiddenWindowToolbarBackground()
@@ -148,9 +154,14 @@ public struct MainWindowView: View {
                 MainToolbarContent(appState: appState)
             }
         }
-        .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 270, idealWidth: 310, maxWidth: 420) {
+        .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 256, idealWidth: 300, maxWidth: 420) {
             RightSidePanelView()
-                .studioHighlight(.right, appState, palette)
+                .overlay {
+                    if appState.studioPresented && appState.studioTab == .layout
+                        && appState.studioZone == .right && appState.focusedStudioRightSlot == nil {
+                        Rectangle().strokeBorder(palette.selectionBorder, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
         }
     }
 
@@ -272,13 +283,24 @@ public struct MainWindowView: View {
 
     private var libraryFrame: some View {
         let palette = resolvedPalette
+        let transportPlacement = appState.studioWorkspace.transportPlacement
         return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                navigationWorkspace.frame(maxWidth: .infinity, maxHeight: .infinity)
-                studioDock
+            TransportChromeLayout(transportAtTop: transportPlacement == .top) {
+                TransportBarView(placement: transportPlacement)
+                    .studioHighlight(.player, appState, palette)
+
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        navigationWorkspace.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        studioDock
+                    }
+                    if appState.studioDraft != nil { StudioPassPreviewBar() }
+                }
             }
-            if appState.studioDraft != nil { StudioPassPreviewBar() }
-            TransportBarView().studioHighlight(.player, appState, palette)
+            if appState.studioWorkspace.showStatusBar {
+                StatusBarView()
+                    .studioHighlight(.statusBar, appState, palette)
+            }
         }
         .background(GeometryReader { geo in
             Color.clear.onChange(of: geo.size.width, initial: true) { _, value in width = value }
@@ -287,7 +309,8 @@ public struct MainWindowView: View {
             Color.clear.frame(width: 1, height: 1)
                 .popover(isPresented: Binding(get: { appState.studioPresented && !canDock && width > 0 },
                                                set: { if !canDock { appState.studioPresented = $0 } })) {
-                    CustomisationStudioView().frame(width: 312, height: 480)
+                    CustomisationStudioView(initialScrollAnchor: appState.studioInitialScrollAnchor)
+                        .frame(width: 312, height: 480)
                 }
         }
         .overlay {
@@ -332,7 +355,7 @@ public struct MainWindowView: View {
                         .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
                 )
                 .shadow(color: Color.black.opacity(0.14), radius: 6, y: 2)
-                .padding(.bottom, dockHeight + 12)
+                .padding(.bottom, bottomDockHeight + 12)
                 .allowsHitTesting(toast.actionTitle != nil)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(
@@ -608,6 +631,10 @@ public struct MainWindowView: View {
     private var navigationSubtitleText: String {
         if appState.isScanning {
             return appState.scanStatusText.isEmpty ? "Scanning…" : appState.scanStatusText
+        }
+        // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
+        if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
+            return ""
         }
         guard appState.libraryStats.totalTracks > 0 else {
             return ""
@@ -889,20 +916,38 @@ public struct MainWindowView: View {
                 EQAndDSPView()
             case .playQueue:
                 PlayQueueView()
+            case .theater:
+                if appState.canAccessTheater {
+                    TheaterModeView(embedded: true)
+                } else {
+                    libraryCenter
+                }
             }
         }
     }
 
     private var libraryCenter: some View {
         let w = appState.studioWorkspace
+        let leftRailWidth: CGFloat = w.browserPresentation == .thumbnails
+            ? max(180, CGFloat(w.thumbnailSize.points) + 124)
+            : 174
         return HStack(spacing: 0) {
             if appState.studioFilters && w.browserPlacement == .left {
-                ColumnBrowserView().frame(width: 174).studioHighlight(.filters, appState, resolvedPalette)
+                ColumnBrowserView().frame(width: leftRailWidth).studioHighlight(.filters, appState, resolvedPalette)
                 Divider()
             }
             VStack(spacing: 0) {
                 if appState.studioFilters && w.browserPlacement == .top {
-                    ColumnBrowserView().frame(minHeight: 122, idealHeight: 170, maxHeight: 220)
+                    let topMin: CGFloat = w.browserPresentation == .thumbnails
+                        ? (w.thumbnailSize == .large ? 124 : (w.thumbnailSize == .medium ? 108 : 92))
+                        : 122
+                    let topIdeal: CGFloat = w.browserPresentation == .thumbnails
+                        ? (w.thumbnailSize == .large ? 132 : (w.thumbnailSize == .medium ? 116 : 100))
+                        : 170
+                    let topMax: CGFloat = w.browserPresentation == .thumbnails
+                        ? (w.thumbnailSize == .large ? 142 : (w.thumbnailSize == .medium ? 126 : 110))
+                        : 220
+                    ColumnBrowserView().frame(minHeight: topMin, idealHeight: topIdeal, maxHeight: topMax)
                         .studioHighlight(.filters, appState, resolvedPalette)
                     Divider()
                 }
@@ -1957,5 +2002,46 @@ private struct AddSourceSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+/// Custom two-child layout that reorders the persistent `TransportBarView` between Top and Bottom
+/// without unmounting or resetting its SwiftUI structural identity, playback waveform, focus, or popovers.
+private struct TransportChromeLayout: Layout {
+    let transportAtTop: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 1024
+        let height = proposal.height ?? 720
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let transport = subviews[0]
+        let workspace = subviews[1]
+        let transportSize = transport.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let transportHeight = min(bounds.height, transportSize.height)
+        let workspaceHeight = max(0, bounds.height - transportHeight)
+
+        if transportAtTop {
+            transport.place(
+                at: CGPoint(x: bounds.minX, y: bounds.minY),
+                proposal: ProposedViewSize(width: bounds.width, height: transportHeight)
+            )
+            workspace.place(
+                at: CGPoint(x: bounds.minX, y: bounds.minY + transportHeight),
+                proposal: ProposedViewSize(width: bounds.width, height: workspaceHeight)
+            )
+        } else {
+            workspace.place(
+                at: CGPoint(x: bounds.minX, y: bounds.minY),
+                proposal: ProposedViewSize(width: bounds.width, height: workspaceHeight)
+            )
+            transport.place(
+                at: CGPoint(x: bounds.minX, y: bounds.minY + workspaceHeight),
+                proposal: ProposedViewSize(width: bounds.width, height: transportHeight)
+            )
+        }
     }
 }

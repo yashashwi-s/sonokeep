@@ -1122,6 +1122,99 @@ extension LibraryDatabase {
         let ftsQuery = query.containsCJKTextTerms ? nil : query.ftsMatchQuery()
         let sqlHints = query.sqlPrefilters()
         let likePrefilter = query.sqlLikePrefilter()
+        // H7/H8: Zero-Track-hydration single free-text SQL prefilter + exact field verification.
+        // Reuses `buildSQLLikeClause` (all 18 candidate columns + NFC/NFD + source names) and verifies
+        // only lightweight candidate columns with `SearchTextMatcher` for 100% parity with
+        // `SearchQueryParser.matchesFreeText` (including performers, moods, styles, and custom field values,
+        // without matching custom field keys or hydrating full `Track` structs).
+        if case .term(.freeText(let rawNeedle, _)) = query.root,
+           !query.referencesVirtualTags,
+           let likePre = likePrefilter {
+            let trimmed = rawNeedle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !trimmed.contains(";") {
+                let sourceNames = try fetchSourceNameMap()
+                var binds: [(OpaquePointer, Int32) -> Void] = []
+                if let likeClause = Self.buildSQLLikeClause(likePre, sourceNameMap: sourceNames, binds: &binds) {
+                    var clauses = [likeClause]
+                    if let sourceID {
+                        clauses.append("t.source_id = ?")
+                        binds.append { stmt, idx in Self.bindText(stmt, idx, sourceID.uuidString) }
+                    }
+                    let sql = """
+                    SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display,
+                           t.genre_display, t.composer_display, t.work, t.movement, t.orchestra,
+                           t.comment, t.grouping, t.record_label, t.file_path, t.source_id,
+                           t.conductors_json, t.performers_json, t.moods_json, t.styles_json,
+                           t.custom_fields_json
+                    FROM tracks t
+                    WHERE \(clauses.joined(separator: " AND "));
+                    """
+                    let stmt = try prepare(sql)
+                    defer { sqlite3_finalize(stmt) }
+                    for (i, bind) in binds.enumerated() {
+                        bind(stmt, Int32(i + 1))
+                    }
+                    let matcher = SearchTextMatcher.contains(rawNeedle)
+                    let decoder = JSONDecoder()
+                    var matched = Set<UUID>()
+                    var steps = 0
+                    while true {
+                        if (steps & 0x7FF) == 0 { try Task.checkCancellation() }
+                        steps += 1
+                        let rc = sqlite3_step(stmt)
+                        if rc == SQLITE_ROW {
+                            var hit = false
+                            for col: Int32 in 1...13 {
+                                if let s = Self.columnOptionalString(stmt, col), !s.isEmpty, matcher.matches(s) {
+                                    hit = true
+                                    break
+                                }
+                            }
+                            if !hit,
+                               let srcStr = Self.columnOptionalString(stmt, 14),
+                               let srcUUID = UUID(uuidString: srcStr),
+                               let srcName = sourceNames[srcUUID],
+                               matcher.matches(srcName) {
+                                hit = true
+                            }
+                            if !hit {
+                                for col: Int32 in 15...18 {
+                                    if let json = Self.columnOptionalString(stmt, col),
+                                       json.count > 2,
+                                       let data = json.data(using: .utf8),
+                                       let arr = try? decoder.decode([String].self, from: data),
+                                       matcher.matchesAny(arr) {
+                                        hit = true
+                                        break
+                                    }
+                                }
+                            }
+                            if !hit,
+                               let json = Self.columnOptionalString(stmt, 19),
+                               json.count > 2,
+                               let data = json.data(using: .utf8),
+                               let dict = try? decoder.decode([String: [String]].self, from: data) {
+                                for (_, values) in dict {
+                                    if matcher.matchesAny(values) {
+                                        hit = true
+                                        break
+                                    }
+                                }
+                            }
+                            if hit, let id = UUID(uuidString: Self.columnString(stmt, 0)) {
+                                matched.insert(id)
+                            }
+                        } else if rc == SQLITE_DONE {
+                            break
+                        } else {
+                            throw SonoKeepError.databaseError("Fast free-text search IDs failed (code \(rc)): \(Self.errorMessage(try requireHandle()))")
+                        }
+                    }
+                    return matched
+                }
+            }
+        }
+
         let sourceNameMap: [UUID: String] = query.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
         let needsVirtualTags = query.referencesVirtualTags
         let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
@@ -1142,7 +1235,12 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(stmt) }
 
             var matched = Set<UUID>()
+            var scannedRows = 0
             while true {
+                if (scannedRows & 0x7FF) == 0 {
+                    try Task.checkCancellation()
+                }
+                scannedRows += 1
                 let stepRC = sqlite3_step(stmt)
                 if stepRC == SQLITE_ROW {
                     let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
@@ -1332,7 +1430,7 @@ extension LibraryDatabase {
         case .match(let scope, let needle):
             let nfc = needle.precomposedStringWithCanonicalMapping
             let nfd = needle.decomposedStringWithCanonicalMapping
-            let patterns: [String] = (nfd != nfc)
+            let patterns: [String] = (Array(nfd.utf8) != Array(nfc.utf8))
                 ? [escapeSQLLikeNeedle(nfc), escapeSQLLikeNeedle(nfd)]
                 : [escapeSQLLikeNeedle(nfc)]
 

@@ -65,7 +65,13 @@ public struct ColumnBrowserView: View {
     @Environment(\.skPalette) private var palette
     @FocusState private var focusedPaneIndex: Int?
 
+    fileprivate struct PaneArtworkRepresentative: Equatable, Sendable {
+        let hash: String?
+        let path: String?
+    }
+
     @State private var cachedPaneItems: [[String]] = []
+    @State private var cachedPaneArtwork: [[String: PaneArtworkRepresentative]] = []
     @State private var computeTask: Task<Void, Never>?
 
     public init() {}
@@ -136,12 +142,17 @@ public struct ColumnBrowserView: View {
 
     private func builtInPane(_ paneIndex: Int, _ field: BrowserPaneField) -> some View {
         let items = cachedPaneItems.indices.contains(paneIndex) ? cachedPaneItems[paneIndex] : []
+        let artworkMap = cachedPaneArtwork.indices.contains(paneIndex) ? cachedPaneArtwork[paneIndex] : [:]
         return ColumnBrowserPane(
             paneIndex: paneIndex,
             field: field,
             canAdd: keys.count < 5,
             canRemove: keys.count > 2,
             items: items,
+            artworkByValue: artworkMap,
+            presentation: appState.studioWorkspace.browserPresentation,
+            thumbnailSize: appState.studioWorkspace.thumbnailSize,
+            isLeftRail: left,
             selectedValues: appState.columnBrowserSelections[field] ?? [],
             isFocused: focusedPaneIndex == paneIndex,
             onSelectAll: {
@@ -224,7 +235,7 @@ public struct ColumnBrowserView: View {
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
 
-        // P0-1: In virtualized large-library mode before full hydration, query distinct facets directly from SQLite.
+        // P0-1 & M7: In virtualized large-library mode before full hydration, query distinct facets AND representative artwork directly from SQLite.
         if tracksSnapshot.isEmpty && appState.isVirtualizedLibraryMode && appState.libraryStats.totalTracks > 0 {
             let db = appState.database
             let sourceID = appState.virtualizedActiveSourceID
@@ -234,16 +245,24 @@ public struct ColumnBrowserView: View {
                     sourceID: sourceID,
                     sourceNames: sourceNames
                 )) ?? Array(repeating: [], count: currentPanes.count)
+                let rawArtwork = (try? await db.fetchFacetRepresentativeArtwork(
+                    fields: currentPanes,
+                    sourceID: sourceID
+                )) ?? Array(repeating: [:], count: currentPanes.count)
+                let mappedArtwork: [[String: PaneArtworkRepresentative]] = rawArtwork.map { paneDict in
+                    paneDict.mapValues { PaneArtworkRepresentative(hash: $0.hash, path: $0.path) }
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     cachedPaneItems = computed
+                    cachedPaneArtwork = mappedArtwork
                 }
             }
             return
         }
 
         if tracksSnapshot.count <= 4_000 {
-            cachedPaneItems = Self.computeCascadingPanes(
+            let computed = Self.computeCascadingPanes(
                 tracks: tracksSnapshot,
                 panes: currentPanes,
                 selections: selections,
@@ -251,6 +270,8 @@ public struct ColumnBrowserView: View {
                 sourceNames: sourceNames,
                 virtualTags: vTags
             )
+            cachedPaneItems = computed.items
+            cachedPaneArtwork = computed.artwork
             return
         }
 
@@ -265,7 +286,8 @@ public struct ColumnBrowserView: View {
             )
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                cachedPaneItems = computed
+                cachedPaneItems = computed.items
+                cachedPaneArtwork = computed.artwork
             }
         }
     }
@@ -277,7 +299,7 @@ public struct ColumnBrowserView: View {
         destination: SidebarDestination,
         sourceNames: [UUID: String],
         virtualTags: [VirtualTagDefinition]
-    ) -> [[String]] {
+    ) -> (items: [[String]], artwork: [[String: PaneArtworkRepresentative]]) {
         let vEngine = VirtualTagEngine.shared
         let decadeDef = virtualTags.first(where: { $0.key == "decade" })
 
@@ -289,13 +311,17 @@ public struct ColumnBrowserView: View {
         }
 
         var result: [[String]] = []
+        var artworkResult: [[String: PaneArtworkRepresentative]] = []
         result.reserveCapacity(panes.count)
+        artworkResult.reserveCapacity(panes.count)
 
         for field in panes {
-            if Task.isCancelled { return [] }
+            if Task.isCancelled { return ([], []) }
             let selected = selections[field]
             let hasSelection = (selected?.isEmpty == false)
+            let captureArt = ColumnBrowserPane.supportsThumbnails(field)
             var uniqueByLower: [String: String] = [:]
+            var artworkByKey: [String: PaneArtworkRepresentative] = [:]
             var nextSubset: [Track] = []
             if hasSelection {
                 nextSubset.reserveCapacity(subset.count / 4)
@@ -322,6 +348,14 @@ public struct ColumnBrowserView: View {
                     } else {
                         uniqueByLower[key] = v
                     }
+                    if captureArt {
+                        let existingArt = artworkByKey[key]
+                        if existingArt == nil {
+                            artworkByKey[key] = PaneArtworkRepresentative(hash: track.artworkHash, path: track.filePath)
+                        } else if existingArt?.hash == nil, let h = track.artworkHash, !h.isEmpty {
+                            artworkByKey[key] = PaneArtworkRepresentative(hash: h, path: track.filePath)
+                        }
+                    }
                     if !matched {
                         if field == .genre, let selectedLower, selectedLower.contains(key) {
                             matched = true
@@ -336,12 +370,24 @@ public struct ColumnBrowserView: View {
             }
 
             result.append(uniqueByLower.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+            if captureArt {
+                var byDisplay: [String: PaneArtworkRepresentative] = [:]
+                byDisplay.reserveCapacity(uniqueByLower.count)
+                for (key, display) in uniqueByLower {
+                    if let rep = artworkByKey[key] {
+                        byDisplay[display] = rep
+                    }
+                }
+                artworkResult.append(byDisplay)
+            } else {
+                artworkResult.append([:])
+            }
             if hasSelection {
                 subset = nextSubset
             }
         }
 
-        return result
+        return (result, artworkResult)
     }
 
     private nonisolated static func fieldValues(
@@ -447,7 +493,26 @@ private struct ColumnBrowserPane: View {
     let canAdd: Bool
     let canRemove: Bool
     let items: [String]
+    let artworkByValue: [String: ColumnBrowserView.PaneArtworkRepresentative]
+    let presentation: StudioBrowserPresentation
+    let thumbnailSize: StudioThumbnailSize
+    let isLeftRail: Bool
     let selectedValues: Set<String>
+
+    nonisolated static func supportsThumbnails(_ field: BrowserPaneField) -> Bool {
+        switch field {
+        case .artist, .albumArtist, .album, .genre: return true
+        default: return false
+        }
+    }
+
+    private var usesThumbnails: Bool {
+        presentation == .thumbnails && Self.supportsThumbnails(field)
+    }
+
+    private var usesHorizontalThumbnailStrip: Bool {
+        usesThumbnails && !isLeftRail
+    }
     let isFocused: Bool
     let onSelectAll: () -> Void
     let onSelectItem: (String, Bool, [String]?) -> Void
@@ -524,21 +589,37 @@ private struct ColumnBrowserPane: View {
             recomputeFilteredItems()
         }
         .onKeyPressIfAvailable(.upArrow) {
-            stepSelection(delta: -1)
+            if usesHorizontalThumbnailStrip {
+                onFocusAdjacentPane(-1)
+            } else {
+                stepSelection(delta: -1)
+            }
             return .handled
         }
         .onKeyPressIfAvailable(.downArrow) {
-            stepSelection(delta: 1)
+            if usesHorizontalThumbnailStrip {
+                onFocusAdjacentPane(1)
+            } else {
+                stepSelection(delta: 1)
+            }
             return .handled
         }
         .onKeyPressIfAvailable(.leftArrow) {
             guard !isFilterFieldFocused else { return .ignored }
-            onFocusAdjacentPane(-1)
+            if usesHorizontalThumbnailStrip {
+                stepSelection(delta: -1)
+            } else {
+                onFocusAdjacentPane(-1)
+            }
             return .handled
         }
         .onKeyPressIfAvailable(.rightArrow) {
             guard !isFilterFieldFocused else { return .ignored }
-            onFocusAdjacentPane(1)
+            if usesHorizontalThumbnailStrip {
+                stepSelection(delta: 1)
+            } else {
+                onFocusAdjacentPane(1)
+            }
             return .handled
         }
         .onKeyPressIfAvailable(.return) {
@@ -728,77 +809,69 @@ private struct ColumnBrowserPane: View {
 
     private var paneList: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    allRow
-                        .id("__ALL__")
-                        .onTapGesture {
-                            anchorValue = nil
-                            onSelectAll()
-                        }
+            Group {
+                if usesHorizontalThumbnailStrip {
+                    thumbnailHorizontalStrip
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: usesThumbnails ? 2 : 0) {
+                            if usesThumbnails {
+                                allThumbnailRailRow
+                                    .id("__ALL__")
+                                    .onTapGesture {
+                                        anchorValue = nil
+                                        onSelectAll()
+                                    }
+                            } else {
+                                allRow
+                                    .id("__ALL__")
+                                    .onTapGesture {
+                                        anchorValue = nil
+                                        onSelectAll()
+                                    }
+                            }
 
-                    ForEach(filteredItems, id: \.self) { item in
-                        let selected = selectedValues.contains(item)
-                        paneRow(label: item, isSelected: selected)
-                            .id(item)
-                            .onTapGesture {
-                                let event = NSApp.currentEvent
-                                if event?.clickCount == 2 {
-                                    anchorValue = item
-                                    onDoubleClickItem(item)
-                                    return
+                            ForEach(filteredItems, id: \.self) { item in
+                                let selected = selectedValues.contains(item)
+                                Group {
+                                    if usesThumbnails {
+                                        thumbnailRailRow(label: item, isSelected: selected)
+                                    } else {
+                                        paneRow(label: item, isSelected: selected)
+                                    }
                                 }
-                                let flags = event?.modifierFlags ?? []
-                                if flags.contains(.shift),
-                                   let anchor = anchorValue,
-                                   let anchorIdx = filteredItems.firstIndex(of: anchor),
-                                   let targetIdx = filteredItems.firstIndex(of: item) {
-                                    let lo = min(anchorIdx, targetIdx)
-                                    let hi = max(anchorIdx, targetIdx)
-                                    onSelectItem(item, false, Array(filteredItems[lo...hi]))
-                                } else {
-                                    anchorValue = item
-                                    let additive = flags.contains(.command)
-                                    onSelectItem(item, additive, nil)
+                                .id(item)
+                                .onTapGesture {
+                                    handleTap(on: item)
+                                }
+                                .contextMenu {
+                                    paneItemContextMenu(for: item)
                                 }
                             }
-                            .contextMenu {
-                                Button("Play") {
-                                    anchorValue = item
-                                    onDoubleClickItem(item)
-                                }
-                                Button("Play Next") {
-                                    anchorValue = item
-                                    onPlayNextItem(item)
-                                }
-                                Button("Add to Queue") {
-                                    anchorValue = item
-                                    onQueueItem(item)
-                                }
-                            }
-                    }
 
-                    let variantCount = genreCaseVariantGroupCount
-                    if variantCount > 0 {
-                        Button {
-                            onOpenGenreCleanup()
-                        } label: {
-                            HStack {
-                                Text("\(variantCount) case variant\(variantCount == 1 ? "" : "s") · Clean Up…")
-                                    .font(.caption)
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                                Spacer(minLength: 2)
+                            let variantCount = genreCaseVariantGroupCount
+                            if variantCount > 0 {
+                                Button {
+                                    onOpenGenreCleanup()
+                                } label: {
+                                    HStack {
+                                        Text("\(variantCount) case variant\(variantCount == 1 ? "" : "s") · Clean Up…")
+                                            .font(.caption)
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 2)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clean up \(variantCount) genre case \(variantCount == 1 ? "variant" : "variants")")
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clean up \(variantCount) genre case \(variantCount == 1 ? "variant" : "variants")")
+                        .padding(.vertical, 2)
                     }
                 }
-                .padding(.vertical, 2)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(ColumnBrowserView.paneListAccessibilityLabel(for: field))
@@ -808,6 +881,222 @@ private struct ColumnBrowserPane: View {
                 }
             }
         }
+    }
+
+    private func handleTap(on item: String) {
+        let event = NSApp.currentEvent
+        if event?.clickCount == 2 {
+            anchorValue = item
+            onDoubleClickItem(item)
+            return
+        }
+        let flags = event?.modifierFlags ?? []
+        if flags.contains(.shift),
+           let anchor = anchorValue,
+           let anchorIdx = filteredItems.firstIndex(of: anchor),
+           let targetIdx = filteredItems.firstIndex(of: item) {
+            let lo = min(anchorIdx, targetIdx)
+            let hi = max(anchorIdx, targetIdx)
+            onSelectItem(item, false, Array(filteredItems[lo...hi]))
+        } else {
+            anchorValue = item
+            let additive = flags.contains(.command)
+            onSelectItem(item, additive, nil)
+        }
+    }
+
+    @ViewBuilder
+    private func paneItemContextMenu(for item: String) -> some View {
+        Button("Play") {
+            anchorValue = item
+            onDoubleClickItem(item)
+        }
+        Button("Play Next") {
+            anchorValue = item
+            onPlayNextItem(item)
+        }
+        Button("Add to Queue") {
+            anchorValue = item
+            onQueueItem(item)
+        }
+    }
+
+    private var thumbnailCornerRadius: CGFloat {
+        let base = CGFloat(palette.resolved?.coverCorner.radiusPoints ?? 8)
+        let thumbPt = CGFloat(thumbnailSize.points)
+        if field == .artist || field == .albumArtist {
+            return min(thumbPt / 2, max(6, base))
+        }
+        return min(10, base)
+    }
+
+    private var thumbnailHorizontalStrip: some View {
+        let thumbPt = CGFloat(thumbnailSize.points)
+        let cardWidth = max(62, thumbPt + 14)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 8) {
+                allThumbnailTile(size: thumbPt, cardWidth: cardWidth)
+                    .id("__ALL__")
+                    .onTapGesture {
+                        anchorValue = nil
+                        onSelectAll()
+                    }
+
+                ForEach(filteredItems, id: \.self) { item in
+                    let selected = selectedValues.contains(item)
+                    thumbnailCard(label: item, isSelected: selected, size: thumbPt, cardWidth: cardWidth)
+                        .id(item)
+                        .onTapGesture { handleTap(on: item) }
+                        .contextMenu { paneItemContextMenu(for: item) }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+        }
+        .overlay(alignment: .trailing) {
+            if filteredItems.count > 2 {
+                LinearGradient(
+                    colors: [palette.surface.opacity(0), palette.surface.opacity(0.92)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 24)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func allThumbnailTile(size: CGFloat, cardWidth: CGFloat) -> some View {
+        let isAllSelected = selectedValues.isEmpty
+        return VStack(spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: thumbnailCornerRadius, style: .continuous)
+                    .fill(isAllSelected ? selectedRowFill : palette.background)
+                Image(systemName: field == .album ? "square.stack" : (field == .genre ? "tag" : "person.2"))
+                    .font(.system(size: max(14, size * 0.34), weight: .medium))
+                    .foregroundStyle(isAllSelected ? palette.accentText : palette.secondaryInk)
+            }
+            .frame(width: size, height: size)
+            .overlay(
+                RoundedRectangle(cornerRadius: thumbnailCornerRadius, style: .continuous)
+                    .stroke(isAllSelected ? palette.selectionBorder : palette.hairline, lineWidth: isAllSelected ? 2 : 0.75)
+            )
+            Text("All")
+                .font(SKTokens.captionFont(textSize))
+                .fontWeight(isAllSelected ? .semibold : .regular)
+                .foregroundStyle(isAllSelected ? palette.ink : palette.secondaryInk)
+                .lineLimit(1)
+        }
+        .frame(width: cardWidth)
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: filteredItems.count))
+        .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    private func thumbnailCard(label: String, isSelected: Bool, size: CGFloat, cardWidth: CGFloat) -> some View {
+        let rep = artworkByValue[label]
+        return VStack(spacing: 4) {
+            CachedArtworkView(
+                hash: rep?.hash,
+                fallbackPath: rep?.path,
+                size: size,
+                cornerRadius: thumbnailCornerRadius
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: thumbnailCornerRadius, style: .continuous)
+                    .stroke(isSelected ? palette.selectionBorder : palette.hairline.opacity(0.6), lineWidth: isSelected ? 2 : 0.75)
+            )
+            Text(highlightedLabel(for: label, isSelected: isSelected))
+                .font(SKTokens.captionFont(textSize))
+                .fontWeight(isSelected ? .semibold : .regular)
+                .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: cardWidth)
+        }
+        .frame(width: cardWidth)
+        .padding(.vertical, 2)
+        .background(
+            isSelected ? selectedRowFill.opacity(0.65) : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+        )
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label), \(field.displayName)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    private var allThumbnailRailRow: some View {
+        let isAllSelected = selectedValues.isEmpty
+        let railThumb = CGFloat(thumbnailSize.points)
+        return HStack(spacing: 8) {
+            if isAllSelected && !usesNativeStudioSystemSelection {
+                Capsule().fill(palette.selectionBorder).frame(width: 3, height: max(18, railThumb - 6))
+            }
+            ZStack {
+                RoundedRectangle(cornerRadius: min(6, thumbnailCornerRadius), style: .continuous)
+                    .fill(palette.background)
+                Image(systemName: field == .album ? "square.stack" : (field == .genre ? "tag" : "person.2"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isAllSelected ? palette.accentText : palette.secondaryInk)
+            }
+            .frame(width: railThumb, height: railThumb)
+            .overlay(
+                RoundedRectangle(cornerRadius: min(6, thumbnailCornerRadius), style: .continuous)
+                    .stroke(palette.hairline, lineWidth: 0.75)
+            )
+            Text("All \(field.displayName.lowercased())s")
+                .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
+                .foregroundStyle(isAllSelected ? selectedRowForeground : palette.ink)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(
+            isAllSelected ? selectedRowFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+        )
+        .padding(.horizontal, 3)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(ColumnBrowserView.allRowAccessibilityLabel(for: field, count: filteredItems.count))
+        .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    private func thumbnailRailRow(label: String, isSelected: Bool) -> some View {
+        let rep = artworkByValue[label]
+        let railThumb = CGFloat(thumbnailSize.points)
+        return HStack(spacing: 8) {
+            if isSelected && !usesNativeStudioSystemSelection {
+                Capsule().fill(palette.selectionBorder).frame(width: 3, height: max(18, railThumb - 6))
+            }
+            CachedArtworkView(
+                hash: rep?.hash,
+                fallbackPath: rep?.path,
+                size: railThumb,
+                cornerRadius: min(6, thumbnailCornerRadius)
+            )
+            Text(highlightedLabel(for: label, isSelected: isSelected))
+                .font(SKTokens.bodyFont(textSize, weight: isSelected ? .medium : .regular))
+                .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 2)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(
+            isSelected ? selectedRowFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+        )
+        .padding(.horizontal, 3)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label), \(field.displayName)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private var usesNativeStudioSystemSelection: Bool {

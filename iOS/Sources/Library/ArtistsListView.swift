@@ -8,6 +8,11 @@ public struct ArtistsListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileLayoutMetrics) private var metrics
+    @Environment(\.mobileStudio) private var studio
+    @State private var artistAnchors: [AlphabetIndexAnchor] = []
+    @State private var activeAlphabetLetter: String?
+    @State private var pendingScrollArtistID: String?
+    @State private var visibleArtistIndices: Set<Int> = []
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -15,6 +20,26 @@ public struct ArtistsListView: View {
 
     private var iPadColumns: [GridItem] {
         [GridItem(.adaptive(minimum: 194, maximum: 256), spacing: 20, alignment: .top)]
+    }
+
+    private static func computeArtistAnchors(_ artists: [MobileArtistGroup]) -> [AlphabetIndexAnchor] {
+        var seen = Set<String>()
+        var result: [AlphabetIndexAnchor] = []
+        for (idx, artist) in artists.enumerated() {
+            let letter = LibraryDatabase.alphabetBucket(for: artist.name)
+            if seen.insert(letter).inserted {
+                result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return result
+    }
+
+    private func updateScrollActiveArtistLetter() {
+        guard let topIdx = visibleArtistIndices.min(), store.artists.indices.contains(topIdx) else { return }
+        let letter = LibraryDatabase.alphabetBucket(for: store.artists[topIdx].name)
+        if activeAlphabetLetter != letter {
+            activeAlphabetLetter = letter
+        }
     }
 
     public var body: some View {
@@ -26,78 +51,164 @@ public struct ArtistsListView: View {
                     description: Text("Artists appear once songs are synced or imported.")
                 )
             } else if horizontalSizeClass == .regular && !typeSize.isAccessibilitySize {
-                ScrollView {
-                    LazyVGrid(columns: iPadColumns, spacing: 24) {
-                        ForEach(store.artists) { artist in
+                ScrollViewReader { proxy in
+                    HStack(spacing: 0) {
+                        ScrollView {
+                            LazyVGrid(columns: iPadColumns, spacing: 24) {
+                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                                    NavigationLink {
+                                        ArtistDetailView(artistKey: artist.id, store: store)
+                                    } label: {
+                                        VStack(spacing: 10) {
+                                            MobileArtworkImage(
+                                                artworkHash: artist.artworkHash,
+                                                trackFilePath: artist.tracks.first?.filePath,
+                                                size: 136,
+                                                cornerRadius: 68,
+                                                cache: store.artworkCache
+                                            )
+                                            .frame(width: 136, height: 136)
+                                            .accessibilityHidden(true)
+
+                                            VStack(spacing: 2) {
+                                                Text(artist.name)
+                                                    .font(palette.headingFont(.subheadline, baseSize: 15))
+                                                    .foregroundStyle(palette.primaryInk)
+                                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                                Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
+                                                    .font(palette.captionFont(.caption, baseSize: 12))
+                                                    .foregroundStyle(palette.secondaryInk)
+                                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(12)
+                                        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .mobilePointerHover(.lift)
+                                    .id(artist.id)
+                                    .onAppear {
+                                        visibleArtistIndices.insert(index)
+                                        updateScrollActiveArtistLetter()
+                                    }
+                                    .onDisappear {
+                                        visibleArtistIndices.remove(index)
+                                        updateScrollActiveArtistLetter()
+                                    }
+                                }
+                            }
+                            .padding(metrics.horizontalMargin)
+                        }
+                        .background(palette.canvasBackground)
+
+                        if studio.value.showAlphabetIndex && !artistAnchors.isEmpty {
+                            MobileAlphabetIndexRail(
+                                anchors: artistAnchors,
+                                activeLetter: activeAlphabetLetter
+                            ) { anchor in
+                                activeAlphabetLetter = anchor.letter
+                                if store.artists.indices.contains(anchor.firstRowIndex) {
+                                    proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
+                                }
+                            }
+                        }
+                    }
+                    .onChange(of: pendingScrollArtistID) { _, targetID in
+                        guard let targetID else { return }
+                        proxy.scrollTo(targetID, anchor: .top)
+                        pendingScrollArtistID = nil
+                    }
+                }
+            } else {
+                ScrollViewReader { proxy in
+                    HStack(spacing: 0) {
+                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
-                                VStack(spacing: 10) {
+                                HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: artist.artworkHash,
                                         trackFilePath: artist.tracks.first?.filePath,
-                                        size: 136,
-                                        cornerRadius: 68,
+                                        size: 46,
+                                        cornerRadius: 23,
                                         cache: store.artworkCache
                                     )
-                                    .frame(width: 136, height: 136)
-                                    .accessibilityHidden(true)
+                                    .frame(width: 46, height: 46)
 
-                                    VStack(spacing: 2) {
+                                    VStack(alignment: .leading, spacing: 2) {
                                         Text(artist.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(palette.primaryInk)
+                                            .font(palette.bodyFont(.body, baseSize: 17))
                                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                         Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
-                                            .font(.caption)
-                                            .foregroundStyle(palette.secondaryInk)
-                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                            .font(palette.captionFont(.caption, baseSize: 12))
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(12)
-                                .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
-                            .buttonStyle(.plain)
-                            .mobilePointerHover(.lift)
+                            .mobilePointerHover(.highlight)
+                            .id(artist.id)
+                            .onAppear {
+                                visibleArtistIndices.insert(index)
+                                updateScrollActiveArtistLetter()
+                            }
+                            .onDisappear {
+                                visibleArtistIndices.remove(index)
+                                updateScrollActiveArtistLetter()
+                            }
                         }
-                    }
-                    .padding(metrics.horizontalMargin)
-                }
-                .background(palette.canvasBackground)
-            } else {
-                List(store.artists) { artist in
-                    NavigationLink {
-                        ArtistDetailView(artistKey: artist.id, store: store)
-                    } label: {
-                        HStack(spacing: 12) {
-                            MobileArtworkImage(
-                                artworkHash: artist.artworkHash,
-                                trackFilePath: artist.tracks.first?.filePath,
-                                size: 46,
-                                cornerRadius: 23,
-                                cache: store.artworkCache
-                            )
-                            .frame(width: 46, height: 46)
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                        .background(palette.canvasBackground)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(artist.name)
-                                    .font(.body)
-                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                                Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                        if studio.value.showAlphabetIndex && !artistAnchors.isEmpty {
+                            MobileAlphabetIndexRail(
+                                anchors: artistAnchors,
+                                activeLetter: activeAlphabetLetter
+                            ) { anchor in
+                                activeAlphabetLetter = anchor.letter
+                                if store.artists.indices.contains(anchor.firstRowIndex) {
+                                    proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
+                                }
                             }
                         }
                     }
-                    .mobilePointerHover(.highlight)
+                    .onChange(of: pendingScrollArtistID) { _, targetID in
+                        guard let targetID else { return }
+                        proxy.scrollTo(targetID, anchor: .top)
+                        pendingScrollArtistID = nil
+                    }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(palette.canvasBackground)
             }
         }
         .navigationTitle("Artists")
+        .toolbar {
+            if studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !artistAnchors.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    MobileAlphabetJumpMenu(
+                        anchors: artistAnchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if store.artists.indices.contains(anchor.firstRowIndex) {
+                            pendingScrollArtistID = store.artists[anchor.firstRowIndex].id
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: store.searchIndexVersion) {
+            let snapshot = store.artists
+            let computed = await Task.detached(priority: .userInitiated) {
+                Self.computeArtistAnchors(snapshot)
+            }.value
+            guard !Task.isCancelled else { return }
+            artistAnchors = computed
+            if activeAlphabetLetter == nil {
+                activeAlphabetLetter = computed.first?.letter
+            }
+        }
     }
 }
 

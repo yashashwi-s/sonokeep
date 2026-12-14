@@ -31,6 +31,12 @@ final class StudioPassManager: ObservableObject {
         #endif
     }
 
+    #if DEBUG
+    internal func setOwnedForTesting(_ value: Bool) {
+        owned = value
+    }
+    #endif
+
     func reconcile() async {
         #if MAC_APP_STORE
         #if DEBUG

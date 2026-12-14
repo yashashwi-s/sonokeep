@@ -29,6 +29,10 @@ public struct ArtistsView: View {
     @State private var artistSearch: String = ""
     @State private var selectedArtist: String?
     @State private var selectedAlbumFilterID: String?
+    @State private var activeArtistAlphabetLetter: String?
+    @State private var cachedArtistAlphabetAnchors: [AlphabetIndexAnchor] = []
+    @State private var artistAnchorsTask: Task<Void, Never>?
+    @State private var visibleArtistIndices: Set<Int> = []
 
     @State private var allEntries: [ArtistEntry] = []
     @State private var filteredEntries: [ArtistEntry] = []
@@ -49,6 +53,62 @@ public struct ArtistsView: View {
             token: TrackCollectionToken(tracks: appState.displayedTracks, revisionHint: appState.tagTransactions.count),
             useAlbumArtistsOnly: useAlbumArtistsOnly
         )
+    }
+
+    private nonisolated static func computeArtistAlphabetAnchors(names: [String]) -> [AlphabetIndexAnchor] {
+        var seen = Set<String>()
+        var result: [AlphabetIndexAnchor] = []
+        for (idx, name) in names.enumerated() {
+            let letter = LibraryDatabase.alphabetBucket(for: name)
+            if seen.insert(letter).inserted {
+                result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return result
+    }
+
+    private func updateScrollActiveArtistLetter() {
+        guard !cachedArtistAlphabetAnchors.isEmpty,
+              let minIdx = visibleArtistIndices.min(),
+              filteredEntries.indices.contains(minIdx) else { return }
+        let letter = LibraryDatabase.alphabetBucket(for: filteredEntries[minIdx].name)
+        if activeArtistAlphabetLetter != letter {
+            activeArtistAlphabetLetter = letter
+        }
+    }
+
+    private func rebuildArtistAlphabetAnchors() {
+        artistAnchorsTask?.cancel()
+        artistAnchorsTask = nil
+        visibleArtistIndices.removeAll()
+        guard appState.studioWorkspace.showAlphabetIndex, !filteredEntries.isEmpty else {
+            cachedArtistAlphabetAnchors = []
+            activeArtistAlphabetLetter = nil
+            return
+        }
+        let names = filteredEntries.map(\.name)
+        if names.count <= 400 {
+            let result = Self.computeArtistAlphabetAnchors(names: names)
+            cachedArtistAlphabetAnchors = result
+            if let cur = activeArtistAlphabetLetter, !result.contains(where: { $0.letter == cur }) {
+                activeArtistAlphabetLetter = result.first?.letter
+            } else if activeArtistAlphabetLetter == nil {
+                activeArtistAlphabetLetter = result.first?.letter
+            }
+            return
+        }
+        artistAnchorsTask = Task.detached(priority: .userInitiated) { [names] in
+            let result = Self.computeArtistAlphabetAnchors(names: names)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                cachedArtistAlphabetAnchors = result
+                if let cur = activeArtistAlphabetLetter, !result.contains(where: { $0.letter == cur }) {
+                    activeArtistAlphabetLetter = result.first?.letter
+                } else if activeArtistAlphabetLetter == nil {
+                    activeArtistAlphabetLetter = result.first?.letter
+                }
+            }
+        }
     }
 
     public var body: some View {
@@ -109,58 +169,82 @@ public struct ArtistsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(palette.surface)
                 } else {
-                    List(filteredEntries, selection: Binding(
-                        get: { activeEntry?.name },
-                        set: { newVal in
-                            selectedArtist = newVal
-                            selectedAlbumFilterID = nil
-                            refreshSelection()
-                        }
-                    )) { entry in
-                        let isSelected = activeEntry?.name == entry.name
-                        let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
-                        HStack(spacing: 8) {
-                            CachedArtworkView(
-                                hash: entry.artworkHash,
-                                fallbackPath: entry.sampleFilePath,
-                                size: 26,
-                                cornerRadius: 13
-                            )
+                    ScrollViewReader { artistProxy in
+                        HStack(spacing: 0) {
+                            List(Array(filteredEntries.enumerated()), id: \.element.id, selection: Binding(
+                                get: { activeEntry?.name },
+                                set: { newVal in
+                                    selectedArtist = newVal
+                                    selectedAlbumFilterID = nil
+                                    refreshSelection()
+                                }
+                            )) { rowIdx, entry in
+                                let isSelected = activeEntry?.name == entry.name
+                                let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                                HStack(spacing: 8) {
+                                    CachedArtworkView(
+                                        hash: entry.artworkHash,
+                                        fallbackPath: entry.sampleFilePath,
+                                        size: 26,
+                                        cornerRadius: 13
+                                    )
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.name)
-                                    .font(SKTokens.bodyFont(textSize, weight: .medium))
-                                    .foregroundStyle(palette.ink)
-                                    .lineLimit(1)
-                                Text("\(entry.albumCount) album\(entry.albumCount == 1 ? "" : "s") · \(entry.trackCount) track\(entry.trackCount == 1 ? "" : "s")")
-                                    .font(SKTokens.captionFont(textSize).monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(entry.name)
+                                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                                            .foregroundStyle(palette.ink)
+                                            .lineLimit(1)
+                                        Text("\(entry.albumCount) album\(entry.albumCount == 1 ? "" : "s") · \(entry.trackCount) track\(entry.trackCount == 1 ? "" : "s")")
+                                            .font(SKTokens.captionFont(textSize).monospacedDigit())
+                                            .foregroundStyle(palette.secondaryInk)
+                                    }
+                                    Spacer(minLength: 2)
+                                }
+                                .padding(.vertical, 2)
+                                .listRowBackground(
+                                    isSelected && useCustomSelection
+                                        ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
+                                        : nil
+                                )
+                                .contextMenu {
+                                    Button("Play Artist") {
+                                        let tracks = tracksByArtist[entry.name] ?? []
+                                        Task { await appState.playTracks(tracks) }
+                                    }
+                                    Button("Play Next") {
+                                        appState.playNext(tracksByArtist[entry.name] ?? [])
+                                    }
+                                    Button("Add to Queue") {
+                                        appState.appendToQueue(tracksByArtist[entry.name] ?? [])
+                                    }
+                                }
+                                .id(entry.name)
+                                .tag(entry.name)
+                                .onAppear {
+                                    visibleArtistIndices.insert(rowIdx)
+                                    updateScrollActiveArtistLetter()
+                                }
+                                .onDisappear {
+                                    visibleArtistIndices.remove(rowIdx)
+                                    updateScrollActiveArtistLetter()
+                                }
                             }
-                            Spacer(minLength: 2)
+                            .listStyle(.inset)
+                            .scrollContentBackground(.hidden)
+                            .background(palette.surface)
+
+                            if !cachedArtistAlphabetAnchors.isEmpty {
+                                AlphabetIndexRail(
+                                    anchors: cachedArtistAlphabetAnchors,
+                                    activeLetter: activeArtistAlphabetLetter
+                                ) { anchor in
+                                    activeArtistAlphabetLetter = anchor.letter
+                                    guard filteredEntries.indices.contains(anchor.firstRowIndex) else { return }
+                                    artistProxy.scrollTo(filteredEntries[anchor.firstRowIndex].name, anchor: .top)
+                                }
+                            }
                         }
-                        .padding(.vertical, 2)
-                        .listRowBackground(
-                            isSelected && useCustomSelection
-                                ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
-                                : nil
-                        )
-                        .contextMenu {
-                            Button("Play Artist") {
-                                let tracks = tracksByArtist[entry.name] ?? []
-                                Task { await appState.playTracks(tracks) }
-                            }
-                            Button("Play Next") {
-                                appState.playNext(tracksByArtist[entry.name] ?? [])
-                            }
-                            Button("Add to Queue") {
-                                appState.appendToQueue(tracksByArtist[entry.name] ?? [])
-                            }
-                        }
-                        .tag(entry.name)
                     }
-                    .listStyle(.inset)
-                    .scrollContentBackground(.hidden)
-                    .background(palette.surface)
                 }
             }
             .frame(minWidth: 210, idealWidth: 248, maxWidth: 330)
@@ -243,6 +327,9 @@ public struct ArtistsView: View {
         .onChange(of: artistSearch) { _, _ in
             applyArtistSearch()
         }
+        .onChange(of: appState.studioWorkspace.showAlphabetIndex) { _, _ in
+            rebuildArtistAlphabetAnchors()
+        }
         .onChange(of: selectedAlbumFilterID) { _, _ in
             refreshActiveTableTracks()
         }
@@ -251,6 +338,8 @@ public struct ArtistsView: View {
             indexTask = nil
             albumsTask?.cancel()
             albumsTask = nil
+            artistAnchorsTask?.cancel()
+            artistAnchorsTask = nil
         }
     }
 
@@ -447,6 +536,7 @@ public struct ArtistsView: View {
                 $0.name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             }
         }
+        rebuildArtistAlphabetAnchors()
         refreshSelection()
     }
 

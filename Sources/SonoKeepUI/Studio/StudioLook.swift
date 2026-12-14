@@ -64,6 +64,7 @@ struct StudioLook: View {
     @Environment(\.colorScheme) private var scheme
     @State private var hex = ""
     @State private var craft = false
+    @State private var inheritance = false
     private var a: StudioAppearancePreferences { state.studioAppearance }
     private var dark: Bool { a.scheme == .dark || (a.scheme == .automatic && scheme == .dark) }
     private var freeSources: [StudioAccentSource] {
@@ -109,8 +110,10 @@ struct StudioLook: View {
             matching
             Divider()
             DisclosureGroup("Typography & details", isExpanded: $craft) {
-                VStack(spacing: 9) {
+                VStack(alignment: .leading, spacing: 9) {
                     studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName) { $0 != a.skin.defaultTypography }
+                    StudioCustomFontsEditor()
+                    Divider()
                     studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, isStudioPass: \.isStudioPass)
                     studioPicker("Panel style", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, isStudioPass: \.isStudioPass)
                     studioPicker("Alternating rows", binding(\.zebraStyle), \.displayName)
@@ -119,7 +122,16 @@ struct StudioLook: View {
                     studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
                 }.padding(.top, 8)
             }
+            Divider()
+            DisclosureGroup("Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
+                StudioThemeInheritanceEditor().padding(.top, 8)
+            }
+            .id("studio-look-inheritance")
         }.controlSize(.small)
+        .onAppear {
+            if state.studioAppearance.customFonts.isCustom { craft = true }
+            if !state.studioAppearance.themeOverrides.isEmpty { inheritance = true }
+        }
     }
 
     private func gallery(_ paid: Bool) -> some View {

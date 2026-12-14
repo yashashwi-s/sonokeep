@@ -207,6 +207,7 @@ public struct AlbumGridView: View {
 
     @StateObject private var viewModel = AlbumGridViewModel()
     @State private var focusedAlbumID: String?
+    @State private var activeAlphabetLetter: String?
     @State private var selectedAlbumTypes: Set<AlbumType> = []
     @State private var currentColumnCount: Int = 4
     @State private var typeSelectBuffer: String = ""
@@ -288,6 +289,44 @@ public struct AlbumGridView: View {
 
     public init() {}
 
+    @State private var cachedAlphabetAnchors: [AlphabetIndexAnchor] = []
+    @State private var visibleAlbumIndices: Set<Int> = []
+
+    private func updateScrollActiveAlbumLetter(albums: [AlbumSummaryCardModel]) {
+        guard !cachedAlphabetAnchors.isEmpty, let minIdx = visibleAlbumIndices.min(), albums.indices.contains(minIdx) else { return }
+        let raw = sortOption == .artist ? albums[minIdx].albumArtist : albums[minIdx].album
+        let letter = LibraryDatabase.alphabetBucket(for: raw)
+        if activeAlphabetLetter != letter {
+            activeAlphabetLetter = letter
+        }
+    }
+
+    private struct AlbumAlphabetTaskKey: Equatable {
+        let enabled: Bool
+        let sortOption: AlbumGridSortOption
+        let count: Int
+        let firstID: String?
+        let lastID: String?
+        let libraryRevision: Int
+    }
+
+    private nonisolated static func computeAlbumAlphabetAnchors(
+        albums: [AlbumSummaryCardModel],
+        sortOption: AlbumGridSortOption
+    ) -> [AlphabetIndexAnchor] {
+        guard sortOption == .title || sortOption == .artist, !albums.isEmpty else { return [] }
+        var seen = Set<String>()
+        var result: [AlphabetIndexAnchor] = []
+        for (idx, album) in albums.enumerated() {
+            let raw = (sortOption == .artist ? album.albumArtist : album.album)
+            let letter = LibraryDatabase.alphabetBucket(for: raw)
+            if seen.insert(letter).inserted {
+                result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
+            }
+        }
+        return result
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             if !appState.shouldShowEmptyLibrary {
@@ -318,78 +357,152 @@ public struct AlbumGridView: View {
                     )
 
                     let albums = viewModel.albums
+                    let anchors = cachedAlphabetAnchors
                     let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
                         albums.firstIndex(where: { $0.id == id })
                     }
 
                     ScrollViewReader { proxy in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 16) {
-                                if shouldShowOnThisDayShelf {
-                                    DisclosureGroup("On This Day", isExpanded: $shelfExpanded) { onThisDayShelf }
-                                }
-
-                                if let expandedIndex {
-                                    let splitPoint = AlbumGridNavigator.inlineDetailSplitIndex(
-                                        expandedIndex: expandedIndex,
-                                        itemCount: albums.count,
-                                        columnsCount: columnCount
-                                    )
-                                    let expandedAlbum = albums[expandedIndex]
-
-                                    LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(albums[..<splitPoint]) { album in
-                                            albumCard(album, tileWidth: tileWidth)
-                                                .id(album.id)
-                                        }
+                        HStack(spacing: 0) {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    if shouldShowOnThisDayShelf {
+                                        DisclosureGroup("On This Day", isExpanded: $shelfExpanded) { onThisDayShelf }
                                     }
 
-                                    AlbumInlineDetailPanel(
-                                        album: expandedAlbum,
-                                        tracks: viewModel.expandedAlbumTracks,
-                                        isLoadingTracks: viewModel.isLoadingExpandedTracks,
-                                        onPlayAlbum: {
-                                            Task { await viewModel.playAlbum(expandedAlbum, appState: appState) }
-                                        },
-                                        onPlayNext: {
-                                            Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: true) }
-                                        },
-                                        onQueueAlbum: {
-                                            Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: false) }
-                                        },
-                                        onFindCover: {
-                                            openCoverFinder(for: expandedAlbum, pickLocalFirst: false)
-                                        },
-                                        onChooseCover: {
-                                            openCoverFinder(for: expandedAlbum, pickLocalFirst: true)
-                                        },
-                                        onEditTags: {
-                                            Task { await viewModel.openAlbumInTagWorkbench(expandedAlbum, appState: appState) }
-                                        },
-                                        onClose: {
-                                            closeExpandedDetail(preserveFocusOn: expandedAlbum.id)
-                                        }
-                                    )
-                                    .transition(.opacity)
+                                    if let expandedIndex {
+                                        let splitPoint = AlbumGridNavigator.inlineDetailSplitIndex(
+                                            expandedIndex: expandedIndex,
+                                            itemCount: albums.count,
+                                            columnsCount: columnCount
+                                        )
+                                        let expandedAlbum = albums[expandedIndex]
 
-                                    if splitPoint < albums.count {
                                         LazyVGrid(columns: gridColumns, spacing: 16) {
-                                            ForEach(albums[splitPoint...]) { album in
+                                            ForEach(Array(albums[..<splitPoint].enumerated()), id: \.element.id) { idx, album in
                                                 albumCard(album, tileWidth: tileWidth)
                                                     .id(album.id)
+                                                    .onAppear {
+                                                        visibleAlbumIndices.insert(idx)
+                                                        updateScrollActiveAlbumLetter(albums: albums)
+                                                    }
+                                                    .onDisappear {
+                                                        visibleAlbumIndices.remove(idx)
+                                                        updateScrollActiveAlbumLetter(albums: albums)
+                                                    }
+                                            }
+                                        }
+
+                                        AlbumInlineDetailPanel(
+                                            album: expandedAlbum,
+                                            tracks: viewModel.expandedAlbumTracks,
+                                            isLoadingTracks: viewModel.isLoadingExpandedTracks,
+                                            onPlayAlbum: {
+                                                Task { await viewModel.playAlbum(expandedAlbum, appState: appState) }
+                                            },
+                                            onPlayNext: {
+                                                Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: true) }
+                                            },
+                                            onQueueAlbum: {
+                                                Task { await viewModel.queueAlbum(expandedAlbum, appState: appState, playNext: false) }
+                                            },
+                                            onFindCover: {
+                                                openCoverFinder(for: expandedAlbum, pickLocalFirst: false)
+                                            },
+                                            onChooseCover: {
+                                                openCoverFinder(for: expandedAlbum, pickLocalFirst: true)
+                                            },
+                                            onEditTags: {
+                                                Task { await viewModel.openAlbumInTagWorkbench(expandedAlbum, appState: appState) }
+                                            },
+                                            onClose: {
+                                                closeExpandedDetail(preserveFocusOn: expandedAlbum.id)
+                                            }
+                                        )
+                                        .transition(.opacity)
+
+                                        if splitPoint < albums.count {
+                                            LazyVGrid(columns: gridColumns, spacing: 16) {
+                                                ForEach(Array(albums[splitPoint...].enumerated()), id: \.element.id) { offset, album in
+                                                    let idx = splitPoint + offset
+                                                    albumCard(album, tileWidth: tileWidth)
+                                                        .id(album.id)
+                                                        .onAppear {
+                                                            visibleAlbumIndices.insert(idx)
+                                                            updateScrollActiveAlbumLetter(albums: albums)
+                                                        }
+                                                        .onDisappear {
+                                                            visibleAlbumIndices.remove(idx)
+                                                            updateScrollActiveAlbumLetter(albums: albums)
+                                                        }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        LazyVGrid(columns: gridColumns, spacing: 16) {
+                                            ForEach(Array(albums.enumerated()), id: \.element.id) { idx, album in
+                                                albumCard(album, tileWidth: tileWidth)
+                                                    .id(album.id)
+                                                    .onAppear {
+                                                        visibleAlbumIndices.insert(idx)
+                                                        updateScrollActiveAlbumLetter(albums: albums)
+                                                    }
+                                                    .onDisappear {
+                                                        visibleAlbumIndices.remove(idx)
+                                                        updateScrollActiveAlbumLetter(albums: albums)
+                                                    }
                                             }
                                         }
                                     }
-                                } else {
-                                    LazyVGrid(columns: gridColumns, spacing: 16) {
-                                        ForEach(albums) { album in
-                                            albumCard(album, tileWidth: tileWidth)
-                                                .id(album.id)
-                                        }
+                                }
+                                .padding(horizontalPadding)
+                            }
+
+                            if !anchors.isEmpty {
+                                AlphabetIndexRail(
+                                    anchors: anchors,
+                                    activeLetter: activeAlphabetLetter
+                                ) { anchor in
+                                    activeAlphabetLetter = anchor.letter
+                                    guard albums.indices.contains(anchor.firstRowIndex) else { return }
+                                    let targetID = albums[anchor.firstRowIndex].id
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.12)) {
+                                        proxy.scrollTo(targetID, anchor: .top)
                                     }
                                 }
                             }
-                            .padding(horizontalPadding)
+                        }
+                        .task(id: AlbumAlphabetTaskKey(
+                            enabled: appState.studioWorkspace.showAlphabetIndex,
+                            sortOption: sortOption,
+                            count: albums.count,
+                            firstID: albums.first?.id,
+                            lastID: albums.last?.id,
+                            libraryRevision: appState.libraryDataRevision
+                        )) {
+                            guard appState.studioWorkspace.showAlphabetIndex,
+                                  sortOption == .title || sortOption == .artist else {
+                                cachedAlphabetAnchors = []
+                                activeAlphabetLetter = nil
+                                return
+                            }
+                            let snapshot = viewModel.albums
+                            let option = sortOption
+                            let computed: [AlphabetIndexAnchor]
+                            if snapshot.count > 400 {
+                                computed = await Task.detached(priority: .userInitiated) {
+                                    Self.computeAlbumAlphabetAnchors(albums: snapshot, sortOption: option)
+                                }.value
+                            } else {
+                                computed = Self.computeAlbumAlphabetAnchors(albums: snapshot, sortOption: option)
+                            }
+                            guard !Task.isCancelled else { return }
+                            cachedAlphabetAnchors = computed
+                            if let cur = activeAlphabetLetter, !computed.contains(where: { $0.letter == cur }) {
+                                activeAlphabetLetter = computed.first?.letter
+                            } else if activeAlphabetLetter == nil {
+                                activeAlphabetLetter = computed.first?.letter
+                            }
                         }
                         .onChange(of: focusedAlbumID) { _, newID in
                             if let newID {

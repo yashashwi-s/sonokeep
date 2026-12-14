@@ -10,6 +10,8 @@ public struct RightSidePanelView: View {
     @Environment(\.skRowDensity) private var rowDensity
 
     @GestureState private var drag: CGFloat = 0
+    @State private var dropTargetSlotIndex: Int?
+    @State private var dropInsertTarget: (slotIndex: Int, tabIndex: Int)?
     public init() {}
 
     public var body: some View {
@@ -52,64 +54,285 @@ public struct RightSidePanelView: View {
     }
 
     private func pane(_ slot: StudioRightPanelSlot, index: Int) -> some View {
-        VStack(spacing: 0) {
-            StudioSlotControl(index: index, compact: true)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
-                .background(palette.surface)
+        let isDropHighlighted = dropTargetSlotIndex == index
+        let isStudioPaneTargeted = appState.studioPresented
+            && appState.studioTab == .layout
+            && appState.studioZone == .right
+            && appState.focusedStudioRightSlot == index
+        let containsInspector = slot.tabs.contains(where: { $0.content == .inspector })
+        return VStack(spacing: 0) {
+            if slot.isTabbed {
+                tabbedSlotHeader(slot, slotIndex: index)
+            } else {
+                StudioSlotControl(index: index, compact: true)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background(palette.surface)
+            }
             Divider()
-            Group {
-                switch slot.content {
-                case .upNext: RightPanelQueueView()
-                case .inspector: InspectorDrawerView()
-                case .artwork, .trackInfo, .liveLyrics:
-                    if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
-                        if slot.content == .liveLyrics {
-                            InspectorLyricsTab(track: track, followSelection: .constant(slot.source == .selection), liveOnly: true)
-                        } else {
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    if slot.content == .artwork {
-                                        CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 216,
-                                                          cornerRadius: palette.coverRadius).frame(maxWidth: .infinity)
-                                    }
-                                    HStack {
+            ZStack {
+                // Keep InspectorDrawerView mounted while Inspector is any tab in this slot so dirty tag drafts survive tab switches.
+                if containsInspector {
+                    InspectorDrawerView()
+                        .opacity(slot.content == .inspector ? 1 : 0)
+                        .allowsHitTesting(slot.content == .inspector)
+                        .accessibilityHidden(slot.content != .inspector)
+                }
+
+                if slot.content != .inspector {
+                    switch slot.content {
+                    case .upNext: RightPanelQueueView(showSectionHeader: false)
+                    case .inspector: EmptyView()
+                    case .artwork, .trackInfo, .liveLyrics:
+                        if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
+                            if slot.content == .liveLyrics {
+                                InspectorLyricsTab(track: track, followSelection: .constant(slot.source == .selection), liveOnly: true)
+                            } else {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        if slot.content == .artwork {
+                                            CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 216,
+                                                              cornerRadius: palette.coverRadius).frame(maxWidth: .infinity)
+                                        }
+                                        HStack {
+                                            if slot.content == .trackInfo {
+                                                CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 58, cornerRadius: palette.coverRadius)
+                                            }
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(track.displayTitle)
+                                                    .font(palette.resolvedCustomFonts.headings.isCustom ? palette.headingFont(size: 14) : .headline)
+                                                Text(track.artistDisplay).foregroundStyle(palette.accentText)
+                                                Text(track.album).foregroundStyle(palette.secondaryInk)
+                                            }
+                                        }
                                         if slot.content == .trackInfo {
-                                            CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 58, cornerRadius: palette.coverRadius)
+                                            Divider()
+                                            LabeledContent("File", value: track.formatBadge)
+                                            if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
+                                            if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
+                                            if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
+                                            if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
+                                            LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
+                                            if let year = track.year { LabeledContent("Year", value: String(year)) }
+                                            if let dr = track.dynamicRangeDR { LabeledContent("Dynamic range", value: "DR\(dr)") }
                                         }
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(track.displayTitle).font(.headline)
-                                            Text(track.artistDisplay).foregroundStyle(palette.accentText)
-                                            Text(track.album).foregroundStyle(palette.secondaryInk)
-                                        }
-                                    }
-                                    if slot.content == .trackInfo {
-                                        Divider()
-                                        LabeledContent("File", value: track.formatBadge)
-                                        if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
-                                        if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
-                                        if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
-                                        if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
-                                        LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
-                                        if let year = track.year { LabeledContent("Year", value: String(year)) }
-                                        if let dr = track.dynamicRangeDR { LabeledContent("Dynamic range", value: "DR\(dr)") }
-                                    }
-                                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                                }
                             }
+                        } else {
+                            Text(slot.source == .playing ? "Play a track" : "Select a track").foregroundStyle(palette.secondaryInk)
                         }
-                    } else {
-                        Text(slot.source == .playing ? "Play a track" : "Select a track").foregroundStyle(palette.secondaryInk)
                     }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .simultaneousGesture(TapGesture().onEnded {
+            if appState.focusedRightPanelSlotIndex != index {
+                appState.focusedRightPanelSlotIndex = index
+            }
+        })
+        .overlay {
+            if isDropHighlighted || isStudioPaneTargeted {
+                Rectangle()
+                    .strokeBorder(palette.selectionBorder, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: String.self) { payloads, _ in
+            dropInsertTarget = nil
+            guard let payload = payloads.first,
+                  let parsed = Self.parseTabDragPayload(payload) else { return false }
+            appState.moveRightPanelTab(fromSlot: parsed.slotIndex, tabID: parsed.tabID, toSlot: index)
+            return true
+        } isTargeted: { targeted in
+            dropTargetSlotIndex = targeted ? index : (dropTargetSlotIndex == index ? nil : dropTargetSlotIndex)
+        }
+    }
+
+    private func tabbedSlotHeader(_ slot: StudioRightPanelSlot, slotIndex: Int) -> some View {
+        let slots = appState.studioWorkspace.rightPanelSlots
+        let otherSlotIndex = slots.count == 2 ? (slotIndex == 0 ? 1 : 0) : nil
+        return HStack(spacing: 4) {
+            ScrollViewReader { tabProxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        ForEach(Array(slot.tabs.enumerated()), id: \.element.id) { tabIdx, tab in
+                            let isActive = tab.id == slot.activeTab.id
+                            let isInsertTarget = dropInsertTarget?.slotIndex == slotIndex && dropInsertTarget?.tabIndex == tabIdx
+                            Button {
+                                appState.focusedRightPanelSlotIndex = slotIndex
+                                appState.selectRightPanelTab(slotIndex: slotIndex, tabID: tab.id)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    Spacer(minLength: 0)
+                                    HStack(spacing: 4) {
+                                        Text(shortTabTitle(tab.content))
+                                            .font(.caption.weight(isActive ? .semibold : .medium))
+                                            .foregroundStyle(isActive ? palette.ink : palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    Spacer(minLength: 0)
+                                    Rectangle()
+                                        .fill(isActive ? palette.accentText : .clear)
+                                        .frame(height: 2)
+                                }
+                                .frame(height: 36)
+                                .overlay(alignment: .leading) {
+                                    if isInsertTarget {
+                                        Rectangle()
+                                            .fill(palette.accentText)
+                                            .frame(width: 2, height: 22)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .id(tab.id)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(tab.content.displayName) tab")
+                            .accessibilityAddTraits(isActive ? .isSelected : [])
+                            .draggable("\(slotIndex):\(tab.id.uuidString)")
+                            .dropDestination(for: String.self) { payloads, _ in
+                                dropInsertTarget = nil
+                                guard let payload = payloads.first,
+                                      let parsed = Self.parseTabDragPayload(payload) else { return false }
+                                appState.moveRightPanelTab(fromSlot: parsed.slotIndex, tabID: parsed.tabID, toSlot: slotIndex, insertIndex: tabIdx)
+                                return true
+                            } isTargeted: { targeted in
+                                if targeted {
+                                    dropInsertTarget = (slotIndex, tabIdx)
+                                } else if dropInsertTarget?.slotIndex == slotIndex && dropInsertTarget?.tabIndex == tabIdx {
+                                    dropInsertTarget = nil
+                                }
+                            }
+                            .contextMenu {
+                                if let otherSlotIndex,
+                                   !slots[otherSlotIndex].tabs.contains(where: { $0.content == tab.content }) {
+                                    Button("Move to Other Pane") {
+                                        appState.moveRightPanelTab(fromSlot: slotIndex, tabID: tab.id, toSlot: otherSlotIndex)
+                                    }
+                                }
+                                if tab.content != .inspector && tab.content != .upNext {
+                                    Button("Follow Playing") {
+                                        appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: tab.id, source: .playing)
+                                    }
+                                    .disabled(tab.source == .playing)
+                                    Button("Follow Selection") {
+                                        appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: tab.id, source: .selection)
+                                    }
+                                    .disabled(tab.source == .selection)
+                                }
+                                Divider()
+                                Button("Close Tab") {
+                                    appState.removeRightPanelTab(slotIndex: slotIndex, tabID: tab.id)
+                                }
+                            }
+                        }
+                    }
+                }
+                .onAppear {
+                    tabProxy.scrollTo(slot.activeTabID, anchor: .center)
+                }
+                .onChange(of: slot.activeTabID) { _, newID in
+                    tabProxy.scrollTo(newID, anchor: .center)
+                }
+            }
+
+            // Active source indicator + overflow / add / close menu
+            Menu {
+                Section("Tabs in this pane") {
+                    ForEach(slot.tabs) { tab in
+                        Button {
+                            appState.selectRightPanelTab(slotIndex: slotIndex, tabID: tab.id)
+                        } label: {
+                            if tab.id == slot.activeTab.id {
+                                Label(tab.content.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(tab.content.displayName)
+                            }
+                        }
+                    }
+                }
+
+                if slot.activeTab.content != .inspector && slot.activeTab.content != .upNext {
+                    Section("Active Tab Source") {
+                        Button("Follow Playing") {
+                            appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: slot.activeTab.id, source: .playing)
+                        }
+                        Button("Follow Selection") {
+                            appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: slot.activeTab.id, source: .selection)
+                        }
+                    }
+                }
+
+                let existingModules = Set(slot.tabs.map(\.content))
+                let inspectorUsedElsewhere = slots.indices.contains { $0 != slotIndex && slots[$0].tabs.contains(where: { $0.content == .inspector }) }
+                let addable = StudioRightPanelModule.allCases.filter { mod in
+                    !existingModules.contains(mod) && !(mod == .inspector && inspectorUsedElsewhere)
+                }
+                if !addable.isEmpty {
+                    Menu("Add Tab") {
+                        ForEach(addable) { mod in
+                            Button(mod.displayName) {
+                                appState.addRightPanelTab(slotIndex: slotIndex, module: mod)
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button("Close Active Tab") {
+                    appState.removeRightPanelTab(slotIndex: slotIndex, tabID: slot.activeTab.id)
+                }
+                Button("Close Pane") {
+                    appState.editWorkspace {
+                        if $0.rightPanelSlots.indices.contains(slotIndex) {
+                            $0.rightPanelSlots.remove(at: slotIndex)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Pane tabs and options")
+            .accessibilityLabel("Pane tabs and options")
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: 36)
+        .background(palette.surface)
+    }
+
+    private func shortTabTitle(_ module: StudioRightPanelModule) -> String {
+        switch module {
+        case .artwork: return "Artwork"
+        case .trackInfo: return "Info"
+        case .liveLyrics: return "Lyrics"
+        case .upNext: return "Up Next"
+        case .inspector: return "Inspector"
+        }
+    }
+
+    private static func parseTabDragPayload(_ payload: String) -> (slotIndex: Int, tabID: UUID)? {
+        let parts = payload.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2,
+              let slotIndex = Int(parts[0]),
+              let tabID = UUID(uuidString: String(parts[1])) else { return nil }
+        return (slotIndex, tabID)
     }
 }
 
 // MARK: - Queue Mode
 
 private struct RightPanelQueueView: View {
+    var showSectionHeader: Bool = true
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -177,39 +400,43 @@ private struct RightPanelQueueView: View {
                 Divider()
             }
 
-            HStack(spacing: SKTokens.space8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Up Next")
-                        .font(SKTokens.captionFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.secondaryInk)
-                    if !upcomingItems.isEmpty {
-                        let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
-                        let durationSuffix = trueUpcomingCount > upcomingItems.count
-                            ? " · showing first \(upcomingItems.count)"
-                            : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
-                        Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .monospacedDigit()
-                    }
-                }
-                Spacer()
-                if trueUpcomingCount > 0 {
-                    Button("Clear") {
-                        if trueUpcomingCount > 1 {
-                            confirmClearUpcoming = true
-                        } else {
-                            appState.clearUpcomingQueue()
+            if showSectionHeader || !upcomingItems.isEmpty || trueUpcomingCount > 0 {
+                HStack(spacing: SKTokens.space8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        if showSectionHeader {
+                            Text("Up Next")
+                                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                        if !upcomingItems.isEmpty {
+                            let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
+                            let durationSuffix = trueUpcomingCount > upcomingItems.count
+                                ? " · showing first \(upcomingItems.count)"
+                                : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
+                            Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .monospacedDigit()
                         }
                     }
-                    .buttonStyle(.borderless)
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .help("Clear upcoming tracks")
+                    Spacer()
+                    if trueUpcomingCount > 0 {
+                        Button("Clear") {
+                            if trueUpcomingCount > 1 {
+                                confirmClearUpcoming = true
+                            } else {
+                                appState.clearUpcomingQueue()
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .help("Clear upcoming tracks")
+                    }
                 }
+                .padding(.horizontal, SKTokens.space12)
+                .padding(.vertical, SKTokens.space8)
             }
-            .padding(.horizontal, SKTokens.space12)
-            .padding(.vertical, SKTokens.space8)
 
             Divider()
 
