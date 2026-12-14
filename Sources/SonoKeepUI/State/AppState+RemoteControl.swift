@@ -39,21 +39,27 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         UserDefaults.standard.set(fresh, forKey: Self.tokenDefaultsKey)
     }
 
+    private final class WeakAppStateBox: @unchecked Sendable {
+        weak var value: AppState?
+        init(_ value: AppState) { self.value = value }
+    }
+
     public func start(appState: AppState, port: UInt16 = RemoteControlConstants.defaultPort) async throws -> UInt16 {
         stop()
         let token = activeToken.isEmpty ? Self.generateToken() : activeToken
         activeToken = token
+        let appStateBox = WeakAppStateBox(appState)
 
         let handlers = MacRemoteControlHandlers(
-            fetchStatus: { [weak appState] in
+            fetchStatus: {
                 await MainActor.run {
-                    guard let appState else { return RemoteNowPlayingSnapshot() }
+                    guard let appState = appStateBox.value else { return RemoteNowPlayingSnapshot() }
                     return Self.snapshot(from: appState)
                 }
             },
-            searchLibrary: { [weak appState] query in
+            searchLibrary: { query in
                 await MainActor.run {
-                    guard let appState else { return [] }
+                    guard let appState = appStateBox.value else { return [] }
                     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                     let matches: [Track]
                     if q.isEmpty {
@@ -68,9 +74,9 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                     return matches.prefix(40).map(Self.toQueueItem)
                 }
             },
-            executeCommand: { [weak appState] command in
+            executeCommand: { command in
                 await MainActor.run {
-                    guard let appState else { return RemoteNowPlayingSnapshot() }
+                    guard let appState = appStateBox.value else { return RemoteNowPlayingSnapshot() }
                     switch command.action {
                     case .togglePlayPause:
                         appState.togglePlayPause()
