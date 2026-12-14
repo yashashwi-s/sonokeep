@@ -326,6 +326,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case dspLab
         case audioUnits
         case routing
+        case abxComparator
         public var id: String { rawValue }
         public var displayName: String {
             switch self {
@@ -333,6 +334,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             case .dspLab: return "DSP Lab"
             case .audioUnits: return "Audio Units"
             case .routing: return "Routing"
+            case .abxComparator: return "ABX Test"
             }
         }
     }

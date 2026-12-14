@@ -164,7 +164,7 @@ public struct EQAndDSPView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 400)
+                .frame(maxWidth: 470)
 
                 AutoEQStatusPillView()
 
@@ -222,6 +222,9 @@ public struct EQAndDSPView: View {
 
                     case .routing:
                         AutoEQRoutingView()
+
+                    case .abxComparator:
+                        ABXComparatorView()
                     }
                 }
                 .padding(18)

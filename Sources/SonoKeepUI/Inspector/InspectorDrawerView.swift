@@ -2717,6 +2717,7 @@ internal struct InspectorLyricsTab: View {
     @State private var showSidecarOverwriteConfirmation: Bool = false
     @State private var pendingSidecarFilename: String = ""
     @State private var showEraseLyricsConfirmation: Bool = false
+    @State private var showLyricsSyncStudio: Bool = false
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
@@ -2761,6 +2762,13 @@ internal struct InspectorLyricsTab: View {
                     .controlSize(.small)
                     .disabled(isFetching)
                     .help("Fetch lyrics from LRCLIB")
+
+                    Button("Sync…") {
+                        showLyricsSyncStudio = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Open Interactive .lrc Tap-to-Sync Studio")
                 }
 
                 HStack {
@@ -2892,6 +2900,17 @@ internal struct InspectorLyricsTab: View {
         }
         .onChange(of: syncedLRCText) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
+        }
+        .sheet(isPresented: $showLyricsSyncStudio) {
+            LyricsSyncStudioSheet(
+                track: track,
+                initialText: syncedLRCText.isEmpty ? plainText : syncedLRCText
+            ) { renderedLRC in
+                syncedLRCText = renderedLRC
+                parsedLines = LyricsManager.parseLRC(renderedLRC).lines
+                statusText = "Saved synced .lrc sidecar"
+            }
+            .environmentObject(appState)
         }
     }
 

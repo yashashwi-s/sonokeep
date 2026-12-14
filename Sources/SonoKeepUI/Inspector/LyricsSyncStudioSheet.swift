@@ -1,0 +1,272 @@
+import SwiftUI
+import SonoKeepCore
+import SonoKeepMetadata
+
+/// Interactive Synchronized Lyrics (`.lrc`) Tap-to-Sync Studio.
+/// Play the track, press Stamp Line in rhythm to capture timestamps, adjust global or per-line offsets,
+/// and save cleanly to a sidecar `.lrc` file without altering audio bytes.
+public struct LyricsSyncStudioSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    public let track: Track
+    public let initialText: String
+    public let onSavedLRC: ((String) -> Void)?
+
+    @State private var lines: [LRCSyncLine] = []
+    @State private var cursorIndex: Int = 0
+    @State private var draftInputText: String = ""
+    @State private var isEditingSourceText: Bool = false
+    @State private var statusMessage: String? = nil
+
+    public init(track: Track, initialText: String, onSavedLRC: ((String) -> Void)? = nil) {
+        self.track = track
+        self.initialText = initialText
+        self.onSavedLRC = onSavedLRC
+    }
+
+    private var currentPlaybackSeconds: Double {
+        if appState.currentTrack?.id == track.id {
+            return appState.playbackProgress.currentTimeSeconds
+        }
+        return 0
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Synchronized Lyrics Studio (.lrc)")
+                        .font(.headline)
+                        .foregroundStyle(palette.ink)
+                    Text("\(track.displayTitle) — \(track.artistDisplay)")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Text(LRCBuilderEngine.formatTimestamp(currentPlaybackSeconds))
+                    .font(.system(.body, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(palette.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    if appState.currentTrack?.id == track.id {
+                        appState.togglePlayPause()
+                    } else {
+                        Task { await appState.playTrack(track) }
+                    }
+                } label: {
+                    Label(
+                        appState.currentTrack?.id == track.id && appState.playbackStatus == .playing ? "Pause" : "Play Track",
+                        systemImage: appState.currentTrack?.id == track.id && appState.playbackStatus == .playing ? "pause.fill" : "play.fill"
+                    )
+                }
+                .controlSize(.small)
+
+                Button {
+                    stampCurrentLineAndAdvance()
+                } label: {
+                    Label("Stamp Line", systemImage: "stopwatch.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .keyboardShortcut("t", modifiers: [])
+                .disabled(lines.isEmpty || isEditingSourceText)
+
+                Divider().frame(height: 16)
+
+                Group {
+                    Button("-500ms") { shiftAll(-0.5) }
+                    Button("-100ms") { shiftAll(-0.1) }
+                    Button("+100ms") { shiftAll(0.1) }
+                    Button("+500ms") { shiftAll(0.5) }
+                }
+                .controlSize(.mini)
+                .disabled(lines.allSatisfy { $0.timestampSeconds == nil })
+
+                Spacer()
+
+                Button(isEditingSourceText ? "Done Editing Text" : "Edit Raw Text") {
+                    if isEditingSourceText {
+                        lines = LRCBuilderEngine.parseLines(from: draftInputText)
+                        cursorIndex = min(cursorIndex, max(0, lines.count - 1))
+                    } else {
+                        draftInputText = lines.map { line in
+                            if let ts = line.timestampSeconds {
+                                return "\(LRCBuilderEngine.formatTimestamp(ts))\(line.text)"
+                            }
+                            return line.text
+                        }.joined(separator: "\n")
+                    }
+                    isEditingSourceText.toggle()
+                }
+                .controlSize(.small)
+            }
+
+            if isEditingSourceText {
+                TextEditor(text: $draftInputText)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 280)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 1)
+                    )
+            } else if lines.isEmpty {
+                VStack(spacing: 8) {
+                    Text("No lyrics lines loaded yet.")
+                        .font(SKTokens.bodyFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
+                    Button("Paste / Type Lyrics") {
+                        isEditingSourceText = true
+                    }
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .background(palette.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                let activeIdx = LRCBuilderEngine.activeLineIndex(in: lines, atSeconds: currentPlaybackSeconds)
+                ScrollViewReader { proxy in
+                    List {
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
+                            HStack(spacing: 10) {
+                                Button {
+                                    cursorIndex = idx
+                                    if let ts = line.timestampSeconds, appState.currentTrack?.id == track.id {
+                                        appState.seek(to: ts)
+                                    }
+                                } label: {
+                                    Text(line.formattedTimestamp)
+                                        .font(.system(.caption, design: .monospaced).weight(.semibold))
+                                        .foregroundStyle(line.timestampSeconds != nil ? palette.accent : palette.tertiaryInk)
+                                        .frame(width: 78, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+
+                                Text(line.text)
+                                    .font(SKTokens.bodyFont(textSize, weight: idx == cursorIndex || idx == activeIdx ? .semibold : .regular))
+                                    .foregroundStyle(idx == activeIdx ? palette.accent : palette.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                if line.timestampSeconds != nil {
+                                    Button {
+                                        LRCBuilderEngine.nudgeLine(lines: &lines, index: idx, by: -0.1)
+                                    } label: {
+                                        Image(systemName: "minus.circle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help("Nudge -100ms")
+
+                                    Button {
+                                        LRCBuilderEngine.nudgeLine(lines: &lines, index: idx, by: 0.1)
+                                    } label: {
+                                        Image(systemName: "plus.circle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help("Nudge +100ms")
+
+                                    Button {
+                                        lines[idx].timestampSeconds = nil
+                                    } label: {
+                                        Image(systemName: "xmark.circle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help("Clear timestamp")
+                                }
+                            }
+                            .padding(.vertical, 2)
+                            .listRowBackground(
+                                idx == cursorIndex
+                                    ? palette.accent.opacity(0.14)
+                                    : (idx == activeIdx ? palette.surface : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                cursorIndex = idx
+                            }
+                            .id(idx)
+                        }
+                    }
+                    .listStyle(.inset)
+                    .frame(minHeight: 280)
+                    .onChange(of: cursorIndex) { _, newIdx in
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            proxy.scrollTo(newIdx, anchor: .center)
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                } else {
+                    Text("Tip: Press T while playing to stamp each highlighted line. Saves sidecar .lrc without modifying audio bytes.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                }
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save Sidecar .lrc") {
+                    saveSidecar()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(lines.allSatisfy { $0.timestampSeconds == nil })
+            }
+        }
+        .padding(16)
+        .frame(width: 680, height: 480)
+        .background(palette.background)
+        .onAppear {
+            lines = LRCBuilderEngine.parseLines(from: initialText)
+            draftInputText = initialText
+            cursorIndex = 0
+        }
+    }
+
+    private func stampCurrentLineAndAdvance() {
+        guard cursorIndex < lines.count else { return }
+        LRCBuilderEngine.stamp(lines: &lines, index: cursorIndex, atSeconds: currentPlaybackSeconds)
+        if cursorIndex + 1 < lines.count {
+            cursorIndex += 1
+        }
+    }
+
+    private func shiftAll(_ delta: Double) {
+        LRCBuilderEngine.shiftAll(lines: &lines, by: delta)
+        statusMessage = String(format: "Shifted all timestamps by %+.1fs", delta)
+    }
+
+    private func saveSidecar() {
+        let audioURL = URL(fileURLWithPath: track.filePath)
+        do {
+            let dest = try LRCBuilderEngine.saveSidecarLRC(
+                lines: lines,
+                forAudioURL: audioURL,
+                title: track.displayTitle,
+                artist: track.artistDisplay,
+                album: track.album
+            )
+            let rendered = LRCBuilderEngine.renderLRC(
+                lines: lines,
+                title: track.displayTitle,
+                artist: track.artistDisplay,
+                album: track.album
+            )
+            onSavedLRC?(rendered)
+            statusMessage = "Saved \(dest.lastPathComponent)"
+            appState.showToast("Saved Synced Lyrics", detail: dest.lastPathComponent)
+        } catch {
+            statusMessage = "Save failed: \(error.localizedDescription)"
+        }
+    }
+}

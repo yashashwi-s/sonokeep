@@ -308,6 +308,7 @@ public struct SpectrogramSheetView: View {
             spectrogramCanvasCard
             waveformScrubBar
             verdictSentenceRow
+            MasteringDynamicsCardView(track: track)
             controlsFooterBar
         }
         .padding(SKTokens.space16)
