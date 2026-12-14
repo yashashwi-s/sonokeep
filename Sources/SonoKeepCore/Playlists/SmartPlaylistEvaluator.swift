@@ -297,6 +297,13 @@ public struct SmartPlaylistEvaluator: Sendable {
                 }
             }
             return false
+        case .none:
+            for child in group.children {
+                if evaluateCompiledNode(child, track: track, virtualTags: virtualTags, sourceNames: sourceNames) {
+                    return false
+                }
+            }
+            return true
         }
     }
 

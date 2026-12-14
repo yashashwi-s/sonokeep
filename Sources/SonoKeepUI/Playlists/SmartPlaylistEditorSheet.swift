@@ -515,11 +515,12 @@ private struct RuleGroupEditorView: View {
                 Picker("Match Mode", selection: $group.matchMode) {
                     Text("all").tag(RuleMatchMode.all)
                     Text("any").tag(RuleMatchMode.any)
+                    Text("none").tag(RuleMatchMode.none)
                 }
                 .labelsHidden()
                 .accessibilityLabel("Rule match mode")
                 .controlSize(.small)
-                .frame(width: 68)
+                .frame(width: 78)
 
                 Text("of the following rules:")
                     .font(.caption)

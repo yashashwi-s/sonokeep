@@ -15,6 +15,7 @@ public struct LibraryHealthView: View {
         case category(LibraryHealthIssueKind)
         case relinker
         case ripVerification
+        case integrityVerifier
     }
 
     @State private var selection: HealthSelection = .category(.missingArtwork)
@@ -198,6 +199,14 @@ public struct LibraryHealthView: View {
                             .foregroundStyle(palette.secondaryInk)
                     }
                     .tag(HealthSelection.ripVerification)
+
+                    HStack(spacing: 6) {
+                        Text("Audio Integrity Verifier")
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .tag(HealthSelection.integrityVerifier)
                 }
             }
             .listStyle(.sidebar)
@@ -216,6 +225,8 @@ public struct LibraryHealthView: View {
                 relinkerDetailView
             case .ripVerification:
                 RipVerificationTabView()
+            case .integrityVerifier:
+                AudioIntegrityVerifierView()
             }
         }
     }

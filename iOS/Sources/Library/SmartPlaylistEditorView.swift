@@ -354,6 +354,7 @@ struct SmartRuleRows: View {
             Picker("Match", selection: $group.matchMode) {
                 Text("All rules").tag(RuleMatchMode.all)
                 Text("Any rule").tag(RuleMatchMode.any)
+                Text("None (NOT)").tag(RuleMatchMode.none)
             }
             ForEach(group.children) { node in
                 switch node {
@@ -369,7 +370,10 @@ struct SmartRuleRows: View {
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label(nested.matchMode == .all ? "Match All" : "Match Any", systemImage: "list.bullet.indent")
+                            Label(
+                                nested.matchMode == .all ? "Match All" : (nested.matchMode == .any ? "Match Any" : "Match None (NOT)"),
+                                systemImage: "list.bullet.indent"
+                            )
                             Text(groupSummary(nested))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

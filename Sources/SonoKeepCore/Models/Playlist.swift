@@ -50,6 +50,7 @@ public struct ManualPlaylist: Codable, Sendable, Hashable, Identifiable {
 public enum RuleMatchMode: String, Codable, CaseIterable, Sendable, Hashable {
     case all // AND
     case any // OR
+    case none // NOT (none of the child rules match)
 }
 
 public enum SmartRuleField: String, Codable, CaseIterable, Sendable, Hashable {

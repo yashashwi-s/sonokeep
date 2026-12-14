@@ -908,67 +908,9 @@ public struct PlayQueueView: View {
         }
     }
 
-    // MARK: - Listening History Tab
+    // MARK: - Listening History Tab (Wave 8C Listening Journal)
 
     private var historyTab: some View {
-        Group {
-            if appState.playHistory.isEmpty {
-                VStack(spacing: 6) {
-                    Text("No Listening History")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("Played and skipped tracks appear here.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(appState.playHistory) { entry in
-                    let track = appState.tracksByID[entry.trackID]
-                    HStack(spacing: 8) {
-                        CachedArtworkView(
-                            hash: track?.artworkHash,
-                            fallbackPath: track?.filePath,
-                            size: 28,
-                            cornerRadius: 3
-                        )
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.trackTitle)
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                            Text("\(entry.artistDisplay)\(entry.album.isEmpty ? "" : " · \(entry.album)")")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Text(entry.completed ? "Played" : "Skipped")
-                            .font(.caption2)
-                            .foregroundStyle(entry.completed ? .secondary : .tertiary)
-                            .frame(width: 50, alignment: .trailing)
-
-                        Text(WorkbenchFormatters.relativeDate(entry.playedAt))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 68, alignment: .trailing)
-                            .help(WorkbenchFormatters.shortDateTime(entry.playedAt))
-
-                        Button("Play") {
-                            if let track {
-                                Task { await appState.playTrack(track) }
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                        .disabled(track == nil || track?.isOffline == true)
-                    }
-                    .padding(.vertical, 2)
-                }
-                .listStyle(.inset)
-            }
-        }
+        ListeningJournalView()
     }
 }
