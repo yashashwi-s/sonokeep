@@ -211,22 +211,31 @@ public struct PerRouteEQSheet: View {
     }
 
     private var headphoneAndCrossfeedSection: some View {
-        Section("Headphone Compensation & Crossfeed") {
-            Picker(
-                "Headphone Profile",
-                selection: Binding(
-                    get: { currentSettings.headphoneProfileID ?? "" },
-                    set: { newID in
-                        var updated = currentSettings
-                        updated.headphoneProfileID = newID.isEmpty ? nil : newID
-                        controller.updateEQSettings(updated, for: selectedRoute)
-                    }
-                )
-            ) {
-                Text("None").tag("")
-                ForEach(HeadphoneProfile.builtIns) { profile in
-                    Text(profile.name).tag(profile.id)
+        let activeProfile = currentSettings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
+        return Section("Headphone Compensation & Crossfeed") {
+            NavigationLink {
+                MobileAutoEQBrowserView(
+                    selectedProfileID: currentSettings.headphoneProfileID,
+                    connectedRouteName: selectedRoute == activeRoute ? controller.telemetry.outputRouteName : nil
+                ) { chosenID in
+                    var updated = currentSettings
+                    updated.headphoneProfileID = chosenID
+                    controller.updateEQSettings(updated, for: selectedRoute)
                 }
+            } label: {
+                HStack {
+                    Text("Headphone Profile")
+                    Spacer()
+                    Text(activeProfile?.name ?? "None")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if let activeProfile {
+                Text("\(activeProfile.source) · Preamp \(formatDb(activeProfile.preampDb)) · \(activeProfile.bands.count) parametric bands")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
 
             Picker(
@@ -271,5 +280,126 @@ public struct PerRouteEQSheet: View {
     private func formatDb(_ value: Double) -> String {
         if abs(value) < 0.05 { return "0.0 dB" }
         return String(format: "%+.1f dB", value)
+    }
+}
+
+/// Searchable iPhone/iPad AutoEQ catalog picker over SonoKeep's 8,850+ offline headphone & IEM profiles.
+public struct MobileAutoEQBrowserView: View {
+    public let selectedProfileID: String?
+    public let connectedRouteName: String?
+    public let onSelect: (String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText: String = ""
+    @State private var formFactor: AutoEQFormFactor? = nil
+    @State private var entries: [AutoEQCatalogEntry] = []
+    @State private var suggested: AutoEQCatalogEntry? = nil
+
+    public init(
+        selectedProfileID: String?,
+        connectedRouteName: String? = nil,
+        onSelect: @escaping (String?) -> Void
+    ) {
+        self.selectedProfileID = selectedProfileID
+        self.connectedRouteName = connectedRouteName
+        self.onSelect = onSelect
+    }
+
+    public var body: some View {
+        List {
+            if let suggested, searchText.isEmpty {
+                Section("Matched Connected Output") {
+                    Button {
+                        onSelect(suggested.id)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(suggested.name)
+                                    .foregroundStyle(.primary)
+                                Text("\(suggested.source) · Preamp \(String(format: "%+.1f dB", suggested.preampDb))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if selectedProfileID == suggested.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            } else {
+                                Text("Apply")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Button {
+                    onSelect(nil)
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text("None (Flat)")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if selectedProfileID == nil {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Picker("Form Factor", selection: $formFactor) {
+                    Text("All").tag(AutoEQFormFactor?.none)
+                    ForEach(AutoEQFormFactor.allCases) { factor in
+                        Text(factor.shortLabel).tag(AutoEQFormFactor?.some(factor))
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("\(AutoEQCatalog.shared.count.formatted()) Offline AutoEQ Profiles") {
+                ForEach(entries) { entry in
+                    Button {
+                        onSelect(entry.id)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.name)
+                                    .foregroundStyle(.primary)
+                                Text("\(entry.source) · \(entry.formFactor.shortLabel) · \(String(format: "%+.1f dB", entry.preampDb))")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if selectedProfileID == entry.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("AutoEQ Profiles")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, prompt: "Search headphone or IEM")
+        .onAppear {
+            if let route = connectedRouteName, !route.isEmpty {
+                suggested = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: route)
+            }
+            refresh()
+        }
+        .onChange(of: searchText) { _, _ in refresh() }
+        .onChange(of: formFactor) { _, _ in refresh() }
+    }
+
+    private func refresh() {
+        entries = AutoEQCatalog.shared.search(query: searchText, formFactor: formFactor, limit: 100)
     }
 }

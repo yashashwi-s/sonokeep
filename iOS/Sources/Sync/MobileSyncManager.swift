@@ -821,6 +821,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         backgroundTasks.restoreIdleTimer()
 
         if case .syncing(let completed, let total, _, let title) = phase {
+            #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
                 Task { [weak self] in
                     await self?.backgroundTasks.requestContinuedProcessing(
@@ -832,6 +833,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } else {
                 beginLegacyBackgroundSyncWindowIfNeeded()
             }
+            #else
+            _ = (completed, total, title)
+            beginLegacyBackgroundSyncWindowIfNeeded()
+            #endif
         }
 
         if scope.allowOvernightChargingTopUp && !pairedPeers.isEmpty {

@@ -46,6 +46,7 @@ public protocol MobileContinuedTaskHandle: AnyObject, Sendable {
     func finish(success: Bool)
 }
 
+#if compiler(>=6.2)
 @available(iOS 26.0, *)
 public final class SystemContinuedProcessingTaskHandle: MobileContinuedTaskHandle, @unchecked Sendable {
     private let task: BGContinuedProcessingTask
@@ -80,6 +81,7 @@ public final class SystemContinuedProcessingTaskHandle: MobileContinuedTaskHandl
         }
     }
 }
+#endif
 
 // MARK: - Persistent Sync Checkpoint Store
 
@@ -192,6 +194,7 @@ public final class MobileSyncBackgroundTasks {
         guard !Self.hasRegisteredSystemHandlers else { return }
         Self.hasRegisteredSystemHandlers = true
 
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             BGTaskScheduler.shared.register(
                 forTaskWithIdentifier: Self.continuedSyncIdentifier,
@@ -211,6 +214,7 @@ public final class MobileSyncBackgroundTasks {
                 }
             }
         }
+        #endif
 
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.overnightTopUpIdentifier,
@@ -249,6 +253,7 @@ public final class MobileSyncBackgroundTasks {
 
     // MARK: - iOS 26 BGContinuedProcessingTaskRequest
 
+    #if compiler(>=6.2)
     /// Builds a configured iOS 26 `BGContinuedProcessingTaskRequest` with plain live progress copy.
     @available(iOS 26.0, *)
     public static func makeContinuedProcessingRequest(
@@ -266,6 +271,7 @@ public final class MobileSyncBackgroundTasks {
         request.requiredResources = []
         return request
     }
+    #endif
 
     /// Submits a `BGContinuedProcessingTaskRequest` on iOS 26+ when leaving the app mid-sync so transfer
     /// continues with live iOS progress UI until completion or system expiration.
@@ -276,6 +282,7 @@ public final class MobileSyncBackgroundTasks {
         total: Int,
         currentTrackTitle: String?
     ) async {
+        #if compiler(>=6.2)
         guard #available(iOS 26.0, *) else {
             return
         }
@@ -293,6 +300,9 @@ public final class MobileSyncBackgroundTasks {
                 fallback: "Could not continue syncing in the background."
             )
         }
+        #else
+        _ = (completed, total, currentTrackTitle)
+        #endif
     }
 
     /// Attaches a launched `BGContinuedProcessingTask` (or test double) and wires its `Progress`

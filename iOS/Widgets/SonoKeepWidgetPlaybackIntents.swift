@@ -11,8 +11,10 @@ import WidgetKit
 public struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Play or Pause SonoKeep"
     public static var description = IntentDescription("Toggles playback in SonoKeep.")
+    #if compiler(>=6.2)
     @available(iOS 26.0, *)
     public static var supportedModes: IntentModes { .background }
+    #endif
     public static var isDiscoverable: Bool = false
 
     public init() {}
@@ -41,8 +43,10 @@ public struct TogglePlaybackWidgetIntent: AudioPlaybackIntent {
 public struct NextTrackWidgetIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Next Song in SonoKeep"
     public static var description = IntentDescription("Skips to the next song in SonoKeep.")
+    #if compiler(>=6.2)
     @available(iOS 26.0, *)
     public static var supportedModes: IntentModes { .background }
+    #endif
     public static var isDiscoverable: Bool = false
 
     public init() {}
@@ -67,8 +71,10 @@ public struct NextTrackWidgetIntent: AudioPlaybackIntent {
 public struct PreviousTrackWidgetIntent: AudioPlaybackIntent {
     public static var title: LocalizedStringResource = "Previous Song in SonoKeep"
     public static var description = IntentDescription("Returns to the previous song in SonoKeep.")
+    #if compiler(>=6.2)
     @available(iOS 26.0, *)
     public static var supportedModes: IntentModes { .background }
+    #endif
     public static var isDiscoverable: Bool = false
 
     public init() {}
@@ -96,8 +102,10 @@ public struct SetSonoKeepPlaybackControlIntent: SetValueIntent, AudioPlaybackInt
     public static var description = IntentDescription("Plays or pauses music in SonoKeep.")
     public static var isDiscoverable: Bool = false
 
+    #if compiler(>=6.2)
     @available(iOS 26.0, *)
     public static var supportedModes: IntentModes { .background }
+    #endif
 
     @Parameter(title: "Playing")
     public var value: Bool
@@ -135,8 +143,10 @@ public struct OpenSonoKeepControlIntent: AppIntent {
     public static var openAppWhenRun: Bool = true
     public static var isDiscoverable: Bool = false
 
+    #if compiler(>=6.2)
     @available(iOS 26.0, *)
     public static var supportedModes: IntentModes { .foreground }
+    #endif
 
     public init() {}
 

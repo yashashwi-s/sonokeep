@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.0
 import Foundation
 import PackageDescription
 
@@ -43,6 +43,9 @@ let package = Package(
         .target(
             name: "SonoKeepAudio",
             dependencies: ["CSonoKeepAtomics", "CSonoKeepCodecs", "SonoKeepCore", "SonoKeepMetadata"],
+            resources: [
+                .copy("Resources")
+            ],
             swiftSettings: sharedSwiftSettings
         ),
         .target(

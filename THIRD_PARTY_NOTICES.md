@@ -20,6 +20,13 @@ All 12 built-in audio formats (FLAC, ALAC, WAV, AIFF, MP3, AAC, M4A, DSD/DoP, Og
 - **Opus (`.opus`):** Pure-Swift RFC 3533 / RFC 7845 Ogg demuxer feeding macOS's built-in `AudioToolbox` `AudioConverter` (`kAudioFormatOpus`).
 - **Ogg Vorbis (`.ogg`), WavPack (`.wv`), Monkey's Audio (`.ape`):** Self-contained Apache-2.0 C11 decoders implemented directly in `Sources/CSonoKeepCodecs/` with zero external dependencies.
 
+## Bundled Offline Headphone EQ Dataset
+
+- **AutoEq (`jaakkopasanen/AutoEq`)**
+  - License: MIT License (`Copyright (c) 2018-2022 Jaakko Pasanen`)
+  - Source: `https://github.com/jaakkopasanen/AutoEq`
+  - Usage: Compact offline zlib-compressed parametric EQ index (`Sources/SonoKeepAudio/Resources/autoeq-catalog.tsv.zlib`) providing 8,850 measured headphone and IEM compensation profiles with zero runtime network requests.
+
 ## Optional User-Installed External Tools (Not Bundled)
 
 SonoKeep does not bundle, link against, or distribute FFmpeg or Chromaprint. All native playback across all 12 built-in audio formats, native tag reading and writing, ReplayGain/DR14 scanning, acoustic fingerprinting, and CoreAudio format conversion run without external binaries.

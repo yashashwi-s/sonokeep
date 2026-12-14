@@ -958,6 +958,7 @@ final class MobileSyncClientTests: XCTestCase {
         let secondPushSummary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
         XCTAssertEqual(secondPushSummary.pushedMutationsCount, 0)
 
+        #if compiler(>=6.2)
         // Verify iOS 26 BGContinuedProcessingTaskRequest creation, Progress update, and expiration recovery
         if #available(iOS 26.0, *) {
             let continuedReq = MobileSyncBackgroundTasks.makeContinuedProcessingRequest(
@@ -969,6 +970,7 @@ final class MobileSyncClientTests: XCTestCase {
             XCTAssertEqual(continuedReq.title, "Syncing with Mac")
             XCTAssertEqual(continuedReq.subtitle, "3 of 10 · Naima")
         }
+        #endif
 
         let mockContinued = MockContinuedTaskHandle()
         manager.backgroundTasks.checkpointStore.save(MobileSyncCheckpoint(

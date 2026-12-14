@@ -27,6 +27,7 @@ public struct EQAndDSPView: View {
     @FocusState private var isInlinePresetFieldFocused: Bool
     @State private var pendingPersistTask: Task<Void, Never>? = nil
     @State private var hasUnflushedEQEdits: Bool = false
+    @State private var showAutoEQCatalogSheet: Bool = false
 
     private enum PopoverDSPTab: String, CaseIterable, Identifiable {
         case equalizer = "Equalizer"
@@ -625,16 +626,30 @@ public struct EQAndDSPView: View {
     // MARK: - Headphone Correction Profiles (AutoEQ)
 
     private func headphoneProfileSection(compact: Bool) -> some View {
-        let activeProfile = appState.preferences.activeHeadphoneProfileID.flatMap { id in
+        let activeID = appState.preferences.activeHeadphoneProfileID
+        let activeProfile: HeadphoneProfile? = activeID.flatMap { id in
             appState.headphoneProfiles.first(where: { $0.id == id })
+                ?? HeadphoneProfile.resolve(id: id)
+        }
+        let connectedName = appState.activeOutputDevice?.name
+        let deviceSuggestion: AutoEQCatalogEntry? = connectedName.flatMap { name in
+            guard let match = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name),
+                  match.id != activeID else {
+                return nil
+            }
+            return match
         }
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("Headphone Profile")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("Import AutoEQ .txt…") {
+                Button("Browse 8,850 AutoEQ…") {
+                    showAutoEQCatalogSheet = true
+                }
+                .controlSize(.small)
+                Button("Import .txt…") {
                     importAutoEQFile()
                 }
                 .controlSize(.small)
@@ -647,6 +662,7 @@ public struct EQAndDSPView: View {
                     appState.preferences.activeHeadphoneProfileID = newID
                     let profile = newID.flatMap { id in
                         appState.headphoneProfiles.first(where: { $0.id == id })
+                            ?? HeadphoneProfile.resolve(id: id)
                     }
                     appState.playbackEngine.equalizer.headphoneProfile = profile
                     curveRevision &+= 1
@@ -654,6 +670,10 @@ public struct EQAndDSPView: View {
                 }
             )) {
                 Text("None").tag("")
+                if let activeProfile,
+                   !appState.headphoneProfiles.contains(where: { $0.id == activeProfile.id }) {
+                    Text("\(activeProfile.name) (\(activeProfile.source))").tag(activeProfile.id)
+                }
                 ForEach(appState.headphoneProfiles) { profile in
                     Text(profile.name).tag(profile.id)
                 }
@@ -661,6 +681,27 @@ public struct EQAndDSPView: View {
             .labelsHidden()
             .controlSize(.small)
             .accessibilityLabel("Headphone correction profile")
+
+            if let suggestion = deviceSuggestion {
+                HStack(spacing: 6) {
+                    Image(systemName: "headphones")
+                        .font(.caption2)
+                        .foregroundStyle(palette.accent)
+                    Text("Match \(suggestion.name)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Apply") {
+                        let profile = suggestion.toHeadphoneProfile()
+                        appState.preferences.activeHeadphoneProfileID = profile.id
+                        appState.playbackEngine.equalizer.headphoneProfile = profile
+                        curveRevision &+= 1
+                        appState.savePreferences()
+                    }
+                    .controlSize(.mini)
+                }
+            }
 
             if let profile = activeProfile {
                 VStack(alignment: .leading, spacing: 3) {
@@ -678,6 +719,17 @@ public struct EQAndDSPView: View {
                             .lineLimit(2)
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showAutoEQCatalogSheet) {
+            AutoEQBrowserSheet(
+                selectedProfileID: appState.preferences.activeHeadphoneProfileID,
+                connectedDeviceName: appState.activeOutputDevice?.name
+            ) { chosen in
+                appState.preferences.activeHeadphoneProfileID = chosen?.id
+                appState.playbackEngine.equalizer.headphoneProfile = chosen
+                curveRevision &+= 1
+                appState.savePreferences()
             }
         }
     }

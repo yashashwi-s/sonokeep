@@ -349,6 +349,7 @@ public struct MobileAdaptiveShellView<
 
     @ViewBuilder
     private var compactTabView: some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             let baseTabView = compactModernTabView(dockLegacyMiniPlayer: false)
                 .tabBarMinimizeBehavior(.onScrollDown)
@@ -385,6 +386,13 @@ public struct MobileAdaptiveShellView<
         } else {
             compactLegacyTabView
         }
+        #else
+        if #available(iOS 18.0, *) {
+            compactModernTabView(dockLegacyMiniPlayer: true)
+        } else {
+            compactLegacyTabView
+        }
+        #endif
     }
 
     @available(iOS 18.0, *)
@@ -653,6 +661,7 @@ public struct MobileAdaptiveShellView<
 
 // MARK: - Native iOS 26 Tab Bar Bottom Accessory Mini-Player
 
+#if compiler(>=6.2)
 @available(iOS 26.0, *)
 public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
     public let state: IPadNowPlayingState
@@ -751,6 +760,7 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
         return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
     }
 }
+#endif
 
 // MARK: - iOS 17 to 25 Docked Mini-Player Bar (Above Tab Bar)
 

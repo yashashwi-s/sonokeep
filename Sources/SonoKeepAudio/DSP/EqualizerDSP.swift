@@ -405,7 +405,8 @@ public extension HeadphoneProfile {
     }
 
     /// Resolves a headphone profile by ID across explicit `customProfiles`, in-memory imported/registered
-    /// AutoEQ profiles, built-in profiles, and cached persisted `custom-headphone-profiles.json`.
+    /// AutoEQ profiles, built-in profiles, the bundled 8,850-profile offline AutoEQ catalog,
+    /// and cached persisted `custom-headphone-profiles.json`.
     static func resolve(id: String, customProfiles: [String: HeadphoneProfile] = [:]) -> HeadphoneProfile? {
         if let local = customProfiles[id] {
             return local
@@ -415,6 +416,9 @@ public extension HeadphoneProfile {
         }
         if let builtIn = builtIn(id: id) {
             return builtIn
+        }
+        if let catalogProfile = AutoEQCatalog.shared.profile(id: id) {
+            return catalogProfile
         }
         return CustomHeadphoneProfileRegistry.shared.resolveFromDiskIfNeeded(id: id)
     }

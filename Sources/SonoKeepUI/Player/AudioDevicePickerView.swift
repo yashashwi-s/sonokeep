@@ -522,6 +522,12 @@ public struct AudioDevicePickerView: View {
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.ink)
                     Spacer()
+                    let currentHPID = settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? ""
+                    let resolvedCatalogHP: HeadphoneProfile? = currentHPID.isEmpty ? nil : (
+                        appState.headphoneProfiles.contains(where: { $0.id == currentHPID })
+                            ? nil
+                            : HeadphoneProfile.resolve(id: currentHPID)
+                    )
                     Picker("Headphone Profile", selection: Binding<String>(
                         get: { settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? "" },
                         set: { newID in
@@ -531,6 +537,9 @@ public struct AudioDevicePickerView: View {
                         }
                     )) {
                         Text("None").tag("")
+                        if let resolvedCatalogHP {
+                            Text(resolvedCatalogHP.name).tag(resolvedCatalogHP.id)
+                        }
                         ForEach(appState.headphoneProfiles) { profile in
                             Text(profile.name).tag(profile.id)
                         }
@@ -538,6 +547,26 @@ public struct AudioDevicePickerView: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .frame(width: embedded ? 180 : 150)
+                }
+
+                if let matched = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: device.name),
+                   settingsBinding.wrappedValue.preferredHeadphoneProfileID != matched.id {
+                    HStack(spacing: 8) {
+                        Image(systemName: "headphones")
+                            .font(.caption2)
+                            .foregroundStyle(palette.accent)
+                        Text("AutoEQ match: \(matched.name)")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("Bind to Device") {
+                            var s = settingsBinding.wrappedValue
+                            s.preferredHeadphoneProfileID = matched.id
+                            settingsBinding.wrappedValue = s
+                        }
+                        .controlSize(.mini)
+                    }
                 }
 
                 if !embedded {
@@ -601,11 +630,11 @@ public struct AudioDevicePickerView: View {
         appState.updatePerDeviceSettings(settings)
         if appState.activeOutputDevice?.uid == device.uid {
             if let hpID = settings.preferredHeadphoneProfileID,
-               let profile = appState.headphoneProfiles.first(where: { $0.id == hpID }) {
+               let profile = appState.headphoneProfiles.first(where: { $0.id == hpID }) ?? HeadphoneProfile.resolve(id: hpID) {
                 appState.playbackEngine.equalizer.headphoneProfile = profile
             } else if settings.preferredHeadphoneProfileID == nil {
                 let globalHP = appState.preferences.activeHeadphoneProfileID.flatMap { id in
-                    appState.headphoneProfiles.first(where: { $0.id == id })
+                    appState.headphoneProfiles.first(where: { $0.id == id }) ?? HeadphoneProfile.resolve(id: id)
                 }
                 appState.playbackEngine.equalizer.headphoneProfile = globalHP
             }
