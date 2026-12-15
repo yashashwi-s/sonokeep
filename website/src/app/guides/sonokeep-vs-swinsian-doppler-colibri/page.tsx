@@ -114,9 +114,7 @@ export default function FourWayComparisonGuidePage() {
                   <th scope="row">macOS &amp; iOS Pricing</th>
                   <td className="col-sonokeep">
                     Free on Mac, iPhone, and iPad (Apache-2.0), including all 5
-                    core accents and all playback, library, and sync features.
-                    Optional $19.99 Universal Purchase Studio Pass (cosmetics
-                    only, Family Sharing)
+                    accents and all playback, library, and sync features.
                   </td>
                   <td>$34.95 one-time license</td>
                   <td>$30 one-time (Mac) + separate iOS app</td>

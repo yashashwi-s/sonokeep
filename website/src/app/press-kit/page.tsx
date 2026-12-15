@@ -211,14 +211,9 @@ export default function PressKitPage() {
                   <th scope="row">Pricing &amp; Distribution</th>
                   <td>
                     Free on Mac, iPhone, and iPad with no account or
-                    subscription, including all 5 core accents (System,
-                    Vermilion, Slate Blue, Forest, Graphite) and 4 core themes
-                    (Paper, Graphite Dark, Studio, Studio Mono). Optional $19.99
-                    one-time Universal Purchase Studio Pass (cosmetics only,
-                    Apple Family Sharing) unlocks extra Studio skins, custom
-                    accents, typography, Theater Mode, Now Playing stages, Home
-                    shelf styles, and alternate app icons across Mac, iPhone,
-                    and iPad, synced over Wi-Fi. Portable &amp; Folder Sync
+                    subscription, including all 5 accents (System,
+                    Vermilion, Slate Blue, Forest, Graphite) and 4 themes
+                    (Paper, Graphite Dark, Studio, Studio Mono). Portable &amp; Folder Sync
                     included for DAPs, SD cards, USB drives, car drives, and
                     Rockbox iPods.
                   </td>
@@ -359,9 +354,7 @@ export default function PressKitPage() {
                 EQ, and headphone profiles are ready when you want them, with 12
                 built-in formats and a 500,000-track SQLite catalog on Mac.
                 Every playback, library, navigation, and sync feature is free
-                across Mac, iPhone, and iPad, with an optional $19.99 Universal
-                Purchase cosmetics-only Studio Pass (Apple Family Sharing) that
-                syncs your look over Wi-Fi. It&apos;s your music. Keep it.
+                across Mac, iPhone, and iPad. It&apos;s your music. Keep it.
               </div>
             </div>
           </div>

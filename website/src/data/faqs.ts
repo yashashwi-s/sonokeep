@@ -12,7 +12,7 @@ const browserPlayer: FaqEntry = {
 
 const price: FaqEntry = {
   question: "Is SonoKeep free?",
-  answer: "Yes. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi or DAP sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 core accents and 4 core themes. An optional $19.99 one-time Studio Pass (Universal Purchase across Mac, iPhone, and iPad with Apple Family Sharing, cosmetics only) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons, synced over local Wi-Fi.",
+  answer: "Yes. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi or DAP sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 accents and 4 themes.",
 };
 
 export const HOME_FAQS: FaqEntry[] = [
@@ -27,7 +27,7 @@ export const HOME_FAQS: FaqEntry[] = [
   },
   {
     question: "How can I change the look of the player?",
-    answer: "On Mac, open the searchable Settings window to pick a theme and accent, reorder the sidebar, and save your favorite columns and row spacing as a layout. On iPhone and iPad, rearrange Home shelves, pin playlists, and match the same core themes and accents.",
+    answer: "On Mac, open the searchable Settings window to pick a theme and accent, reorder the sidebar, and save your favorite columns and row spacing as a layout. On iPhone and iPad, rearrange Home shelves, pin playlists, and match the same themes and accents.",
   },
   {
     question: "Can I use an external DAC?",

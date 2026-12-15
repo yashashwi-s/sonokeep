@@ -70,7 +70,7 @@ export default function HomePage() {
             <a className="text-link" href={GITHUB_URL + "#building--testing"}>Build from source</a>
             <Link className="text-link" href="/changelog">Release notes</Link>
           </div>
-          <p className="release-info">macOS 14 Sonoma+ (Apple Silicon &amp; Intel) · iOS &amp; iPadOS 17.0+ · Open source · Optional $19.99 Studio Pass (cosmetics only, synced across devices)</p>
+          <p className="release-info">macOS 14 Sonoma+ (Apple Silicon &amp; Intel) · iOS &amp; iPadOS 17.0+ · Open source · No account or subscription</p>
         </div>
       </section>
     </>

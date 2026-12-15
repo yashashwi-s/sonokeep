@@ -40,7 +40,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Keep a wall of covers for browsing and a tight song list for sorting. Switch between them without rebuilding your view.",
         details: [
           "Reorder or hide sidebar items, choose columns and set Compact, Standard or Comfortable spacing. Keep Queue, Lyrics or Artwork and Inspector on the right, or hide the panel. Save named layouts and switch between the four presets with ⌃⌘1 through ⌃⌘4.",
-          "Choose Paper, Graphite Dark, Studio, or Studio Mono in the searchable Mac Settings window (⌘F). The five core accents are System, Vermilion, Slate Blue, Forest, and Graphite. Adjust text across four sizes with ⌘= and ⌘-, write private Local Album Notes (exportable to Markdown), or open a digital booklet with ⌥⌘B.",
+          "Choose Paper, Graphite Dark, Studio, or Studio Mono in the searchable Mac Settings window (⌘F). The five accents are System, Vermilion, Slate Blue, Forest, and Graphite. Adjust text across four sizes with ⌘= and ⌘-, write private Local Album Notes (exportable to Markdown), or open a digital booklet with ⌥⌘B.",
         ],
       },
     ],

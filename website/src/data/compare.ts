@@ -88,7 +88,7 @@ export const COMPARE_ROWS = [
     explanation: "The desktop app and a streaming membership can be separate purchases. Prices vary by store and region.",
     capability: "Pricing",
     values: {
-      sonokeep: "Free on Mac, iPhone, and iPad. Optional $19.99 Studio Pass (cosmetics only, Universal Purchase + Family Sharing).",
+      sonokeep: "Free on Mac, iPhone, and iPad. No account or subscription.",
       "apple-music": "Free for local music. Streaming costs extra.",
       swinsian: "$34.95 one-time license",
       fidelia: "Trial, then $99.99 once. Network add-on sold separately.",

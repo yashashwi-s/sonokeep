@@ -67,9 +67,7 @@ export default function ChangelogPage() {
               Inspector, Multi-Library Switcher, Queue-Replacement Undo, and
               pause on headphone/DAC disconnect, plus Digital Mixtape, Streaming
               Playlist Matcher, and Local Album Notes. Every playback, library,
-              navigation, and sync feature is free across all three platforms,
-              with an optional $19.99 one-time Universal Purchase cosmetics-only
-              Studio Pass (Apple Family Sharing).
+              navigation, and sync feature is free across all three platforms.
             </p>
 
             <h3>iPhone &amp; iPad Apps (iOS 17.0 / iPadOS 17.0+) &amp; SKS2 Direct Wi-Fi Sync</h3>
@@ -103,7 +101,7 @@ export default function ChangelogPage() {
                 links to the SonoKeep Charter and Star on GitHub.
               </li>
               <li>
-                <strong>Unified Themes, Studio Pass &amp; WCAG AA contrast:</strong>{" "}
+                <strong>Unified Themes &amp; WCAG AA contrast:</strong>{" "}
                 Paper, Graphite Dark, Studio, and Studio Mono themes plus all 5
                 free accents share identical calibrated color tokens across Mac,
                 iPhone, and iPad, with adaptive button contrast in Light and

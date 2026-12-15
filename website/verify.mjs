@@ -394,7 +394,7 @@ for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
   assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);
 }
 for (const text of [
-  "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS & iPadOS 17.0+", "$19.99 Studio Pass",
+  "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS & iPadOS 17.0+",
   "Watch with sound", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
   "20.1 ms", "0.55 ms", "18.8 MiB",
 ]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
@@ -483,8 +483,6 @@ for (const term of [
   "Digital Mixtape",
   "Streaming Playlist Matcher",
   "Local Album Notes",
-  "$19.99",
-  "Studio Pass",
   "read-only edit preservation",
   "one-screen setup",
   "play while scanning",
@@ -514,8 +512,6 @@ for (const term of [
   "Digital Mixtape",
   "Streaming Playlist Matcher",
   "Local Album Notes",
-  "$19.99",
-  "Studio Pass",
   "/film/needle-drop.mp4", "/screens/phoneNow.webp", "/screens/padAlbum.webp",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
@@ -533,8 +529,14 @@ const llmsTxt = fs.readFileSync(path.join(OUT_DIR, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "$19.99", "Studio Pass", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
+}
+for (const file of [...HTML_PAGES.map((p) => p.file), "llms.txt"]) {
+  const body = fs.readFileSync(path.join(OUT_DIR, file), "utf8");
+  for (const term of ["Studio Pass", "Universal Purchase", "Family Sharing", "Supporter"]) {
+    assert.equal(body.includes(term), false, `${file} mentions the unreleased paid unlock: ${term}`);
+  }
 }
 pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
 
