@@ -1051,7 +1051,7 @@ final class MobilePlaybackTests: XCTestCase {
         var tracks: [Track] = []
         for idx in 1...4 {
             let wav = tempDir.appendingPathComponent("mq_\(idx).wav")
-            try writePhaseContinuousWAV(to: wav, sampleRate: 48_000, frameCount: 48_000 * 2)
+            _ = try writePhaseContinuousWAV(to: wav, sampleRate: 48_000, frameCount: 48_000 * 2)
             var t = makeTrack(url: wav, title: "Queue Song \(idx)", trackNumber: idx, durationSeconds: 2.0)
             t.sourceID = source.id
             tracks.append(t)
@@ -1106,5 +1106,165 @@ final class MobilePlaybackTests: XCTestCase {
 
         controller.undoLastQueueMutation()
         XCTAssertEqual(controller.queue.count, countBeforeMove)
+    }
+
+    // MARK: - Wave M4 Tests (4-Tier Workstation, Live Activity Timer/Privacy, CarPlay & Intents)
+
+    func testWaveM4LayoutMetrics4TierWorkstationBreakpoints() {
+        let slideOver = MobileLayoutMetrics(containerWidth: 390, containerHeight: 844)
+        XCTAssertEqual(slideOver.layoutTier, .compact)
+        XCTAssertFalse(slideOver.supportsDualPane)
+        XCTAssertFalse(slideOver.supportsPersistentInspector)
+
+        let split = MobileLayoutMetrics(containerWidth: 540, containerHeight: 900)
+        XCTAssertEqual(split.layoutTier, .split)
+        XCTAssertFalse(split.supportsDualPane)
+        XCTAssertFalse(split.supportsPersistentInspector)
+
+        let portraitPad = MobileLayoutMetrics(containerWidth: 834, containerHeight: 1194)
+        XCTAssertEqual(portraitPad.layoutTier, .dualPane)
+        XCTAssertTrue(portraitPad.supportsDualPane)
+        XCTAssertFalse(portraitPad.supportsPersistentInspector)
+
+        let workstation = MobileLayoutMetrics(containerWidth: 1366, containerHeight: 1024)
+        XCTAssertEqual(workstation.layoutTier, .workstation)
+        XCTAssertTrue(workstation.supportsDualPane)
+        XCTAssertTrue(workstation.supportsPersistentInspector)
+        XCTAssertGreaterThanOrEqual(workstation.idealInspectorWidth, 300)
+        XCTAssertLessThanOrEqual(workstation.idealInspectorWidth, 380)
+    }
+
+    @MainActor
+    func testWaveM4LiveActivityTimerIntervalStaleDateAndLockScreenPrivacy() throws {
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+        var track = makeTrack(
+            url: URL(fileURLWithPath: "/tmp/m4_live.flac"),
+            title: "Kind of Blue",
+            trackNumber: 1,
+            durationSeconds: 300
+        )
+        track.artists = ["Miles Davis"]
+        track.album = "Kind of Blue"
+        track.isLoved = true
+
+        // Playing at 1.5x speed from 60s elapsed -> 240s remaining = 160s wall-clock remaining, staleDate = +220s
+        let playing = MobileLiveActivityCoordinator.makeContentState(
+            track: track,
+            isPlaying: true,
+            elapsedSeconds: 60,
+            durationSeconds: 300,
+            formatBadge: "FLAC · 24/96",
+            accentRawValue: "system",
+            artworkFilePath: "/tmp/cover.jpg",
+            playbackRate: 1.5,
+            isLoved: true,
+            hideTrackTitleOnLockScreen: false,
+            now: now
+        )
+        let interval = try XCTUnwrap(playing.state.liveTimerInterval)
+        XCTAssertEqual(interval.lowerBound.timeIntervalSince(now), -40.0, accuracy: 0.1)
+        XCTAssertEqual(interval.upperBound.timeIntervalSince(now), 160.0, accuracy: 0.1)
+        XCTAssertEqual(playing.staleDate.timeIntervalSince(interval.upperBound), 60.0, accuracy: 0.1)
+        XCTAssertEqual(playing.state.displayTitle, "Kind of Blue")
+        XCTAssertEqual(playing.state.artworkFilePath, "/tmp/cover.jpg")
+        XCTAssertTrue(playing.state.isLoved)
+
+        // Paused -> nil timerInterval, 30-minute staleDate
+        let paused = MobileLiveActivityCoordinator.makeContentState(
+            track: track,
+            isPlaying: false,
+            elapsedSeconds: 60,
+            durationSeconds: 300,
+            formatBadge: "FLAC · 24/96",
+            accentRawValue: "system",
+            artworkFilePath: "/tmp/cover.jpg",
+            now: now
+        )
+        XCTAssertNil(paused.state.liveTimerInterval)
+        XCTAssertEqual(paused.staleDate.timeIntervalSince(now), 1800.0, accuracy: 0.1)
+
+        // Lock Screen Privacy enabled -> suppresses title, subtitle, and artwork path
+        let privateState = MobileLiveActivityCoordinator.makeContentState(
+            track: track,
+            isPlaying: true,
+            elapsedSeconds: 30,
+            durationSeconds: 300,
+            formatBadge: "FLAC · 24/96",
+            accentRawValue: "system",
+            artworkFilePath: "/tmp/cover.jpg",
+            hideTrackTitleOnLockScreen: true,
+            now: now
+        )
+        XCTAssertEqual(privateState.state.displayTitle, "SonoKeep")
+        XCTAssertEqual(privateState.state.displaySubtitle, "Private Listening")
+        XCTAssertNil(privateState.state.artworkFilePath)
+    }
+
+    @MainActor
+    func testWaveM4CarPlayBudgetReallocationAndIntentRouterLoveResume() async throws {
+        // Smart playlist budget reallocation must never waste slots when one side has fewer items.
+        let mostlyManual = CarPlayTemplateBuilder.allocatePlaylistBudgets(manualCount: 10, smartCount: 1, limit: 12)
+        XCTAssertEqual(mostlyManual.manual, 10)
+        XCTAssertEqual(mostlyManual.smart, 1)
+
+        let mostlySmart = CarPlayTemplateBuilder.allocatePlaylistBudgets(manualCount: 2, smartCount: 15, limit: 12)
+        XCTAssertEqual(mostlySmart.manual, 2)
+        XCTAssertEqual(mostlySmart.smart, 10)
+
+        let overflowBoth = CarPlayTemplateBuilder.allocatePlaylistBudgets(manualCount: 14, smartCount: 14, limit: 12)
+        XCTAssertEqual(overflowBoth.manual + overflowBoth.smart, 12)
+        XCTAssertEqual(overflowBoth.manual, 6)
+        XCTAssertEqual(overflowBoth.smart, 6)
+
+        // Backward-compatible decoding of legacy WidgetNowPlayingSnapshot payloads
+        let legacyJSON = """
+        {"title":"Blue in Green","artist":"Miles Davis","album":"Kind of Blue","isPlaying":true,"formatSummary":"FLAC","accentRawValue":"system","updatedAt":1760000000}
+        """
+        let decoded = try JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.title, "Blue in Green")
+        XCTAssertFalse(decoded.isLoved)
+        XCTAssertFalse(decoded.hideTrackTitleOnLockScreen)
+        XCTAssertEqual(decoded.playbackRate, 1.0)
+
+        // Intent router love + shuffle + repeat + resume saved queue
+        let db = try LibraryDatabase(inMemory: true)
+        let source = LibrarySource(name: "M4", rootPath: tempDir.path)
+        try await db.upsertSource(source)
+        let wav1 = tempDir.appendingPathComponent("m4_router_1.wav")
+        let wav2 = tempDir.appendingPathComponent("m4_router_2.wav")
+        _ = try writePhaseContinuousWAV(to: wav1, sampleRate: 48_000, frameCount: 48_000 * 2)
+        _ = try writePhaseContinuousWAV(to: wav2, sampleRate: 48_000, frameCount: 48_000 * 2)
+        var track1 = makeTrack(url: wav1, title: "Router Song 1", trackNumber: 1, durationSeconds: 2.0)
+        track1.sourceID = source.id
+        var track2 = makeTrack(url: wav2, title: "Router Song 2", trackNumber: 2, durationSeconds: 2.0)
+        track2.sourceID = source.id
+        try await db.upsertTracks([track1, track2])
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        defer { controller.stopPlayback() }
+        let router = MobileIntentRouter(database: db, registerSystemObservers: false)
+        router.attach(playbackController: controller, database: db)
+
+        await controller.play(tracks: [track1, track2], startingAt: 0)
+        await controller.saveCurrentQueue(named: "Commute Mix")
+        let toggledLove = await router.toggleLoveCurrentTrack()
+        XCTAssertTrue(toggledLove)
+        XCTAssertTrue(router.currentQueueSnapshot().isLoved)
+
+        router.toggleShuffle()
+        XCTAssertTrue(router.currentQueueSnapshot().isShuffleEnabled)
+        router.cycleRepeatMode()
+        XCTAssertNotEqual(router.currentQueueSnapshot().repeatMode, .off)
+
+        controller.pausePlayback()
+        let resumed = await router.resumeLastOrFirstSavedQueue()
+        XCTAssertTrue(resumed)
+        XCTAssertTrue(controller.isPlaying)
     }
 }

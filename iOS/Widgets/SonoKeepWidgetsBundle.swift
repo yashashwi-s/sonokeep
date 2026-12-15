@@ -13,6 +13,10 @@ struct SonoKeepWidgetsBundle: WidgetBundle {
         if #available(iOS 18.0, *) {
             SonoKeepPlaybackControlWidget()
             SonoKeepOpenControlWidget()
+            SonoKeepNextTrackControlWidget()
+            SonoKeepPreviousTrackControlWidget()
+            SonoKeepResumeQueueControlWidget()
+            SonoKeepLoveTrackControlWidget()
         }
     }
 }

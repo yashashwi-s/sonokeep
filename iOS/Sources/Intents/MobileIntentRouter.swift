@@ -21,6 +21,8 @@ public enum MobileWidgetCommandKind: String, Codable, Sendable, Hashable {
     case pause
     case nextTrack
     case previousTrack
+    case loveCurrentTrack
+    case resumeSavedQueue
     case openApp
     case openLibrary
     case openLoved
@@ -56,6 +58,8 @@ public enum MobileIntentCommand: Sendable, Equatable {
     case pause
     case nextTrack
     case previousTrack
+    case loveCurrentTrack
+    case resumeSavedQueue
     case openDestination(MobileDeepLinkDestination)
 }
 
@@ -65,14 +69,42 @@ public struct MobileQueueStateSnapshot: Sendable {
     public let currentIndex: Int
     public let currentTrack: Track?
     public let isPlaying: Bool
+    public let isLoved: Bool
+    public let isShuffleEnabled: Bool
+    public let repeatMode: RepeatMode
     public let savedQueues: [SavedQueue]
     public let activeSavedQueueID: UUID?
+
+    public init(
+        queue: [Track],
+        currentIndex: Int,
+        currentTrack: Track?,
+        isPlaying: Bool,
+        isLoved: Bool = false,
+        isShuffleEnabled: Bool = false,
+        repeatMode: RepeatMode = .off,
+        savedQueues: [SavedQueue],
+        activeSavedQueueID: UUID?
+    ) {
+        self.queue = queue
+        self.currentIndex = currentIndex
+        self.currentTrack = currentTrack
+        self.isPlaying = isPlaying
+        self.isLoved = isLoved
+        self.isShuffleEnabled = isShuffleEnabled
+        self.repeatMode = repeatMode
+        self.savedQueues = savedQueues
+        self.activeSavedQueueID = activeSavedQueueID
+    }
 
     public static let empty = MobileQueueStateSnapshot(
         queue: [],
         currentIndex: 0,
         currentTrack: nil,
         isPlaying: false,
+        isLoved: false,
+        isShuffleEnabled: false,
+        repeatMode: .off,
         savedQueues: [],
         activeSavedQueueID: nil
     )
@@ -169,11 +201,15 @@ public final class MobileIntentRouter: ObservableObject {
         guard let controller = playbackController else {
             return .empty
         }
+        let concrete = controller as? MobilePlaybackController
         return MobileQueueStateSnapshot(
             queue: controller.queue,
             currentIndex: controller.currentQueueIndex,
             currentTrack: controller.currentTrack,
             isPlaying: controller.isPlaying,
+            isLoved: concrete?.isCurrentTrackLoved ?? controller.currentTrack?.isLoved ?? false,
+            isShuffleEnabled: concrete?.isShuffleEnabled ?? false,
+            repeatMode: concrete?.repeatMode ?? .off,
             savedQueues: controller.savedQueues,
             activeSavedQueueID: controller.activeSavedQueueID
         )
@@ -391,6 +427,72 @@ public final class MobileIntentRouter: ObservableObject {
         postPlaybackStateNotification(action: "previousTrack")
     }
 
+    /// Toggles the Loved flag on the currently playing track from Widgets, Control Center, Live Activities, or CarPlay.
+    @discardableResult
+    public func toggleLoveCurrentTrack() async -> Bool {
+        if let concrete = playbackController as? MobilePlaybackController {
+            guard concrete.currentTrack != nil else { return false }
+            await concrete.toggleLoveCurrentTrack()
+            postPlaybackStateNotification(action: "loveCurrentTrack")
+            return true
+        }
+        if playbackController == nil {
+            enqueueColdCommand(.loveCurrentTrack)
+            postPlaybackStateNotification(action: "loveCurrentTrack")
+            return true
+        }
+        return false
+    }
+
+    /// Resumes playback of the current queue, or loads and starts the most recently updated saved queue.
+    @discardableResult
+    public func resumeLastOrFirstSavedQueue() async -> Bool {
+        if let controller = playbackController {
+            if controller.currentTrack != nil || !controller.queue.isEmpty {
+                if !controller.isPlaying {
+                    controller.togglePlayPause()
+                }
+                postPlaybackStateNotification(action: "resumeSavedQueue")
+                return true
+            }
+            if let preferred = controller.activeSavedQueueID
+                .flatMap({ id in controller.savedQueues.first(where: { $0.id == id }) })
+                ?? controller.savedQueues.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
+                await controller.switchToSavedQueue(preferred.id)
+                if !controller.isPlaying {
+                    controller.togglePlayPause()
+                }
+                postPlaybackStateNotification(action: "resumeSavedQueue", extra: ["queueID": preferred.id.uuidString])
+                return true
+            }
+            if let db = try? resolveDatabase(),
+               let saved = (try? await db.fetchSavedQueues())?.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
+                await controller.switchToSavedQueue(saved.id)
+                if !controller.isPlaying {
+                    controller.togglePlayPause()
+                }
+                postPlaybackStateNotification(action: "resumeSavedQueue", extra: ["queueID": saved.id.uuidString])
+                return true
+            }
+            return false
+        }
+        enqueueColdCommand(.resumeSavedQueue)
+        postPlaybackStateNotification(action: "resumeSavedQueue")
+        return true
+    }
+
+    public func toggleShuffle() {
+        guard let concrete = playbackController as? MobilePlaybackController else { return }
+        concrete.toggleShuffle()
+        postPlaybackStateNotification(action: "toggleShuffle")
+    }
+
+    public func cycleRepeatMode() {
+        guard let concrete = playbackController as? MobilePlaybackController else { return }
+        concrete.cycleRepeatMode()
+        postPlaybackStateNotification(action: "cycleRepeatMode")
+    }
+
     // MARK: - Deep Link & Widget Command Bridge
 
     public func openDestination(_ destination: MobileDeepLinkDestination) {
@@ -496,6 +598,10 @@ public final class MobileIntentRouter: ObservableObject {
             await nextTrack()
         case .previousTrack:
             await previousTrack()
+        case .loveCurrentTrack:
+            _ = await toggleLoveCurrentTrack()
+        case .resumeSavedQueue:
+            _ = await resumeLastOrFirstSavedQueue()
         case .openApp:
             openDestination(.nowPlaying)
         case .openLibrary:
@@ -584,7 +690,7 @@ public final class MobileIntentRouter: ObservableObject {
                 }
             }
             pendingCommands.append(command)
-        case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .openDestination:
+        case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .loveCurrentTrack, .resumeSavedQueue, .openDestination:
             pendingCommands.append(command)
             if pendingCommands.count > 8 {
                 pendingCommands.removeFirst(pendingCommands.count - 8)
@@ -631,6 +737,10 @@ public final class MobileIntentRouter: ObservableObject {
             await nextTrack()
         case .previousTrack:
             await previousTrack()
+        case .loveCurrentTrack:
+            _ = await toggleLoveCurrentTrack()
+        case .resumeSavedQueue:
+            _ = await resumeLastOrFirstSavedQueue()
         case .openDestination(let dest):
             openDestination(dest)
         }

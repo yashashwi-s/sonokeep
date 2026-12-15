@@ -114,12 +114,133 @@ public final class CarPlayTemplateBuilder {
         return result
     }
 
+    /// Dynamically allocates CarPlay list slots between manual and smart playlists so neither
+    /// section wastes unused capacity when the other section has fewer items than half the limit.
+    public static func allocatePlaylistBudgets(
+        manualCount: Int,
+        smartCount: Int,
+        limit: Int
+    ) -> (manual: Int, smart: Int) {
+        let safeLimit = max(0, limit)
+        let safeManual = max(0, manualCount)
+        let safeSmart = max(0, smartCount)
+        guard safeLimit > 0 else { return (0, 0) }
+        if safeManual + safeSmart <= safeLimit {
+            return (safeManual, safeSmart)
+        }
+        let targetManual = max(1, safeLimit / 2)
+        let targetSmart = max(0, safeLimit - targetManual)
+        var manual = min(safeManual, targetManual)
+        var smart = min(safeSmart, targetSmart)
+        var remaining = safeLimit - (manual + smart)
+        if remaining > 0 && manual < safeManual {
+            let add = min(remaining, safeManual - manual)
+            manual += add
+            remaining -= add
+        }
+        if remaining > 0 && smart < safeSmart {
+            let add = min(remaining, safeSmart - smart)
+            smart += add
+        }
+        return (manual, smart)
+    }
+
     // MARK: - Root Tabs
 
     public func makeLibraryTab(
         onPushTemplate: @escaping (CPTemplate) -> Void,
         onPresentNowPlaying: @escaping () -> Void
     ) -> CPListTemplate {
+        let sections = cappedSections([
+            SectionInput(header: "Library", items: makeLibraryCategoryItems(
+                onPushTemplate: onPushTemplate,
+                onPresentNowPlaying: onPresentNowPlaying
+            ))
+        ])
+        let template = CPListTemplate(title: "Library", sections: sections)
+        template.tabTitle = "Library"
+        template.tabImage = UIImage(systemName: "square.stack")
+        template.emptyViewTitleVariants = ["No Music Yet"]
+        template.emptyViewSubtitleVariants = ["Sync with your Mac or add files in SonoKeep."]
+        return template
+    }
+
+    /// Updates the Library root tab with a one-tap "Continue Listening" section (active song or
+    /// most recent saved queues) above standard Library categories while respecting CarPlay caps.
+    public func refreshLibraryTab(
+        _ template: CPListTemplate,
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) async {
+        let snapshot = router.currentQueueSnapshot()
+        let savedQueues = await loadSavedQueues(liveFallback: snapshot.savedQueues)
+        let db = try? router.resolveDatabase()
+
+        var continueItems: [CPListItem] = []
+        if let currentTrack = snapshot.currentTrack {
+            let item = CPListItem(
+                text: snapshot.isPlaying ? "Now Playing: \(currentTrack.displayTitle)" : "Resume: \(currentTrack.displayTitle)",
+                detailText: currentTrack.artistDisplay.isEmpty ? "Tap to listen" : currentTrack.artistDisplay,
+                image: UIImage(systemName: snapshot.isPlaying ? "waveform" : "play.circle.fill")
+            )
+            item.isPlaying = snapshot.isPlaying
+            if let hash = currentTrack.artworkHash, let db {
+                attachArtwork(hash: hash, to: item, database: db)
+            }
+            item.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    if !self.router.currentQueueSnapshot().isPlaying {
+                        await self.router.setPlaying(true)
+                    }
+                    onPresentNowPlaying()
+                }
+            }
+            continueItems.append(item)
+        }
+
+        let recentQueues = savedQueues
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .prefix(continueItems.isEmpty ? 2 : 1)
+        for saved in recentQueues {
+            let noun = saved.trackIDs.count == 1 ? "song" : "songs"
+            let item = CPListItem(
+                text: saved.name,
+                detailText: "Saved Queue · \(saved.trackIDs.count) \(noun)",
+                image: UIImage(systemName: "list.bullet.rectangle")
+            )
+            item.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    if await self.router.switchSavedQueue(id: saved.id) {
+                        if !self.router.currentQueueSnapshot().isPlaying {
+                            await self.router.setPlaying(true)
+                        }
+                        onPresentNowPlaying()
+                    }
+                }
+            }
+            continueItems.append(item)
+        }
+
+        let categoryItems = makeLibraryCategoryItems(
+            onPushTemplate: onPushTemplate,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+        var inputs: [SectionInput] = []
+        if !continueItems.isEmpty && Self.effectiveSectionLimit > 1 {
+            inputs.append(SectionInput(header: "Continue Listening", items: continueItems))
+        }
+        inputs.append(SectionInput(header: continueItems.isEmpty ? nil : "Browse Library", items: categoryItems))
+        template.updateSections(cappedSections(inputs))
+    }
+
+    private func makeLibraryCategoryItems(
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) -> [CPListItem] {
         let albumsItem = makeCategoryItem(
             title: "Albums",
             symbol: "square.stack"
@@ -186,15 +307,7 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        let sections = cappedSections([
-            SectionInput(items: [albumsItem, artistsItem, songsItem, recentlyAddedItem, lovedItem])
-        ])
-        let template = CPListTemplate(title: "Library", sections: sections)
-        template.tabTitle = "Library"
-        template.tabImage = UIImage(systemName: "square.stack")
-        template.emptyViewTitleVariants = ["No Music Yet"]
-        template.emptyViewSubtitleVariants = ["Sync with your Mac or add files in SonoKeep."]
-        return template
+        return [albumsItem, artistsItem, songsItem, recentlyAddedItem, lovedItem]
     }
 
     public func makePlaylistsTab() -> CPListTemplate {
@@ -528,9 +641,12 @@ public final class CarPlayTemplateBuilder {
     ) async {
         let (manual, smart) = await loadPlaylists()
         let itemLimit = Self.effectiveItemLimit
-
-        let manualBudget = smart.isEmpty ? itemLimit : max(1, itemLimit / 2)
-        let manualItems = manual.prefix(manualBudget).map { playlist -> CPListItem in
+        let budgets = Self.allocatePlaylistBudgets(
+            manualCount: manual.count,
+            smartCount: smart.count,
+            limit: itemLimit
+        )
+        let manualItems = manual.prefix(budgets.manual).map { playlist -> CPListItem in
             let noun = playlist.trackIDs.count == 1 ? "song" : "songs"
             let item = CPListItem(
                 text: playlist.name,
@@ -555,8 +671,7 @@ public final class CarPlayTemplateBuilder {
             return item
         }
 
-        let remainingBudget = max(0, itemLimit - manualItems.count)
-        let smartItems = smart.prefix(remainingBudget).map { playlist -> CPListItem in
+        let smartItems = smart.prefix(budgets.smart).map { playlist -> CPListItem in
             let item = CPListItem(
                 text: playlist.name,
                 detailText: "Smart Playlist",
@@ -670,7 +785,7 @@ public final class CarPlayTemplateBuilder {
         return template
     }
 
-    private func refreshUpNextTemplate(
+    public func refreshUpNextTemplate(
         _ template: CPListTemplate,
         onPresentNowPlaying: @escaping () -> Void
     ) async {

@@ -189,14 +189,22 @@ public enum MobileTrackPathResolver {
 
 /// Lightweight cross-process snapshot read by WidgetKit, StandBy, Lock Screen, and Control Center.
 public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
+    public static let hideLockScreenTrackTitleDefaultsKey = "audio.sonokeep.mobile.hideLockScreenTrackTitle.v1"
+
     public var trackID: UUID?
     public var title: String
     public var artist: String
     public var album: String
     public var isPlaying: Bool
+    public var isLoved: Bool
     public var formatSummary: String
     public var artworkFilePath: String?
     public var accentRawValue: String
+    public var elapsedSeconds: Double
+    public var durationSeconds: Double
+    public var playbackRate: Double
+    public var activeSavedQueueName: String?
+    public var hideTrackTitleOnLockScreen: Bool
     public var updatedAt: Date
 
     public init(
@@ -205,9 +213,15 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         artist: String = "SonoKeep",
         album: String = "",
         isPlaying: Bool = false,
+        isLoved: Bool = false,
         formatSummary: String = "",
         artworkFilePath: String? = nil,
         accentRawValue: String = SKAccentColor.system.rawValue,
+        elapsedSeconds: Double = 0,
+        durationSeconds: Double = 0,
+        playbackRate: Double = 1.0,
+        activeSavedQueueName: String? = nil,
+        hideTrackTitleOnLockScreen: Bool = false,
         updatedAt: Date = Date()
     ) {
         self.trackID = trackID
@@ -215,10 +229,41 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.artist = artist
         self.album = album
         self.isPlaying = isPlaying
+        self.isLoved = isLoved
         self.formatSummary = formatSummary
         self.artworkFilePath = artworkFilePath
         self.accentRawValue = accentRawValue
+        self.elapsedSeconds = max(0, elapsedSeconds)
+        self.durationSeconds = max(0, durationSeconds)
+        self.playbackRate = max(0.25, playbackRate)
+        self.activeSavedQueueName = activeSavedQueueName
+        self.hideTrackTitleOnLockScreen = hideTrackTitleOnLockScreen
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case trackID, title, artist, album, isPlaying, isLoved, formatSummary
+        case artworkFilePath, accentRawValue, elapsedSeconds, durationSeconds
+        case playbackRate, activeSavedQueueName, hideTrackTitleOnLockScreen, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.trackID = try c.decodeIfPresent(UUID.self, forKey: .trackID)
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Not Playing"
+        self.artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? "SonoKeep"
+        self.album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
+        self.isPlaying = try c.decodeIfPresent(Bool.self, forKey: .isPlaying) ?? false
+        self.isLoved = try c.decodeIfPresent(Bool.self, forKey: .isLoved) ?? false
+        self.formatSummary = try c.decodeIfPresent(String.self, forKey: .formatSummary) ?? ""
+        self.artworkFilePath = try c.decodeIfPresent(String.self, forKey: .artworkFilePath)
+        self.accentRawValue = try c.decodeIfPresent(String.self, forKey: .accentRawValue) ?? SKAccentColor.system.rawValue
+        self.elapsedSeconds = try c.decodeIfPresent(Double.self, forKey: .elapsedSeconds) ?? 0
+        self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
+        self.playbackRate = try c.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1.0
+        self.activeSavedQueueName = try c.decodeIfPresent(String.self, forKey: .activeSavedQueueName)
+        self.hideTrackTitleOnLockScreen = try c.decodeIfPresent(Bool.self, forKey: .hideTrackTitleOnLockScreen) ?? false
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 
     public static func load() -> WidgetNowPlayingSnapshot {

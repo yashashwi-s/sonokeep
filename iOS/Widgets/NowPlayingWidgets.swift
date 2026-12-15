@@ -33,14 +33,22 @@ enum MobileAppGroup {
 }
 
 struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
+    static let hideLockScreenTrackTitleDefaultsKey = "audio.sonokeep.mobile.hideLockScreenTrackTitle.v1"
+
     var trackID: UUID?
     var title: String
     var artist: String
     var album: String
     var isPlaying: Bool
+    var isLoved: Bool
     var formatSummary: String
     var artworkFilePath: String?
     var accentRawValue: String
+    var elapsedSeconds: Double
+    var durationSeconds: Double
+    var playbackRate: Double
+    var activeSavedQueueName: String?
+    var hideTrackTitleOnLockScreen: Bool
     var updatedAt: Date
 
     init(
@@ -49,9 +57,15 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         artist: String = "SonoKeep",
         album: String = "",
         isPlaying: Bool = false,
+        isLoved: Bool = false,
         formatSummary: String = "",
         artworkFilePath: String? = nil,
         accentRawValue: String = SKAccentColor.system.rawValue,
+        elapsedSeconds: Double = 0,
+        durationSeconds: Double = 0,
+        playbackRate: Double = 1.0,
+        activeSavedQueueName: String? = nil,
+        hideTrackTitleOnLockScreen: Bool = false,
         updatedAt: Date = Date()
     ) {
         self.trackID = trackID
@@ -59,10 +73,41 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.artist = artist
         self.album = album
         self.isPlaying = isPlaying
+        self.isLoved = isLoved
         self.formatSummary = formatSummary
         self.artworkFilePath = artworkFilePath
         self.accentRawValue = accentRawValue
+        self.elapsedSeconds = max(0, elapsedSeconds)
+        self.durationSeconds = max(0, durationSeconds)
+        self.playbackRate = max(0.25, playbackRate)
+        self.activeSavedQueueName = activeSavedQueueName
+        self.hideTrackTitleOnLockScreen = hideTrackTitleOnLockScreen
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case trackID, title, artist, album, isPlaying, isLoved, formatSummary
+        case artworkFilePath, accentRawValue, elapsedSeconds, durationSeconds
+        case playbackRate, activeSavedQueueName, hideTrackTitleOnLockScreen, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.trackID = try c.decodeIfPresent(UUID.self, forKey: .trackID)
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Not Playing"
+        self.artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? "SonoKeep"
+        self.album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
+        self.isPlaying = try c.decodeIfPresent(Bool.self, forKey: .isPlaying) ?? false
+        self.isLoved = try c.decodeIfPresent(Bool.self, forKey: .isLoved) ?? false
+        self.formatSummary = try c.decodeIfPresent(String.self, forKey: .formatSummary) ?? ""
+        self.artworkFilePath = try c.decodeIfPresent(String.self, forKey: .artworkFilePath)
+        self.accentRawValue = try c.decodeIfPresent(String.self, forKey: .accentRawValue) ?? SKAccentColor.system.rawValue
+        self.elapsedSeconds = try c.decodeIfPresent(Double.self, forKey: .elapsedSeconds) ?? 0
+        self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
+        self.playbackRate = try c.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1.0
+        self.activeSavedQueueName = try c.decodeIfPresent(String.self, forKey: .activeSavedQueueName)
+        self.hideTrackTitleOnLockScreen = try c.decodeIfPresent(Bool.self, forKey: .hideTrackTitleOnLockScreen) ?? false
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 
     private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
@@ -158,6 +203,10 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
             snapshot = WidgetNowPlayingSnapshot()
         }
         snapshot.accentRawValue = activeAccentRawValue(fallback: snapshot.accentRawValue)
+        // An older snapshot can outlive the privacy preference.
+        if UserDefaults(suiteName: MobileAppGroup.identifier)?.bool(forKey: hideLockScreenTrackTitleDefaultsKey) == true {
+            snapshot.hideTrackTitleOnLockScreen = true
+        }
         return snapshot
     }
 
@@ -173,6 +222,8 @@ enum WidgetCommandKind: String, Codable, Sendable {
     case pause
     case nextTrack
     case previousTrack
+    case loveCurrentTrack
+    case resumeSavedQueue
     case openApp
 }
 
@@ -189,16 +240,17 @@ struct PendingWidgetCommand: Codable, Sendable {
 }
 
 enum WidgetCommandDispatcher {
-    static func send(_ kind: WidgetCommandKind, optimisticIsPlaying: Bool? = nil) {
+    static func send(_ kind: WidgetCommandKind, optimisticIsPlaying: Bool? = nil, optimisticIsLoved: Bool? = nil) {
         let command = PendingWidgetCommand(kind: kind)
         if let data = try? JSONEncoder().encode(command) {
             try? data.write(to: MobileAppGroup.pendingWidgetCommandURL, options: .atomic)
         }
 
-        if let optimisticIsPlaying {
+        if optimisticIsPlaying != nil || optimisticIsLoved != nil {
             var snapshot = WidgetNowPlayingSnapshot.load()
             if snapshot.hasActiveTrack {
-                snapshot.isPlaying = optimisticIsPlaying
+                if let optimisticIsPlaying { snapshot.isPlaying = optimisticIsPlaying }
+                if let optimisticIsLoved { snapshot.isLoved = optimisticIsLoved }
                 snapshot.updatedAt = Date()
                 snapshot.save()
             }
@@ -293,6 +345,8 @@ struct NowPlayingWidgetProvider: TimelineProvider {
             pixelSize = 260
         case .systemLarge:
             pixelSize = 320
+        case .systemExtraLarge:
+            pixelSize = 480
         default:
             pixelSize = 240
         }
@@ -308,6 +362,7 @@ struct NowPlayingWidgetProvider: TimelineProvider {
 private enum WidgetDeepLinks {
     static let nowPlaying = URL(string: "sonokeep://now-playing")!
     static let library = URL(string: "sonokeep://library")!
+    static let search = URL(string: "sonokeep://search")!
     static let loved = URL(string: "sonokeep://loved")!
     static let recentlyAdded = URL(string: "sonokeep://recently-added")!
 }
@@ -355,11 +410,30 @@ struct NowPlayingWidgetView: View {
     var body: some View {
         switch family {
         case .systemSmall:
-            smallView
+            if entry.snapshot.hasActiveTrack {
+                smallView
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("SonoKeep", systemImage: "waveform").font(.headline).widgetAccentable()
+                    Spacer(minLength: 0)
+                    if entry.snapshot.activeSavedQueueName != nil {
+                        resumeQueueButton
+                    } else {
+                        Label("Open Library", systemImage: "music.note.list")
+                            .font(.subheadline.bold()).foregroundStyle(entry.snapshot.accentColor)
+                            .frame(minHeight: 44)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .widgetURL(WidgetDeepLinks.library)
+                .containerBackground(.fill.tertiary, for: .widget)
+            }
         case .systemMedium:
             mediumView
         case .systemLarge:
             largeView
+        case .systemExtraLarge:
+            extraLargeView
         case .accessoryCircular:
             accessoryCircularView
         case .accessoryRectangular:
@@ -433,13 +507,14 @@ struct NowPlayingWidgetView: View {
     // MARK: - Home Screen Medium
 
     private var mediumView: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             ArtworkThumbnailView(
                 artwork: entry.artwork,
                 cornerRadius: 12,
                 accentColor: entry.snapshot.accentColor
             )
-            .frame(width: 112, height: 112)
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: 104, maxHeight: 104)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.snapshot.title)
@@ -542,6 +617,60 @@ struct NowPlayingWidgetView: View {
         .containerBackground(.fill.tertiary, for: .widget)
     }
 
+    private var extraLargeView: some View {
+        HStack(spacing: 20) {
+            VStack(spacing: 12) {
+                Link(destination: WidgetDeepLinks.nowPlaying) {
+                    VStack(spacing: 4) {
+                        ArtworkThumbnailView(artwork: entry.artwork, cornerRadius: 16, accentColor: entry.snapshot.accentColor)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxHeight: 156)
+                        Text(entry.snapshot.title).font(.title3.bold())
+                        Text(subtitleLine).font(.subheadline).foregroundStyle(.secondary)
+                        if !entry.snapshot.formatSummary.isEmpty {
+                            Text(entry.snapshot.formatSummary).font(.caption.monospacedDigit())
+                                .foregroundStyle(entry.snapshot.accentColor).widgetAccentable()
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                transportBar
+            }
+            .frame(maxWidth: .infinity)
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Quick Access").font(.headline)
+                quickLinkRow(title: "Library", systemImage: "music.note.list", destination: WidgetDeepLinks.library)
+                quickLinkRow(title: "Loved", systemImage: "heart.fill", destination: WidgetDeepLinks.loved)
+                quickLinkRow(title: "Recently Added", systemImage: "clock", destination: WidgetDeepLinks.recentlyAdded)
+                quickLinkRow(title: "Search", systemImage: "magnifyingglass", destination: WidgetDeepLinks.search)
+                Spacer(minLength: 0)
+                resumeQueueButton
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+
+    private var resumeQueueButton: some View {
+        Button(intent: ResumeSavedQueueWidgetIntent()) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Resume Queue", systemImage: "play.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(entry.snapshot.accentColor)
+                    .widgetAccentable()
+                if let name = entry.snapshot.activeSavedQueueName {
+                    Text(name).font(.caption).lineLimit(1)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(entry.snapshot.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Lock Screen Accessories
 
     private var accessoryCircularView: some View {
@@ -586,11 +715,11 @@ struct NowPlayingWidgetView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(entry.snapshot.title)
+            Text(entry.snapshot.hideTrackTitleOnLockScreen ? "SonoKeep" : entry.snapshot.title)
                 .font(.headline)
                 .lineLimit(1)
 
-            Text(entry.snapshot.artist)
+            Text(entry.snapshot.hideTrackTitleOnLockScreen ? "Private Listening" : entry.snapshot.artist)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -602,7 +731,7 @@ struct NowPlayingWidgetView: View {
 
     private var accessoryInlineView: some View {
         Group {
-            if entry.snapshot.hasActiveTrack {
+            if entry.snapshot.hasActiveTrack && !entry.snapshot.hideTrackTitleOnLockScreen {
                 Label("Now Playing: \(entry.snapshot.title)", systemImage: entry.snapshot.isPlaying ? "play.fill" : "music.note")
             } else {
                 Label("SonoKeep", systemImage: "music.note")
@@ -629,7 +758,7 @@ struct NowPlayingWidgetView: View {
     }
 
     private var transportBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: family == .systemMedium ? 4 : 10) {
             Button(intent: PreviousTrackWidgetIntent()) {
                 Image(systemName: "backward.fill")
                     .font(.subheadline.weight(.semibold))
@@ -658,6 +787,17 @@ struct NowPlayingWidgetView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Next Song")
+
+            Button(intent: LoveCurrentTrackWidgetIntent()) {
+                Image(systemName: entry.snapshot.isLoved ? "heart.fill" : "heart")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(entry.snapshot.isLoved ? entry.snapshot.accentColor : Color.primary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(!entry.snapshot.hasActiveTrack)
+            .accessibilityLabel(entry.snapshot.isLoved ? "Remove from Loved" : "Love Song")
         }
     }
 
@@ -705,6 +845,7 @@ struct SonoKeepNowPlayingWidget: Widget {
             .systemSmall,
             .systemMedium,
             .systemLarge,
+            .systemExtraLarge,
             .accessoryCircular,
             .accessoryRectangular,
             .accessoryInline

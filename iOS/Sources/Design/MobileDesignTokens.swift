@@ -22,11 +22,24 @@ public enum MobileWidthClass: String, Sendable, Equatable {
     case expanded
 }
 
+/// 4-tier responsive workstation breakpoint policy across iPhone, Slide Over, Split View, and Landscape iPad.
+public enum MobileLayoutTier: String, CaseIterable, Sendable, Equatable {
+    /// `< 420 pt` — iPhone or iPad Slide Over (compact 3-tab shell).
+    case compact
+    /// `420 ..< 720 pt` — 1/3 to 1/2 iPad Split View (collapsible drawer, adaptive columns).
+    case split
+    /// `720 ..< 1024 pt` — Portrait iPad / 2/3 Split View (two persistent panes).
+    case dualPane
+    /// `>= 1024 pt` — Landscape iPad / Stage Manager / External Display (true 3-column workstation).
+    case workstation
+}
+
 /// Live layout metrics passed down the iPad/iPhone view hierarchy from `GeometryReader`.
 public struct MobileLayoutMetrics: Sendable, Equatable {
     public let containerWidth: CGFloat
     public let containerHeight: CGFloat
     public let widthClass: MobileWidthClass
+    public let layoutTier: MobileLayoutTier
 
     public static let compactDefault = MobileLayoutMetrics(containerWidth: 390, containerHeight: 844)
     public static let regularDefault = MobileLayoutMetrics(containerWidth: 1024, containerHeight: 768)
@@ -40,6 +53,45 @@ public struct MobileLayoutMetrics: Sendable, Equatable {
             self.widthClass = .medium
         } else {
             self.widthClass = .expanded
+        }
+        if containerWidth < 420 {
+            self.layoutTier = .compact
+        } else if containerWidth < 720 {
+            self.layoutTier = .split
+        } else if containerWidth < 1024 {
+            self.layoutTier = .dualPane
+        } else {
+            self.layoutTier = .workstation
+        }
+    }
+
+    public var supportsDualPane: Bool {
+        layoutTier == .dualPane || layoutTier == .workstation
+    }
+
+    public var supportsPersistentInspector: Bool {
+        layoutTier == .workstation
+    }
+
+    public var idealSidebarWidth: CGFloat {
+        switch layoutTier {
+        case .compact: return 220
+        case .split: return 224
+        case .dualPane: return 244
+        case .workstation: return containerWidth >= 1280 ? 268 : 248
+        }
+    }
+
+    public var idealInspectorWidth: CGFloat {
+        switch layoutTier {
+        case .workstation:
+            if containerWidth >= 1340 { return 360 }
+            if containerWidth >= 1160 { return 330 }
+            return 304
+        case .dualPane:
+            return 300
+        case .split, .compact:
+            return 288
         }
     }
 

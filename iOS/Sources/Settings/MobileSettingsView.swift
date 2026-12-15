@@ -166,6 +166,7 @@ public struct MobileSettingsView: View {
     public let playbackClock: MobilePlaybackClock?
     public let albumNotesStore: LocalAlbumNotesStore?
 
+    @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -221,6 +222,10 @@ public struct MobileSettingsView: View {
                 .listRowBackground(customRowBackground)
             storageAndPrivacySection
                 .listRowBackground(customRowBackground)
+            if let playback {
+                LockScreenPrivacySection(playback: playback)
+                    .listRowBackground(customRowBackground)
+            }
             supporterSection
                 .listRowBackground(customRowBackground)
             charterSection
@@ -720,5 +725,19 @@ public struct MobileSettingsView: View {
             parts.append("Limit \(MobileStorageUsage.formatBytes(limit))")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+private struct LockScreenPrivacySection: View {
+    @ObservedObject var playback: MobilePlaybackController
+
+    var body: some View {
+        Section {
+            Toggle("Hide Track Title on Lock Screen", isOn: $playback.hideTrackTitleOnLockScreen)
+        } header: {
+            Text("Lock Screen & Widgets")
+        } footer: {
+            Text("Hide song titles, artists, and artwork in Live Activities, the Dynamic Island, and Lock Screen widgets.")
+        }
     }
 }

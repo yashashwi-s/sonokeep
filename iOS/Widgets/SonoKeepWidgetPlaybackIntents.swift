@@ -163,3 +163,63 @@ public struct OpenSonoKeepControlIntent: AppIntent {
         return .result()
     }
 }
+
+public struct LoveCurrentTrackWidgetIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Love Current Song in SonoKeep"
+    public static var description = IntentDescription("Loves or unloves the currently playing song in SonoKeep.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+    public static var isDiscoverable: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        let current = WidgetNowPlayingSnapshot.load()
+        WidgetCommandDispatcher.send(
+            .loveCurrentTrack,
+            optimisticIsLoved: current.hasActiveTrack ? !current.isLoved : nil
+        )
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        _ = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}
+
+public struct ResumeSavedQueueWidgetIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Resume Queue in SonoKeep"
+    public static var description = IntentDescription("Resumes playback of your active or most recent queue in SonoKeep.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+    public static var isDiscoverable: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        #if SONOKEEP_WIDGET_EXTENSION
+        WidgetCommandDispatcher.send(.resumeSavedQueue, optimisticIsPlaying: true)
+        #else
+        await MainActor.run {
+            _ = MobileAppContainer.shared
+        }
+        _ = await MobileIntentRouter.shared.resumeLastOrFirstSavedQueue()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+        return .result()
+    }
+}

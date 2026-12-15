@@ -15,14 +15,22 @@ public struct MobileDraggableTrack: Codable, Hashable, Sendable, Transferable {
     public let trackID: UUID
     public let title: String
     public let artist: String
+    // Optional for compatibility with single-song drags from older windows.
+    public let additionalTrackIDs: [UUID]?
 
     public init(trackID: UUID, title: String = "", artist: String = "") {
         self.trackID = trackID
         self.title = title
         self.artist = artist
+        self.additionalTrackIDs = nil
     }
 
     public init(track: Track) {
+        self.init(track: track, additionalTrackIDs: [])
+    }
+
+    fileprivate init(track: Track, additionalTrackIDs: [UUID]) {
+        self.additionalTrackIDs = additionalTrackIDs.isEmpty ? nil : additionalTrackIDs
         self.trackID = track.id
         self.title = MobileDesignTokens.trackDisplayTitle(for: track)
         self.artist = MobileDesignTokens.artistDisplayName(for: track)
@@ -54,8 +62,8 @@ public enum MobileAudioDropHelper {
         var seen = Set<UUID>()
         var result: [UUID] = []
         for item in tracks {
-            if seen.insert(item.trackID).inserted {
-                result.append(item.trackID)
+            for id in [item.trackID] + (item.additionalTrackIDs ?? []) where seen.insert(id).inserted {
+                result.append(id)
             }
         }
         return result
@@ -185,18 +193,22 @@ public struct MobilePlaylistTrackDropModifier: ViewModifier {
 public struct MobileDraggableTrackPreview: View {
     public let item: MobileDraggableTrack
 
-    public init(item: MobileDraggableTrack) {
+    private let artworkTrack: Track?
+
+    public init(item: MobileDraggableTrack, artworkTrack: Track? = nil) {
         self.item = item
+        self.artworkTrack = artworkTrack
     }
 
     public var body: some View {
         HStack(spacing: MobileDesignTokens.space12) {
-            Image(systemName: "music.note")
-                .font(.body.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: MobileDesignTokens.artworkCompactRadius, style: .continuous))
-                .accessibilityHidden(true)
+            MobileArtworkImage(
+                artworkHash: artworkTrack?.artworkHash,
+                trackFilePath: artworkTrack?.filePath,
+                size: 44, cornerRadius: MobileDesignTokens.artworkCompactRadius, showsBorder: true
+            )
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Track" : item.title)
@@ -214,6 +226,62 @@ public struct MobileDraggableTrackPreview: View {
         .padding(.horizontal, MobileDesignTokens.space12)
         .padding(.vertical, MobileDesignTokens.space8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius, style: .continuous))
+    }
+}
+
+public struct MobileStackedTracksDragPreview: View {
+    public let tracks: [Track]
+
+    public init(tracks: [Track]) { self.tracks = tracks }
+
+    public var body: some View {
+        if let first = tracks.first {
+            MobileDraggableTrackPreview(item: MobileDraggableTrack(track: first), artworkTrack: first)
+                .frame(maxWidth: 260)
+                .background {
+                    if tracks.count > 1 {
+                        RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius)
+                            .fill(.regularMaterial).rotationEffect(.degrees(-4))
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if tracks.count > 1 {
+                        Text("+\(tracks.count - 1)")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(.white).padding(6)
+                            .background(Color.indigo, in: Capsule())
+                            .offset(x: 10, y: -10)
+                    }
+                }
+                .padding(12)
+        }
+    }
+}
+
+private struct QueueTrackDropModifier: ViewModifier {
+    let onDrop: ([UUID]) -> Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .dropDestination(for: MobileDraggableTrack.self) { items, _ in
+                let ids = MobileAudioDropHelper.uniqueTrackIDs(from: items)
+                guard !ids.isEmpty, onDrop(ids) else { return false }
+                MobileHaptics.dropAccepted(reduceMotion: reduceMotion)
+                return true
+            } isTargeted: { targeted = $0 }
+            .overlay {
+                if targeted {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(.tint, lineWidth: 2)
+                        .overlay {
+                            Label("Add to Queue", systemImage: "text.append")
+                                .padding().background(.regularMaterial, in: Capsule())
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -397,8 +465,23 @@ public extension View {
     func mobileDraggableTrack(_ track: Track) -> some View {
         let payload = MobileDraggableTrack(track: track)
         return draggable(payload) {
-            MobileDraggableTrackPreview(item: payload)
+            MobileDraggableTrackPreview(item: payload, artworkTrack: track)
         }
+    }
+
+    /// The payload contains only IDs and display metadata. Artwork stays local to the preview.
+    @ViewBuilder
+    func mobileDraggableTracks(_ tracks: [Track]) -> some View {
+        if let first = tracks.first {
+            let payload = MobileDraggableTrack(track: first, additionalTrackIDs: tracks.dropFirst().map(\.id))
+            draggable(payload) { MobileStackedTracksDragPreview(tracks: tracks) }
+        } else {
+            self
+        }
+    }
+
+    func mobileQueueTrackDropTarget(onDrop: @escaping ([UUID]) -> Bool) -> some View {
+        modifier(QueueTrackDropModifier(onDrop: onDrop))
     }
 
     /// Marks a row or card as draggable using explicit track metadata.

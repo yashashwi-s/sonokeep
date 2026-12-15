@@ -232,6 +232,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// Opt-in privacy setting hiding song titles, artist names, and artwork on Lock Screen Live Activities & Widgets.
+    @Published public var hideTrackTitleOnLockScreen: Bool {
+        didSet {
+            let key = WidgetNowPlayingSnapshot.hideLockScreenTrackTitleDefaultsKey
+            userDefaults.set(hideTrackTitleOnLockScreen, forKey: key)
+            UserDefaults(suiteName: MobileAppGroup.identifier)?.set(hideTrackTitleOnLockScreen, forKey: key)
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+        }
+    }
+
     private var persistedLyricsOffsets: [String: Double] = [:]
     private var lastABLoopJumpWallTime: Date = .distantPast
 
@@ -360,6 +370,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             self.preservePitch = true
         }
         self.gesturePreferences = Self.loadCodable(MobileGesturePreferences.self, from: userDefaults, key: DefaultsKey.gesturePreferences) ?? .default
+        let privacyKey = WidgetNowPlayingSnapshot.hideLockScreenTrackTitleDefaultsKey
+        if let groupDefaults = UserDefaults(suiteName: MobileAppGroup.identifier),
+           groupDefaults.object(forKey: privacyKey) != nil {
+            self.hideTrackTitleOnLockScreen = groupDefaults.bool(forKey: privacyKey)
+        } else {
+            self.hideTrackTitleOnLockScreen = userDefaults.bool(forKey: privacyKey)
+        }
         self.persistedLyricsOffsets = Self.loadCodable([String: Double].self, from: userDefaults, key: DefaultsKey.lyricsOffsets) ?? [:]
         self.savedQueueSessionStates = Self.loadCodable([String: SavedQueueSessionState].self, from: userDefaults, key: DefaultsKey.savedQueueSessionStates) ?? [:]
 
@@ -2258,6 +2275,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let accentRaw = groupDefaults?.string(forKey: DefaultsKey.activeAccentRawValue)
             ?? userDefaults.string(forKey: DefaultsKey.activeAccentRawValue)
             ?? SKAccentColor.system.rawValue
+        let activeQueueName = activeSavedQueueID.flatMap { id in
+            savedQueues.first(where: { $0.id == id })?.name
+        } ?? savedQueues.first?.name
         let snapshot: WidgetNowPlayingSnapshot
         if let track = currentTrack {
             snapshot = WidgetNowPlayingSnapshot(
@@ -2266,9 +2286,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 artist: track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay,
                 album: track.album,
                 isPlaying: isPlaying,
+                isLoved: isCurrentTrackLoved,
                 formatSummary: telemetry.formattedBadge,
-                artworkFilePath: currentWidgetArtworkPath,
+                artworkFilePath: hideTrackTitleOnLockScreen ? nil : currentWidgetArtworkPath,
                 accentRawValue: accentRaw,
+                elapsedSeconds: currentTime,
+                durationSeconds: duration,
+                playbackRate: playbackRate,
+                activeSavedQueueName: activeQueueName,
+                hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
                 updatedAt: Date()
             )
         } else {
@@ -2278,9 +2304,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 artist: "SonoKeep",
                 album: "",
                 isPlaying: false,
+                isLoved: false,
                 formatSummary: "",
                 artworkFilePath: nil,
                 accentRawValue: accentRaw,
+                elapsedSeconds: 0,
+                durationSeconds: 0,
+                playbackRate: 1.0,
+                activeSavedQueueName: activeQueueName,
+                hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
                 updatedAt: Date()
             )
         }
@@ -2293,7 +2325,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 elapsedSeconds: currentTime,
                 durationSeconds: duration,
                 formatBadge: telemetry.formattedBadge,
-                accentRawValue: accentRaw
+                accentRawValue: accentRaw,
+                artworkFilePath: currentWidgetArtworkPath,
+                playbackRate: playbackRate,
+                isLoved: isCurrentTrackLoved,
+                hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen
             )
         }
 
@@ -2302,6 +2338,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {
                 lastWidgetReloadDate = now
                 WidgetCenter.shared.reloadAllTimelines()
+                if #available(iOS 18.0, *) {
+                    ControlCenter.shared.reloadAllControls()
+                }
             }
         }
 

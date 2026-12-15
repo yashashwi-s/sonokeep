@@ -261,9 +261,12 @@ public struct IPadNowPlayingSplitView<
     @Environment(\.mobileStudio) private var studio
     private var listening: StudioListeningPreferences { studio.value.listening }
     private func splitWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
-        min(metrics.containerWidth - 301, max(310, metrics.containerWidth * listening.iPadSplitRatio))
+        let minimum: CGFloat = metrics.supportsPersistentInspector ? 360 : 320
+        return min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
     }
     @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobilePlaybackController) private var playback
+    @State private var showingSignalPath = false
 
     public init(
         state: IPadNowPlayingState,
@@ -296,7 +299,7 @@ public struct IPadNowPlayingSplitView<
 
             GeometryReader { proxy in
                 let metrics = MobileLayoutMetrics(size: proxy.size)
-                let useSplit = metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+                let useSplit = metrics.supportsDualPane && metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
 
                 VStack(spacing: 0) {
                     topBar(metrics: metrics)
@@ -327,10 +330,25 @@ public struct IPadNowPlayingSplitView<
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 .background(palette.canvasBackground)
                 .environment(\.mobileLayoutMetrics, metrics)
+                .onChange(of: useSplit) { _, _ in isScrubbing = false }
+                .onChange(of: selectedPanel, initial: true) { _, panel in
+                    guard !useSplit else { return }
+                    switch panel {
+                    case .lyrics: stackedSection = .lyrics
+                    case .savedQueues: stackedSection = .savedQueues
+                    case .upNext:
+                        if stackedSection != .player { stackedSection = .upNext }
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard)
+        .sheet(isPresented: $showingSignalPath) {
+            if let controller = playback ?? studio.playback {
+                SignalPathSheet(controller: controller).mobileSheetTheme()
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
         .onChange(of: listening.mobileStage, initial: true) { old, stage in
             if stage == .lyrics {
@@ -391,6 +409,7 @@ public struct IPadNowPlayingSplitView<
                             .padding(.top, MobileDesignTokens.space16)
                             .padding(.bottom, MobileDesignTokens.space24)
                     }
+                    .scrollDisabled(isScrubbing)
                     .background(palette.canvasBackground)
                 case .upNext:
                     upNextBuilder()
@@ -557,6 +576,9 @@ public struct IPadNowPlayingSplitView<
                 .frame(maxWidth: .infinity, minHeight: area.size.height)
             }
             .background(palette.canvasBackground)
+            // A vertical move changes scrubbing precision. Keep the scroll view stationary
+            // while the timeline owns a finger or Pencil drag.
+            .scrollDisabled(isScrubbing)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -564,7 +586,8 @@ public struct IPadNowPlayingSplitView<
     @ViewBuilder
     private func leadingColumnContent(metrics: MobileLayoutMetrics, inSplitLayout: Bool) -> some View {
         let width = inSplitLayout ? splitWidth(metrics) : metrics.containerWidth
-        let artworkEdge = min(width - 2 * metrics.horizontalMargin, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
+        let available = max(1, width - 2 * metrics.horizontalMargin)
+        let artworkEdge = min(available, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
 
         VStack(spacing: stackSpacing) {
@@ -580,13 +603,34 @@ public struct IPadNowPlayingSplitView<
                 MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: listening.mobileStage == .technicalConsole)
             }
 
+            if playback != nil || studio.playback != nil {
+                // formattedBadge already includes the current output route.
+                let badge = state.telemetry.formattedBadge
+                Button { showingSignalPath = true } label: {
+                    Label(badge.isEmpty ? "Signal Path" : badge, systemImage: "waveform.path")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(palette.accentSoftFill, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Signal Path")
+                .accessibilityValue(badge)
+                .mobilePointerHover(.highlight)
+            }
+
             if let clock {
                 IPadClockScrubberView(
                     clock: clock,
                     fallbackDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                     isDisabled: state.currentTrack == nil,
-                    onSeek: actions.onSeek
+                    onSeek: actions.onSeek,
+                    isScrubbing: $isScrubbing
                 )
+                .id(state.currentTrack?.id)
+                .onDisappear { isScrubbing = false }
             } else {
                 scrubberSection
             }
@@ -753,9 +797,8 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
-    @ViewBuilder
     private var scrubberSection: some View {
-        let effectiveDuration = max(state.duration, 0)
+        let effectiveDuration = max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0, 0)
         let displayedTime = isScrubbing ? scrubbingTime : min(max(0, state.currentTime), effectiveDuration)
         let binding = Binding<Double>(
             get: { displayedTime },
@@ -767,18 +810,19 @@ public struct IPadNowPlayingSplitView<
         return VStack(spacing: MobileDesignTokens.space4) {
             StudioTimeline(
                 value: binding,
-                in: 0...max(effectiveDuration, 1),
+                in: 0...max(effectiveDuration, 0.001),
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = state.currentTime
                     } else {
-                        actions.onSeek(scrubbingTime)
+                        actions.onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
                 }
             )
             .disabled(state.currentTrack == nil || effectiveDuration <= 0)
             .accessibilityLabel("Playback position")
+            .accessibilityHint("Drag with a finger or Apple Pencil. Move away from the timeline for finer control.")
             .accessibilityAdjustableAction { direction in
                 actions.onSeek(min(effectiveDuration, max(0, displayedTime + (direction == .increment ? 15 : -15))))
             }
@@ -1606,37 +1650,8 @@ private struct IPadClockScrubberView: View {
     let fallbackDuration: Double
     let isDisabled: Bool
     let onSeek: (Double) -> Void
-
-    @State private var isScrubbing = false
+    @Binding var isScrubbing: Bool
     @State private var scrubbingTime: Double = 0
-    @State private var stackedSection: StackedNowPlayingSection = .player
-
-    private enum StackedNowPlayingSection: String, CaseIterable, Identifiable {
-        case player
-        case upNext
-        case savedQueues
-        case lyrics
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .player: return "Player"
-            case .upNext: return "Up Next"
-            case .savedQueues: return "Saved"
-            case .lyrics: return "Lyrics"
-            }
-        }
-
-        var systemImage: String {
-            switch self {
-            case .player: return "play.rectangle"
-            case .upNext: return "list.bullet"
-            case .savedQueues: return "list.bullet.rectangle"
-            case .lyrics: return "quote.bubble"
-            }
-        }
-    }
     @Environment(\.mobileThemePalette) private var palette
 
     private var effectiveDuration: Double {
@@ -1654,18 +1669,19 @@ private struct IPadClockScrubberView: View {
                     get: { displayedTime },
                     set: { scrubbingTime = $0 }
                 ),
-                in: 0...max(effectiveDuration, 1),
+                in: 0...max(effectiveDuration, 0.001),
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = clock.currentTime
                     } else {
-                        onSeek(scrubbingTime)
+                        onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
                 }
             )
             .disabled(isDisabled || effectiveDuration <= 0)
             .accessibilityLabel("Playback position")
+            .accessibilityHint("Drag with a finger or Apple Pencil. Move away from the timeline for finer control.")
             .accessibilityAdjustableAction { direction in
                 onSeek(min(effectiveDuration, max(0, displayedTime + (direction == .increment ? 15 : -15))))
             }
@@ -1686,7 +1702,7 @@ private struct IPadClockScrubberView: View {
     }
 }
 
-private struct IPadClockLyricsBridge<LyricsContent: View>: View {
+struct IPadClockLyricsBridge<LyricsContent: View>: View {
     @ObservedObject var clock: MobilePlaybackClock
     let track: Track?
     let onSeek: (Double) -> Void

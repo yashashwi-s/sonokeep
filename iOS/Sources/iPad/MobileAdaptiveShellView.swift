@@ -4,11 +4,8 @@ import SonoKeepCore
 // MARK: - Adaptive iPhone & iPad Root Shell
 
 /// Unified root navigation shell for SonoKeep on iPhone and iPad.
-/// - `horizontalSizeClass == .regular`: renders `IPadWorkspaceView` (collapsible sidebar, multi-column
-///   content, Stage Manager responsive layout, multi-window controls, drag & drop, split Now Playing).
-/// - `horizontalSizeClass == .compact`: renders a native 3-tab `TabView` (`Home`, `Library`, `Search`)
-///   with iOS 26+ `tabViewBottomAccessory` + `.tabBarMinimizeBehavior(.onScrollDown)`, iOS 18+ `Tab(...)`
-///   with a docked mini-player bar, and iOS 17 `.tabItem` with the same docked mini-player bar.
+/// Phones keep the native tab shell. iPad windows use measured width, including
+/// narrow Split View configurations that report a compact horizontal size class.
 public struct MobileAdaptiveShellView<
     HomeContent: View,
     CompactLibraryContent: View,
@@ -69,10 +66,33 @@ public struct MobileAdaptiveShellView<
     @State private var activeCompactSheet: CompactUtilitySheet?
     @State private var pendingActionAfterNowPlayingDismiss: PostNowPlayingAction?
 
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var workspace = IPadWorkspacePresentation()
+    @State private var pendingCommand: IPadPaletteCommand?
+    @State private var audioSheet: AudioSheet?
+    @State private var compactSource: IPadSidebarDestination?
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.nowPlayingLibrary) private var injectedLibrary
+    @Environment(\.mobileStudio) private var studio
+    @EnvironmentObject private var sceneLibrary: MobileLibraryStore
+
+    // StudioSceneModifier installs the library alongside its configured controller.
+    // A standalone shell can supply only the optional key, or neither dependency.
+    private var library: MobileLibraryStore? {
+        if let injectedLibrary { return injectedLibrary }
+        guard let playback, studio.playback === playback else { return nil }
+        return sceneLibrary
+    }
+
+    private enum AudioSheet: String, Identifiable {
+        case sound, signal
+        var id: String { rawValue }
+    }
+
     @Environment(\.openWindow) private var openWindow
 
     private enum PostNowPlayingAction {
+        case palette
+        case command(IPadPaletteCommand)
         case openCompactSettings
         case importFromFiles
     }
@@ -150,8 +170,19 @@ public struct MobileAdaptiveShellView<
     }
 
     public var body: some View {
-        Group {
-            if horizontalSizeClass == .regular {
+        GeometryReader { proxy in
+            let metrics = MobileLayoutMetrics(size: proxy.size)
+            let tier: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
+            shell(tier: tier)
+                .environment(workspace)
+                .environment(\.nowPlayingLibrary, library)
+        }
+    }
+
+    private func shell(tier: MobileLayoutTier) -> some View {
+        @Bindable var presentation = workspace
+        return Group {
+            if tier != .compact {
                 IPadWorkspaceView(
                     selection: $sidebarDestination,
                     detailPath: $iPadDetailPath,
@@ -185,14 +216,41 @@ public struct MobileAdaptiveShellView<
         }
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .environment(\.openMobileImportHub, {
-            if horizontalSizeClass == .regular {
+            if tier != .compact {
                 iPadDetailPath = NavigationPath()
                 sidebarDestination = .importMusic
             } else {
                 activeCompactSheet = .importMusic
             }
         })
-        .mobileKeyboardActions(keyboardCommandActions)
+        .mobileKeyboardActions(keyboardCommandActions(tier: tier))
+        .sheet(isPresented: $presentation.paletteVisible, onDismiss: {
+            // The next sheet or full-screen player can only present after the palette has left.
+            guard let command = pendingCommand else { return }
+            pendingCommand = nil
+            execute(command, tier: tier)
+        }) {
+            IPadCommandPaletteSheet(state: nowPlayingState) { command in
+                pendingCommand = command
+                workspace.paletteVisible = false
+            }
+            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+        .sheet(item: $audioSheet) { sheet in
+            if let playback {
+                switch sheet {
+                case .signal: SignalPathSheet(controller: playback).mobileSheetTheme()
+                case .sound: PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
+                }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { tier == .compact && workspace.floatingInspector },
+            set: { if tier == .compact { workspace.floatingInspector = $0 } }
+        )) {
+            IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
+                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
             onDismiss: {
@@ -200,6 +258,10 @@ public struct MobileAdaptiveShellView<
                 if let pending = pendingActionAfterNowPlayingDismiss {
                     pendingActionAfterNowPlayingDismiss = nil
                     switch pending {
+                    case .palette:
+                        workspace.paletteVisible = true
+                    case .command(let command):
+                        execute(command, tier: tier)
                     case .openCompactSettings:
                         activeCompactSheet = .settings
                     case .importFromFiles:
@@ -209,7 +271,7 @@ public struct MobileAdaptiveShellView<
             }
         ) {
             Group {
-                if horizontalSizeClass == .regular {
+                if tier != .compact {
                     iPadNowPlayingContent($nowPlayingPanel)
                 } else {
                     compactNowPlayingContent($compactPanel)
@@ -217,28 +279,35 @@ public struct MobileAdaptiveShellView<
             }
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
-        .onChange(of: horizontalSizeClass) { oldSize, newSize in
-            if oldSize == .regular && newSize == .compact {
+        .onChange(of: tier) { old, next in
+            if next == .compact {
+                workspace.drawerVisible = false
+                selectedTab = sidebarDestination.correspondingRootTab
                 switch sidebarDestination {
-                case .settings:
-                    activeCompactSheet = .settings
-                case .macSync:
-                    activeCompactSheet = .macSync
-                case .importMusic:
-                    activeCompactSheet = .importMusic
+                case .settings: activeCompactSheet = .settings
+                case .macSync: activeCompactSheet = .macSync
+                case .importMusic: activeCompactSheet = .importMusic
+                case .home, .search: break
                 default:
-                    break
+                    if iPadDetailPath.isEmpty {
+                        pushCompactSource(sidebarDestination)
+                    } else {
+                        compactSource = nil
+                        compactLibraryPath = iPadDetailPath
+                    }
                 }
-            } else if oldSize == .compact && newSize == .regular, let sheet = activeCompactSheet {
-                activeCompactSheet = nil
-                iPadDetailPath = NavigationPath()
-                switch sheet {
-                case .settings:
-                    sidebarDestination = .settings
-                case .macSync:
-                    sidebarDestination = .macSync
-                case .importMusic:
-                    sidebarDestination = .importMusic
+            } else if old == .compact {
+                if let sheet = activeCompactSheet {
+                    activeCompactSheet = nil
+                    switch sheet {
+                    case .settings: sidebarDestination = .settings
+                    case .macSync: sidebarDestination = .macSync
+                    case .importMusic: sidebarDestination = .importMusic
+                    }
+                }
+                if next == .workstation && workspace.floatingInspector {
+                    workspace.inspectorVisible = true
+                    workspace.floatingInspector = false
                 }
             }
         }
@@ -252,12 +321,13 @@ public struct MobileAdaptiveShellView<
             }
         }
         .onChange(of: selectedTab) { _, tab in
-            guard horizontalSizeClass == .compact else { return }
+            guard tier == .compact, tab != sidebarDestination.correspondingRootTab else { return }
+            iPadDetailPath = NavigationPath()
             switch tab {
             case .home:
                 sidebarDestination = .home
             case .library:
-                sidebarDestination = .library(lastLibraryCategory)
+                sidebarDestination = compactSource ?? .library(lastLibraryCategory)
             case .search:
                 sidebarDestination = .search
             }
@@ -272,7 +342,74 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    private func pushCompactSource(_ destination: IPadSidebarDestination) {
+        compactSource = destination
+        compactLibraryPath = NavigationPath([destination])
+    }
+
+    private func navigate(_ destination: IPadSidebarDestination, tier: MobileLayoutTier) {
+        workspace.drawerVisible = false
+        workspace.floatingInspector = false
+        isPresentingNowPlaying = false
+        iPadDetailPath = NavigationPath()
+        activeCompactSheet = nil
+        sidebarDestination = destination
+        selectedTab = destination.correspondingRootTab
+        if destination == .search { onFocusSearch() }
+        guard tier == .compact else { return }
+        switch destination {
+        case .settings: activeCompactSheet = .settings
+        case .macSync: activeCompactSheet = .macSync
+        case .importMusic: activeCompactSheet = .importMusic
+        case .home, .search: break
+        default: pushCompactSource(destination)
+        }
+    }
+
+    private func execute(_ command: IPadPaletteCommand, tier: MobileLayoutTier) {
+        switch command {
+        case .navigate(let destination): navigate(destination, tier: tier)
+        case .togglePlayback: nowPlayingActions.onTogglePlayPause()
+        case .next: nowPlayingActions.onNextTrack()
+        case .previous: nowPlayingActions.onPreviousTrack()
+        case .love:
+            if let track = nowPlayingState.currentTrack { nowPlayingActions.onToggleLove(track) }
+        case .shuffle: nowPlayingActions.onToggleShuffle()
+        case .repeatMode: nowPlayingActions.onCycleRepeatMode()
+        case .inspector, .audioLab, .signalPath:
+            if isPresentingNowPlaying {
+                pendingActionAfterNowPlayingDismiss = .command(command)
+                isPresentingNowPlaying = false
+            } else if command == .inspector {
+                workspace.toggleInspector(persistent: tier == .workstation)
+            } else if playback != nil {
+                audioSheet = command == .audioLab ? .sound : .signal
+            } else if command == .audioLab {
+                nowPlayingActions.onOpenEQ()
+            }
+        case .nowPlaying: isPresentingNowPlaying = true
+        case .newWindow: openWindow(id: MobileWindowID.main)
+        case .playerWindow: openWindow(id: MobileWindowID.nowPlaying)
+        case .session(let id):
+            if let playback {
+                Task { await playback.switchToSavedQueue(id, preservePauseState: true) }
+            } else {
+                nowPlayingActions.onSwitchSavedQueue(id)
+            }
+        case .song(let id):
+            if let library, let track = library.track(by: id) { library.play(tracks: [track]) }
+        case .album(let id):
+            navigate(.library(.albums), tier: tier)
+            let route = IPadAlbumRoute(id: id)
+            iPadDetailPath.append(route)
+            if tier == .compact { compactLibraryPath.append(route) }
+        }
+    }
+
     private func handleDeepLink(_ destination: MobileDeepLinkDestination) {
+        workspace.floatingInspector = false
+        workspace.drawerVisible = false
+        if destination != .nowPlaying { compactSource = nil }
         switch destination {
         case .nowPlaying:
             activeCompactSheet = nil
@@ -349,6 +486,16 @@ public struct MobileAdaptiveShellView<
                 }
             }
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+        .onChange(of: compactLibraryPath.count) { old, count in
+            guard selectedTab == .library, count < old else { return }
+            if count == 0 {
+                compactSource = nil
+                sidebarDestination = .library(lastLibraryCategory)
+                iPadDetailPath = NavigationPath()
+            } else if compactSource != nil && count == 1 {
+                iPadDetailPath = NavigationPath()
+            }
         }
         .onChange(of: activeCompactSheet) { _, newSheet in
             onCompactSheetVisibilityChanged?(newSheet != nil)
@@ -479,6 +626,12 @@ public struct MobileAdaptiveShellView<
                     }
                 }
                 .id(isLibraryEmpty)
+                .navigationDestination(for: IPadSidebarDestination.self) { source in
+                    compactSourceView(source)
+                }
+                .navigationDestination(for: IPadAlbumRoute.self) { route in
+                    if let library { AlbumDetailView(albumID: route.id, store: library) }
+                }
                 .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
                     deepLinkDestinationContent(destination)
                 }
@@ -486,6 +639,20 @@ public struct MobileAdaptiveShellView<
                     compactUtilityToolbar
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func compactSourceView(_ source: IPadSidebarDestination) -> some View {
+        switch source {
+        case .library(let category): libraryCategoryContent(category)
+        case .playlist(let id): playlistDetailContent(id)
+        case .smartPlaylist(let id): smartPlaylistDetailContent(id)
+        case .openSubsonic: MobileOpenSubsonicView()
+        case .radio: MobileInternetRadioView()
+        case .listeningJournal:
+            if let library { MobileListeningJournalView(store: library) }
+        default: compactLibraryContent()
         }
     }
 
@@ -558,7 +725,7 @@ public struct MobileAdaptiveShellView<
 
     // MARK: - Keyboard Shortcuts Wiring
 
-    private var keyboardCommandActions: MobileKeyboardCommandActions {
+    private func keyboardCommandActions(tier: MobileLayoutTier) -> MobileKeyboardCommandActions {
         MobileKeyboardCommandActions(
             isPlaying: nowPlayingState.isPlaying,
             canNavigateTracks: nowPlayingState.currentTrack != nil,
@@ -587,31 +754,32 @@ public struct MobileAdaptiveShellView<
                     nowPlayingActions.onSeek(target)
                 }
             },
-            onSelectHome: {
-                isPresentingNowPlaying = false
-                selectedTab = .home
-                iPadDetailPath = NavigationPath()
-                sidebarDestination = .home
-            },
+            onSelectHome: { navigate(.home, tier: tier) },
             onSelectLibrary: {
-                isPresentingNowPlaying = false
-                selectedTab = .library
-                iPadDetailPath = NavigationPath()
-                sidebarDestination = .library(lastLibraryCategory)
+                navigate(.library(lastLibraryCategory), tier: tier)
+                if tier == .compact {
+                    compactSource = nil
+                    compactLibraryPath = NavigationPath()
+                }
             },
-            onSelectSearch: {
-                isPresentingNowPlaying = false
-                selectedTab = .search
-                iPadDetailPath = NavigationPath()
-                sidebarDestination = .search
+            onSelectSearch: { navigate(.search, tier: tier) },
+            onSelectOpenSubsonic: { navigate(.openSubsonic, tier: tier) },
+            onSelectRadio: { navigate(.radio, tier: tier) },
+            onSelectJournal: { navigate(.listeningJournal, tier: tier) },
+            onFocusSearch: { navigate(.search, tier: tier) },
+            onOpenCommandPalette: {
+                if isPresentingNowPlaying {
+                    pendingActionAfterNowPlayingDismiss = .palette
+                    isPresentingNowPlaying = false
+                } else {
+                    workspace.paletteVisible.toggle()
+                }
             },
-            onFocusSearch: {
-                isPresentingNowPlaying = false
-                selectedTab = .search
-                iPadDetailPath = NavigationPath()
-                sidebarDestination = .search
-                onFocusSearch()
-            },
+            onToggleInspector: { execute(.inspector, tier: tier) },
+            onOpenAudioLab: { execute(.audioLab, tier: tier) },
+            onToggleLove: { execute(.love, tier: tier) },
+            onToggleShuffle: { execute(.shuffle, tier: tier) },
+            onCycleRepeat: { execute(.repeatMode, tier: tier) },
             onOpenNewWindow: {
                 openWindow(id: MobileWindowID.main)
             },
@@ -619,7 +787,7 @@ public struct MobileAdaptiveShellView<
                 openWindow(id: MobileWindowID.nowPlaying)
             },
             onToggleLyrics: {
-                if horizontalSizeClass != .regular {
+                if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .lyrics ? nil : .lyrics
                     isPresentingNowPlaying = true
                 } else if isPresentingNowPlaying && nowPlayingPanel == .lyrics {
@@ -630,7 +798,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onToggleQueue: {
-                if horizontalSizeClass != .regular {
+                if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
                     isPresentingNowPlaying = true
                 } else if isPresentingNowPlaying && nowPlayingPanel == .upNext {
@@ -641,7 +809,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onOpenSettings: {
-                if horizontalSizeClass == .regular {
+                if tier != .compact {
                     isPresentingNowPlaying = false
                     iPadDetailPath = NavigationPath()
                     sidebarDestination = .settings

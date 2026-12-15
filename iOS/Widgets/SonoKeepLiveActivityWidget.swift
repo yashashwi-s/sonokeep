@@ -15,13 +15,11 @@ struct SonoKeepPlaybackLiveActivity: Widget {
             let accent = WidgetNowPlayingSnapshot.resolveAccentColor(rawValue: context.state.accentRawValue)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: context.state.isPlaying ? "waveform" : "pause.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(accent)
+                    artwork(context.state, size: 34, accent: accent)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if !context.state.formatBadge.isEmpty {
+                    if !context.state.hideTrackTitleOnLockScreen, !context.state.formatBadge.isEmpty {
                         Text(context.state.formatBadge)
                             .font(.caption2.monospacedDigit().weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -31,43 +29,19 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
-                        Text(context.state.trackTitle)
+                        Text(context.state.displayTitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text(context.state.artistName)
+                        Text(context.state.displayArtist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        ProgressView(value: context.state.progress)
-                            .tint(accent)
-                        HStack(spacing: 28) {
-                            Button(intent: PreviousTrackWidgetIntent()) {
-                                Image(systemName: "backward.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button(intent: TogglePlaybackWidgetIntent()) {
-                                Image(systemName: context.state.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(accent)
-                            }
-                            .buttonStyle(.plain)
-
-                            Button(intent: NextTrackWidgetIntent()) {
-                                Image(systemName: "forward.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .foregroundStyle(.white)
-                    }
-                    .padding(.horizontal, 8)
+                    playbackControls(context.state, accent: accent)
+                        .padding(.horizontal, 8)
                 }
             } compactLeading: {
                 Image(systemName: context.state.isPlaying ? "waveform" : "music.note")
@@ -90,18 +64,14 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         let accent = WidgetNowPlayingSnapshot.resolveAccentColor(rawValue: state.accentRawValue)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: state.isPlaying ? "waveform" : "music.note")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(accent.opacity(0.18)))
+                artwork(state, size: 44, accent: accent)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.trackTitle)
+                    Text(state.displayTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text(state.albumName.isEmpty ? state.artistName : "\(state.artistName) · \(state.albumName)")
+                    Text(state.displaySubtitle)
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
@@ -109,7 +79,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
 
                 Spacer(minLength: 6)
 
-                if !state.formatBadge.isEmpty {
+                if !state.hideTrackTitleOnLockScreen, !state.formatBadge.isEmpty {
                     Text(state.formatBadge)
                         .font(.caption2.monospacedDigit().weight(.semibold))
                         .foregroundStyle(.white.opacity(0.82))
@@ -120,35 +90,74 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                 }
             }
 
-            HStack(spacing: 12) {
-                ProgressView(value: state.progress)
-                    .tint(accent)
-
-                HStack(spacing: 14) {
-                    Button(intent: PreviousTrackWidgetIntent()) {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(intent: TogglePlaybackWidgetIntent()) {
-                        Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(accent)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(intent: NextTrackWidgetIntent()) {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .foregroundStyle(.white)
-            }
+            playbackControls(state, accent: accent)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
+        .widgetURL(URL(string: "sonokeep://now-playing"))
+    }
+
+    private func artwork(_ state: SonoKeepPlaybackAttributes.ContentState, size: CGFloat, accent: Color) -> some View {
+        Group {
+            if !state.hideTrackTitleOnLockScreen,
+               let image = WidgetArtworkLoader.loadThumbnail(from: state.artworkFilePath, maxPixelSize: 96) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "waveform")
+                    .font(.headline)
+                    .foregroundStyle(accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(accent.opacity(0.18))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+    }
+
+    private func playbackControls(_ state: SonoKeepPlaybackAttributes.ContentState, accent: Color) -> some View {
+        VStack(spacing: 4) {
+            Group {
+                if let interval = state.liveTimerInterval {
+                    ProgressView(timerInterval: interval, countsDown: false) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                } else {
+                    ProgressView(value: state.progress)
+                }
+            }
+            .progressViewStyle(.linear)
+            .tint(accent)
+            .accessibilityLabel("Track progress")
+
+            HStack(spacing: 8) {
+                Button(intent: PreviousTrackWidgetIntent()) { controlIcon("backward.fill") }
+                    .accessibilityLabel("Previous Song")
+                Button(intent: TogglePlaybackWidgetIntent()) {
+                    controlIcon(state.isPlaying ? "pause.fill" : "play.fill")
+                        .background(.white.opacity(0.16), in: Capsule())
+                }
+                .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
+                Button(intent: NextTrackWidgetIntent()) { controlIcon("forward.fill") }
+                    .accessibilityLabel("Next Song")
+                Button(intent: LoveCurrentTrackWidgetIntent()) {
+                    controlIcon(state.isLoved ? "heart.fill" : "heart")
+                        .foregroundStyle(state.isLoved ? Color.pink : .white)
+                }
+                .accessibilityLabel(state.isLoved ? "Remove from Loved" : "Love Song")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+        }
+    }
+
+    private func controlIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .semibold))
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
 #endif

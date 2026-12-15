@@ -4,8 +4,11 @@ import SonoKeepCore
 import UIKit
 
 /// CarPlay scene delegate wired via `CPTemplateApplicationScene` in `Info.plist`.
-/// Hosts a 4-tab `CPTabBarTemplate` (Library, Playlists, Queue, Search) working completely offline
-/// from `MobileAppGroup.databaseURL` and routing playback through `MobileIntentRouter`.
+/// Hosts a 4-tab `CPTabBarTemplate` (Library with Continue Listening, Playlists, Queue, Search) working
+/// completely offline from `MobileAppGroup.databaseURL` and routing playback through `MobileIntentRouter`.
+///
+/// Distribution note (H2): Shipping CarPlay on the App Store requires Apple's approved
+/// `com.apple.developer.carplay-audio` entitlement enabled on the App Store provisioning profile.
 @MainActor
 public final class CarPlaySceneDelegate: UIResponder,
     CPTemplateApplicationSceneDelegate,
@@ -22,6 +25,7 @@ public final class CarPlaySceneDelegate: UIResponder,
     private var playlistsTab: CPListTemplate?
     private var queueTab: CPListTemplate?
     private var searchTab: CPSearchTemplate?
+    private weak var activeUpNextTemplate: CPListTemplate?
 
     private var cachedSearchIndex: FuzzyLibrarySearchIndex?
     private var lastSearchQuery: String = ""
@@ -102,6 +106,7 @@ public final class CarPlaySceneDelegate: UIResponder,
         self.playlistsTab = nil
         self.queueTab = nil
         self.searchTab = nil
+        self.activeUpNextTemplate = nil
         self.cachedSearchIndex = nil
         self.lastSearchResults = nil
     }
@@ -112,7 +117,20 @@ public final class CarPlaySceneDelegate: UIResponder,
         _ tabBarTemplate: CPTabBarTemplate,
         didSelect selectedTemplate: CPTemplate
     ) {
-        if selectedTemplate === playlistsTab, let playlistsTab {
+        if selectedTemplate === libraryTab, let libraryTab {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.templateBuilder.refreshLibraryTab(
+                    libraryTab,
+                    onPushTemplate: { [weak self] template in
+                        self?.pushTemplate(template)
+                    },
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+        } else if selectedTemplate === playlistsTab, let playlistsTab {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 await self.templateBuilder.refreshPlaylistsTab(
@@ -237,6 +255,7 @@ public final class CarPlaySceneDelegate: UIResponder,
             let template = await self.templateBuilder.buildUpNextTemplate { [weak self] in
                 self?.presentNowPlaying()
             }
+            self.activeUpNextTemplate = template
             self.pushTemplate(template)
         }
     }
@@ -297,13 +316,65 @@ public final class CarPlaySceneDelegate: UIResponder,
         nowPlaying.isUpNextButtonEnabled = true
         nowPlaying.upNextTitle = "Up Next"
         nowPlaying.isAlbumArtistButtonEnabled = true
+        updateNowPlayingButtons()
         nowPlaying.add(self)
+    }
+
+    private func updateNowPlayingButtons() {
+        let snapshot = router.currentQueueSnapshot()
+        let nowPlaying = CPNowPlayingTemplate.shared
+
+        var buttons: [CPNowPlayingButton] = []
+        if let heartImage = UIImage(systemName: snapshot.isLoved ? "heart.fill" : "heart") {
+            let loveButton = CPNowPlayingImageButton(image: heartImage) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    _ = await self.router.toggleLoveCurrentTrack()
+                    self.updateNowPlayingButtons()
+                }
+            }
+            loveButton.isSelected = snapshot.isLoved
+            buttons.append(loveButton)
+        }
+
+        let shuffleButton = CPNowPlayingShuffleButton { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.router.toggleShuffle()
+                self.updateNowPlayingButtons()
+            }
+        }
+        shuffleButton.isSelected = snapshot.isShuffleEnabled
+        buttons.append(shuffleButton)
+
+        let repeatButton = CPNowPlayingRepeatButton { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.router.cycleRepeatMode()
+                self.updateNowPlayingButtons()
+            }
+        }
+        repeatButton.isSelected = snapshot.repeatMode != .off
+        buttons.append(repeatButton)
+
+        nowPlaying.updateNowPlayingButtons(buttons)
     }
 
     private func refreshDynamicTabs() {
         refreshTask?.cancel()
         refreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            if let libraryTab = self.libraryTab {
+                await self.templateBuilder.refreshLibraryTab(
+                    libraryTab,
+                    onPushTemplate: { [weak self] template in
+                        self?.pushTemplate(template)
+                    },
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
             if let playlistsTab = self.playlistsTab {
                 await self.templateBuilder.refreshPlaylistsTab(
                     playlistsTab,
@@ -323,6 +394,12 @@ public final class CarPlaySceneDelegate: UIResponder,
                     }
                 )
             }
+            if let upNext = self.activeUpNextTemplate {
+                await self.templateBuilder.refreshUpNextTemplate(upNext) { [weak self] in
+                    self?.presentNowPlaying()
+                }
+            }
+            self.updateNowPlayingButtons()
         }
     }
 
@@ -369,13 +446,32 @@ public final class CarPlaySceneDelegate: UIResponder,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                guard let self, let queueTab = self.queueTab else { return }
-                await self.templateBuilder.refreshQueueTab(
-                    queueTab,
-                    onPresentNowPlaying: { [weak self] in
+                guard let self else { return }
+                self.updateNowPlayingButtons()
+                if let libraryTab = self.libraryTab {
+                    await self.templateBuilder.refreshLibraryTab(
+                        libraryTab,
+                        onPushTemplate: { [weak self] template in
+                            self?.pushTemplate(template)
+                        },
+                        onPresentNowPlaying: { [weak self] in
+                            self?.presentNowPlaying()
+                        }
+                    )
+                }
+                if let queueTab = self.queueTab {
+                    await self.templateBuilder.refreshQueueTab(
+                        queueTab,
+                        onPresentNowPlaying: { [weak self] in
+                            self?.presentNowPlaying()
+                        }
+                    )
+                }
+                if let upNext = self.activeUpNextTemplate {
+                    await self.templateBuilder.refreshUpNextTemplate(upNext) { [weak self] in
                         self?.presentNowPlaying()
                     }
-                )
+                }
             }
         }
         notificationTokens = [libraryToken, playbackToken, playbackStateToken]

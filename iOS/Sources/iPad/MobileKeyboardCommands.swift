@@ -112,7 +112,16 @@ public struct MobileKeyboardCommandActions {
     public var onSelectHome: (() -> Void)?
     public var onSelectLibrary: (() -> Void)?
     public var onSelectSearch: (() -> Void)?
+    public var onSelectOpenSubsonic: (() -> Void)?
+    public var onSelectRadio: (() -> Void)?
+    public var onSelectJournal: (() -> Void)?
     public var onFocusSearch: (() -> Void)?
+    public var onOpenCommandPalette: (() -> Void)?
+    public var onToggleInspector: (() -> Void)?
+    public var onOpenAudioLab: (() -> Void)?
+    public var onToggleLove: (() -> Void)?
+    public var onToggleShuffle: (() -> Void)?
+    public var onCycleRepeat: (() -> Void)?
     public var onOpenNewWindow: (() -> Void)?
     public var onOpenNowPlayingWindow: (() -> Void)?
     public var onToggleLyrics: (() -> Void)?
@@ -132,7 +141,16 @@ public struct MobileKeyboardCommandActions {
         onSelectHome: (() -> Void)? = nil,
         onSelectLibrary: (() -> Void)? = nil,
         onSelectSearch: (() -> Void)? = nil,
+        onSelectOpenSubsonic: (() -> Void)? = nil,
+        onSelectRadio: (() -> Void)? = nil,
+        onSelectJournal: (() -> Void)? = nil,
         onFocusSearch: (() -> Void)? = nil,
+        onOpenCommandPalette: (() -> Void)? = nil,
+        onToggleInspector: (() -> Void)? = nil,
+        onOpenAudioLab: (() -> Void)? = nil,
+        onToggleLove: (() -> Void)? = nil,
+        onToggleShuffle: (() -> Void)? = nil,
+        onCycleRepeat: (() -> Void)? = nil,
         onOpenNewWindow: (() -> Void)? = nil,
         onOpenNowPlayingWindow: (() -> Void)? = nil,
         onToggleLyrics: (() -> Void)? = nil,
@@ -151,7 +169,16 @@ public struct MobileKeyboardCommandActions {
         self.onSelectHome = onSelectHome
         self.onSelectLibrary = onSelectLibrary
         self.onSelectSearch = onSelectSearch
+        self.onSelectOpenSubsonic = onSelectOpenSubsonic
+        self.onSelectRadio = onSelectRadio
+        self.onSelectJournal = onSelectJournal
         self.onFocusSearch = onFocusSearch
+        self.onOpenCommandPalette = onOpenCommandPalette
+        self.onToggleInspector = onToggleInspector
+        self.onOpenAudioLab = onOpenAudioLab
+        self.onToggleLove = onToggleLove
+        self.onToggleShuffle = onToggleShuffle
+        self.onCycleRepeat = onCycleRepeat
         self.onOpenNewWindow = onOpenNewWindow
         self.onOpenNowPlayingWindow = onOpenNowPlayingWindow
         self.onToggleLyrics = onToggleLyrics
@@ -285,10 +312,50 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("u", modifiers: .command)
             .disabled(actions?.onToggleQueue == nil)
+
+            Button("Love Current Song") {
+                actions?.onToggleLove?()
+            }
+            .keyboardShortcut("l", modifiers: [.command, .shift])
+            .disabled(actions?.onToggleLove == nil || actions?.canNavigateTracks == false)
+
+            Button("Toggle Shuffle") {
+                actions?.onToggleShuffle?()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+            .disabled(actions?.onToggleShuffle == nil)
+
+            Button("Cycle Repeat Mode") {
+                actions?.onCycleRepeat?()
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
+            .disabled(actions?.onCycleRepeat == nil)
+
+            Divider()
+
+            Button("Open Sound & EQ") {
+                actions?.onOpenAudioLab?()
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(actions?.onOpenAudioLab == nil)
         }
 
         // Navigate menu
         CommandMenu("Navigate") {
+            Button("Command Palette") {
+                actions?.onOpenCommandPalette?()
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            .disabled(actions?.onOpenCommandPalette == nil)
+
+            Button("Toggle Listening Inspector") {
+                actions?.onToggleInspector?()
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
+            .disabled(actions?.onToggleInspector == nil)
+
+            Divider()
+
             Button("Home") {
                 actions?.onSelectHome?()
             }
@@ -306,6 +373,24 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("3", modifiers: .command)
             .disabled(actions?.onSelectSearch == nil)
+
+            Button("OpenSubsonic & Navidrome") {
+                actions?.onSelectOpenSubsonic?()
+            }
+            .keyboardShortcut("4", modifiers: .command)
+            .disabled(actions?.onSelectOpenSubsonic == nil)
+
+            Button("Internet Radio") {
+                actions?.onSelectRadio?()
+            }
+            .keyboardShortcut("5", modifiers: .command)
+            .disabled(actions?.onSelectRadio == nil)
+
+            Button("Listening Journal") {
+                actions?.onSelectJournal?()
+            }
+            .keyboardShortcut("6", modifiers: .command)
+            .disabled(actions?.onSelectJournal == nil)
 
             Divider()
 
