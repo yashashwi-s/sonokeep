@@ -2,7 +2,7 @@ import type { FaqEntry } from "@/lib/seo";
 
 const devices: FaqEntry = {
   question: "Can I get SonoKeep on iPhone or iPad?",
-  answer: "Yes. SonoKeep 1.1 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. Source code is on GitHub now, and Mac, iPhone, and iPad App Store releases are coming soon together.",
+  answer: "Yes. SonoKeep 1.1 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming soon to the App Store, and their source code is on GitHub.",
 };
 
 const browserPlayer: FaqEntry = {

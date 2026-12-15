@@ -230,8 +230,8 @@ export default function PressKitPage() {
                     local-network TLS pairing and incremental delta sync over
                     the open <code>SKS2</code> protocol (up to 512 GB custom
                     limits, lossless or AAC/ALAC transcoding, bidirectional play
-                    counts and edits). Open source on GitHub; App Store releases
-                    coming soon.
+                    counts and edits). Open source on GitHub; iPhone and iPad
+                    App Store releases coming soon.
                   </td>
                 </tr>
                 <tr>

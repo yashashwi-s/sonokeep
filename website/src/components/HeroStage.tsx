@@ -4,6 +4,7 @@ import { preload } from "react-dom";
 import { LaunchFilm } from "./LaunchFilm";
 import { useEffect, useRef, useState } from "react";
 import waveforms from "@/data/waveforms.json";
+import { APP_STORE_URL } from "@/lib/seo";
 
 const tracks = [
   { title: "Solstice", artist: "Alder Vale", id: "solstice", duration: 72 },
@@ -94,13 +95,10 @@ export function HeroStage() {
             <h1 id="hero-title">Your music.<br /><em>Yours to keep<span>.</span></em></h1>
             <p>A free, open-source player for the music you own across Mac, iPhone, and iPad, with direct local Wi-Fi sync and zero cloud accounts.</p>
             <div className="hero-actions">
-              <a className="btn listen-button" href="#listen" onClick={() => {
+              <a className="btn listen-button" href={APP_STORE_URL}>Download on the Mac App Store</a>
+              <a className="browse-link" href="#listen" onClick={() => {
                 if (!playing) togglePlayback();
-              }}>
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2a1 1 0 0 1 1.54-.85l9.5 6a1 1 0 0 1 0 1.7l-9.5 6A1 1 0 0 1 3 14Z"/></svg>
-                {playing ? "Now playing" : "Play a track"}
-              </a>
-              <a className="browse-link" href="#mac">Explore the apps <span aria-hidden="true">↓</span></a>
+              }}>{playing ? "Now playing" : "Play a track"} <span aria-hidden="true">↓</span></a>
             </div>
           </div>
           <LaunchFilm onOpen={() => audio.current?.pause()} />

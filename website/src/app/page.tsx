@@ -4,7 +4,7 @@ import { AppPreview } from "@/components/AppPreview";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { JsonLd } from "@/components/JsonLd";
 import { HOME_FAQS } from "@/data/faqs";
-import { buildJsonLdGraph, buildPageMetadata, GITHUB_URL } from "@/lib/seo";
+import { APP_STORE_URL, buildJsonLdGraph, buildPageMetadata, GITHUB_URL } from "@/lib/seo";
 
 const title = "SonoKeep | Music for Mac, iPhone and iPad";
 export const metadata = buildPageMetadata({
@@ -63,9 +63,10 @@ export default function HomePage() {
         <div className="wrap closing-inner">
           <img className="closing-logo" src="/assets/icon-512.png" alt="" loading="lazy" width="140" height="140" />
           <h2 id="closing-title">Get SonoKeep. <em>Free.</em></h2>
-          <p>Mac, iPhone, iPad, and direct Wi-Fi sync over the open SKS2 protocol are open source on GitHub.<br />App Store releases for Mac, iPhone, and iPad are coming soon together.</p>
+          <p>SonoKeep for Mac is on the Mac App Store now.<br />The iPhone and iPad apps are coming soon. Their source and the open SKS2 sync protocol are on GitHub.</p>
           <div className="closing-actions">
-            <a className="btn discover" href="#listen">Try the web player</a>
+            <a className="btn discover" href={APP_STORE_URL}>Download on the Mac App Store</a>
+            <a className="text-link" href="#listen">Try the web player</a>
             <a className="text-link" href={GITHUB_URL + "#building--testing"}>Build from source</a>
             <Link className="text-link" href="/changelog">Release notes</Link>
           </div>

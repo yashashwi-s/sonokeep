@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { COMPARE_ROWS, RIVALS, MATCHUPS, VENDOR_SOURCES, comparisonPath } from "@/data/compare";
 import { DECISIONS } from "@/data/decisions";
 import { FEATURES } from "@/data/features";
-import { AUTHOR_NAME, AUTHOR_URL, GITHUB_URL, SITE_URL, buildJsonLdGraph, buildPageMetadata } from "@/lib/seo";
+import { APP_STORE_URL, AUTHOR_NAME, AUTHOR_URL, GITHUB_URL, SITE_URL, buildJsonLdGraph, buildPageMetadata } from "@/lib/seo";
 import "../compare.css";
 import "./decision.css";
 
@@ -99,8 +99,9 @@ export default async function Comparison(props: Props) {
       <footer className="wrap decision-sources">
         <h2>About this comparison</h2>
         <p>By <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>, developer of SonoKeep. Updated <time dateTime={updated}>December 13, 2026</time>.</p>
-        <p>Based on the published documentation below. SonoKeep 1.1 is free to build from source for Mac. Its iPhone and iPad apps and Wi-Fi pairing are in preview.</p>
+        <p>Based on the published documentation below. SonoKeep for Mac is free on the Mac App Store. Its iPhone and iPad apps and Wi-Fi pairing are in preview.</p>
         <div className="source-links">
+          <a href={APP_STORE_URL}>SonoKeep on the Mac App Store</a>
           <a href={GITHUB_URL}>SonoKeep on GitHub</a>
           <a href={source.href}>{source.label}</a>
           {source.secondary && <a href={source.secondary.href}>{source.secondary.label}</a>}

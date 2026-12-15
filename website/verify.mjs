@@ -348,7 +348,8 @@ for (const page of HTML_PAGES) {
   const software = parsedLd["@graph"].find((n) => n["@type"] === "SoftwareApplication");
   assert.equal(software.operatingSystem, "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
   assert.equal(software.offers.price, "0", `Missing free offer in ${page.file}`);
-  assert.equal(software.offers.availability, undefined, `Unexpected store availability in ${page.file}`);
+  assert.equal(software.offers.availability, "https://schema.org/InStock", `Missing store availability in ${page.file}`);
+  assert.equal(software.downloadUrl, "https://apps.apple.com/app/sonokeep/id6843581481", `Missing Mac App Store downloadUrl in ${page.file}`);
 
   // 1:1 FAQPage match (questions and answers)
   if (page.hasFaq) {
@@ -393,10 +394,11 @@ for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
   assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);
 }
 for (const text of [
-  "open SKS2 protocol", "App Store releases for Mac, iPhone, and iPad are coming soon", "iOS & iPadOS 17.0+", "$19.99 Studio Pass",
+  "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS & iPadOS 17.0+", "$19.99 Studio Pass",
   "Watch with sound", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
   "20.1 ms", "0.55 ms", "18.8 MiB",
 ]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
+assert.ok(indexHtml.includes('href="https://apps.apple.com/app/sonokeep/id6843581481"'), "Missing Mac App Store link on homepage");
 assert.match(indexHtml, /class="brand-icon"[^>]*sonokeep-icon-128.png/);
 assert.match(indexHtml, /<video\b(?![^>]*\b(?:autoplay|src)=)[^>]*preload="none"/);
 assert.match(indexHtml, /<track[^>]*kind="captions"/);

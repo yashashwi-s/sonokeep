@@ -7,8 +7,9 @@
 - Platforms: macOS 14.0 Sonoma or later (Universal binary: arm64 Apple Silicon and x86_64 Intel), iOS 17.0+, and iPadOS 17.0+.
 - Implementation: Native Swift with zero third-party SwiftPM packages, zero Electron wrappers, and zero external binaries
 - Footprint: 41 MB installed Universal Mac .app bundle (17 MB download)
+- Mac App Store: https://apps.apple.com/app/sonokeep/id6843581481 (free)
 - Pricing: Free on Mac, iPhone, and iPad. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi/DAP sync feature is free, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional $19.99 one-time Universal Purchase Studio Pass (cosmetics only, Apple Family Sharing) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons across Mac, iPhone, and iPad, synced over local Wi-Fi. Portable and Folder Sync included for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
-- iPhone, iPad & SKS2 Direct Wi-Fi Sync: Native iOS/iPadOS 17.0+ apps with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, PIN-protected browser Wi-Fi transfer, CarPlay, Home Screen widgets, and an adaptive iPad split layout. Direct Wi-Fi Sync uses the open SKS2 TLS protocol (`docs/SKS2_PROTOCOL.md`) with up to 512 GB custom storage limits, lossless or AAC/ALAC transcoding, and bidirectional play counts, ratings, edits, and Studio customisations. Open source on GitHub; Mac, iPhone, and iPad App Store releases are coming soon together.
+- iPhone, iPad & SKS2 Direct Wi-Fi Sync: Native iOS/iPadOS 17.0+ apps with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, PIN-protected browser Wi-Fi transfer, CarPlay, Home Screen widgets, and an adaptive iPad split layout. Direct Wi-Fi Sync uses the open SKS2 TLS protocol (`docs/SKS2_PROTOCOL.md`) with up to 512 GB custom storage limits, lossless or AAC/ALAC transcoding, and bidirectional play counts, ratings, edits, and Studio customisations. Open source on GitHub; iPhone and iPad App Store releases are coming soon.
 - License: Open source under Apache-2.0 (https://github.com/yashashwi-s/sonokeep)
 - Version: 1.1.0 (December 2026)
 
@@ -100,5 +101,6 @@
 
 - Author: Yashashwi Singhania (https://yashashwi.me)
 - Contact: yashashwisinghania@gmail.com
+- Mac App Store: https://apps.apple.com/app/sonokeep/id6843581481
 - Source Code: https://github.com/yashashwi-s/sonokeep
 - Also by Yashashwi: Arras (https://tryarras.tech), Brimdrop (https://brimdrop.vercel.app)

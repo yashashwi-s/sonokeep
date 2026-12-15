@@ -6,6 +6,7 @@ export const AUTHOR_URL = "https://yashashwi.me";
 export const GITHUB_URL = "https://github.com/yashashwi-s/sonokeep";
 export const SUPPORT_EMAIL = "yashashwisinghania@gmail.com";
 export const APP_STORE_ID = "6843581481";
+export const APP_STORE_URL = `https://apps.apple.com/app/sonokeep/id${APP_STORE_ID}`;
 
 export interface PageMetaInput {
   title: string;
@@ -140,10 +141,14 @@ export function buildJsonLdGraph({
     applicationCategory: "MultimediaApplication",
     operatingSystem: "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later",
     author: { "@id": `${SITE_URL}/#author` },
+    downloadUrl: APP_STORE_URL,
+    installUrl: APP_STORE_URL,
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
+      url: APP_STORE_URL,
+      availability: "https://schema.org/InStock",
     },
   };
 

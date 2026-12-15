@@ -114,9 +114,9 @@ export default function MusicBeeAlternativesGuidePage() {
               </li>
               <li>
                 <strong>Honest trade-offs:</strong> Local library only (no
-                Qobuz/Tidal streaming). App Store releases for Mac, iPhone, and
-                iPad (iOS/iPadOS 17.0+ with SKS2 Wi-Fi sync) are coming soon
-                while full source is on GitHub; Android companion is coming
+                Qobuz/Tidal streaming). SonoKeep for Mac is on the Mac App Store;
+                the iPhone and iPad apps (iOS/iPadOS 17.0+ with SKS2 Wi-Fi sync)
+                are coming soon while full source is on GitHub; Android companion is coming
                 soon. Mac Portable Sync supports DAP, SD, USB, car, and Rockbox
                 devices.
               </li>
