@@ -243,14 +243,26 @@ public final class MacIPhoneSyncController: ObservableObject {
                 await MainActor.run {
                     guard let state = weakState.value,
                           state.activeLibraryGeneration == boundLibraryGeneration,
-                          !state.isSwitchingLibrary,
-                          let updatedAt = state.preferences.studioAppearanceUpdatedAt else {
+                          !state.isSwitchingLibrary else {
+                        return nil
+                    }
+                    let profiles = state.preferences.syncedStudioProfiles
+                    let tombstones = state.preferences.deletedSyncedStudioProfileTombstones
+                    let resolvedUpdatedAt = state.preferences.studioAppearanceUpdatedAt
+                        ?? profiles.map(\.updatedAt).max()
+                        ?? tombstones.values.max()
+                    guard let updatedAt = resolvedUpdatedAt else {
                         return nil
                     }
                     return SyncedStudioCustomisation(
                         appearance: state.preferences.effectiveStudioAppearance,
                         updatedAt: updatedAt,
-                        originDeviceID: "mac"
+                        originDeviceID: "mac",
+                        activeProfileID: state.preferences.activeSyncedStudioProfileID,
+                        profiles: profiles.isEmpty ? nil : profiles,
+                        deletedProfileTombstones: tombstones.isEmpty ? nil : tombstones,
+                        artworkFrame: state.preferences.syncedStudioArtworkFrame,
+                        widgetSkin: state.preferences.syncedStudioWidgetSkin
                     )
                 }
             },

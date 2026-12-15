@@ -1112,4 +1112,129 @@ final class MobileSyncClientTests: XCTestCase {
         let unwrapped = try XCTUnwrap(autoSyncedTrack)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: unwrapped.filePath)), fixture.data)
     }
+
+    @MainActor
+    func testWaveM5StudioProfileSyncPreservesLocalOLEDAccessibilityAndCosmeticsBoundaries() throws {
+        // Verify free accessibility controls and local preview drafts stay isolated from paid cosmetics
+        let coordinator = MobileAppearanceCoordinator()
+        coordinator.edit {
+            $0.oledPureBlackAccessibility = true
+            $0.playerSkin = .oledPureBlack
+            $0.widgetSkin = .highContrastOLED
+            $0.artworkFrame = .clean
+        }
+        // Free settings commit immediately with zero preview paywall
+        XCTAssertNil(coordinator.preview)
+        XCTAssertTrue(coordinator.saved.oledPureBlackAccessibility)
+        XCTAssertEqual(coordinator.saved.playerSkin, .oledPureBlack)
+        XCTAssertEqual(coordinator.saved.widgetSkin, .highContrastOLED)
+
+        let savedProfile = coordinator.saveCurrentAsProfile(named: "Night Bus", originDeviceID: "iphone-m5")
+        XCTAssertEqual(coordinator.saved.savedProfiles.count, 1)
+        XCTAssertEqual(coordinator.saved.activeProfileID, savedProfile.id)
+
+        // Selecting a Studio Pass skin while unentitled enters reversible preview without touching saved free settings
+        coordinator.edit {
+            $0.playerSkin = .vinylTurntable
+            $0.artworkFrame = .sleeve
+        }
+        XCTAssertNotNil(coordinator.preview)
+        XCTAssertTrue(coordinator.isLockedPreview)
+        XCTAssertFalse(coordinator.hasFreeChanges, "Pure paid preview must not report spurious free changes when an active profile is set")
+        XCTAssertEqual(coordinator.saved.playerSkin, .oledPureBlack)
+        XCTAssertTrue(coordinator.saved.oledPureBlackAccessibility)
+
+        coordinator.revert()
+        XCTAssertNil(coordinator.preview)
+        XCTAssertEqual(coordinator.value.playerSkin, .oledPureBlack)
+        XCTAssertTrue(coordinator.value.oledPureBlackAccessibility)
+
+        // Cross-device profile merge keeps both local and remote profiles
+        let remoteProfile = StudioProfileDocument(
+            name: "Mac Daylight",
+            sharedAppearance: StudioAppearancePreferences(skin: .paper, scheme: .light, accentSource: .preset(.vermilion)),
+            artworkFrame: .floatingPrint,
+            widgetSkin: .editorialCard,
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .daylightPaper),
+            updatedAt: savedProfile.updatedAt.addingTimeInterval(60),
+            originDeviceID: "mac-m5"
+        )
+        let merged = StudioProfileDocument.mergeProfiles(local: coordinator.saved.savedProfiles, incoming: [remoteProfile])
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged.first?.name, "Mac Daylight")
+
+        // Dormant premium skins survive entitlement loss while still letting the user switch to free OLED Pure Black!
+        var dormant = MobileStudioSettings()
+        dormant.playerSkin = .vinylTurntable
+        dormant.widgetSkin = .vinylSleeve
+        let lostEntitlement = MobileAppearanceCoordinator(dormant)
+        XCTAssertEqual(lostEntitlement.value.playerSkin, .editorial)
+        XCTAssertEqual(lostEntitlement.value.widgetSkin, .standard)
+
+        lostEntitlement.edit {
+            $0.playerSkin = .oledPureBlack
+            $0.widgetSkin = .highContrastOLED
+        }
+        XCTAssertNil(lostEntitlement.preview)
+        XCTAssertEqual(lostEntitlement.value.playerSkin, .oledPureBlack)
+        XCTAssertEqual(lostEntitlement.value.widgetSkin, .highContrastOLED)
+        XCTAssertEqual(lostEntitlement.saved.playerSkin, .vinylTurntable, "Dormant Studio Pass player skin must survive entitlement loss")
+        XCTAssertEqual(lostEntitlement.saved.widgetSkin, .vinylSleeve, "Dormant Studio Pass widget skin must survive entitlement loss")
+        lostEntitlement.reconcile(true)
+        XCTAssertEqual(lostEntitlement.value.playerSkin, .vinylTurntable, "Restoring Studio Pass restores dormant player skin")
+        XCTAssertEqual(lostEntitlement.value.widgetSkin, .vinylSleeve, "Restoring Studio Pass restores dormant widget skin")
+
+        // Deleting a profile records a tombstone so incoming stale remote sync never resurrects it
+        coordinator.deleteProfile(savedProfile.id)
+        XCTAssertTrue(coordinator.saved.savedProfiles.isEmpty)
+        XCTAssertNil(coordinator.saved.activeProfileID)
+        XCTAssertNotNil(coordinator.saved.deletedProfileTombstones[savedProfile.id])
+        let afterStaleSync = StudioProfileDocument.mergeProfiles(
+            local: coordinator.saved.savedProfiles,
+            incoming: [savedProfile, remoteProfile],
+            localTombstones: coordinator.saved.deletedProfileTombstones,
+            incomingTombstones: [:]
+        )
+        XCTAssertEqual(afterStaleSync.profiles.map(\.id), [remoteProfile.id])
+
+        // Round 2 Regression 1: Undo after deleting a profile MUST NOT resurrect the profile or drop its tombstone (entitled & free)
+        let entitledCoord = MobileAppearanceCoordinator()
+        entitledCoord.reconcile(true)
+        entitledCoord.edit { $0.widgetSkin = .standard }
+        let doomedProfile = entitledCoord.saveCurrentAsProfile(named: "Temp Profile", originDeviceID: "iphone-m5")
+        entitledCoord.edit { $0.widgetSkin = .highContrastOLED }
+        // Round 2 Regression 2: Diverging a cosmetic clears activeProfileID so Mac tie-break sync never reverts to stale override!
+        XCTAssertNil(entitledCoord.saved.activeProfileID, "Editing cosmetics after saving a profile must clear activeProfileID")
+        XCTAssertEqual(entitledCoord.saved.widgetSkin, .highContrastOLED)
+
+        entitledCoord.deleteProfile(doomedProfile.id)
+        XCTAssertTrue(entitledCoord.saved.savedProfiles.isEmpty)
+        XCTAssertNotNil(entitledCoord.saved.deletedProfileTombstones[doomedProfile.id])
+
+        entitledCoord.undo()
+        XCTAssertEqual(entitledCoord.saved.widgetSkin, .standard, "Undo must still restore the previous cosmetic value")
+        XCTAssertTrue(entitledCoord.saved.savedProfiles.isEmpty, "Undo must not resurrect deleted profiles")
+        XCTAssertNotNil(entitledCoord.saved.deletedProfileTombstones[doomedProfile.id], "Undo must preserve deletion tombstone")
+        XCTAssertNil(entitledCoord.saved.activeProfileID, "Undo must not re-select a deleted profile")
+
+        // Also verify unentitled undo-after-delete preserves deletion + tombstone, and keepFree preserves activeProfileID on functional-only edits
+        let freeCoord = MobileAppearanceCoordinator()
+        let freeProfile = freeCoord.saveCurrentAsProfile(named: "Free Base", originDeviceID: "iphone-m5")
+        freeCoord.edit {
+            $0.playerSkin = .vinylTurntable
+            $0.meters = true
+        }
+        XCTAssertTrue(freeCoord.hasFreeChanges)
+        freeCoord.keepFree()
+        XCTAssertTrue(freeCoord.saved.meters)
+        XCTAssertEqual(freeCoord.saved.activeProfileID, freeProfile.id, "Keeping only a functional edit must not clear the active profile")
+
+        freeCoord.edit { $0.widgetSkin = .highContrastOLED }
+        XCTAssertNil(freeCoord.saved.activeProfileID)
+        freeCoord.deleteProfile(freeProfile.id)
+        freeCoord.undo()
+        XCTAssertEqual(freeCoord.saved.widgetSkin, .standard)
+        XCTAssertTrue(freeCoord.saved.savedProfiles.isEmpty, "Free-tier undo must not resurrect deleted profiles")
+        XCTAssertNotNil(freeCoord.saved.deletedProfileTombstones[freeProfile.id], "Free-tier undo must preserve deletion tombstone")
+    }
 }

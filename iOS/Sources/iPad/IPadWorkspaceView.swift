@@ -1040,11 +1040,13 @@ struct IPadListeningInspector: View {
                         }
                         .buttonStyle(.plain)
                         .mobileDraggableTrack(track)
+                        .listRowBackground(Color.clear)
                     }
                     .onMove(perform: actions.onMoveQueueItems)
                     .onDelete(perform: actions.onRemoveQueueItems)
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
                 if state.queue.count > 1 {
                     Label("Drag \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)

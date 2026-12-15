@@ -1479,14 +1479,24 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private func loadLocalStudioCustomisation() -> SyncedStudioCustomisation? {
         guard let data = studioDefaults.data(forKey: Self.studioPreferencesDefaultsKey),
-              let decoded = try? JSONDecoder().decode(MobileStudioSettings.self, from: data),
-              let updatedAt = decoded.updatedAt else {
+              let decoded = try? JSONDecoder().decode(MobileStudioSettings.self, from: data) else {
+            return nil
+        }
+        let resolvedUpdatedAt = decoded.updatedAt
+            ?? decoded.savedProfiles.map(\.updatedAt).max()
+            ?? decoded.deletedProfileTombstones.values.max()
+        guard let updatedAt = resolvedUpdatedAt else {
             return nil
         }
         return SyncedStudioCustomisation(
             appearance: decoded.look,
             updatedAt: updatedAt,
-            originDeviceID: localPeerID
+            originDeviceID: localPeerID,
+            activeProfileID: decoded.activeProfileID,
+            profiles: decoded.savedProfiles.isEmpty ? nil : decoded.savedProfiles,
+            deletedProfileTombstones: decoded.deletedProfileTombstones.isEmpty ? nil : decoded.deletedProfileTombstones,
+            artworkFrame: decoded.artworkFrame,
+            widgetSkin: decoded.widgetSkin
         )
     }
 
@@ -1508,21 +1518,106 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             current = MobileStudioSettings()
         }
 
-        guard SyncedStudioCustomisation.shouldApply(
+        // Preserve local accessibility preferences unconditionally across sync.
+        let preservedOLED = current.oledPureBlackAccessibility
+        var didChange = false
+
+        let incomingProfiles = incoming.profiles ?? []
+        let incomingTombstones = incoming.deletedProfileTombstones ?? [:]
+        if !incomingProfiles.isEmpty || !incomingTombstones.isEmpty {
+            let merged = StudioProfileDocument.mergeProfiles(
+                local: current.savedProfiles,
+                incoming: incomingProfiles,
+                localTombstones: current.deletedProfileTombstones,
+                incomingTombstones: incomingTombstones
+            )
+            if merged.profiles != current.savedProfiles
+                || merged.tombstones != current.deletedProfileTombstones {
+                current.savedProfiles = merged.profiles
+                current.deletedProfileTombstones = merged.tombstones
+                didChange = true
+            }
+        }
+        if let existingActive = current.activeProfileID,
+           !current.savedProfiles.contains(where: { $0.id == existingActive }) {
+            current.activeProfileID = nil
+            didChange = true
+        }
+
+        if SyncedStudioCustomisation.shouldApply(
             incoming: incoming,
             localUpdatedAt: current.updatedAt,
             localOriginDeviceID: localPeerID
-        ) else {
-            return
+        ) {
+            current.look = incoming.appearance
+            current.updatedAt = incoming.updatedAt
+            // Apply shared cosmetic defaults FIRST so device-specific overrides win (matching applyProfile).
+            if let frame = incoming.artworkFrame {
+                current.artworkFrame = frame
+            }
+            if let widgetSkin = incoming.widgetSkin {
+                current.widgetSkin = widgetSkin
+                if !widgetSkin.isStudioPass {
+                    current.lastFreeWidgetSkin = widgetSkin
+                }
+            }
+            if let activeProfileID = incoming.activeProfileID,
+               let matched = current.savedProfiles.first(where: { $0.id == activeProfileID }) {
+                current.activeProfileID = activeProfileID
+                #if canImport(UIKit)
+                let isPad = UIDevice.current.userInterfaceIdiom == .pad
+                #else
+                let isPad = false
+                #endif
+                let override = isPad ? matched.iPadOverride : matched.iPhoneOverride
+                if let skin = override?.mobilePlayerSkin {
+                    current.playerSkin = skin
+                    current.listening.mobileStage = skin.mappedLegacyStage
+                    if !skin.isStudioPass {
+                        current.lastFreePlayerSkin = skin
+                    }
+                }
+                if let frame = override?.artworkFrame {
+                    current.artworkFrame = frame
+                }
+                if let widgetSkin = override?.widgetSkin {
+                    current.widgetSkin = widgetSkin
+                    if !widgetSkin.isStudioPass {
+                        current.lastFreeWidgetSkin = widgetSkin
+                    }
+                }
+                if let seekbar = override?.seekbarStyle {
+                    current.timeline = seekbar
+                }
+                if let shelf = override?.shelfStyle {
+                    current.shelf = shelf
+                }
+            } else {
+                current.activeProfileID = nil
+            }
+            didChange = true
         }
 
-        current.look = incoming.appearance
-        current.updatedAt = incoming.updatedAt
+        guard didChange else { return }
+        current.oledPureBlackAccessibility = preservedOLED
+
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         if let encoded = try? encoder.encode(current) {
             studioDefaults.set(encoded, forKey: Self.studioPreferencesDefaultsKey)
         }
+        let groupDefaults = UserDefaults(suiteName: MobileAppGroup.identifier)
+        let isEntitled: Bool = {
+            guard let data = groupDefaults?.data(forKey: "audio.sonokeep.mobile.supporterEntitlement.v1"),
+                  let ent = try? JSONDecoder().decode(SupporterEntitlement.self, from: data) else {
+                return false
+            }
+            return ent.isSupporter
+        }()
+        let effectiveWidgetSkin = isEntitled ? current.widgetSkin : current.free.widgetSkin
+        let freeWidgetFallback = current.lastFreeWidgetSkin.isStudioPass ? .standard : current.lastFreeWidgetSkin
+        groupDefaults?.set(effectiveWidgetSkin.rawValue, forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey)
+        groupDefaults?.set(freeWidgetFallback.rawValue, forKey: WidgetNowPlayingSnapshot.lastFreeWidgetSkinDefaultsKey)
         var meta = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
         meta.lastSyncedStudioAppearanceAt = incoming.updatedAt
         persistedState.peerMetadata[peerID] = meta

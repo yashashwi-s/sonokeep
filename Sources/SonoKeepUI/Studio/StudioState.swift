@@ -1098,24 +1098,64 @@ extension AppState {
     }
 
     /// Applies an incoming SKS2 Studio Customisation update from a paired iPhone or iPad using LWW timestamp rules.
+    /// Independently created cross-device Studio Profiles and deletion tombstones are merged deterministically by ID.
     /// Paid cosmetic fields remain dormant unless this Mac holds a Studio Pass entitlement.
     @discardableResult
     public func applyRemoteStudioCustomisation(_ incoming: SyncedStudioCustomisation) -> Bool {
-        guard SyncedStudioCustomisation.shouldApply(
+        var didMergeProfiles = false
+        let incomingProfiles = incoming.profiles ?? []
+        let incomingTombstones = incoming.deletedProfileTombstones ?? [:]
+        if !incomingProfiles.isEmpty || !incomingTombstones.isEmpty {
+            let merged = StudioProfileDocument.mergeProfiles(
+                local: preferences.syncedStudioProfiles,
+                incoming: incomingProfiles,
+                localTombstones: preferences.deletedSyncedStudioProfileTombstones,
+                incomingTombstones: incomingTombstones
+            )
+            if merged.profiles != preferences.syncedStudioProfiles
+                || merged.tombstones != preferences.deletedSyncedStudioProfileTombstones {
+                preferences.syncedStudioProfiles = merged.profiles
+                preferences.deletedSyncedStudioProfileTombstones = merged.tombstones
+                didMergeProfiles = true
+            }
+        }
+        if let activeID = preferences.activeSyncedStudioProfileID,
+           !preferences.syncedStudioProfiles.contains(where: { $0.id == activeID }) {
+            preferences.activeSyncedStudioProfileID = nil
+            didMergeProfiles = true
+        }
+
+        let shouldApplyAppearance = SyncedStudioCustomisation.shouldApply(
             incoming: incoming,
             localUpdatedAt: preferences.studioAppearanceUpdatedAt,
             localOriginDeviceID: "mac"
-        ) else {
+        )
+        guard shouldApplyAppearance || didMergeProfiles else {
             return false
         }
-        preferences.studioAppearance = incoming.appearance
-        preferences.studioAppearanceUpdatedAt = incoming.updatedAt
-        let effective = incoming.appearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
-        preferences.themePreset = effective.skin.legacyFreeTheme
-        if case .preset(let preset) = effective.accentSource {
-            preferences.accentColor = preset.legacyFreeAccent
-        } else {
-            preferences.accentColor = .system
+
+        if shouldApplyAppearance {
+            preferences.studioAppearance = incoming.appearance
+            preferences.studioAppearanceUpdatedAt = incoming.updatedAt
+            if let profileID = incoming.activeProfileID,
+               preferences.syncedStudioProfiles.contains(where: { $0.id == profileID }) {
+                preferences.activeSyncedStudioProfileID = profileID
+            } else {
+                preferences.activeSyncedStudioProfileID = nil
+            }
+            if let frame = incoming.artworkFrame {
+                preferences.syncedStudioArtworkFrame = frame
+            }
+            if let widgetSkin = incoming.widgetSkin {
+                preferences.syncedStudioWidgetSkin = widgetSkin
+            }
+            let effective = incoming.appearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+            preferences.themePreset = effective.skin.legacyFreeTheme
+            if case .preset(let preset) = effective.accentSource {
+                preferences.accentColor = preset.legacyFreeAccent
+            } else {
+                preferences.accentColor = .system
+            }
         }
         saveStudioPreferences()
         return true

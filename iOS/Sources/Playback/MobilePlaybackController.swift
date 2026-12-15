@@ -2275,6 +2275,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let accentRaw = groupDefaults?.string(forKey: DefaultsKey.activeAccentRawValue)
             ?? userDefaults.string(forKey: DefaultsKey.activeAccentRawValue)
             ?? SKAccentColor.system.rawValue
+        let widgetSkinRaw = groupDefaults?.string(forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey)
+            ?? userDefaults.string(forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey)
+            ?? StudioWidgetSkinStyle.standard.rawValue
         let activeQueueName = activeSavedQueueID.flatMap { id in
             savedQueues.first(where: { $0.id == id })?.name
         } ?? savedQueues.first?.name
@@ -2290,6 +2293,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 formatSummary: telemetry.formattedBadge,
                 artworkFilePath: hideTrackTitleOnLockScreen ? nil : currentWidgetArtworkPath,
                 accentRawValue: accentRaw,
+                widgetSkinRawValue: widgetSkinRaw,
                 elapsedSeconds: currentTime,
                 durationSeconds: duration,
                 playbackRate: playbackRate,
@@ -2308,6 +2312,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 formatSummary: "",
                 artworkFilePath: nil,
                 accentRawValue: accentRaw,
+                widgetSkinRawValue: widgetSkinRaw,
                 elapsedSeconds: 0,
                 durationSeconds: 0,
                 playbackRate: 1.0,

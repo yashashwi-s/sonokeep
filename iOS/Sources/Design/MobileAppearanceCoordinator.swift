@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoKeepCore
+import WidgetKit
 
 enum SmartShelfVisibility: String, Codable, CaseIterable { case automatic, show, hide }
 
@@ -14,6 +15,16 @@ struct MobileBadges: Codable, Equatable {
 struct MobileStudioSettings: Codable, Equatable {
     var look = StudioAppearancePreferences.default
     var listening = StudioListeningPreferences.default
+    var playerSkin = StudioMobilePlayerSkin.editorial
+    var lastFreePlayerSkin = StudioMobilePlayerSkin.editorial
+    var artworkFrame = StudioArtworkFrameStyle.clean
+    var widgetSkin = StudioWidgetSkinStyle.standard
+    var lastFreeWidgetSkin = StudioWidgetSkinStyle.standard
+    /// Local accessibility & OLED battery preference — always 100% Free and never overwritten by Wi-Fi sync.
+    var oledPureBlackAccessibility = false
+    var savedProfiles: [StudioProfileDocument] = []
+    var deletedProfileTombstones: [UUID: Date] = [:]
+    var activeProfileID: UUID? = nil
     var timeline = StudioSeekbarStyle.classicBar
     var badges = MobileBadges()
     var shelf = StudioHomeShelfStyle.standard
@@ -26,13 +37,24 @@ struct MobileStudioSettings: Codable, Equatable {
     var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case look, listening, timeline, badges, shelf, smart, meters
+        case look, listening, playerSkin, lastFreePlayerSkin, artworkFrame, widgetSkin, lastFreeWidgetSkin, oledPureBlackAccessibility
+        case savedProfiles, deletedProfileTombstones, activeProfileID
+        case timeline, badges, shelf, smart, meters
         case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize, updatedAt
     }
 
     init(
         look: StudioAppearancePreferences = .default,
         listening: StudioListeningPreferences = .default,
+        playerSkin: StudioMobilePlayerSkin = .editorial,
+        lastFreePlayerSkin: StudioMobilePlayerSkin = .editorial,
+        artworkFrame: StudioArtworkFrameStyle = .clean,
+        widgetSkin: StudioWidgetSkinStyle = .standard,
+        lastFreeWidgetSkin: StudioWidgetSkinStyle = .standard,
+        oledPureBlackAccessibility: Bool = false,
+        savedProfiles: [StudioProfileDocument] = [],
+        deletedProfileTombstones: [UUID: Date] = [:],
+        activeProfileID: UUID? = nil,
         timeline: StudioSeekbarStyle = .classicBar,
         badges: MobileBadges = MobileBadges(),
         shelf: StudioHomeShelfStyle = .standard,
@@ -46,6 +68,15 @@ struct MobileStudioSettings: Codable, Equatable {
     ) {
         self.look = look
         self.listening = listening
+        self.playerSkin = playerSkin
+        self.lastFreePlayerSkin = lastFreePlayerSkin.isStudioPass ? .editorial : lastFreePlayerSkin
+        self.artworkFrame = artworkFrame
+        self.widgetSkin = widgetSkin
+        self.lastFreeWidgetSkin = lastFreeWidgetSkin.isStudioPass ? .standard : lastFreeWidgetSkin
+        self.oledPureBlackAccessibility = oledPureBlackAccessibility
+        self.savedProfiles = savedProfiles
+        self.deletedProfileTombstones = deletedProfileTombstones
+        self.activeProfileID = activeProfileID
         self.timeline = timeline
         self.badges = badges
         self.shelf = shelf
@@ -61,7 +92,24 @@ struct MobileStudioSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.look = try c.decodeIfPresent(StudioAppearancePreferences.self, forKey: .look) ?? .default
-        self.listening = try c.decodeIfPresent(StudioListeningPreferences.self, forKey: .listening) ?? .default
+        let decodedListening = try c.decodeIfPresent(StudioListeningPreferences.self, forKey: .listening) ?? .default
+        self.listening = decodedListening
+        let decodedPlayerSkin = try c.decodeIfPresent(StudioMobilePlayerSkin.self, forKey: .playerSkin)
+            ?? StudioMobilePlayerSkin(legacyStage: decodedListening.mobileStage)
+        self.playerSkin = decodedPlayerSkin
+        let decodedLastFreePlayer = try c.decodeIfPresent(StudioMobilePlayerSkin.self, forKey: .lastFreePlayerSkin)
+            ?? (decodedPlayerSkin.isStudioPass ? .editorial : decodedPlayerSkin)
+        self.lastFreePlayerSkin = decodedLastFreePlayer.isStudioPass ? .editorial : decodedLastFreePlayer
+        self.artworkFrame = try c.decodeIfPresent(StudioArtworkFrameStyle.self, forKey: .artworkFrame) ?? .clean
+        let decodedWidgetSkin = try c.decodeIfPresent(StudioWidgetSkinStyle.self, forKey: .widgetSkin) ?? .standard
+        self.widgetSkin = decodedWidgetSkin
+        let decodedLastFreeWidget = try c.decodeIfPresent(StudioWidgetSkinStyle.self, forKey: .lastFreeWidgetSkin)
+            ?? (decodedWidgetSkin.isStudioPass ? .standard : decodedWidgetSkin)
+        self.lastFreeWidgetSkin = decodedLastFreeWidget.isStudioPass ? .standard : decodedLastFreeWidget
+        self.oledPureBlackAccessibility = try c.decodeIfPresent(Bool.self, forKey: .oledPureBlackAccessibility) ?? false
+        self.savedProfiles = try c.decodeIfPresent([StudioProfileDocument].self, forKey: .savedProfiles) ?? []
+        self.deletedProfileTombstones = try c.decodeIfPresent([UUID: Date].self, forKey: .deletedProfileTombstones) ?? [:]
+        self.activeProfileID = try c.decodeIfPresent(UUID.self, forKey: .activeProfileID)
         self.timeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .timeline) ?? .classicBar
         self.badges = try c.decodeIfPresent(MobileBadges.self, forKey: .badges) ?? MobileBadges()
         self.shelf = try c.decodeIfPresent(StudioHomeShelfStyle.self, forKey: .shelf) ?? .standard
@@ -80,13 +128,25 @@ struct MobileStudioSettings: Codable, Equatable {
         let look = StudioAppearancePreferences(skin: theme.skin, scheme: theme.scheme, accentSource: accent,
             artworkMatching: .subtleChromeWash, lastFreeSkin: StudioSkinID.migrated(freeTheme: prefs.freeTheme).skin,
             lastFreeAccent: .migrated(themePreset: prefs.freeTheme, freeAccent: prefs.freeAccent))
-        return Self(look: look, listening: .init(mobileStage: .init(legacy: prefs.nowPlayingStyle)))
+        let stage = StudioMobileStage(legacy: prefs.nowPlayingStyle)
+        return Self(
+            look: look,
+            listening: .init(mobileStage: stage),
+            playerSkin: StudioMobilePlayerSkin(legacyStage: stage)
+        )
     }
 
     var free: Self {
         var copy = self
         copy.look = look.resolvedForEntitlement(hasStudioPass: false, isMobile: true)
         if listening.mobileStage.isStudioPass { copy.listening.mobileStage = .standard }
+        if playerSkin.isStudioPass {
+            copy.playerSkin = lastFreePlayerSkin.isStudioPass ? .editorial : lastFreePlayerSkin
+        }
+        if artworkFrame.isStudioPass { copy.artworkFrame = .clean }
+        if widgetSkin.isStudioPass {
+            copy.widgetSkin = lastFreeWidgetSkin.isStudioPass ? .standard : lastFreeWidgetSkin
+        }
         if timeline.isStudioPass { copy.timeline = .classicBar }
         if shelf.isStudioPass { copy.shelf = .standard }
         return copy
@@ -108,9 +168,13 @@ struct MobileStudioSettings: Codable, Equatable {
 
     var requiresPass: Bool {
         // Core's shared preview helper also charges for iPad arrangements. Only inspect cosmetics here.
+        // Local accessibility options (`oledPureBlackAccessibility`, `.oledPureBlack`, `.highContrastOLED`) are always 100% Free.
         look.usedStudioPassFeatures.contains { $0 != .softCardChrome }
             || look.accentScope == .fullAtmosphere
             || listening.mobileStage.isStudioPass
+            || playerSkin.isStudioPass
+            || artworkFrame.isStudioPass
+            || widgetSkin.isStudioPass
             || timeline.isStudioPass
             || shelf.isStudioPass
     }
@@ -131,7 +195,16 @@ struct MobileStudioSettings: Codable, Equatable {
     var isLockedPreview: Bool { !owned && preview != nil && value.requiresPass }
     var hasFreeChanges: Bool {
         guard let draft else { return false }
-        return draft.free != saved.free
+        return normalizedForFreeDiff(draft) != normalizedForFreeDiff(saved)
+    }
+
+    private func normalizedForFreeDiff(_ settings: MobileStudioSettings) -> MobileStudioSettings {
+        var copy = settings.free
+        copy.savedProfiles = []
+        copy.deletedProfileTombstones = [:]
+        copy.activeProfileID = nil
+        copy.updatedAt = nil
+        return copy
     }
 
     init(_ saved: MobileStudioSettings = .init()) { self.saved = saved }
@@ -154,36 +227,70 @@ struct MobileStudioSettings: Codable, Equatable {
         Binding(get: { self.value[keyPath: path] }, set: { newValue in self.edit { $0[keyPath: path] = newValue } })
     }
 
-    func edit(_ change: (inout MobileStudioSettings) -> Void, forcePreview: Bool = false, label: String? = nil) {
+    func edit(
+        _ change: (inout MobileStudioSettings) -> Void,
+        forcePreview: Bool = false,
+        label: String? = nil,
+        preservesActiveProfile: Bool = false
+    ) {
         let previous = value
         var next = previous
         change(&next)
         guard next != previous || forcePreview else { return }
+        if !preservesActiveProfile {
+            let cosmeticsDiverged = next.look != previous.look
+                || next.playerSkin != previous.playerSkin
+                || next.listening.mobileStage != previous.listening.mobileStage
+                || next.artworkFrame != previous.artworkFrame
+                || next.widgetSkin != previous.widgetSkin
+                || next.timeline != previous.timeline
+                || next.shelf != previous.shelf
+            if cosmeticsDiverged {
+                next.activeProfileID = nil
+            }
+        }
         if !next.look.skin.isStudioPass { next.look.lastFreeSkin = next.look.skin }
         if !next.look.accentSource.isStudioPass { next.look.lastFreeAccent = next.look.accentSource }
+        if !next.playerSkin.isStudioPass { next.lastFreePlayerSkin = next.playerSkin }
+        if !next.widgetSkin.isStudioPass { next.lastFreeWidgetSkin = next.widgetSkin }
+        next = withCurrentProfileCatalog(next)
         history = Array((history + [previous]).suffix(32))
         apply(next, forcePreview: forcePreview || draft != nil, label: label ?? previewLabel)
     }
 
+    private func withCurrentProfileCatalog(_ target: MobileStudioSettings) -> MobileStudioSettings {
+        var result = target
+        result.savedProfiles = saved.savedProfiles
+        result.deletedProfileTombstones = saved.deletedProfileTombstones
+        result.updatedAt = saved.updatedAt
+        if let activeID = result.activeProfileID,
+           !saved.savedProfiles.contains(where: { $0.id == activeID }) {
+            result.activeProfileID = nil
+        }
+        return result
+    }
+
     private func apply(_ next: MobileStudioSettings, forcePreview: Bool = false, label: String? = nil) {
-        if forcePreview || (!owned && next.requiresPass) {
-            draft = next
-            preview = next.patch
+        let normalized = withCurrentProfileCatalog(next)
+        if forcePreview || (!owned && normalized.requiresPass) {
+            draft = normalized
+            preview = normalized.patch
             previewLabel = label
         } else {
-            commit(next)
+            commit(normalized)
         }
     }
 
     private func commit(_ next: MobileStudioSettings) {
+        let normalized = withCurrentProfileCatalog(next)
         if owned {
-            saved = next
+            saved = normalized
         } else {
             // H2 parity: merge only explicitly changed free fields into persisted settings so dormant
             // Studio Pass customizations (skins, custom fonts, overrides, stages) survive entitlement loss.
             var merged = saved
             let baseFree = saved.free
-            let editedFree = next.free
+            let editedFree = normalized.free
             merged.look = saved.look.mergingFreeChanges(from: editedFree.look, baselineFree: baseFree.look)
             if saved.look.artworkMatching != .fullAtmosphere {
                 merged.look.artworkMatching = editedFree.look.artworkMatching
@@ -194,9 +301,28 @@ struct MobileStudioSettings: Codable, Equatable {
             if !saved.listening.mobileStage.isStudioPass {
                 merged.listening.mobileStage = editedFree.listening.mobileStage
             }
+            if editedFree.playerSkin != baseFree.playerSkin {
+                merged.lastFreePlayerSkin = editedFree.playerSkin
+            }
+            if !saved.playerSkin.isStudioPass { merged.playerSkin = editedFree.playerSkin }
+            if !saved.artworkFrame.isStudioPass { merged.artworkFrame = editedFree.artworkFrame }
+            if editedFree.widgetSkin != baseFree.widgetSkin {
+                merged.lastFreeWidgetSkin = editedFree.widgetSkin
+            }
+            if !saved.widgetSkin.isStudioPass { merged.widgetSkin = editedFree.widgetSkin }
             if !saved.timeline.isStudioPass { merged.timeline = editedFree.timeline }
             if !saved.shelf.isStudioPass { merged.shelf = editedFree.shelf }
 
+            merged.oledPureBlackAccessibility = editedFree.oledPureBlackAccessibility
+            // Always preserve the live profile catalog and tombstones across cosmetic commits.
+            merged.savedProfiles = saved.savedProfiles
+            merged.deletedProfileTombstones = saved.deletedProfileTombstones
+            if let activeID = editedFree.activeProfileID,
+               saved.savedProfiles.contains(where: { $0.id == activeID }) {
+                merged.activeProfileID = activeID
+            } else {
+                merged.activeProfileID = nil
+            }
             merged.listening.iPadArrangement = editedFree.listening.iPadArrangement
             merged.listening.iPadSplitRatio = editedFree.listening.iPadSplitRatio
             merged.listening.iPadDockHeight = editedFree.listening.iPadDockHeight
@@ -216,10 +342,11 @@ struct MobileStudioSettings: Codable, Equatable {
 
     func undo() {
         if let last = history.popLast() {
-            if history.isEmpty && last == (owned ? saved : saved.free) {
+            let restored = withCurrentProfileCatalog(last)
+            if history.isEmpty && restored == (owned ? saved : saved.free) {
                 revert()
             } else {
-                apply(last, forcePreview: preview != nil, label: previewLabel)
+                apply(restored, forcePreview: preview != nil, label: previewLabel)
             }
         }
     }
@@ -231,12 +358,23 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 
     func keepFree() {
-        let free = value.free
-        if free != saved.free {
-            commit(free)
-        } else {
+        guard hasFreeChanges else {
             revert()
+            return
         }
+        var free = value.free
+        let baseFree = saved.free
+        let freeCosmeticsDiverged = free.look != baseFree.look
+            || free.playerSkin != baseFree.playerSkin
+            || free.listening.mobileStage != baseFree.listening.mobileStage
+            || free.artworkFrame != baseFree.artworkFrame
+            || free.widgetSkin != baseFree.widgetSkin
+            || free.timeline != baseFree.timeline
+            || free.shelf != baseFree.shelf
+        if !freeCosmeticsDiverged {
+            free.activeProfileID = saved.activeProfileID
+        }
+        commit(free)
         history.removeAll()
     }
 
@@ -254,9 +392,90 @@ struct MobileStudioSettings: Codable, Equatable {
             look.lastFreeAccent = $0.look.lastFreeAccent
             $0.look = look
             $0.listening = setup.listening
+            $0.playerSkin = StudioMobilePlayerSkin(legacyStage: setup.listening.mobileStage)
             $0.timeline = setup.workspace.seekbarStyle
             $0.shelf = setup == .lateNightVinyl ? .featuredAlbum : setup == .musicBeePowerDesk ? .compactRows : .standard
         }, forcePreview: true, label: setup.displayName)
+    }
+
+    // MARK: - Studio Profile Management (Synced Across Mac, iPhone & iPad)
+
+    @discardableResult
+    func saveCurrentAsProfile(named rawName: String, originDeviceID: String = "mobile") -> StudioProfileDocument {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = owned ? saved : saved.free
+        let deviceOverride = StudioDeviceOverride(
+            mobilePlayerSkin: current.playerSkin,
+            artworkFrame: current.artworkFrame,
+            widgetSkin: current.widgetSkin,
+            seekbarStyle: current.timeline,
+            shelfStyle: current.shelf
+        )
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let profile = StudioProfileDocument(
+            name: name.isEmpty ? current.look.skin.shortName : name,
+            sharedAppearance: current.look,
+            artworkFrame: current.artworkFrame,
+            widgetSkin: current.widgetSkin,
+            iPhoneOverride: isPad ? nil : deviceOverride,
+            iPadOverride: isPad ? deviceOverride : nil,
+            updatedAt: Date(),
+            originDeviceID: originDeviceID
+        )
+        var next = saved
+        next.savedProfiles.removeAll { $0.id == profile.id }
+        next.savedProfiles.insert(profile, at: 0)
+        next.activeProfileID = profile.id
+        next.updatedAt = profile.updatedAt
+        saved = next
+        if var activeDraft = draft {
+            activeDraft.savedProfiles = next.savedProfiles
+            activeDraft.deletedProfileTombstones = next.deletedProfileTombstones
+            activeDraft.updatedAt = next.updatedAt
+            draft = activeDraft
+        }
+        return profile
+    }
+
+    func applyProfile(_ profile: StudioProfileDocument) {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let override = isPad ? profile.iPadOverride : profile.iPhoneOverride
+        edit({
+            var look = profile.sharedAppearance
+            look.lastFreeSkin = $0.look.lastFreeSkin
+            look.lastFreeAccent = $0.look.lastFreeAccent
+            $0.look = look
+            $0.artworkFrame = override?.artworkFrame ?? profile.artworkFrame
+            $0.widgetSkin = override?.widgetSkin ?? profile.widgetSkin
+            if let skin = override?.mobilePlayerSkin {
+                $0.playerSkin = skin
+                $0.listening.mobileStage = skin.mappedLegacyStage
+            }
+            if let seekbar = override?.seekbarStyle { $0.timeline = seekbar }
+            if let shelf = override?.shelfStyle { $0.shelf = shelf }
+            $0.activeProfileID = profile.id
+        }, forcePreview: !owned && profile.sharedAppearance.usedStudioPassFeatures.contains { $0 != .softCardChrome }, label: profile.name, preservesActiveProfile: true)
+    }
+
+    func deleteProfile(_ id: UUID) {
+        let now = Date()
+        var next = saved
+        next.savedProfiles.removeAll { $0.id == id }
+        next.deletedProfileTombstones[id] = now
+        if next.activeProfileID == id {
+            next.activeProfileID = nil
+        }
+        next.updatedAt = now
+        saved = next
+        if var activeDraft = draft {
+            activeDraft.savedProfiles = next.savedProfiles
+            activeDraft.deletedProfileTombstones = next.deletedProfileTombstones
+            activeDraft.updatedAt = next.updatedAt
+            if activeDraft.activeProfileID == id {
+                activeDraft.activeProfileID = nil
+            }
+            draft = activeDraft
+        }
     }
 }
 
@@ -291,20 +510,44 @@ struct StudioSceneModifier: ViewModifier {
                     saved.listening.iPadSplitRatio = local.iPadSplitRatio
                 }
                 studio.configure(saved, owned: store.isSupporter, playback: playback)
+                publishWidgetSkinDefaults(settings: saved, owned: store.isSupporter, reloadTimelines: false)
             }
             .onChange(of: studio.saved) { oldSettings, settings in
                 window = try? JSONEncoder().encode(settings.listening)
                 var shared = settings
                 shared.listening = .init(mobileStage: settings.listening.mobileStage)
-                if settings.look != oldSettings.look && settings.updatedAt == oldSettings.updatedAt {
+                if (settings.look != oldSettings.look
+                    || settings.savedProfiles != oldSettings.savedProfiles
+                    || settings.deletedProfileTombstones != oldSettings.deletedProfileTombstones
+                    || settings.activeProfileID != oldSettings.activeProfileID
+                    || settings.artworkFrame != oldSettings.artworkFrame
+                    || settings.widgetSkin != oldSettings.widgetSkin)
+                    && settings.updatedAt == oldSettings.updatedAt {
                     shared.updatedAt = Date()
                 }
+                publishWidgetSkinDefaults(settings: settings, owned: store.isSupporter, reloadTimelines: settings.widgetSkin != oldSettings.widgetSkin || settings.lastFreeWidgetSkin != oldSettings.lastFreeWidgetSkin)
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = .sortedKeys
                 committed = try? encoder.encode(shared)
             }
-            .onChange(of: store.isSupporter) { _, owned in studio.reconcile(owned) }
+            .onChange(of: store.isSupporter) { _, owned in
+                studio.reconcile(owned)
+                publishWidgetSkinDefaults(settings: studio.saved, owned: owned, reloadTimelines: true)
+            }
             .onChange(of: playback.artworkSeed, initial: true) { _, seed in studio.seed = seed }
+    }
+
+    private func publishWidgetSkinDefaults(settings: MobileStudioSettings, owned: Bool, reloadTimelines: Bool) {
+        let defaults = UserDefaults(suiteName: MobileAppGroup.identifier)
+        let effectiveWidgetSkin = owned ? settings.widgetSkin : settings.free.widgetSkin
+        let freeFallback = settings.lastFreeWidgetSkin.isStudioPass ? .standard : settings.lastFreeWidgetSkin
+        let changed = defaults?.string(forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey) != effectiveWidgetSkin.rawValue
+            || defaults?.string(forKey: WidgetNowPlayingSnapshot.lastFreeWidgetSkinDefaultsKey) != freeFallback.rawValue
+        defaults?.set(effectiveWidgetSkin.rawValue, forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey)
+        defaults?.set(freeFallback.rawValue, forKey: WidgetNowPlayingSnapshot.lastFreeWidgetSkinDefaultsKey)
+        if (reloadTimelines || changed) && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 }
 

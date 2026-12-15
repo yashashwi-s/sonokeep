@@ -2,28 +2,69 @@ import SwiftUI
 import UIKit
 import SonoKeepCore
 
-/// Compact Now Playing view supporting subtle album-art color wash,
-/// optional Supporter `NowPlayingStyle`, real format & route telemetry, inline synced/unsynced
-/// Lyrics, AirPlay picker, Per-Route EQ, Sleep Timer, Queue & Saved Queues, and clear error banner.
+/// Keeps the legacy initializer while resolving Studio styling only for the player surface.
 public struct NowPlayingView: View {
     @ObservedObject public var controller: MobilePlaybackController
     public var style: NowPlayingStyle
     public var onDismiss: (() -> Void)?
     public var onEditTags: ((Track) -> Void)?
 
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+    private let selectedPanel: Binding<IPadNowPlayingPanel?>?
+
+    public init(
+        controller: MobilePlaybackController,
+        style: NowPlayingStyle = .standard,
+        onDismiss: (() -> Void)? = nil,
+        onEditTags: ((Track) -> Void)? = nil,
+        panel: Binding<IPadNowPlayingPanel?>? = nil
+    ) {
+        self.controller = controller
+        self.style = style
+        self.onDismiss = onDismiss
+        self.onEditTags = onEditTags
+        self.selectedPanel = panel
+    }
+
+    public var body: some View {
+        let settings = playerSettings
+        let theme = MobileStageTheme(settings: settings, dark: scheme == .dark, seed: controller.artworkSeed,
+                                     flags: palette.studio.accessibility)
+        NowPlayingStage(controller: controller, theme: theme, skin: settings.playerSkin,
+                        stage: settings.listening.mobileStage, selectedPanel: selectedPanel,
+                        onDismiss: onDismiss, onEditTags: onEditTags)
+    }
+
+    private var playerSettings: MobileStudioSettings {
+        guard studio.playback == nil else { return studio.value }
+        var settings = studio.value
+        settings.look = palette.look
+        settings.listening.mobileStage = StudioMobileStage(legacy: style)
+        settings.playerSkin = StudioMobilePlayerSkin(legacyStage: settings.listening.mobileStage)
+        return settings
+    }
+}
+
+private struct NowPlayingStage: View {
+    @ObservedObject var controller: MobilePlaybackController
+    let theme: MobileStageTheme
+    let skin: StudioMobilePlayerSkin
+    let stage: StudioMobileStage
+    let selectedPanel: Binding<IPadNowPlayingPanel?>?
+    let onDismiss: (() -> Void)?
+    let onEditTags: ((Track) -> Void)?
+
     @Environment(\.dismiss) private var environmentDismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.mobileThemePalette) private var palette
+    private var palette: MobileThemePalette { theme.palette }
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileStudio) private var studio
     @State private var lyricsHidden = false
-    private var stage: StudioMobileStage { studio.playback == nil ? .init(legacy: style) : studio.value.listening.mobileStage }
-    private var visualStyle: NowPlayingStyle { stage.legacyStyle }
     @State private var localPanel: IPadNowPlayingPanel?
-    private let selectedPanel: Binding<IPadNowPlayingPanel?>?
     private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
     private var showingLyrics: Bool { panel.wrappedValue == .lyrics || (stage == .lyrics && !lyricsHidden) }
     private func toggleLyrics() {
@@ -39,31 +80,16 @@ public struct NowPlayingView: View {
             }
         )
     }
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @State private var queueDetent: PresentationDetent = .medium
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     @State private var showingDrive = false
     @State private var showingPractice = false
+    @State private var showingLinerNotes = false
     @State private var showingSignalPath = false
     @State private var feedback: ArtworkFeedback?
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
-
-    public init(
-        controller: MobilePlaybackController,
-        style: NowPlayingStyle = .standard,
-        onDismiss: (() -> Void)? = nil,
-        onEditTags: ((Track) -> Void)? = nil,
-        panel: Binding<IPadNowPlayingPanel?>? = nil
-    ) {
-        self.controller = controller
-        self.style = style
-        self.onDismiss = onDismiss
-        self.onEditTags = onEditTags
-        self.selectedPanel = panel
-    }
 
     private var activeRouteEQSettings: EQSettings {
         controller.activeEQSettings
@@ -94,13 +120,13 @@ public struct NowPlayingView: View {
         return "\(controller.currentQueueIndex)-\(idString)"
     }
 
-    public var body: some View {
+    var body: some View {
         ZStack {
-            subtleBackgroundWash
-                .ignoresSafeArea()
+            theme.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 topBar
+                if theme.oled { Rectangle().fill(palette.separator).frame(height: palette.hairlineWidth) }
 
                 if let errorMessage = controller.lastPlaybackError, !errorMessage.isEmpty {
                     errorBanner(errorMessage)
@@ -122,6 +148,10 @@ public struct NowPlayingView: View {
                 }
             }
         }
+        .foregroundStyle(theme.ink)
+        .tint(palette.playerAccent)
+        .environment(\.mobileThemePalette, palette)
+        .environment(\.colorScheme, theme.scheme)
         .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         .overlay {
@@ -146,6 +176,16 @@ public struct NowPlayingView: View {
         }
         .sheet(isPresented: $showingPractice) {
             MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+        }
+        .sheet(isPresented: $showingLinerNotes) {
+            NavigationStack {
+                ScrollView {
+                    if let track = controller.currentTrack { MobileLinerNotes(track: track).padding() }
+                }
+                .navigationTitle("Liner Notes")
+                .toolbar { Button("Done") { showingLinerNotes = false } }
+            }
+            .mobileSheetTheme()
         }
         .sheet(isPresented: $showingSignalPath) {
             SignalPathSheet(controller: controller).mobileSheetTheme()
@@ -178,6 +218,11 @@ public struct NowPlayingView: View {
                 Group {
                     if showingLyrics {
                         liveLyrics
+                    } else if skin == .compactStudio {
+                        ScrollView {
+                            artworkSection(for: track, maxEdge: size.height - 16)
+                                .frame(minHeight: size.height)
+                        }.scrollBounceBehavior(.basedOnSize)
                     } else {
                         artworkSection(for: track, maxEdge: min(size.height - 16, size.width * 0.4))
                     }
@@ -186,9 +231,7 @@ public struct NowPlayingView: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         trackMetadataAndLoveRow(for: track)
-                        if stage != .technicalConsole {
-                            formatTelemetryBadge
-                        }
+                        formatTelemetryBadge
                         controls(track, compact: true)
                     }
                     .padding(.vertical, 6)
@@ -212,7 +255,7 @@ public struct NowPlayingView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         trackMetadataAndLoveRow(for: track)
-                        if stage != .technicalConsole { formatTelemetryBadge }
+                        formatTelemetryBadge
                         controls(track, compact: false)
                         artworkSection(for: track, maxEdge: 200)
                     }
@@ -226,13 +269,11 @@ public struct NowPlayingView: View {
                 if showingLyrics {
                     compactHeaderForLyrics(track: track)
                         .padding(.horizontal, 20)
-                    if stage != .technicalConsole {
-                        formatTelemetryBadge
-                    }
+                    formatTelemetryBadge
                     liveLyrics
                 } else {
                     GeometryReader { remaining in
-                        let isFullBleed = (visualStyle == .fullBleedArtwork)
+                        let isFullBleed = (skin == .ultraBlur)
                         ScrollView {
                             VStack(spacing: 14) {
                                 artworkSection(
@@ -243,17 +284,15 @@ public struct NowPlayingView: View {
                                 )
                                 trackMetadataAndLoveRow(for: track)
                                     .padding(.horizontal, isFullBleed ? 22 : 0)
-                                if stage != .technicalConsole {
-                                    formatTelemetryBadge
-                                        .padding(.horizontal, isFullBleed ? 22 : 0)
-                                }
+                                formatTelemetryBadge
+                                    .padding(.horizontal, isFullBleed ? 22 : 0)
                             }
                             .padding(.vertical, isFullBleed ? 4 : 8)
                             .frame(minHeight: remaining.size.height)
                         }
                         .scrollBounceBehavior(.basedOnSize)
                     }
-                    .padding(.horizontal, visualStyle == .fullBleedArtwork ? 0 : 22)
+                    .padding(.horizontal, skin == .ultraBlur ? 0 : 22)
                 }
                 controls(track, compact: size.height < 620)
                     .padding(.horizontal, 20)
@@ -305,18 +344,6 @@ public struct NowPlayingView: View {
         })
     }
 
-    // MARK: - Cached artwork tint
-
-    private var subtleBackgroundWash: some View {
-        ZStack {
-            palette.canvasBackground
-            if colorScheme == .dark, !reduceTransparency, contrast == .standard, !palette.increaseContrast,
-               let tint = controller.currentArtworkTintColor {
-                tint.opacity(0.075)
-            }
-        }
-    }
-
     // MARK: - Top Bar & Error Banner
 
     private var topBar: some View {
@@ -330,7 +357,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -342,6 +369,7 @@ public struct NowPlayingView: View {
                     Button("Study / Practice", systemImage: "repeat") { showingPractice = true }
                     Button("Drive Mode", systemImage: "car") { showingDrive = true }
                     Button("Signal Path", systemImage: "waveform.path") { showingSignalPath = true }
+                    Button("Liner Notes", systemImage: "book") { showingLinerNotes = true }
                 } label: {
                     Image(systemName: "speedometer").frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -352,12 +380,12 @@ public struct NowPlayingView: View {
             if let track = controller.currentTrack, !track.album.isEmpty {
                 Text(track.album)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             } else {
                 Text("Now Playing")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
             }
 
             Spacer()
@@ -389,7 +417,7 @@ public struct NowPlayingView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -446,7 +474,7 @@ public struct NowPlayingView: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    // MARK: - Artwork Presentation (Respects NowPlayingStyle)
+    // MARK: - Signature artwork stages
 
     @ViewBuilder
     private func artworkSection(for track: Track, maxEdge: CGFloat) -> some View {
@@ -454,57 +482,50 @@ public struct NowPlayingView: View {
         if stage == .linerNotes {
             MobileLinerNotes(track: track)
         } else {
-            switch visualStyle {
-            case .standard:
+            switch skin {
+            case .editorial, .oledPureBlack, .daylightPaper:
                 artworkSquare(cornerRadius: palette.radius, maxDimension: min(edge, 320))
-            case .fullBleedArtwork:
-                artworkSquare(cornerRadius: 0, maxDimension: edge, showsBorder: false)
-            case .technicalConsole:
-                VStack {
-                    HStack(alignment: .center, spacing: 16) {
-                        artworkSquare(cornerRadius: 10, maxDimension: min(edge, 108))
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(controller.telemetry.codecName.isEmpty ? track.format.displayName : controller.telemetry.codecName)
-                                .font(.title3.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(palette.primaryInk)
-                            if controller.telemetry.bitDepth > 0 && controller.telemetry.sampleRateHz > 0 {
-                                Text("\(controller.telemetry.bitDepth)-bit / \(MobileDesignTokens.formatSampleRate(hz: controller.telemetry.sampleRateHz))")
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-                            Text(controller.telemetry.outputRouteName)
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryInk)
-                            if let rg = controller.telemetry.replayGainDB {
-                                Text(String(format: "Loudness %+.1f dB", rg))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(14)
-                    .background(palette.surfaceBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    if studio.value.meters { MobileSpectrum(levels: true) }
-                    MobilePlayerBadges(track: track, telemetry: controller.telemetry, technical: true)
-                }
-            case .vinylDisc:
-                let diameter = min(edge, 280)
-                ZStack {
-                    Circle()
-                        .fill(Color(.secondarySystemFill))
-                        .frame(width: diameter, height: diameter)
-                    ForEach(1..<7) { i in
-                        Circle().stroke(palette.separator, lineWidth: 0.7).frame(width: diameter * (0.56 + CGFloat(i) * 0.06))
-                    }
-                    artworkCircle(diameter: diameter * 0.52)
-                    Circle()
-                        .fill(palette.canvasBackground)
-                        .frame(width: diameter * 0.09, height: diameter * 0.09)
-                }
-                .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
+            case .ultraBlur:
+                artworkSquare(cornerRadius: 0, maxDimension: edge)
+            case .compactStudio:
+                compactStudio(track, edge: edge)
+            case .vinylTurntable:
+                MobileVinylPlatter(image: controller.currentArtworkImage, diameter: min(edge, 280),
+                                   playing: controller.isPlaying && !reduceMotion)
+                    .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
             }
+        }
+    }
+
+    private func compactStudio(_ track: Track, edge: CGFloat) -> some View {
+        let telemetry = controller.telemetry
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+        return VStack(spacing: 8) {
+            layout {
+                artworkSquare(cornerRadius: 8, maxDimension: min(edge, 104))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(telemetry.codecName.isEmpty ? track.format.displayName : telemetry.codecName)
+                        .font(.headline.monospaced()).foregroundStyle(theme.ink)
+                    if bits > 0 || rate > 0 {
+                        Text([bits > 0 ? "\(bits) bit" : nil,
+                              rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate) : nil]
+                            .compactMap { $0 }.joined(separator: " · "))
+                    }
+                    Label(telemetry.outputRouteName, systemImage: telemetry.outputRouteKind.systemImage)
+                    if let gain = telemetry.replayGainDB {
+                        Text(String(format: "ReplayGain %+.1f dB", gain))
+                    }
+                    if let dr = track.dynamicRangeDR { Text("DR\(dr)") }
+                }
+                .font(palette.technicalFont())
+                .foregroundStyle(palette.secondaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12)
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14))
+            if studio.value.meters { MobileSpectrum(levels: true) }
         }
     }
 
@@ -541,54 +562,11 @@ public struct NowPlayingView: View {
         }
     }
 
-    private func artworkSquare(
-        cornerRadius: CGFloat,
-        maxDimension: CGFloat,
-        showsBorder: Bool = true
-    ) -> some View {
-        Group {
-            if let image = controller.currentArtworkImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    Color(.secondarySystemFill)
-                    Image(systemName: "music.note")
-                        .font(.system(size: 48))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: maxDimension, maxHeight: maxDimension)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            if showsBorder {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
-            }
-        }
-        .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-    }
-
-    private func artworkCircle(diameter: CGFloat) -> some View {
-        Group {
-            if let image = controller.currentArtworkImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    Color(.secondarySystemFill)
-                    Image(systemName: "music.note")
-                        .font(.system(size: 44))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .frame(width: diameter, height: diameter)
-        .clipShape(Circle())
+    private func artworkSquare(cornerRadius: CGFloat, maxDimension: CGFloat) -> some View {
+        MobileStageCover(image: controller.currentArtworkImage, frameStyle: studio.value.artworkFrame,
+                         radius: cornerRadius, ink: theme.ink)
+            .frame(maxWidth: maxDimension, maxHeight: maxDimension)
+            .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
@@ -604,7 +582,7 @@ public struct NowPlayingView: View {
                 if !line2IntentionallyEmpty {
                     Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
                         .font(palette.bodyFont(.subheadline, baseSize: 15))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
             }
@@ -622,14 +600,14 @@ public struct NowPlayingView: View {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
-                    .font(palette.headingFont(.title3, baseSize: 20))
-                    .foregroundStyle(.primary)
+                    .font(theme.paper ? .system(.title3, design: .serif, weight: .semibold) : palette.headingFont(.title3, baseSize: 20))
+                    .foregroundStyle(theme.ink)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
 
                 if !line2IntentionallyEmpty {
                     Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
                         .font(palette.bodyFont(.body, baseSize: 17))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
@@ -648,7 +626,7 @@ public struct NowPlayingView: View {
         } label: {
             Image(systemName: controller.isCurrentTrackLoved ? "heart.fill" : "heart")
                 .font(.title3)
-                .foregroundStyle(controller.isCurrentTrackLoved ? palette.accentColor : palette.secondaryInk)
+                .foregroundStyle(controller.isCurrentTrackLoved ? palette.playerAccent : palette.secondaryInk)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -664,7 +642,7 @@ public struct NowPlayingView: View {
         VStack(spacing: 0) {
             Button { showingSignalPath = true } label: {
                 HStack(spacing: 6) {
-                    Circle().fill(telemetry.sampleRateHz > 0 ? verdict.indicatorColor : Color.secondary)
+                    Circle().fill(telemetry.sampleRateHz > 0 ? verdict.indicatorColor : palette.secondaryInk)
                         .frame(width: 8, height: 8)
                     VStack(spacing: 2) {
                         Text(signalLabel).font(.caption.monospacedDigit())
@@ -683,13 +661,18 @@ public struct NowPlayingView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Signal path")
             .accessibilityValue(telemetry.sampleRateHz > 0 ? verdict.displayName + ", " + signalLabel : signalLabel)
-            if let track = controller.currentTrack, flags.dr || flags.rating {
-                MobilePlayerBadges(track: track, telemetry: telemetry, technical: true)
+            let hasConsole = skin == .compactStudio && !showingLyrics
+            if let track = controller.currentTrack, (flags.dr && !hasConsole) || flags.rating {
+                MobilePlayerBadges(track: track, telemetry: telemetry, technical: true, showsDR: !hasConsole)
+            }
+            if studio.value.meters && !hasConsole && !showingLyrics {
+                MobileSpectrum(levels: true).frame(maxWidth: 360)
             }
         }
     }
 
     private var signalLabel: String {
+        if skin == .compactStudio && !showingLyrics { return "Signal Path" }
         var telemetry = controller.telemetry
         let flags = studio.value.badges
         if !flags.route { telemetry.outputRouteName = "" }
@@ -706,12 +689,12 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "shuffle")
                     .font(.body)
-                    .foregroundStyle(controller.isShuffleEnabled ? palette.accentColor : Color.secondary)
+                    .foregroundStyle(controller.isShuffleEnabled ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(controller.isShuffleEnabled ? palette.accentColor.opacity(0.13) : .clear, in: Circle())
+            .background(controller.isShuffleEnabled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
             .accessibilityLabel(controller.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
             .accessibilityAddTraits(controller.isShuffleEnabled ? [.isSelected] : [])
 
@@ -724,7 +707,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.title2)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(theme.ink)
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
@@ -738,7 +721,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: controller.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 56))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(theme.ink)
                     .frame(width: 64, height: 64)
                     .contentShape(Rectangle())
             }
@@ -754,7 +737,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.title2)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(theme.ink)
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
@@ -769,12 +752,12 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: repeatSymbolName)
                     .font(.body)
-                    .foregroundStyle(controller.repeatMode == .off ? Color.secondary : palette.accentColor)
+                    .foregroundStyle(controller.repeatMode == .off ? palette.secondaryInk : palette.playerAccent)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(controller.repeatMode == .off ? .clear : palette.accentColor.opacity(0.13), in: Circle())
+            .background(controller.repeatMode == .off ? .clear : palette.playerAccent.opacity(0.13), in: Circle())
             .accessibilityLabel(repeatAccessibilityLabel)
             .accessibilityAddTraits(controller.repeatMode == .off ? [] : [.isSelected])
         }
@@ -796,7 +779,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: showingLyrics ? "quote.bubble.fill" : "quote.bubble")
                     .font(.body)
-                    .foregroundStyle(showingLyrics ? palette.accentColor : Color.secondary)
+                    .foregroundStyle(showingLyrics ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -807,8 +790,8 @@ public struct NowPlayingView: View {
             Spacer(minLength: 0)
 
             AirPlayRoutePickerRepresentable(
-                tintColor: .secondaryLabel,
-                activeTintColor: UIColor(palette.accentColor)
+                tintColor: UIColor(palette.secondaryInk),
+                activeTintColor: UIColor(palette.playerAccent)
             )
             .frame(width: 44, height: 44)
 
@@ -819,7 +802,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.body)
-                    .foregroundStyle(isActiveRouteDSPActive ? palette.accentColor : palette.secondaryInk)
+                    .foregroundStyle(isActiveRouteDSPActive ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -833,7 +816,7 @@ public struct NowPlayingView: View {
                 clock: controller.clock,
                 mode: controller.sleepTimerMode,
                 isAccessibilitySize: typeSize.isAccessibilitySize,
-                accentColor: palette.accentColor,
+                accentColor: palette.playerAccent,
                 secondaryColor: palette.secondaryInk
             ) {
                 showingSleepTimerSheet = true
@@ -846,7 +829,7 @@ public struct NowPlayingView: View {
             } label: {
                 Image(systemName: "list.bullet.rectangle")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -937,6 +920,7 @@ private struct NowPlayingScrubberView: View {
     let onPractice: () -> Void
     let onSeek: (Double) -> Void
 
+    @Environment(\.mobileThemePalette) private var palette
     @State private var isScrubbing = false
     @State private var scrubTime: Double = 0.0
 
@@ -977,7 +961,7 @@ private struct NowPlayingScrubberView: View {
             HStack {
                 Text(formatTime(displayedTime))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .accessibilityLabel("Elapsed \(formatSpokenTime(displayedTime))")
                 Spacer(minLength: 4)
                 if playbackRate != 1 || isLooping || !bookmarkPositions.isEmpty {
@@ -1002,7 +986,7 @@ private struct NowPlayingScrubberView: View {
                 }
                 Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryInk)
                     .accessibilityLabel("Remaining \(formatSpokenTime(max(0.0, effectiveDuration - displayedTime)))")
             }
         }

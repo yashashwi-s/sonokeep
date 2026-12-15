@@ -2909,3 +2909,302 @@ public struct StudioLayoutDocument: Codable, Sendable, Hashable {
         return data
     }
 }
+
+// MARK: - Wave M5 Mobile Studio Skins, Frames, Widget Skins & Cross-Device Studio Profiles
+
+/// Artwork frame presentation applied to Now Playing hero artwork and album cards.
+public enum StudioArtworkFrameStyle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case clean
+    case sleeve
+    case floatingPrint
+    case keyline
+
+    public var id: String { rawValue }
+    public var isStudioPass: Bool { self != .clean }
+
+    public var displayName: String {
+        switch self {
+        case .clean: return "Clean"
+        case .sleeve: return "Record Sleeve"
+        case .floatingPrint: return "Floating Print"
+        case .keyline: return "Gallery Keyline"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .clean: return "Unframed rounded cover"
+        case .sleeve: return "Subtle archival sleeve edge and spine crease"
+        case .floatingPrint: return "Matted print border with lifted elevation"
+        case .keyline: return "Crisp 1 pt museum keyline border"
+        }
+    }
+}
+
+/// Visual treatment applied to Home Screen & iPad Widgets.
+public enum StudioWidgetSkinStyle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case standard
+    case highContrastOLED
+    case editorialCard
+    case vinylSleeve
+
+    public var id: String { rawValue }
+
+    /// Standard and High-Contrast OLED (accessibility/battery) are always free.
+    public var isStudioPass: Bool {
+        switch self {
+        case .standard, .highContrastOLED: return false
+        case .editorialCard, .vinylSleeve: return true
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .standard: return "Standard"
+        case .highContrastOLED: return "OLED Pure Black"
+        case .editorialCard: return "Editorial Card"
+        case .vinylSleeve: return "Vinyl Sleeve"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .standard: return "Adaptive system material widget"
+        case .highContrastOLED: return "True black canvas with high-contrast controls (Free)"
+        case .editorialCard: return "Archival framed card with Studio accent keyline"
+        case .vinylSleeve: return "Album sleeve cover paired with subtle record edge"
+        }
+    }
+}
+
+/// Six signature Now Playing visual skins for iPhone and iPad.
+/// Editorial (default) and OLED Pure Black (accessibility/battery) are always 100% Free.
+public enum StudioMobilePlayerSkin: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case editorial
+    case oledPureBlack
+    case vinylTurntable
+    case compactStudio
+    case ultraBlur
+    case daylightPaper
+
+    public var id: String { rawValue }
+
+    public var isStudioPass: Bool {
+        switch self {
+        case .editorial, .oledPureBlack:
+            return false
+        case .vinylTurntable, .compactStudio, .ultraBlur, .daylightPaper:
+            return true
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .editorial: return "Editorial"
+        case .oledPureBlack: return "OLED Pure Black"
+        case .vinylTurntable: return "Vinyl & Turntable"
+        case .compactStudio: return "Compact Studio"
+        case .ultraBlur: return "UltraBlur"
+        case .daylightPaper: return "Daylight Paper"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .editorial: return "Balanced artwork stage with clean archival hierarchy"
+        case .oledPureBlack: return "True #000000 canvas for OLED battery & contrast (Free)"
+        case .vinylTurntable: return "Spinning record platter honoring Reduce Motion"
+        case .compactStudio: return "Dense technical telemetry console & live format deck"
+        case .ultraBlur: return "Cached ambient artwork wash with verified text contrast"
+        case .daylightPaper: return "Warm archival linen surface with editorial serif typography"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .editorial: return "rectangle.portrait"
+        case .oledPureBlack: return "moon.stars.fill"
+        case .vinylTurntable: return "opticaldisc"
+        case .compactStudio: return "slider.horizontal.3"
+        case .ultraBlur: return "sparkles.rectangle.stack"
+        case .daylightPaper: return "book.pages"
+        }
+    }
+
+    /// Maps cleanly to legacy `StudioMobileStage` for backward compatibility.
+    public var mappedLegacyStage: StudioMobileStage {
+        switch self {
+        case .editorial, .oledPureBlack, .daylightPaper: return .standard
+        case .vinylTurntable: return .vinylDisc
+        case .compactStudio: return .technicalConsole
+        case .ultraBlur: return .fullBleedArtwork
+        }
+    }
+
+    public init(legacyStage: StudioMobileStage) {
+        switch legacyStage {
+        case .standard, .lyrics, .linerNotes: self = .editorial
+        case .vinylDisc: self = .vinylTurntable
+        case .technicalConsole: self = .compactStudio
+        case .fullBleedArtwork: self = .ultraBlur
+        }
+    }
+}
+
+/// Optional per-device cosmetic override embedded inside a cross-device `StudioProfileDocument`.
+/// Explicitly excludes unsaved preview drafts and local accessibility flags (Reduce Motion, Haptics, OLED contrast).
+public struct StudioDeviceOverride: Codable, Sendable, Hashable {
+    public var mobilePlayerSkin: StudioMobilePlayerSkin?
+    public var artworkFrame: StudioArtworkFrameStyle?
+    public var widgetSkin: StudioWidgetSkinStyle?
+    public var seekbarStyle: StudioSeekbarStyle?
+    public var shelfStyle: StudioHomeShelfStyle?
+    public var macDensityName: String?
+
+    public init(
+        mobilePlayerSkin: StudioMobilePlayerSkin? = nil,
+        artworkFrame: StudioArtworkFrameStyle? = nil,
+        widgetSkin: StudioWidgetSkinStyle? = nil,
+        seekbarStyle: StudioSeekbarStyle? = nil,
+        shelfStyle: StudioHomeShelfStyle? = nil,
+        macDensityName: String? = nil
+    ) {
+        self.mobilePlayerSkin = mobilePlayerSkin
+        self.artworkFrame = artworkFrame
+        self.widgetSkin = widgetSkin
+        self.seekbarStyle = seekbarStyle
+        self.shelfStyle = shelfStyle
+        self.macDensityName = macDensityName
+    }
+}
+
+/// Versioned cross-device Studio Profile synced over paired Wi-Fi between Mac, iPhone, and iPad.
+/// Carries shared look/colors/typography/frames plus optional per-device cosmetic overrides.
+public struct StudioProfileDocument: Codable, Sendable, Hashable, Identifiable {
+    public static let currentSchemaVersion: Int = 2
+
+    public var schemaVersion: Int
+    public var id: UUID
+    public var name: String
+    public var sharedAppearance: StudioAppearancePreferences
+    public var artworkFrame: StudioArtworkFrameStyle
+    public var widgetSkin: StudioWidgetSkinStyle
+    public var macOverride: StudioDeviceOverride?
+    public var iPhoneOverride: StudioDeviceOverride?
+    public var iPadOverride: StudioDeviceOverride?
+    public var updatedAt: Date
+    public var originDeviceID: String
+
+    public init(
+        schemaVersion: Int = StudioProfileDocument.currentSchemaVersion,
+        id: UUID = UUID(),
+        name: String,
+        sharedAppearance: StudioAppearancePreferences = .default,
+        artworkFrame: StudioArtworkFrameStyle = .clean,
+        widgetSkin: StudioWidgetSkinStyle = .standard,
+        macOverride: StudioDeviceOverride? = nil,
+        iPhoneOverride: StudioDeviceOverride? = nil,
+        iPadOverride: StudioDeviceOverride? = nil,
+        updatedAt: Date = Date(),
+        originDeviceID: String = "local"
+    ) {
+        self.schemaVersion = schemaVersion
+        self.id = id
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Studio Profile" : name
+        self.sharedAppearance = sharedAppearance
+        self.artworkFrame = artworkFrame
+        self.widgetSkin = widgetSkin
+        self.macOverride = macOverride
+        self.iPhoneOverride = iPhoneOverride
+        self.iPadOverride = iPadOverride
+        self.updatedAt = updatedAt
+        self.originDeviceID = originDeviceID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, id, name, sharedAppearance, artworkFrame, widgetSkin
+        case macOverride, iPhoneOverride, iPadOverride, updatedAt, originDeviceID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.sharedAppearance = try c.decodeIfPresent(StudioAppearancePreferences.self, forKey: .sharedAppearance) ?? .default
+        self.artworkFrame = try c.decodeIfPresent(StudioArtworkFrameStyle.self, forKey: .artworkFrame) ?? .clean
+        self.widgetSkin = try c.decodeIfPresent(StudioWidgetSkinStyle.self, forKey: .widgetSkin) ?? .standard
+        self.macOverride = try c.decodeIfPresent(StudioDeviceOverride.self, forKey: .macOverride)
+        self.iPhoneOverride = try c.decodeIfPresent(StudioDeviceOverride.self, forKey: .iPhoneOverride)
+        self.iPadOverride = try c.decodeIfPresent(StudioDeviceOverride.self, forKey: .iPadOverride)
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+        self.originDeviceID = try c.decodeIfPresent(String.self, forKey: .originDeviceID) ?? ""
+    }
+
+    /// Deterministic LWW merge across two profile arrays by profile `id` (millisecond precision + lexical origin tie-break).
+    public static func mergeProfiles(
+        local: [StudioProfileDocument],
+        incoming: [StudioProfileDocument]
+    ) -> [StudioProfileDocument] {
+        mergeProfiles(
+            local: local,
+            incoming: incoming,
+            localTombstones: [:],
+            incomingTombstones: [:]
+        ).profiles
+    }
+
+    /// Tombstone-aware deterministic LWW merge so deleted profiles never resurrect across Wi-Fi sync.
+    public static func mergeProfiles(
+        local: [StudioProfileDocument],
+        incoming: [StudioProfileDocument],
+        localTombstones: [UUID: Date],
+        incomingTombstones: [UUID: Date]
+    ) -> (profiles: [StudioProfileDocument], tombstones: [UUID: Date]) {
+        var mergedTombstones = localTombstones
+        for (id, remoteDeletedAt) in incomingTombstones {
+            if let existing = mergedTombstones[id] {
+                if remoteDeletedAt > existing {
+                    mergedTombstones[id] = remoteDeletedAt
+                }
+            } else {
+                mergedTombstones[id] = remoteDeletedAt
+            }
+        }
+
+        var byID: [UUID: StudioProfileDocument] = [:]
+        for item in local {
+            byID[item.id] = item
+        }
+        for remote in incoming {
+            guard let existing = byID[remote.id] else {
+                byID[remote.id] = remote
+                continue
+            }
+            let remoteMs = Int64((remote.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+            let localMs = Int64((existing.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+            if remoteMs > localMs || (remoteMs == localMs && remote.originDeviceID > existing.originDeviceID) {
+                byID[remote.id] = remote
+            }
+        }
+
+        // Remove any profile deleted at or after its latest edit timestamp.
+        for (id, deletedAt) in mergedTombstones {
+            if let profile = byID[id] {
+                let deletedMs = Int64((deletedAt.timeIntervalSince1970 * 1000.0).rounded())
+                let updatedMs = Int64((profile.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+                if deletedMs >= updatedMs {
+                    byID.removeValue(forKey: id)
+                }
+            }
+        }
+
+        let sorted = byID.values.sorted { lhs, rhs in
+            if lhs.updatedAt != rhs.updatedAt {
+                return lhs.updatedAt > rhs.updatedAt
+            }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        return (sorted, mergedTombstones)
+    }
+}

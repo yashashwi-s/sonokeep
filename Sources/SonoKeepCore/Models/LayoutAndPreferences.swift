@@ -1322,6 +1322,12 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var autoEQRouting: AutoEQRoutingPreferences
     /// Timestamp of the last Studio Appearance edit, used for LWW two-way SKS2 customisation sync.
     public var studioAppearanceUpdatedAt: Date?
+    /// Wave M5: Versioned cross-device Studio Profiles synced over SKS2 Wi-Fi between Mac, iPhone, and iPad.
+    public var syncedStudioProfiles: [StudioProfileDocument]
+    public var deletedSyncedStudioProfileTombstones: [UUID: Date]
+    public var activeSyncedStudioProfileID: UUID?
+    public var syncedStudioArtworkFrame: StudioArtworkFrameStyle
+    public var syncedStudioWidgetSkin: StudioWidgetSkinStyle
     /// Pause macOS playback when the active headphones or USB DAC disconnect instead of resuming on built-in speakers.
     public var pauseOnOutputDeviceDisconnect: Bool
     /// Renders a subtle translucent circular progress ring and play/pause glyph over the macOS Dock icon during playback.
@@ -1418,6 +1424,11 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         audioUnitChain: AudioUnitChainPreferences = .empty,
         autoEQRouting: AutoEQRoutingPreferences = .empty,
         studioAppearanceUpdatedAt: Date? = nil,
+        syncedStudioProfiles: [StudioProfileDocument] = [],
+        deletedSyncedStudioProfileTombstones: [UUID: Date] = [:],
+        activeSyncedStudioProfileID: UUID? = nil,
+        syncedStudioArtworkFrame: StudioArtworkFrameStyle = .clean,
+        syncedStudioWidgetSkin: StudioWidgetSkinStyle = .standard,
         pauseOnOutputDeviceDisconnect: Bool = true,
         dockProgressBadgeEnabled: Bool = true,
         workspaceComplexityMode: WorkspaceComplexityPreset = .studio,
@@ -1488,6 +1499,11 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.audioUnitChain = audioUnitChain
         self.autoEQRouting = autoEQRouting
         self.studioAppearanceUpdatedAt = studioAppearanceUpdatedAt
+        self.syncedStudioProfiles = syncedStudioProfiles
+        self.deletedSyncedStudioProfileTombstones = deletedSyncedStudioProfileTombstones
+        self.activeSyncedStudioProfileID = activeSyncedStudioProfileID
+        self.syncedStudioArtworkFrame = syncedStudioArtworkFrame
+        self.syncedStudioWidgetSkin = syncedStudioWidgetSkin
         self.pauseOnOutputDeviceDisconnect = pauseOnOutputDeviceDisconnect
         self.dockProgressBadgeEnabled = dockProgressBadgeEnabled
         self.workspaceComplexityMode = workspaceComplexityMode
@@ -1558,6 +1574,11 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case audioUnitChain
         case autoEQRouting
         case studioAppearanceUpdatedAt
+        case syncedStudioProfiles
+        case deletedSyncedStudioProfileTombstones
+        case activeSyncedStudioProfileID
+        case syncedStudioArtworkFrame
+        case syncedStudioWidgetSkin
         case pauseOnOutputDeviceDisconnect
         case dockProgressBadgeEnabled
         case workspaceComplexityMode
@@ -1653,6 +1674,11 @@ public struct AppPreferences: Codable, Sendable, Hashable {
             )
         }
         self.studioAppearanceUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .studioAppearanceUpdatedAt)
+        self.syncedStudioProfiles = try c.decodeIfPresent([StudioProfileDocument].self, forKey: .syncedStudioProfiles) ?? []
+        self.deletedSyncedStudioProfileTombstones = try c.decodeIfPresent([UUID: Date].self, forKey: .deletedSyncedStudioProfileTombstones) ?? [:]
+        self.activeSyncedStudioProfileID = try c.decodeIfPresent(UUID.self, forKey: .activeSyncedStudioProfileID)
+        self.syncedStudioArtworkFrame = try c.decodeIfPresent(StudioArtworkFrameStyle.self, forKey: .syncedStudioArtworkFrame) ?? .clean
+        self.syncedStudioWidgetSkin = try c.decodeIfPresent(StudioWidgetSkinStyle.self, forKey: .syncedStudioWidgetSkin) ?? .standard
         self.pauseOnOutputDeviceDisconnect = try c.decodeIfPresent(Bool.self, forKey: .pauseOnOutputDeviceDisconnect) ?? true
         self.dockProgressBadgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .dockProgressBadgeEnabled) ?? true
         self.workspaceComplexityMode = try c.decodeIfPresent(WorkspaceComplexityPreset.self, forKey: .workspaceComplexityMode) ?? .studio

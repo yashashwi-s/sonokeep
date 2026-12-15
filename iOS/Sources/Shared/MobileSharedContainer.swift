@@ -190,6 +190,8 @@ public enum MobileTrackPathResolver {
 /// Lightweight cross-process snapshot read by WidgetKit, StandBy, Lock Screen, and Control Center.
 public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     public static let hideLockScreenTrackTitleDefaultsKey = "audio.sonokeep.mobile.hideLockScreenTrackTitle.v1"
+    public static let widgetSkinDefaultsKey = "audio.sonokeep.mobile.widgetSkinRawValue.v1"
+    public static let lastFreeWidgetSkinDefaultsKey = "audio.sonokeep.mobile.lastFreeWidgetSkinRawValue.v1"
 
     public var trackID: UUID?
     public var title: String
@@ -200,6 +202,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     public var formatSummary: String
     public var artworkFilePath: String?
     public var accentRawValue: String
+    public var widgetSkinRawValue: String
     public var elapsedSeconds: Double
     public var durationSeconds: Double
     public var playbackRate: Double
@@ -217,6 +220,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         formatSummary: String = "",
         artworkFilePath: String? = nil,
         accentRawValue: String = SKAccentColor.system.rawValue,
+        widgetSkinRawValue: String = StudioWidgetSkinStyle.standard.rawValue,
         elapsedSeconds: Double = 0,
         durationSeconds: Double = 0,
         playbackRate: Double = 1.0,
@@ -233,6 +237,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.formatSummary = formatSummary
         self.artworkFilePath = artworkFilePath
         self.accentRawValue = accentRawValue
+        self.widgetSkinRawValue = widgetSkinRawValue
         self.elapsedSeconds = max(0, elapsedSeconds)
         self.durationSeconds = max(0, durationSeconds)
         self.playbackRate = max(0.25, playbackRate)
@@ -243,7 +248,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case trackID, title, artist, album, isPlaying, isLoved, formatSummary
-        case artworkFilePath, accentRawValue, elapsedSeconds, durationSeconds
+        case artworkFilePath, accentRawValue, widgetSkinRawValue, elapsedSeconds, durationSeconds
         case playbackRate, activeSavedQueueName, hideTrackTitleOnLockScreen, updatedAt
     }
 
@@ -258,6 +263,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.formatSummary = try c.decodeIfPresent(String.self, forKey: .formatSummary) ?? ""
         self.artworkFilePath = try c.decodeIfPresent(String.self, forKey: .artworkFilePath)
         self.accentRawValue = try c.decodeIfPresent(String.self, forKey: .accentRawValue) ?? SKAccentColor.system.rawValue
+        self.widgetSkinRawValue = try c.decodeIfPresent(String.self, forKey: .widgetSkinRawValue) ?? StudioWidgetSkinStyle.standard.rawValue
         self.elapsedSeconds = try c.decodeIfPresent(Double.self, forKey: .elapsedSeconds) ?? 0
         self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
         self.playbackRate = try c.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1.0

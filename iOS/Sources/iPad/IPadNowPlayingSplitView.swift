@@ -253,7 +253,8 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
-    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileThemePalette) private var environmentPalette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
@@ -292,10 +293,39 @@ public struct IPadNowPlayingSplitView<
         self.airPlayBuilder = airPlayControl
     }
 
+    /// Preserves the user's chosen artwork stage (e.g. Vinyl or Compact Studio) even when
+    /// `oledPureBlackAccessibility` is enabled; `MobileStageTheme` handles the pure `#000000` canvas.
+    private var activePlayerSkin: StudioMobilePlayerSkin {
+        studio.value.playerSkin
+    }
+
+    private var stageTheme: MobileStageTheme {
+        MobileStageTheme(
+            settings: studio.value,
+            dark: colorScheme == .dark,
+            seed: (playback ?? studio.playback)?.artworkSeed ?? studio.seed,
+            flags: environmentPalette.studio.accessibility
+        )
+    }
+
+    private var palette: MobileThemePalette {
+        stageTheme.palette
+    }
+
+    private var stageCanvasBackground: Color {
+        stageTheme.canvas
+    }
+
     public var body: some View {
+        let theme = stageTheme
         ZStack {
-            palette.canvasBackground
+            theme.canvas
                 .ignoresSafeArea()
+            if !theme.gradient.isEmpty {
+                LinearGradient(colors: theme.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
 
             GeometryReader { proxy in
                 let metrics = MobileLayoutMetrics(size: proxy.size)
@@ -328,8 +358,10 @@ public struct IPadNowPlayingSplitView<
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
-                .background(palette.canvasBackground)
+                .background(theme.gradient.isEmpty ? theme.canvas : Color.clear)
                 .environment(\.mobileLayoutMetrics, metrics)
+                .environment(\.mobileThemePalette, theme.palette)
+                .environment(\.colorScheme, theme.scheme)
                 .onChange(of: useSplit) { _, _ in isScrubbing = false }
                 .onChange(of: selectedPanel, initial: true) { _, panel in
                     guard !useSplit else { return }
@@ -600,7 +632,12 @@ public struct IPadNowPlayingSplitView<
             trackMetadataHeader
 
             if let track = state.currentTrack {
-                MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: listening.mobileStage == .technicalConsole)
+                MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: activePlayerSkin == .compactStudio)
+            }
+
+            // Analytical spectrum & dBFS levels are 100% Free across every skin (matching NowPlayingView).
+            if studio.value.meters {
+                MobileSpectrum(levels: true)
             }
 
             if playback != nil || studio.playback != nil {
@@ -643,58 +680,77 @@ public struct IPadNowPlayingSplitView<
 
     @ViewBuilder
     private func styledArtwork(edge: CGFloat, metrics: MobileLayoutMetrics) -> some View {
-        switch palette.effectiveNowPlayingStyle {
-        case .standard:
-            artworkBuilder(state.currentTrack)
-                .frame(width: edge, height: edge)
-                .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkHeroRadius)
-                .accessibilityLabel(artworkAccessibilityLabel)
+        let liveImage = (playback ?? studio.playback)?.currentArtworkImage
+        switch activePlayerSkin {
+        case .editorial, .oledPureBlack, .daylightPaper:
+            framedIPadArtwork(edge: edge, cornerRadius: MobileDesignTokens.artworkHeroRadius, liveImage: liveImage)
 
-        case .vinylDisc:
-            ZStack {
-                Circle().fill(palette.studio.surfaces.raised.color).frame(width: edge, height: edge)
-                ForEach(1..<7) { index in
-                    Circle().stroke(palette.separator).frame(width: edge * (0.55 + CGFloat(index) * 0.06))
-                }
-                artworkBuilder(state.currentTrack)
-                    .frame(width: edge * 0.52, height: edge * 0.52)
-                    .clipShape(Circle())
-                    .overlay(
-                        Circle()
-                            .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
-                    )
-                Circle()
-                    .fill(palette.canvasBackground)
-                    .frame(width: edge * 0.14, height: edge * 0.14)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
-                    )
-                    .accessibilityHidden(true)
-            }
+        case .vinylTurntable:
+            MobileVinylPlatter(
+                image: liveImage,
+                diameter: edge,
+                playing: state.isPlaying
+            )
             .accessibilityLabel(artworkAccessibilityLabel)
 
-        case .technicalConsole:
+        case .compactStudio:
             let consoleEdge = max(120, min(edge - 88, 220))
             VStack(spacing: MobileDesignTokens.space12) {
-                artworkBuilder(state.currentTrack)
-                    .frame(width: consoleEdge, height: consoleEdge)
-                    .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkCardRadius)
-                    .accessibilityLabel(artworkAccessibilityLabel)
-
+                framedIPadArtwork(edge: consoleEdge, cornerRadius: MobileDesignTokens.artworkCardRadius, liveImage: liveImage)
                 technicalTelemetryGrid
-                if studio.value.meters { MobileSpectrum(levels: true) }
             }
 
-        case .fullBleedArtwork:
+        case .ultraBlur:
             let fullBleedEdge = min(
                 max(150, metrics.containerHeight - 390),
                 min(edge + 2 * metrics.horizontalMargin, 440)
             )
-            artworkBuilder(state.currentTrack)
-                .frame(width: fullBleedEdge, height: fullBleedEdge)
-                .mobileArtworkFrame(cornerRadius: MobileDesignTokens.artworkHeroRadius)
-                .accessibilityLabel(artworkAccessibilityLabel)
+            framedIPadArtwork(edge: fullBleedEdge, cornerRadius: MobileDesignTokens.artworkHeroRadius, liveImage: liveImage)
+        }
+    }
+
+    @ViewBuilder
+    private func framedIPadArtwork(edge: CGFloat, cornerRadius: CGFloat, liveImage: UIImage?) -> some View {
+        if let liveImage {
+            MobileStageCover(
+                image: liveImage,
+                frameStyle: studio.value.artworkFrame,
+                radius: cornerRadius,
+                ink: stageTheme.ink
+            )
+            .frame(width: edge, height: edge)
+            .accessibilityLabel(artworkAccessibilityLabel)
+        } else {
+            let frameStyle = studio.value.artworkFrame
+            let shape = RoundedRectangle(cornerRadius: frameStyle == .clean ? cornerRadius : 3, style: .continuous)
+            let inset: CGFloat = frameStyle == .floatingPrint ? edge * 0.065 : frameStyle == .keyline ? edge * 0.025 : 0
+            ZStack {
+                if frameStyle == .floatingPrint {
+                    shape.fill(Color(red: 0.98, green: 0.96, blue: 0.92))
+                        .shadow(color: .black.opacity(0.28), radius: edge * 0.025, y: edge * 0.015)
+                }
+                artworkBuilder(state.currentTrack)
+                    .frame(width: max(60, edge - 2 * inset), height: max(60, edge - 2 * inset))
+                    .clipShape(shape)
+                if frameStyle == .sleeve {
+                    LinearGradient(
+                        colors: [.black.opacity(0.32), .white.opacity(0.32), .black.opacity(0.24), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: edge * 0.075)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipShape(shape)
+                }
+                if frameStyle != .floatingPrint {
+                    shape.strokeBorder(
+                        stageTheme.ink.opacity(frameStyle == .keyline ? 0.86 : 0.18),
+                        lineWidth: frameStyle == .keyline ? 1 : 0.5
+                    )
+                }
+            }
+            .frame(width: edge, height: edge)
+            .accessibilityLabel(artworkAccessibilityLabel)
         }
     }
 

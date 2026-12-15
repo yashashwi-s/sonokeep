@@ -442,22 +442,54 @@ public struct SyncChangeLogRequestMessage: Codable, Sendable, Hashable {
     }
 }
 
-/// Timestamped cross-device Studio Appearance payload synced over SKS2 Wi-Fi (Mac <-> iPhone/iPad).
+/// Timestamped cross-device Studio Appearance & Studio Profiles payload synced over SKS2 Wi-Fi (Mac <-> iPhone/iPad).
 /// Free cosmetics apply everywhere; Studio Pass cosmetics stay dormant on unentitled peers and activate
 /// automatically on any Mac, iPhone, or iPad sharing the Universal Purchase entitlement.
+/// Preview drafts and local accessibility settings (Reduce Motion, Haptics, OLED contrast) are never synced.
 public struct SyncedStudioCustomisation: Codable, Sendable, Hashable {
     public let appearance: StudioAppearancePreferences
     public let updatedAt: Date
     public let originDeviceID: String
+    public let activeProfileID: UUID?
+    public let profiles: [StudioProfileDocument]?
+    public let deletedProfileTombstones: [UUID: Date]?
+    public let artworkFrame: StudioArtworkFrameStyle?
+    public let widgetSkin: StudioWidgetSkinStyle?
 
     public init(
         appearance: StudioAppearancePreferences,
         updatedAt: Date,
-        originDeviceID: String
+        originDeviceID: String,
+        activeProfileID: UUID? = nil,
+        profiles: [StudioProfileDocument]? = nil,
+        deletedProfileTombstones: [UUID: Date]? = nil,
+        artworkFrame: StudioArtworkFrameStyle? = nil,
+        widgetSkin: StudioWidgetSkinStyle? = nil
     ) {
         self.appearance = appearance
         self.updatedAt = updatedAt
         self.originDeviceID = originDeviceID
+        self.activeProfileID = activeProfileID
+        self.profiles = profiles
+        self.deletedProfileTombstones = deletedProfileTombstones
+        self.artworkFrame = artworkFrame
+        self.widgetSkin = widgetSkin
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case appearance, updatedAt, originDeviceID, activeProfileID, profiles, deletedProfileTombstones, artworkFrame, widgetSkin
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.appearance = try c.decode(StudioAppearancePreferences.self, forKey: .appearance)
+        self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        self.originDeviceID = try c.decode(String.self, forKey: .originDeviceID)
+        self.activeProfileID = try c.decodeIfPresent(UUID.self, forKey: .activeProfileID)
+        self.profiles = try c.decodeIfPresent([StudioProfileDocument].self, forKey: .profiles)
+        self.deletedProfileTombstones = try c.decodeIfPresent([UUID: Date].self, forKey: .deletedProfileTombstones)
+        self.artworkFrame = try c.decodeIfPresent(StudioArtworkFrameStyle.self, forKey: .artworkFrame)
+        self.widgetSkin = try c.decodeIfPresent(StudioWidgetSkinStyle.self, forKey: .widgetSkin)
     }
 
     /// Deterministic LWW conflict check (millisecond precision, lexical `originDeviceID` tie-break).

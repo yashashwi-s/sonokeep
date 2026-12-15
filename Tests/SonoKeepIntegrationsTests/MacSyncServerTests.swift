@@ -545,17 +545,16 @@ final class MacSyncServerTests: XCTestCase {
         let (session, syncPort) = try await pairAndConnect(server: server, clientPeerID: "iphone-delta-01")
         defer { Task { await session.disconnect() } }
 
-        // Scope explicitly excludes DSD & WMA and provides a clear one-line summary
+        // Wave M2 unlocked pure-Swift DSD-to-PCM on iOS/iPadOS; scope includes FLAC & DSF and skips WMA with a clear summary
         let scopeResp = try await session.updateScope(SyncScopeConfiguration(syncEntireLibrary: true))
-        XCTAssertEqual(scopeResp.matchedTrackCount, 1)
-        XCTAssertEqual(scopeResp.skippedUnsupportedCount, 2)
+        XCTAssertEqual(scopeResp.matchedTrackCount, 2)
+        XCTAssertEqual(scopeResp.skippedUnsupportedCount, 1)
         XCTAssertNotNil(scopeResp.skippedUnsupportedSummary)
-        XCTAssertTrue(scopeResp.skippedUnsupportedSummary?.contains("DSD") == true)
         XCTAssertTrue(scopeResp.skippedUnsupportedSummary?.contains("WMA") == true)
 
         // Initial change log establishes sequence watermark
         let initialLog = try await session.fetchChangeLog(afterSeq: 0)
-        XCTAssertEqual(initialLog.tracks.count, 1)
+        XCTAssertEqual(initialLog.tracks.count, 2)
         let watermark = initialLog.latestSeq
 
         // Change rating on 1 track -> incremental delta returns ONLY that change
@@ -693,6 +692,75 @@ final class MacSyncServerTests: XCTestCase {
 
         await session.disconnect()
         await server.stop()
+    }
+
+    func testWaveM5CrossDeviceStudioProfileSyncMergesProfilesAndPreservesDeviceOverrides() async throws {
+        let now = Date(timeIntervalSince1970: 1_760_100_000)
+        let macProfile = StudioProfileDocument(
+            name: "Desk Vinyl",
+            sharedAppearance: StudioAppearancePreferences(skin: .vinyl, accentSource: .preset(.rosewood)),
+            artworkFrame: .sleeve,
+            widgetSkin: .vinylSleeve,
+            macOverride: StudioDeviceOverride(macDensityName: "Compact"),
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .vinylTurntable),
+            updatedAt: now,
+            originDeviceID: "mac-m5"
+        )
+        let phoneProfile = StudioProfileDocument(
+            name: "Commute OLED",
+            sharedAppearance: StudioAppearancePreferences(skin: .studio, scheme: .dark, accentSource: .preset(.cobalt)),
+            artworkFrame: .clean,
+            widgetSkin: .highContrastOLED,
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .oledPureBlack),
+            iPadOverride: StudioDeviceOverride(mobilePlayerSkin: .compactStudio),
+            updatedAt: now.addingTimeInterval(30),
+            originDeviceID: "iphone-m5"
+        )
+
+        // Deterministic merge preserves both independently created profiles and LWW-updates shared IDs
+        let merged = StudioProfileDocument.mergeProfiles(local: [macProfile], incoming: [phoneProfile])
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged.first?.id, phoneProfile.id)
+        XCTAssertEqual(merged.last?.id, macProfile.id)
+
+        // Tombstone-aware merge ensures deleted profiles never resurrect after Wi-Fi sync
+        let deletedMerge = StudioProfileDocument.mergeProfiles(
+            local: [macProfile],
+            incoming: [macProfile, phoneProfile],
+            localTombstones: [macProfile.id: now.addingTimeInterval(10)],
+            incomingTombstones: [:]
+        )
+        XCTAssertEqual(deletedMerge.profiles.map(\.id), [phoneProfile.id])
+        XCTAssertNotNil(deletedMerge.tombstones[macProfile.id])
+
+        // Round-trip SyncedStudioCustomisation carrying versioned profiles + device overrides
+        let payload = SyncedStudioCustomisation(
+            appearance: phoneProfile.sharedAppearance,
+            updatedAt: phoneProfile.updatedAt,
+            originDeviceID: "iphone-m5",
+            activeProfileID: phoneProfile.id,
+            profiles: merged,
+            artworkFrame: .floatingPrint,
+            widgetSkin: .editorialCard
+        )
+        let encoded = try SyncFrame.makeJSONEncoder().encode(payload)
+        let decoded = try SyncFrame.makeJSONDecoder().decode(SyncedStudioCustomisation.self, from: encoded)
+        XCTAssertEqual(decoded.activeProfileID, phoneProfile.id)
+        XCTAssertEqual(decoded.profiles?.count, 2)
+        XCTAssertEqual(decoded.artworkFrame, .floatingPrint)
+        XCTAssertEqual(decoded.widgetSkin, .editorialCard)
+        XCTAssertEqual(decoded.profiles?.first?.iPadOverride?.mobilePlayerSkin, .compactStudio)
+
+        // Cosmetics-only entitlement invariants
+        XCTAssertFalse(StudioMobilePlayerSkin.editorial.isStudioPass)
+        XCTAssertFalse(StudioMobilePlayerSkin.oledPureBlack.isStudioPass)
+        XCTAssertTrue(StudioMobilePlayerSkin.vinylTurntable.isStudioPass)
+        XCTAssertTrue(StudioMobilePlayerSkin.daylightPaper.isStudioPass)
+        XCTAssertFalse(StudioWidgetSkinStyle.standard.isStudioPass)
+        XCTAssertFalse(StudioWidgetSkinStyle.highContrastOLED.isStudioPass)
+        XCTAssertTrue(StudioWidgetSkinStyle.editorialCard.isStudioPass)
+        XCTAssertFalse(StudioArtworkFrameStyle.clean.isStudioPass)
+        XCTAssertTrue(StudioArtworkFrameStyle.sleeve.isStudioPass)
     }
 
     // MARK: - Helpers

@@ -10,7 +10,6 @@ enum MobileStudioEditorPage: Int, Hashable {
 }
 
 struct MobilePlayerStudio: View {
-    @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
     @State private var page: MobileStudioEditorPage
 
@@ -34,42 +33,12 @@ struct MobilePlayerStudio: View {
                 }.pickerStyle(.segmented)
                 switch page {
                 case .stage:
-                    ForEach(StudioMobileStage.allCases) { stage in
-                        Button {
-                            studio.edit { $0.listening.mobileStage = stage }
-                        } label: {
-                            HStack {
-                                Text(stage.displayName)
-                                Spacer()
-                                if stage.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(.secondary) }
-                                if stage == studio.value.listening.mobileStage { Image(systemName: "checkmark") }
-                            }
-                        }
-                    }
-                    if studio.value.listening.mobileStage == .technicalConsole {
-                        Toggle("Spectrum and levels", isOn: studio.binding(\.meters))
-                    }
+                    MobileSkinSelector()
+                    Section("Artwork Frame") { MobileFramePicker() }
                 case .timeline:
-                    ForEach(StudioSeekbarStyle.allCases) { style in
-                        Button {
-                            studio.edit { $0.timeline = style }
-                        } label: {
-                            HStack {
-                                Text(style.displayName)
-                                Spacer()
-                                if style.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(.secondary) }
-                                if style == studio.value.timeline { Image(systemName: "checkmark") }
-                            }
-                        }
-                    }
+                    MobileTimelineChoices()
                 case .badges:
-                    Section("Badges") {
-                        Toggle("File", isOn: studio.binding(\.badges.file))
-                        Toggle("Route", isOn: studio.binding(\.badges.route))
-                        Toggle("DR", isOn: studio.binding(\.badges.dr))
-                        Toggle("Rating", isOn: studio.binding(\.badges.rating))
-                        Toggle("Love", isOn: studio.binding(\.badges.love))
-                    }
+                    MobileBadgeChoices()
                 case .workspace:
                     if isPad { IPadStudioControls() }
                 }
@@ -85,10 +54,108 @@ struct MobilePlayerStudio: View {
     }
 }
 
+/// Both editors use the same atomic edit, so Undo never leaves a mismatched legacy stage.
+struct MobileSkinSelector: View {
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        Section("Now Playing") {
+            ForEach(StudioMobilePlayerSkin.allCases) { skin in
+                let selected = skin == studio.value.playerSkin
+                Button {
+                    studio.edit {
+                        $0.playerSkin = skin
+                        $0.listening.mobileStage = skin.mappedLegacyStage
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: skin.systemImage)
+                            .font(.title2)
+                            .foregroundStyle(skin == .oledPureBlack ? Color.white : palette.primaryInk)
+                            .frame(width: 44, height: 54)
+                            .background(skin == .oledPureBlack ? Color.black : palette.selectionBackground,
+                                        in: RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(skin.displayName).font(.headline)
+                            Text(skin.summary).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(skin.isStudioPass ? "Studio Pass" : "Included")
+                                .font(.caption2.weight(.semibold)).foregroundStyle(palette.accentColor)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(palette.selectionBackground, in: Capsule())
+                        }
+                        Spacer(minLength: 0)
+                        if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.accentColor) }
+                    }
+                    .padding(10)
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(selected ? palette.selectionBorder : palette.separator, lineWidth: selected ? 2 : 0.5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowSeparator(.hidden)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Toggle("Spectrum and levels", isOn: studio.binding(\.meters))
+        }
+    }
+}
+
+struct MobileFramePicker: View {
+    @Environment(\.mobileStudio) private var studio
+
+    var body: some View {
+        Picker("Artwork Frame", selection: studio.binding(\.artworkFrame)) {
+            ForEach(StudioArtworkFrameStyle.allCases) { frame in
+                Text(frame.displayName + (frame.isStudioPass ? " · Studio Pass" : " · Included")).tag(frame)
+            }
+        }
+        Text(studio.value.artworkFrame.summary).font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+struct MobileTimelineChoices: View {
+    @Environment(\.mobileStudio) private var studio
+
+    var body: some View {
+        Section("Timeline") {
+            ForEach(StudioSeekbarStyle.allCases) { style in
+                Button {
+                    studio.edit { $0.timeline = style }
+                } label: {
+                    HStack {
+                        Text(style.displayName)
+                        Spacer()
+                        if style.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(.secondary) }
+                        if style == studio.value.timeline { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct MobileBadgeChoices: View {
+    @Environment(\.mobileStudio) private var studio
+
+    var body: some View {
+        Section("Player Badges") {
+            Toggle("File", isOn: studio.binding(\.badges.file))
+            Toggle("Route", isOn: studio.binding(\.badges.route))
+            Toggle("DR", isOn: studio.binding(\.badges.dr))
+            Toggle("Rating", isOn: studio.binding(\.badges.rating))
+            Toggle("Love", isOn: studio.binding(\.badges.love))
+        }
+    }
+}
+
 struct MobilePlayerBadges: View {
     let track: Track
     let telemetry: MobilePlaybackTelemetry
     var technical = false
+    var showsDR = true
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
     var body: some View {
@@ -97,7 +164,7 @@ struct MobilePlayerBadges: View {
         VStack(spacing: 4) {
             if flags.file && !technical { Text(PlayerFormat.summary(track)) }
             if flags.route && !technical { Label(telemetry.outputRouteName, systemImage: telemetry.outputRouteKind.systemImage) }
-            if flags.dr, let dr = track.dynamicRangeDR { Text("DR\(dr)") }
+            if showsDR, flags.dr, let dr = track.dynamicRangeDR { Text("DR\(dr)") }
             if flags.rating {
                 HStack(spacing: 3) {
                     if palette.studio.ratingGlyph == .numbers { Text("\(stars) / 5") }
@@ -349,5 +416,235 @@ struct MobileSpectrum: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Shared Now Playing and preview surfaces
+
+/// Resolve the palette locally so a light app can host an OLED player and vice versa.
+/// Only the rendered copy gets these overrides. They never enter the user's theme or profiles.
+struct MobileStageTheme {
+    let palette: MobileThemePalette
+    let oled: Bool
+    let paper: Bool
+    let gradient: [Color]
+    let canvas: Color
+    var ink: Color { oled ? .white : paper ? StudioSRGB(r: 29, g: 27, b: 24).color : palette.primaryInk }
+    var scheme: ColorScheme { palette.studio.isDark ? .dark : .light }
+
+    init(settings: MobileStudioSettings, dark: Bool, seed: ArtworkColorSeed?, flags: StudioAccessibilityFlags) {
+        var local = settings
+        let black = settings.oledPureBlackAccessibility || settings.playerSkin == .oledPureBlack
+        let linen = !black && settings.playerSkin == .daylightPaper
+        let ambient = !black && settings.playerSkin == .ultraBlur
+        oled = black
+        paper = linen
+        if black || ambient {
+            local.look.scheme = .dark
+            local.look.themeOverrides.dark.canvasHex = black ? "#000000" : "#383838"
+            local.look.themeOverrides.dark.surfaceHex = black ? "#101010" : "#22222A"
+        } else if linen {
+            local.look.scheme = .light
+            local.look.themeOverrides.light.canvasHex = "#F7F3EA"
+            local.look.themeOverrides.light.surfaceHex = "#EFE8DA"
+        }
+        let colors = MobileDesignTokens.palette(.init(), .free, settings: local, dark: dark, seed: seed, flags: flags)
+        palette = colors
+        let wash = colors.studio.transportBackground
+        let canWash = !black && !linen && !ambient && !flags.reduceTransparency && !flags.increaseContrast
+            && colors.studio.playerAccent.foreground.contrastRatio(against: wash) >= 4.5
+        canvas = canWash ? wash.color : colors.canvasBackground
+        if ambient && !flags.reduceTransparency && !flags.increaseContrast {
+            // Bake the black scrim into the sRGB stops. Even a white seed peaks at #383838,
+            // the brightest background used by the resolver for text and accent contrast.
+            let primary = seed?.primary ?? colors.studio.playerAccent.swatch
+            let secondary = seed?.secondary ?? colors.studio.meterSecondary
+            gradient = [
+                primary.mixed(with: .black, amount: 0.78).color,
+                secondary.mixed(with: .black, amount: 0.80).color,
+                primary.mixed(with: .black, amount: 0.93).color
+            ]
+        } else {
+            gradient = []
+        }
+    }
+
+    @ViewBuilder var background: some View {
+        if gradient.isEmpty {
+            canvas
+        } else {
+            LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+}
+
+struct MobileStageCover: View {
+    let image: UIImage?
+    let frameStyle: StudioArtworkFrameStyle
+    let radius: CGFloat
+    let ink: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            let edge = min(proxy.size.width, proxy.size.height)
+            let inset = frameStyle == .floatingPrint ? edge * 0.065 : frameStyle == .keyline ? edge * 0.025 : 0
+            let shape = RoundedRectangle(cornerRadius: frameStyle == .clean ? radius : 3, style: .continuous)
+            ZStack {
+                if frameStyle == .floatingPrint {
+                    shape.fill(Color(red: 0.98, green: 0.96, blue: 0.92))
+                        .shadow(color: .black.opacity(0.28), radius: edge * 0.025, y: edge * 0.015)
+                }
+                Group {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        ZStack {
+                            ink.opacity(0.08)
+                            Image(systemName: "music.note").font(.system(size: edge * 0.25)).foregroundStyle(ink)
+                        }
+                    }
+                }
+                .frame(width: edge - 2 * inset, height: edge - 2 * inset)
+                .clipped()
+                .clipShape(shape)
+                if frameStyle == .sleeve {
+                    LinearGradient(colors: [.black.opacity(0.32), .white.opacity(0.32), .black.opacity(0.24), .clear],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(width: edge * 0.075)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .clipShape(shape)
+                }
+                if frameStyle != .floatingPrint {
+                    shape.strokeBorder(ink.opacity(frameStyle == .keyline ? 0.86 : 0.18),
+                                       lineWidth: frameStyle == .keyline ? 1 : 0.5)
+                }
+            }
+            .frame(width: edge, height: edge)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+struct MobileVinylPlatter: View {
+    let image: UIImage?
+    let diameter: CGFloat
+    let playing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var started: Date?
+    @State private var elapsed: TimeInterval = 0
+
+    private var spinning: Bool { playing && !reduceMotion && scenePhase == .active }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !spinning)) { context in
+            let seconds = elapsed + (started.map { max(0, context.date.timeIntervalSince($0)) } ?? 0)
+            record.rotationEffect(.degrees(seconds.truncatingRemainder(dividingBy: 24) * 15))
+        }
+        .frame(width: diameter, height: diameter)
+        .onChange(of: spinning, initial: true) { _, active in
+            let now = Date()
+            if let started { elapsed += max(0, now.timeIntervalSince(started)) }
+            started = active ? now : nil
+        }
+        .transaction { $0.animation = nil }
+    }
+
+    private var record: some View {
+        ZStack {
+            Circle().fill(AngularGradient(colors: [.black, Color(white: 0.27), .black, Color(white: 0.20), .black],
+                                          center: .center))
+            ForEach(0..<10, id: \.self) { index in
+                Circle().strokeBorder(Color.white.opacity(index == 0 ? 0.35 : 0.14), lineWidth: 0.6)
+                    .padding(diameter * CGFloat(index) * 0.022)
+            }
+            MobileStageCover(image: image, frameStyle: .clean, radius: 0, ink: .white)
+                .frame(width: diameter * 0.53, height: diameter * 0.53)
+                .clipShape(Circle())
+            Circle().fill(.black).overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1))
+                .frame(width: diameter * 0.055, height: diameter * 0.055)
+        }
+    }
+}
+
+/// The showcase provides a separate settings value, so trying a look never edits a draft.
+struct MobileStagePreview: View {
+    let settings: MobileStudioSettings
+    var expanded = false
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
+
+    var body: some View {
+        if let controller = playback ?? studio.playback {
+            LiveStagePreview(controller: controller, settings: settings, expanded: expanded)
+        } else {
+            StagePreviewCard(settings: settings, expanded: expanded)
+        }
+    }
+}
+
+private struct LiveStagePreview: View {
+    @ObservedObject var controller: MobilePlaybackController
+    let settings: MobileStudioSettings
+    let expanded: Bool
+
+    var body: some View {
+        StagePreviewCard(settings: settings, expanded: expanded, track: controller.currentTrack,
+                         artwork: controller.currentArtworkImage, seed: controller.artworkSeed,
+                         playing: controller.isPlaying)
+    }
+}
+
+private struct StagePreviewCard: View {
+    private static let sample = UIImage(data: SampleMusicGenerator.renderCoverArtworkPNG(width: 360, height: 360))
+    let settings: MobileStudioSettings
+    let expanded: Bool
+    var track: Track?
+    var artwork: UIImage?
+    var seed: ArtworkColorSeed?
+    var playing = false
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let theme = MobileStageTheme(settings: settings, dark: scheme == .dark, seed: seed,
+                                     flags: palette.studio.accessibility)
+        let skin = settings.playerSkin
+        let vertical = expanded || type.isAccessibilitySize
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+        let edge: CGFloat = expanded ? 148 : 78
+        let image = artwork ?? Self.sample
+        layout {
+            if skin == .vinylTurntable {
+                MobileVinylPlatter(image: image, diameter: edge, playing: playing)
+            } else {
+                let edgeSize = skin == .compactStudio ? edge * 0.78 : edge
+                MobileStageCover(image: image, frameStyle: settings.artworkFrame, radius: theme.palette.radius, ink: theme.ink)
+                    .frame(width: edgeSize, height: edgeSize)
+            }
+            VStack(alignment: vertical ? .center : .leading, spacing: 4) {
+                Text(track?.displayTitle ?? SampleMusicGenerator.albumTitle)
+                    .font(theme.paper ? .system(.headline, design: .serif) : theme.palette.headingFont(.headline, baseSize: 17))
+                    .lineLimit(2)
+                Text(track.map { MobileDesignTokens.artistDisplayName(for: $0) } ?? SampleMusicGenerator.albumArtist)
+                    .font(theme.palette.captionFont()).foregroundStyle(theme.palette.secondaryInk).lineLimit(1)
+                if skin == .compactStudio {
+                    Text(track.map { PlayerFormat.summary($0) } ?? "WAV · 16 bit · 44.1 kHz")
+                        .font(.caption2.monospaced()).foregroundStyle(theme.palette.secondaryInk)
+                }
+                Label("\(settings.look.skin.shortName) · \(skin.displayName)", systemImage: skin.systemImage)
+                    .font(.caption.weight(.semibold)).foregroundStyle(theme.palette.playerAccent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(vertical ? .center : .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: vertical ? .center : .leading)
+        .padding(14)
+        .foregroundStyle(theme.ink)
+        .background { theme.background }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 }

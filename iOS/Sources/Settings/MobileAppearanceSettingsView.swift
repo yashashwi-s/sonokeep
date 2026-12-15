@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
+import WidgetKit
 import SonoKeepCore
 
 enum AppearanceCopy {
@@ -17,7 +18,22 @@ public struct MobileAppearanceSettingsView: View {
     @State private var appIconErrorMessage: String?
 
     @Environment(\.mobileThemePalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nowPlayingLibrary) private var library
+    @State private var showingHomeBuilder = false
+    @State private var profileName = ""
+    @State private var page: StudioPage = .look
+
+    private enum StudioPage: String, CaseIterable {
+        case profiles = "My Profiles"
+        case look = "Look"
+        case home = "Home"
+        case player = "Player"
+        case library = "Library"
+        case workspace = "iPad Workspace"
+        case system = "System & Accessibility"
+    }
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -42,90 +58,38 @@ public struct MobileAppearanceSettingsView: View {
 
     public var body: some View {
         Form {
-            Section("Skin") {
-                Picker("Appearance", selection: studio.binding(\.look.scheme)) {
-                    ForEach(StudioColorSchemePreference.allCases) { Text($0.displayName).tag($0) }
-                }.pickerStyle(.segmented)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128))], spacing: 12) {
-                    ForEach(StudioSkinID.allCases) { skin in skinTile(skin) }
-                }.buttonStyle(.plain)
-            }
-            accents
-            Section("Match Artwork") {
-                Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
-                    ForEach(StudioArtworkMatchingMode.allCases) {
-                        Text($0.displayName + ($0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
-                    }
-                }
-                Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
-                    ForEach(StudioAccentScope.allCases) {
-                        Text($0.displayName + ($0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
-                    }
-                }
-                if look.artworkMatching != .off {
-                    Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected accent.").font(.caption)
-                }
-            }
-            craft
-            Section("Starter Setups") {
-                let isPad = UIDevice.current.userInterfaceIdiom == .pad
-                ForEach(StudioStarterSetupID.allCases) { setup in
-                    Button { studio.start(setup) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(setup.displayName).fontWeight(.medium)
-                                Spacer()
-                                Text(setup.isStudioPass ? "Studio Pass" : "Included")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(setup.mobileSummary(isPad: isPad))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("Try setup")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(palette.accentColor)
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-            }
-            if UIDevice.current.userInterfaceIdiom == .pad { IPadStudioControls() }
-            Section("App Icon") {
-                ForEach(AlternateAppIcon.allCases) { icon in
-                    Button {
-                        guard UIApplication.shared.supportsAlternateIcons else {
-                            appIconErrorMessage = "Alternate icons unavailable on this device"
-                            return
-                        }
-                        guard !icon.isSupporterOnly || entitlement.isSupporter else { onOpenSupporter(); return }
-                        Task {
-                            if let onSelectAppIcon {
-                                appIconErrorMessage = await onSelectAppIcon(icon)
-                            } else {
-                                do {
-                                    try await UIApplication.shared.setAlternateIconName(icon.iconName)
-                                    cosmetics.appIcon = icon
-                                    appIconErrorMessage = nil
-                                } catch { appIconErrorMessage = error.localizedDescription }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            MobileCosmeticColors.appIconThumbnailPreview(for: icon)
-                            Text(icon.displayName)
-                            Spacer()
-                            if cosmetics.appIcon == icon { Image(systemName: "checkmark") }
-                            else if icon.isSupporterOnly && !studio.owned { Text("Studio Pass").font(.caption) }
-                        }
-                    }
-                }
-                if let appIconErrorMessage { Text(appIconErrorMessage).foregroundStyle(palette.criticalColor) }
-            }
-            files
             Section {
-                Button("Reset Look") { studio.edit { $0.look = .default } }
-                Button("Undo") { studio.undo() }.disabled(!studio.canUndo)
+                MobileStagePreview(settings: studio.value)
+                    .listRowInsets(EdgeInsets())
+                Picker("Studio", selection: $page) {
+                    ForEach(StudioPage.allCases.filter { isPad || $0 != .workspace }, id: \.self) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            switch page {
+            case .profiles:
+                profiles
+                files
+            case .look:
+                lookControls
+            case .home:
+                homeControls
+            case .player:
+                MobileSkinSelector()
+                metadata
+                MobileTimelineChoices()
+                MobileBadgeChoices()
+            case .library:
+                libraryControls
+            case .workspace:
+                if isPad {
+                    Text("Included free on iPad").font(.footnote.weight(.medium))
+                    IPadStudioControls()
+                }
+            case .system:
+                systemControls
             }
         }
         .mobileGroupedListSurface().mobileReadableFormMargins()
@@ -135,7 +99,216 @@ public struct MobileAppearanceSettingsView: View {
             if case .custom(let value) = source { hex = value }
             sharing = nil
         }
+        .onChange(of: studio.saved.widgetSkin) { _, _ in
+            // Reload only committed styles, after the scene writes the shared defaults.
+            Task { @MainActor in
+                await Task.yield()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
         .onChange(of: studio.value) { _, _ in sharing = nil }
+    }
+
+    private var profiles: some View {
+        Section {
+            HStack {
+                TextField("Profile name", text: $profileName)
+                    .submitLabel(.done)
+                    .onSubmit { saveProfile() }
+                Button("Save") { saveProfile() }
+                    .buttonStyle(.borderless)
+                    .disabled(!canSaveProfile)
+            }
+            if studio.preview != nil {
+                Text("Keep or revert your preview before saving or deleting a profile.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(studio.saved.savedProfiles) { profile in
+                profileRow(profile)
+                    .swipeActions {
+                        if studio.preview == nil {
+                            Button("Delete", role: .destructive) { studio.deleteProfile(profile.id) }
+                        }
+                    }
+            }
+        } header: {
+            Text("My Profiles · Included")
+        } footer: {
+            Text("Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device.")
+        }
+    }
+
+    private var canSaveProfile: Bool {
+        studio.preview == nil && !profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func saveProfile() {
+        guard canSaveProfile else { return }
+        studio.saveCurrentAsProfile(named: profileName)
+        profileName = ""
+    }
+
+    private func profileRow(_ profile: StudioProfileDocument) -> some View {
+        let selected = studio.value.activeProfileID == profile.id
+        return Button { studio.applyProfile(profile) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(profile.name).font(.headline)
+                    HStack(spacing: 5) {
+                        if profile.macOverride != nil { devicePill("Mac") }
+                        if profile.iPhoneOverride != nil { devicePill("iPhone") }
+                        if profile.iPadOverride != nil { devicePill("iPad") }
+                    }
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.accentColor) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Apply this profile")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func devicePill(_ device: String) -> some View {
+        Text(device).font(.caption2.weight(.medium))
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(palette.selectionBackground, in: Capsule())
+            .accessibilityLabel("\(device) override")
+    }
+
+    @ViewBuilder private var lookControls: some View {
+        Section("Skin") {
+            Picker("Appearance", selection: studio.binding(\.look.scheme)) {
+                ForEach(StudioColorSchemePreference.allCases) { Text($0.displayName).tag($0) }
+            }.pickerStyle(.segmented)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128))], spacing: 12) {
+                ForEach(StudioSkinID.allCases) { skin in skinTile(skin) }
+            }.buttonStyle(.plain)
+        }
+        accents
+        Section("Match Artwork") {
+            Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
+                ForEach(StudioArtworkMatchingMode.allCases) {
+                    Text($0.displayName + ($0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
+                }
+            }
+            Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
+                ForEach(StudioAccentScope.allCases) {
+                    Text($0.displayName + ($0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
+                }
+            }
+            if look.artworkMatching != .off {
+                Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected accent.").font(.caption)
+            }
+        }
+        craft
+        Section("Artwork") { MobileFramePicker() }
+    }
+
+    @ViewBuilder private var homeControls: some View {
+        Section("Home") {
+            if let library {
+                Button("Home Section Builder & Presets · Included") { showingHomeBuilder = true }
+                    .sheet(isPresented: $showingHomeBuilder) {
+                        HomeSectionEditorSheet(store: library).mobileSheetTheme()
+                    }
+            }
+            Picker("Shelf Style", selection: studio.binding(\.shelf)) {
+                ForEach(StudioHomeShelfStyle.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : " · Included")).tag($0)
+                }
+            }
+            Picker("Smart Shelves", selection: studio.binding(\.smart)) {
+                ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+            }
+        }
+        Section("Starter Setups") {
+            ForEach(StudioStarterSetupID.allCases) { setup in
+                Button { studio.start(setup) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(setup.displayName).fontWeight(.medium)
+                            Spacer()
+                            Text(setup.isStudioPass ? "Studio Pass" : "Included")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(setup.mobileSummary(isPad: isPad))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("Try setup")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.accentColor)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.separator, lineWidth: 0.5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    @ViewBuilder private var systemControls: some View {
+        Section("Accessibility · Free") {
+            Toggle("OLED Pure Black Canvas", isOn: studio.binding(\.oledPureBlackAccessibility))
+            Text("Keep the player canvas black on this device, regardless of skin.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Home Screen Widgets") {
+            Picker("Widget Skin", selection: studio.binding(\.widgetSkin)) {
+                ForEach(StudioWidgetSkinStyle.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : " · Included")).tag($0)
+                }
+            }
+            Text(studio.value.widgetSkin.summary).font(.caption).foregroundStyle(.secondary)
+        }
+        Section("App Icon") {
+            ForEach(AlternateAppIcon.allCases) { icon in
+                Button {
+                    guard UIApplication.shared.supportsAlternateIcons else {
+                        appIconErrorMessage = "Alternate icons unavailable on this device"
+                        return
+                    }
+                    guard !icon.isSupporterOnly || entitlement.isSupporter else { onOpenSupporter(); return }
+                    Task {
+                        if let onSelectAppIcon {
+                            appIconErrorMessage = await onSelectAppIcon(icon)
+                        } else {
+                            do {
+                                try await UIApplication.shared.setAlternateIconName(icon.iconName)
+                                cosmetics.appIcon = icon
+                                appIconErrorMessage = nil
+                            } catch { appIconErrorMessage = error.localizedDescription }
+                        }
+                    }
+                } label: {
+                    HStack {
+                        MobileCosmeticColors.appIconThumbnailPreview(for: icon)
+                        Text(icon.displayName)
+                        Spacer()
+                        if cosmetics.appIcon == icon { Image(systemName: "checkmark") }
+                        else if icon.isSupporterOnly && !studio.owned { Text("Studio Pass").font(.caption) }
+                    }
+                }
+            }
+            if let appIconErrorMessage { Text(appIconErrorMessage).foregroundStyle(palette.criticalColor) }
+        }
+        Section {
+            Button("Reset Look") {
+                studio.edit {
+                    $0.look = .default
+                    $0.artworkFrame = .clean
+                    $0.activeProfileID = nil
+                }
+            }
+            Button("Undo") { studio.undo() }.disabled(!studio.canUndo)
+        }
     }
 
     private func skinTile(_ skin: StudioSkinID) -> some View {
@@ -193,7 +366,9 @@ public struct MobileAppearanceSettingsView: View {
             if let color = StudioSRGB(hex: hex) {
                 Button("Apply \(color.hexString)") { setHex(hex) }
                 Text([false, true].map { dark in
-                    let sample = StudioColorResolver.resolve(skin: look.skin, isDark: dark, accentSource: .custom(hex: color.hexString))
+                    var preview = look
+                    preview.accentSource = .custom(hex: color.hexString)
+                    let sample = MobileDesignTokens.resolve(preview, dark: dark, seed: studio.seed, flags: palette.studio.accessibility)
                     let ratio = sample.accent.foreground.contrastRatio(against: sample.surfaces.surface)
                     return (dark ? "Dark " : "Light ") + String(format: "%.2f:1", ratio)
                 }.joined(separator: " · ")).font(.caption.monospacedDigit())
@@ -213,20 +388,6 @@ public struct MobileAppearanceSettingsView: View {
                 Text("Skin default").tag(StudioTypographyStyle?.none)
                 ForEach(StudioTypographyStyle.allCases) {
                     Text($0.displayName + ($0 != look.skin.defaultTypography ? " · Studio Pass" : "")).tag(Optional($0))
-                }
-            }
-            Picker("Cover corners", selection: studio.binding(\.look.coverCornerOverride)) {
-                Text("Skin default").tag(StudioCoverCornerStyle?.none)
-                ForEach(StudioCoverCornerStyle.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag(Optional($0))
-                }
-            }
-            Picker("Alternating rows", selection: studio.binding(\.look.zebraStyle)) {
-                ForEach(StudioZebraStyle.allCases) { Text($0.displayName).tag($0) }
-            }
-            Picker("Rating", selection: studio.binding(\.look.ratingGlyph)) {
-                ForEach(StudioRatingGlyph.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0)
                 }
             }
             // Device Custom Fonts (Studio Pass · M12)
@@ -266,8 +427,11 @@ public struct MobileAppearanceSettingsView: View {
                 }
             }
             .frame(minHeight: 44)
+        }
+    }
 
-            // Two-Line Player Metadata (Always Free)
+    private var metadata: some View {
+        Section("Two-Line Metadata · Included") {
             Picker("Player Metadata", selection: Binding(
                 get: { studio.value.metadataTemplate.preset },
                 set: { preset in
@@ -276,12 +440,33 @@ public struct MobileAppearanceSettingsView: View {
                     }
                 }
             )) {
+                if studio.value.metadataTemplate.preset == .custom {
+                    Text("Custom").tag(StudioTransportTemplatePreset.custom)
+                }
                 Text("Standard").tag(StudioTransportTemplatePreset.standard)
                 Text("Audiophile").tag(StudioTransportTemplatePreset.audiophile)
                 Text("Classical").tag(StudioTransportTemplatePreset.classical)
                 Text("Minimal").tag(StudioTransportTemplatePreset.minimal)
             }
+        }
+    }
 
+    private var libraryControls: some View {
+        Section("Library") {
+            Picker("Cover corners", selection: studio.binding(\.look.coverCornerOverride)) {
+                Text("Skin default").tag(StudioCoverCornerStyle?.none)
+                ForEach(StudioCoverCornerStyle.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag(Optional($0))
+                }
+            }
+            Picker("Alternating rows", selection: studio.binding(\.look.zebraStyle)) {
+                ForEach(StudioZebraStyle.allCases) { Text($0.displayName).tag($0) }
+            }
+            Picker("Rating", selection: studio.binding(\.look.ratingGlyph)) {
+                ForEach(StudioRatingGlyph.allCases) {
+                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0)
+                }
+            }
             Toggle("Alphabet Index on Lists", isOn: studio.binding(\.showAlphabetIndex))
         }
     }
@@ -321,7 +506,11 @@ public struct MobileAppearanceSettingsView: View {
                         $0.showAlphabetIndex = layout.extensions.showAlphabetIndex
                         $0.listening.iPadDockHeight = layout.extensions.transportHeight
                         if let extra = mobile.mobile {
-                            $0.listening.mobileStage = extra.stage
+                            $0.playerSkin = extra.playerSkin ?? StudioMobilePlayerSkin(legacyStage: extra.stage)
+                            $0.listening.mobileStage = extra.stage == .lyrics || extra.stage == .linerNotes
+                                ? extra.stage : $0.playerSkin.mappedLegacyStage
+                            if let frame = extra.artworkFrame { $0.artworkFrame = frame }
+                            if let widget = extra.widgetSkin { $0.widgetSkin = widget }
                             $0.listening.iPadArrangement = extra.arrangement
                             $0.listening.iPadSplitRatio = min(0.65, max(0.35, extra.ratio))
                             $0.badges = extra.badges
@@ -373,6 +562,9 @@ private struct MobileLayoutExtras: Decodable {
     let mobile: Options?
     struct Options: Codable {
         let stage: StudioMobileStage
+        let playerSkin: StudioMobilePlayerSkin?
+        let artworkFrame: StudioArtworkFrameStyle?
+        let widgetSkin: StudioWidgetSkinStyle?
         let arrangement: StudioIPadArrangement
         let ratio: Double
         let badges: MobileBadges
@@ -381,6 +573,9 @@ private struct MobileLayoutExtras: Decodable {
         let meters: Bool
         init(_ settings: MobileStudioSettings) {
             stage = settings.listening.mobileStage
+            playerSkin = settings.playerSkin
+            artworkFrame = settings.artworkFrame
+            widgetSkin = settings.widgetSkin
             arrangement = settings.listening.iPadArrangement
             ratio = settings.listening.iPadSplitRatio
             badges = settings.badges
