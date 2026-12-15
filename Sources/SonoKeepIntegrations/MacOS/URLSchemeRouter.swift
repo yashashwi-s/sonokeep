@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import SonoKeepCore
 
@@ -238,3 +239,4 @@ private extension String {
         isEmpty ? nil : self
     }
 }
+#endif

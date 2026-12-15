@@ -20,6 +20,7 @@ public struct AlbumDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
+    @State private var credits: CreditsConnectionReport?
     @State private var albumNote: AlbumNoteRecord?
     @State private var isEditingAlbumNote: Bool = false
     @State private var navigatedArtistKey: String?
@@ -153,6 +154,9 @@ public struct AlbumDetailView: View {
                 }
                 .padding(.vertical, 4)
             }
+            if let credits, credits.focalTrack.id == album.tracks.first?.id {
+                creditsSection(credits)
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -220,7 +224,87 @@ public struct AlbumDetailView: View {
         }
         .task(id: album.id) {
             albumNote = await store.albumNotesStore.note(for: album)
+            guard !Task.isCancelled, let firstTrack = album.tracks.first else { return }
+            credits = store.creditsReport(for: firstTrack)
         }
+    }
+
+    @ViewBuilder
+    private func creditsSection(_ report: CreditsConnectionReport) -> some View {
+        if report.albumEditions.count > 1 || report.totalConnectionCount > report.albumEditions.count {
+            Section {
+                if report.albumEditions.count > 1 {
+                    Text("Other Editions / Pressings").font(.headline).accessibilityAddTraits(.isHeader)
+                    ForEach(report.albumEditions) { edition in
+                        Button {
+                            let tracks = edition.trackIDs.compactMap { store.track(by: $0) }
+                            if !tracks.isEmpty { store.play(tracks: tracks) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.circle").font(.title2).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(edition.rawAlbumTitle).font(.body.weight(.medium))
+                                    let details = [edition.year.map { String($0) }, edition.recordLabel]
+                                        .compactMap { $0 }.filter { !$0.isEmpty }
+                                    if !details.isEmpty {
+                                        Text(details.joined(separator: " · ")).font(.subheadline)
+                                    }
+                                    Text(edition.qualitySummary).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Plays this edition")
+                    }
+                }
+                connectionRows("Same Record Label", items: report.sameLabel)
+                connectionRows("Same Composer", items: report.sameComposer)
+                connectionRows("Appears On", items: report.appearsOn)
+                connectionRows("Same Year Cohort", items: report.sameYearCohort)
+            } header: {
+                Text("Editions & Credits").font(.title3.weight(.semibold)).textCase(nil)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func connectionRows(_ title: String, items: [CreditConnectionItem]) -> some View {
+        if !items.isEmpty {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(items) { item in
+                if let related = store.album(containing: item.track.id), related.id != albumID {
+                    NavigationLink {
+                        AlbumDetailView(albumID: related.id, store: store)
+                    } label: {
+                        creditLabel(related.title, item: item)
+                    }
+                } else if let track = store.track(by: item.track.id) {
+                    Button { store.play(tracks: [track]) } label: {
+                        creditLabel(track.displayTitle, item: item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Plays this song")
+                }
+            }
+        }
+    }
+
+    private func creditLabel(_ title: String, item: CreditConnectionItem) -> some View {
+        HStack(spacing: 12) {
+            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.filePath,
+                               size: 48, cornerRadius: 6, cache: store.artworkCache)
+                .frame(width: 48, height: 48)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                Text([item.track.artistDisplay, item.sharedEntity].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func albumNotesFooterRow(_ album: GroupedAlbum) -> some View {

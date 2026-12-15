@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppIntents
 import Foundation
 import SonoKeepCore
@@ -584,3 +585,4 @@ public struct SonoKeepShortcutsProvider: AppShortcutsProvider {
         )
     }
 }
+#endif

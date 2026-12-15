@@ -1,3 +1,4 @@
+#if os(macOS)
 import AudioToolbox
 import Foundation
 import SonoKeepCore
@@ -1290,3 +1291,4 @@ public final class RipVerificationService: Sendable {
         data.append(UInt8(truncatingIfNeeded: value >> 24))
     }
 }
+#endif

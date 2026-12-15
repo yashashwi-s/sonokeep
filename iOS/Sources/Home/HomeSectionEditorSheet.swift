@@ -8,6 +8,8 @@ public struct HomeSectionEditorSheet: View {
     @Environment(\.mobileThemePalette) private var palette
 
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var draftConfig: HomeSectionConfig
     @State private var draftSmart: SmartShelfVisibility = .automatic
     @State private var draftShelf: StudioHomeShelfStyle = .standard
@@ -24,15 +26,6 @@ public struct HomeSectionEditorSheet: View {
         _draftConfig = State(initialValue: store.homeConfig)
     }
 
-    private static let builtInKinds: [HomeSectionKind] = [
-        .recentlyAdded,
-        .albums,
-        .mostPlayed,
-        .loved,
-        .thisTimeLastYear,
-        .savedQueues
-    ]
-
     private var hasUnsavedChanges: Bool {
         draftConfig != store.homeConfig
             || draftSmart != initialSmart
@@ -43,7 +36,9 @@ public struct HomeSectionEditorSheet: View {
         switch kind {
         case .smartPlaylist, .genre:
             return true
-        case .recentlyAdded, .albums, .mostPlayed, .loved, .thisTimeLastYear, .savedQueues:
+        case .continueListening, .recentlyAdded, .recentlyPlayed, .albums, .mostPlayed, .loved,
+             .unplayedAlbums, .rediscover, .favoriteArtists, .hiResAudio, .availableOffline,
+             .bookmarks, .thisTimeLastYear, .savedQueues:
             return false
         }
     }
@@ -51,6 +46,7 @@ public struct HomeSectionEditorSheet: View {
     public var body: some View {
         NavigationStack {
             List {
+                starterLayouts
                 Section("Home shelves") {
                     Picker("Smart Playlists", selection: $draftSmart) {
                         ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
@@ -65,7 +61,6 @@ public struct HomeSectionEditorSheet: View {
                 resetSectionGroup
             }
             .mobileGroupedListSurface()
-            .environment(\.editMode, .constant(.active))
             .navigationTitle("Customize Home")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -142,23 +137,74 @@ public struct HomeSectionEditorSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 
+    private var starterLayouts: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(HomeLayoutPreset.allCases) { preset in
+                        let config = HomeSectionConfig.preset(preset)
+                        let selected = draftConfig == config
+                        Button {
+                            draftConfig = config
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label(preset.displayName, systemImage: selected ? "checkmark.circle.fill" : "rectangle.stack")
+                                    .font(.headline)
+                                Text(preset.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: dynamicTypeSize.isAccessibilitySize ? 240 : 196, alignment: .leading)
+                            .padding(12)
+                            .background(selected ? palette.accentColor.opacity(0.14) : palette.surfaceBackground,
+                                        in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        } header: {
+            Text("Starter Layouts")
+        } footer: {
+            Text("Choose a layout to replace the sections in this draft. Tap Done to save.")
+        }
+    }
+
     // MARK: - Active Sections
 
     private var activeSectionsGroup: some View {
         Section {
             ForEach($draftConfig.sections) { $item in
-                Toggle(isOn: $item.isVisible) {
-                    Label {
-                        Text(sectionTitle(for: item))
-                            .lineLimit(2)
-                    } icon: {
-                        Image(systemName: item.kind.systemImage)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                HStack {
+                    NavigationLink {
+                        HomeSectionRuleEditorView(item: $item)
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(sectionTitle(for: item))
+                                Text("\(item.rule.limit) items · \(item.rule.sort.displayName)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: item.kind.systemImage).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edit section rules")
+                    Toggle("Show \(sectionTitle(for: item)) on Home", isOn: $item.isVisible)
+                        .labelsHidden()
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .deleteDisabled(!isCustomSection(item.kind))
-                .accessibilityLabel("Show \(sectionTitle(for: item)) on Home")
             }
             .onMove { source, destination in
                 draftConfig.move(fromOffsets: source, toOffset: destination)
@@ -171,9 +217,13 @@ public struct HomeSectionEditorSheet: View {
                 }
             }
         } header: {
-            Text("Home Sections")
+            HStack {
+                Text("Home Sections")
+                Spacer()
+                EditButton().textCase(nil).frame(minHeight: 44)
+            }
         } footer: {
-            Text("Drag rows to reorder, toggle visibility, or remove pinned smart playlists and genres. Empty sections stay hidden automatically until they have content.")
+            Text("Tap a section to edit its rules. Use Edit to reorder sections or remove pinned playlists and genres.")
         }
     }
 
@@ -181,7 +231,7 @@ public struct HomeSectionEditorSheet: View {
 
     @ViewBuilder
     private var addBuiltInSectionsGroup: some View {
-        let missingBuiltIns = Self.builtInKinds.filter { kind in
+        let missingBuiltIns = HomeSectionKind.allBuiltInKinds.filter { kind in
             !draftConfig.sections.contains(where: { $0.kind.id == kind.id })
         }
         if !missingBuiltIns.isEmpty {
@@ -370,9 +420,47 @@ public struct HomeSectionEditorSheet: View {
     }
 
     private func sectionTitle(for item: HomeSectionItem) -> String {
-        if case .smartPlaylist(let id) = item.kind, let live = store.smartPlaylist(by: id) {
+        if item.customTitle == nil, case .smartPlaylist(let id) = item.kind, let live = store.smartPlaylist(by: id) {
             return live.name
         }
         return item.displayTitle
+    }
+}
+
+private struct HomeSectionRuleEditorView: View {
+    @Binding var item: HomeSectionItem
+
+    var body: some View {
+        Form {
+            Section("Custom Title") {
+                TextField(item.kind.defaultTitle, text: Binding(
+                    get: { item.customTitle ?? "" },
+                    set: { item.customTitle = $0.isEmpty ? nil : $0 }
+                ))
+            }
+            Section("Display") {
+                Stepper("Item Limit · \(item.rule.limit)", value: $item.rule.limit, in: 4...40, step: 4)
+                Picker("Sort", selection: $item.rule.sort) {
+                    ForEach(HomeSectionSortMode.allCases) { sort in
+                        Text(sort.displayName).tag(sort)
+                    }
+                }
+                Toggle("Hide If Empty", isOn: $item.rule.hideIfEmpty)
+            }
+            Section("Filters") {
+                Picker("Exclude Played Within", selection: $item.rule.excludePlayedWithinDays) {
+                    Text("Off").tag(nil as Int?)
+                    ForEach([7, 30, 60, 90], id: \.self) { days in
+                        Text("\(days) days").tag(Optional(days))
+                    }
+                }
+                Toggle("Lossless Only", isOn: $item.rule.losslessOnly)
+                Toggle("Hi-Res Only", isOn: $item.rule.hiResOnly)
+                Toggle("Loved Only", isOn: $item.rule.lovedOnly)
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle(item.kind.defaultTitle)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

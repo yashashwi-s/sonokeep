@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Foundation
 import SonoKeepCore
@@ -417,3 +418,4 @@ public extension NSApplication {
         }
     }
 }
+#endif

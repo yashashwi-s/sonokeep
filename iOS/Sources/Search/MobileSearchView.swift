@@ -13,6 +13,24 @@ public struct MobileSearchView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private enum SearchFilter: String, CaseIterable {
+        case all = "All"
+        case lossless = "Lossless"
+        case hiRes = "Hi-Res"
+        case loved = "Loved"
+
+        func accepts(_ track: Track) -> Bool {
+            switch self {
+            case .all: return true
+            case .lossless: return track.isLossless
+            case .hiRes: return track.computedIsHiRes
+            case .loved: return track.isLoved
+            }
+        }
+    }
+
+    @State private var filter: SearchFilter = .all
+    @State private var unfiltered = FuzzyLibrarySearchResults(query: "")
     @State private var query: String = ""
     @State private var results: FuzzyLibrarySearchResults = FuzzyLibrarySearchResults(query: "")
     @State private var isSearching = false
@@ -111,6 +129,19 @@ public struct MobileSearchView: View {
                     }
             }
         )
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !trimmedQuery.isEmpty {
+                MobileFilterChips(options: SearchFilter.allCases, selection: $filter)
+                    .padding(.horizontal, metrics.horizontalMargin)
+                    .background(palette.canvasBackground)
+            }
+        }
+        .onChange(of: filter) { _, _ in results = filtered(unfiltered) }
+        .onReceive(store.$tracks) { _ in
+            // Love changes patch the library without rebuilding the fuzzy index.
+            guard filter == .loved, !trimmedQuery.isEmpty else { return }
+            Task { @MainActor in results = filtered(unfiltered) }
+        }
         .navigationTitle("Search")
         .searchable(
             text: $query,
@@ -139,7 +170,9 @@ public struct MobileSearchView: View {
         .task(id: SearchRequest(query: trimmedQuery, indexVersion: store.searchIndexVersion)) {
             let text = trimmedQuery
             guard !text.isEmpty else {
-                results = FuzzyLibrarySearchResults(query: "")
+                filter = .all
+                unfiltered = FuzzyLibrarySearchResults(query: "")
+                results = unfiltered
                 isSearching = false
                 showDelayedSpinner = false
                 return
@@ -154,13 +187,38 @@ public struct MobileSearchView: View {
                 }
             } : nil
 
-            let found = await store.search(query: text, limitPerCategory: 25)
+            let found = await store.search(query: text, limitPerCategory: .max)
             spinnerTask?.cancel()
             guard !Task.isCancelled else { return }
-            results = found
+            unfiltered = found
+            results = filtered(found)
             isSearching = false
             showDelayedSpinner = false
         }
+    }
+
+    private func filtered(_ matches: FuzzyLibrarySearchResults) -> FuzzyLibrarySearchResults {
+        guard filter != .all else { return matches }
+        let accepts = filter.accepts
+        func songMatches(_ match: FuzzyTrackMatch) -> Bool {
+            store.track(by: match.trackID).map(accepts) ?? false
+        }
+        return FuzzyLibrarySearchResults(
+            query: matches.query,
+            songs: matches.songs.filter(songMatches),
+            albums: matches.albums.filter { store.album(by: $0.albumKey)?.tracks.contains(where: accepts) == true },
+            artists: matches.artists.filter { store.artist(byNormalizedKey: $0.normalizedKey)?.tracks.contains(where: accepts) == true },
+            composers: matches.composers.filter { store.composer(byNormalizedKey: $0.normalizedKey)?.tracks.contains(where: accepts) == true },
+            playlists: matches.playlists.filter { match in
+                if match.isSmart, let playlist = store.smartPlaylist(by: match.playlistID) {
+                    return store.tracks(for: playlist).contains(where: accepts)
+                }
+                guard let playlist = store.manualPlaylist(by: match.playlistID) else { return false }
+                return playlist.trackIDs.contains { store.track(by: $0).map(accepts) ?? false }
+            },
+            lyricsMatches: matches.lyricsMatches.filter(songMatches),
+            elapsedMilliseconds: matches.elapsedMilliseconds
+        )
     }
 
     // MARK: - Empty Query / Recent Searches
@@ -314,14 +372,14 @@ public struct MobileSearchView: View {
                         iPadCardSection(title: "Top Result") { topResultRow(top) }
                     }
                     if let primarySection {
-                        wideSectionView(for: primarySection, resolvedTracks: tracks)
+                        categorySection(for: primarySection, resolvedTracks: tracks)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(secondarySections) { section in
-                        wideSectionView(for: section, resolvedTracks: tracks)
+                        categorySection(for: section, resolvedTracks: tracks)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -332,7 +390,7 @@ public struct MobileSearchView: View {
     }
 
     @ViewBuilder
-    private func wideSectionView(for section: ResultSectionKind, resolvedTracks: [Track]) -> some View {
+    private func categorySection(for section: ResultSectionKind, resolvedTracks: [Track]) -> some View {
         switch section {
         case .songs:
             resultSection("Songs", matches: results.songs) { songResultRow(match: $0, resolvedTracks: resolvedTracks) }
@@ -354,16 +412,49 @@ public struct MobileSearchView: View {
         _ title: String, matches: [Item], @ViewBuilder row: @escaping (Item) -> Row
     ) -> some View {
         if !matches.isEmpty {
-            iPadCardSection(title: title) {
-                LazyVStack(spacing: 0) {
-                    ForEach(matches) { match in
-                        row(match)
-                            .frame(minHeight: 44)
-                            .padding(.vertical, 5)
-                        if match.id != matches.last?.id { Divider() }
+            if usesWideLayout {
+                iPadCardSection(title: title) {
+                    LazyVStack(spacing: 0) {
+                        previewRows(title, matches: matches, row: row)
                     }
                 }
+            } else {
+                Section {
+                    previewRows(title, matches: matches, row: row)
+                } header: {
+                    Text(title)
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func previewRows<Item: Identifiable, Row: View>(
+        _ title: String, matches: [Item], @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        let cap = 5
+        let wide = usesWideLayout
+        ForEach(matches.prefix(cap)) { match in
+            row(match)
+                .frame(minHeight: 44)
+                .padding(.vertical, wide ? 5 : 0)
+            if wide && match.id != matches.last?.id { Divider() }
+        }
+        if matches.count > cap {
+            NavigationLink {
+                List(matches) { match in
+                    row(match).frame(minHeight: 44)
+                }
+                .mobileGroupedListSurface()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Text("See All (\(matches.count))")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("See all \(matches.count) \(title)")
         }
     }
 
@@ -822,47 +913,9 @@ public struct MobileSearchView: View {
                 }
             }
 
-            if !results.songs.isEmpty {
-                Section("Songs") {
-                    let resolvedTracks = results.songs.compactMap { store.track(by: $0.trackID) }
-                    ForEach(results.songs) { match in
-                        songResultRow(match: match, resolvedTracks: resolvedTracks)
-                    }
-                }
-            }
-
-            if !results.albums.isEmpty {
-                Section("Albums") {
-                    ForEach(results.albums) { match in
-                        albumResultLink(match)
-                    }
-                }
-            }
-
-            if !results.artists.isEmpty {
-                Section("Artists") {
-                    ForEach(results.artists) { match in
-                        artistResultLink(match)
-                    }
-                }
-            }
-
-            if !results.composers.isEmpty {
-                Section("Composers") {
-                    ForEach(results.composers) { composerResultLink($0) }
-                }
-            }
-
-            if !results.playlists.isEmpty {
-                Section("Playlists") {
-                    ForEach(results.playlists) { playlistResultLink($0) }
-                }
-            }
-
-            if !results.lyricsMatches.isEmpty {
-                Section("Lyrics") {
-                    ForEach(results.lyricsMatches) { lyricResultRow($0) }
-                }
+            let tracks = results.songs.compactMap { store.track(by: $0.trackID) }
+            ForEach(populatedSections) { section in
+                categorySection(for: section, resolvedTracks: tracks)
             }
         }
         .listStyle(.insetGrouped)
@@ -983,5 +1036,43 @@ public struct MobileSearchView: View {
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+/// A labeled, horizontally scrolling single selection shared by search and streaming browsers.
+struct MobileFilterChips<Option: RawRepresentable & Hashable>: View where Option.RawValue == String {
+    let options: [Option]
+    @Binding var selection: Option
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    let selected = selection == option
+                    Button {
+                        guard !selected else { return }
+                        selection = option
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                            Text(option.rawValue)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(selected ? palette.accentColor.opacity(0.16) : Color(uiColor: .tertiarySystemFill),
+                                    in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

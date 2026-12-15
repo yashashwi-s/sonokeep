@@ -1,3 +1,4 @@
+#if os(macOS)
 import Darwin
 import Foundation
 import SonoKeepCore
@@ -724,3 +725,4 @@ private struct DiscordClearActivityCommand: Encodable {
     let args: DiscordClearActivityArgs
     let nonce: String
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import iTunesLibrary
 import SonoKeepCore
@@ -887,3 +888,4 @@ public enum AppleMusicDirectLibraryImporter {
         return NSURL.fileURL(withPathComponents: commonComponents)
     }
 }
+#endif

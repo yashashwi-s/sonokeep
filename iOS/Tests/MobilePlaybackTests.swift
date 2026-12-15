@@ -1041,4 +1041,70 @@ final class MobilePlaybackTests: XCTestCase {
 
         controller.stopPlayback()
     }
+
+    @MainActor
+    func testWaveM3MultiQueuePreservesPauseShuffleRepeatMovePreviewAndUndo() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let source = LibrarySource(name: "WaveM3Queue", rootPath: tempDir.path)
+        try await db.upsertSource(source)
+
+        var tracks: [Track] = []
+        for idx in 1...4 {
+            let wav = tempDir.appendingPathComponent("mq_\(idx).wav")
+            try writePhaseContinuousWAV(to: wav, sampleRate: 48_000, frameCount: 48_000 * 2)
+            var t = makeTrack(url: wav, title: "Queue Song \(idx)", trackNumber: idx, durationSeconds: 2.0)
+            t.sourceID = source.id
+            tracks.append(t)
+        }
+        try await db.upsertTracks(tracks)
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        defer { controller.stopPlayback() }
+
+        // Save Queue A with shuffle ON and repeat ALL
+        await controller.play(tracks: tracks, startingAt: 0)
+        controller.toggleShuffle()
+        controller.cycleRepeatMode() // .all
+        XCTAssertTrue(controller.isShuffleEnabled)
+        XCTAssertEqual(controller.repeatMode, .all)
+        await controller.saveCurrentQueue(named: "Evening Mix")
+        let queueA = try XCTUnwrap(controller.savedQueues.first(where: { $0.name == "Evening Mix" }))
+
+        // Save Queue B with shuffle OFF and repeat OFF
+        await controller.play(tracks: [tracks[0], tracks[1]], startingAt: 0)
+        controller.repeatMode = .off
+        await controller.saveCurrentQueue(named: "Short Focus")
+        let queueB = try XCTUnwrap(controller.savedQueues.first(where: { $0.name == "Short Focus" }))
+
+        // Pause while on Queue B, then switch to Queue A — must stay PAUSED (H11) AND restore shuffle/repeat!
+        controller.pausePlayback()
+        XCTAssertEqual(controller.playbackStatus, .paused)
+        await controller.switchToSavedQueue(queueA.id, preservePauseState: true)
+        XCTAssertEqual(controller.activeSavedQueueID, queueA.id)
+        XCTAssertEqual(controller.playbackStatus, .paused, "Switching saved queues while paused must not burst audio")
+        XCTAssertTrue(controller.isShuffleEnabled, "Saved queue shuffle state must be restored")
+        XCTAssertEqual(controller.repeatMode, .all, "Saved queue repeat mode must be restored")
+
+        // Preview Queue B without switching away from Queue A
+        let preview = await controller.previewTracks(forSavedQueue: queueB.id)
+        XCTAssertEqual(preview.count, 2)
+        XCTAssertEqual(controller.activeSavedQueueID, queueA.id)
+
+        // Move a track from Queue A to Queue B, then Undo restores Queue A's track count!
+        let countBeforeMove = controller.queue.count
+        await controller.moveQueueTrack(at: 1, toSavedQueue: queueB.id)
+        XCTAssertEqual(controller.queue.count, countBeforeMove - 1)
+        XCTAssertTrue(controller.canUndoQueueMutation)
+        let previewAfterMove = await controller.previewTracks(forSavedQueue: queueB.id)
+        XCTAssertEqual(previewAfterMove.count, 3)
+
+        controller.undoLastQueueMutation()
+        XCTAssertEqual(controller.queue.count, countBeforeMove)
+    }
 }

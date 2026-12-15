@@ -1,0 +1,613 @@
+import SonoKeepCore
+import SonoKeepIntegrations
+import SwiftUI
+
+public struct MobileOpenSubsonicView: View {
+    @Environment(\.mobileOpenSubsonicStore) private var servers
+    @Environment(\.mobilePlaybackController) private var playback
+
+    public init() {}
+
+    public var body: some View {
+        Group {
+            if let servers {
+                ServerBrowser(servers: servers, playback: playback)
+            } else {
+                ContentUnavailableView("Servers Unavailable", systemImage: "server.rack")
+            }
+        }
+        .navigationTitle("OpenSubsonic Servers")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ServerBrowser: View {
+    enum Tab: String, CaseIterable {
+        case albums = "Albums"
+        case artists = "Artists"
+        case playlists = "Playlists"
+        case search = "Search"
+    }
+
+    enum AlbumOrder: String, CaseIterable {
+        case newest = "Newest"
+        case frequent = "Frequent"
+        case recent = "Recent"
+        case random = "Random"
+        case starred = "Starred"
+    }
+
+    struct SongList: Identifiable, Hashable {
+        let id = UUID()
+        let title: String
+        let songs: [OpenSubsonicSong]
+        let profileID: UUID
+    }
+
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    let playback: MobilePlaybackController?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var adding = false
+    @State private var clearing = false
+    @State private var tab: Tab = .albums
+    @State private var order: AlbumOrder = .newest
+    @State private var loadedOrder: AlbumOrder?
+    @State private var query = ""
+    @State private var searchedQuery = ""
+    @State private var loadingDetail = false
+    @State private var detail: SongList?
+    @State private var detailError: String?
+
+    private var busy: Bool {
+        servers.isConnecting || servers.isLoadingCatalog || loadingDetail
+    }
+
+    var body: some View {
+        List {
+            serverSection
+            if let profile = servers.activeProfile {
+                catalogControls(profile)
+                if busy { ProgressView("Contacting server") }
+                if let message = detailError ?? servers.lastError {
+                    Section {
+                        Text(message)
+                        Button("Dismiss") {
+                            detailError = nil
+                            servers.clearError()
+                        }
+                    }
+                }
+                catalogResults
+                offlineSection(profile)
+            }
+        }
+        .mobileGroupedListSurface()
+        .sheet(isPresented: $adding) {
+            AddServerSheet(servers: servers).mobileSheetTheme()
+        }
+        .navigationDestination(item: $detail) { list in
+            ServerSongList(servers: servers, playback: playback, title: list.title,
+                           songs: list.songs, profileID: list.profileID)
+        }
+        .onChange(of: servers.activeProfileID) { _, _ in
+            query = ""
+            searchedQuery = ""
+            detailError = nil
+            detail = nil
+            loadedOrder = nil
+            tab = .albums
+            order = .newest
+        }
+        .confirmationDialog("Clear all cached server music?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Clear Cache", role: .destructive) {
+                servers.clearOfflineCache()
+                ServerDownloads.clear()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes offline copies from this device. Files on your servers stay intact.")
+        }
+    }
+
+    private var serverSection: some View {
+        Section {
+            ForEach(servers.profiles) { profile in
+                let selected = servers.activeProfile?.id == profile.id
+                Button {
+                    guard !selected else { return }
+                    servers.selectProfile(profile.id)
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "server.rack").accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(profile.name).font(.headline)
+                            Text(URL(string: profile.serverURL)?.host ?? profile.name)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Delete", role: .destructive) {
+                        servers.deleteProfile(profile.id)
+                        ServerDownloads.remove(profileID: profile.id)
+                    }
+                }
+            }
+            Button { adding = true } label: {
+                Label("Add Server", systemImage: "plus.circle").frame(minHeight: 44)
+            }
+        } header: {
+            Text("Saved Servers")
+        } footer: {
+            Text("Select a server locally. Connect when you’re ready to browse its catalog.")
+        }
+        .disabled(busy || !servers.downloadingSongIDs.isEmpty)
+    }
+
+    private func catalogControls(_ profile: MobileOpenSubsonicServerProfile) -> some View {
+        Section {
+            MobileFilterChips(options: Tab.allCases, selection: $tab)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            if tab == .search {
+                TextField("Search \(profile.name)", text: $query)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { search(query) }
+                Button { search(query) } label: {
+                    Label("Search Server", systemImage: "magnifyingglass").frame(minHeight: 44)
+                }
+                .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                if tab == .albums {
+                    Picker("Album order", selection: $order) {
+                        ForEach(AlbumOrder.allCases, id: \.self) { value in
+                            Text(value.rawValue).tag(value)
+                        }
+                    }
+                }
+                Button {
+                    let selectedOrder = order
+                    detailError = nil
+                    Task {
+                        guard await servers.testConnection(for: profile),
+                              servers.activeProfile?.id == profile.id else { return }
+                        await servers.loadCatalog(albumListType: selectedOrder.rawValue.lowercased())
+                        if servers.lastError == nil { loadedOrder = selectedOrder }
+                    }
+                } label: {
+                    Label(loadedOrder == nil ? "Connect & Load Catalog" : "Refresh Catalog",
+                          systemImage: "arrow.clockwise")
+                        .frame(minHeight: 44)
+                }
+            }
+            if let status = servers.serverStatusMessage {
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(profile.name)
+        }
+        .disabled(busy)
+    }
+
+    @ViewBuilder
+    private var catalogResults: some View {
+        switch tab {
+        case .albums:
+            if !servers.albums.isEmpty || loadedOrder != nil {
+                albumRows(servers.albums, title: loadedOrder?.rawValue ?? "Albums")
+            }
+        case .artists:
+            if !servers.artists.isEmpty || loadedOrder != nil { artistRows(servers.artists) }
+        case .playlists:
+            if !servers.playlists.isEmpty || loadedOrder != nil {
+                Section("Playlists") {
+                    if servers.playlists.isEmpty { Text("No playlists").foregroundStyle(.secondary) }
+                    ForEach(servers.playlists) { playlist in
+                        Button {
+                            openSongs(title: playlist.name) {
+                                try await servers.fetchPlaylistDetail(playlistID: playlist.id).songs
+                            }
+                        } label: {
+                            catalogLabel(playlist.name, subtitle: MobileLibraryFormatting.songCountLabel(playlist.songCount),
+                                         icon: "music.note.list")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+                    }
+                }
+            }
+        case .search:
+            if let results = servers.searchResult, !searchedQuery.isEmpty {
+                if results.artists.isEmpty && results.albums.isEmpty && results.songs.isEmpty {
+                    ContentUnavailableView.search(text: searchedQuery)
+                }
+                if !results.songs.isEmpty, let id = servers.activeProfile?.id {
+                    Section("Songs") {
+                        ServerSongRows(servers: servers, playback: playback, songs: results.songs, profileID: id)
+                    }
+                }
+                if !results.albums.isEmpty { albumRows(results.albums, title: "Albums") }
+                if !results.artists.isEmpty { artistRows(results.artists) }
+            }
+        }
+    }
+
+    private func albumRows(_ albums: [OpenSubsonicAlbum], title: String) -> some View {
+        Section {
+            if albums.isEmpty { Text("No albums").foregroundStyle(.secondary) }
+            ForEach(albums) { album in
+                Button {
+                    openSongs(title: album.name) {
+                        try await servers.fetchAlbumDetail(albumID: album.id).songs
+                    }
+                } label: {
+                    catalogLabel(album.name, subtitle: album.artist, icon: "square.stack")
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+            }
+        } header: {
+            Text(title)
+        }
+    }
+
+    private func artistRows(_ artists: [OpenSubsonicArtist]) -> some View {
+        Section("Artists") {
+            if artists.isEmpty { Text("No artists").foregroundStyle(.secondary) }
+            ForEach(artists) { artist in
+                Button { search(artist.name) } label: {
+                    catalogLabel(artist.name, subtitle: "\(artist.albumCount) albums", icon: "magnifyingglass")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Searches this server for the artist")
+                .disabled(busy)
+            }
+        }
+    }
+
+    private func catalogLabel(_ title: String, subtitle: String, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.medium))
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func search(_ value: String) {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !text.isEmpty else { return }
+        tab = .search
+        query = text
+        searchedQuery = ""
+        detailError = nil
+        Task {
+            await servers.searchServer(query: text)
+            if servers.lastError == nil { searchedQuery = text }
+        }
+    }
+
+    private func openSongs(title: String, load: @escaping @MainActor () async throws -> [OpenSubsonicSong]) {
+        guard !busy, let id = servers.activeProfile?.id else { return }
+        loadingDetail = true
+        detailError = nil
+        servers.clearError()
+        Task {
+            defer { loadingDetail = false }
+            do {
+                let songs = try await load()
+                guard id == servers.activeProfile?.id else { return }
+                detail = SongList(title: title, songs: songs, profileID: id)
+            } catch {
+                detailError = UserFacingErrorFormatter.format(error, fallback: "Couldn’t load songs.")
+            }
+        }
+    }
+
+    private func offlineSection(_ profile: MobileOpenSubsonicServerProfile) -> some View {
+        Section("Offline Cache") {
+            NavigationLink {
+                ServerDownloadsView(servers: servers, playback: playback, profileID: profile.id)
+            } label: {
+                Label("Downloads", systemImage: "arrow.down.circle").frame(minHeight: 44)
+            }
+            let usage = ByteCountFormatter.string(fromByteCount: servers.offlineCacheBytes, countStyle: .file)
+            let budget = ByteCountFormatter.string(fromByteCount: Int64(profile.maxOfflineCacheMB) * 1_048_576,
+                                                   countStyle: .file)
+            Text("\(usage) used · \(budget) budget").font(.subheadline).foregroundStyle(.secondary)
+            Button("Clear Cache", role: .destructive) { clearing = true }
+                .disabled(servers.offlineCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
+        }
+    }
+}
+
+private struct AddServerSheet: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var address = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var budget = 2048
+    @State private var testing = false
+    @State private var status: String?
+
+    private var url: URL? {
+        guard let components = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = components.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        return components.url
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                    TextField("Server URL", text: $address, prompt: Text("https://music.example.com"))
+                        .keyboardType(.URL).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    TextField("Username", text: $username)
+                        .textContentType(.username).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    SecureField("Password", text: $password).textContentType(.password)
+                } footer: {
+                    if !address.isEmpty && url == nil {
+                        Text("Enter a server address without credentials, queries or fragments.")
+                    } else if url?.scheme?.lowercased() == "http" {
+                        Text("HTTP is unencrypted. Use HTTPS whenever possible.")
+                    } else {
+                        Text("Use an OpenSubsonic endpoint. The password is saved in Keychain when you tap Save.")
+                    }
+                }
+                Section("Offline Cache Budget (MB)") {
+                    Stepper("\(budget.formatted()) MB", value: $budget, in: 128...32768, step: 128)
+                }
+                Section {
+                    Button { test() } label: {
+                        Label("Test Connection", systemImage: "network").frame(minHeight: 44)
+                    }
+                    .disabled(url == nil)
+                    if testing { ProgressView("Testing connection") }
+                    if let status { Text(status).font(.callout) }
+                }
+            }
+            .disabled(testing)
+            .onChange(of: address) { _, _ in status = nil }
+            .onChange(of: username) { _, _ in status = nil }
+            .onChange(of: password) { _, _ in status = nil }
+            .navigationTitle("Add Server")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let url else { return }
+                        do {
+                            let profile = try servers.addOrUpdateProfile(name: name, serverURL: url.absoluteString,
+                                username: username, password: password, maxOfflineCacheMB: budget)
+                            servers.selectProfile(profile.id)
+                            dismiss()
+                        } catch {
+                            status = UserFacingErrorFormatter.format(error, fallback: "Couldn’t save server.")
+                        }
+                    }
+                    .disabled(testing || url == nil)
+                }
+            }
+        }
+    }
+
+    private func test() {
+        guard let url else { return }
+        testing = true
+        status = nil
+        // A draft ping must not select a new profile or write credentials on Cancel.
+        let client = OpenSubsonicClient(baseURL: url, username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       password: password)
+        Task {
+            defer { testing = false }
+            do {
+                let reply = try await client.ping()
+                status = "Connected · \(reply.serverType ?? "OpenSubsonic") · API \(reply.version)"
+            } catch {
+                status = UserFacingErrorFormatter.format(error, fallback: "Couldn’t connect to this server.")
+            }
+        }
+    }
+}
+
+private struct ServerSongList: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    let playback: MobilePlaybackController?
+    let title: String
+    let songs: [OpenSubsonicSong]
+    let profileID: UUID
+
+    var body: some View {
+        List {
+            if songs.isEmpty {
+                ContentUnavailableView("No Songs", systemImage: "music.note")
+            } else {
+                ServerSongRows(servers: servers, playback: playback, songs: songs, profileID: profileID)
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ServerSongRows: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    let playback: MobilePlaybackController?
+    let songs: [OpenSubsonicSong]
+    let profileID: UUID
+    var offlineOnly = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var message: String?
+    @State private var downloadedIDs: Set<String> = []
+
+    var body: some View {
+        // Playlist entries may reference the same recording more than once.
+        ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+            let cached = servers.isSongCachedOffline(song.id)
+            let downloading = servers.downloadingSongIDs.contains(song.id)
+            HStack(spacing: 10) {
+                Button {
+                    guard let playback, servers.activeProfile?.id == profileID else { return }
+                    Task {
+                        if offlineOnly {
+                            guard let file = servers.cachedFileURL(forSongID: song.id) else {
+                                message = "This download is no longer available."
+                                return
+                            }
+                            let track = servers.makeTrack(from: song, localURL: file)
+                            await playback.play(tracks: [track], startingAt: 0)
+                        } else {
+                            await servers.playSongs(songs, startingAt: index, via: playback)
+                            message = servers.lastError
+                        }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(song.title).font(.body.weight(.medium))
+                        if !song.artist.isEmpty { Text(song.artist).font(.subheadline) }
+                        Text(quality(song)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(playback == nil || downloading)
+                .accessibilityHint(offlineOnly ? "Plays this download" : "Plays from this song")
+                if downloading {
+                    ProgressView().frame(width: 44, height: 44)
+                        .accessibilityLabel("Downloading \(song.title)")
+                } else if offlineOnly || (cached && downloadedIDs.contains(song.id)) {
+                    Image(systemName: "arrow.down.circle.fill").frame(width: 44, height: 44)
+                        .accessibilityLabel("Available offline")
+                } else {
+                    // A prefetched song may already have audio but no entry in Downloads.
+                    Button { download(song) } label: {
+                        Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle").font(.title3)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(cached ? "Add \(song.title) to Downloads" : "Download \(song.title) for offline playback")
+                }
+            }
+            .disabled(servers.activeProfile?.id != profileID)
+        }
+        .onAppear {
+            if !offlineOnly { downloadedIDs = Set(ServerDownloads.songs(profileID: profileID).map(\.id)) }
+        }
+        .alert("Server Music", isPresented: Binding(
+            get: { message != nil }, set: { if !$0 { message = nil } }
+        )) {
+            Button("OK") { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private func quality(_ song: OpenSubsonicSong) -> String {
+        var parts = [(song.suffix ?? song.contentType ?? "Audio").uppercased()]
+        if let rate = song.samplingRate, rate > 0 {
+            parts.append(String(format: "%.1f kHz", Double(rate) / 1000))
+        }
+        if let depth = song.bitDepth, depth > 0 { parts.append("\(depth)-bit") }
+        if let bitrate = song.bitRate, bitrate > 0 { parts.append("\(bitrate) kbps") }
+        parts.append(MobileLibraryFormatting.trackDuration(Double(song.duration)))
+        return parts.joined(separator: " · ")
+    }
+
+    private func download(_ song: OpenSubsonicSong) {
+        guard servers.activeProfile?.id == profileID else { return }
+        Task {
+            do {
+                try await servers.downloadSongForOffline(song)
+                guard servers.isSongCachedOffline(song.id) else {
+                    message = "The song didn’t fit in the offline cache."
+                    return
+                }
+                ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
+                downloadedIDs.insert(song.id)
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } catch {
+                message = UserFacingErrorFormatter.format(error, fallback: "Couldn’t download this song.")
+            }
+        }
+    }
+}
+
+// The store owns the audio files and evicts them by budget. Keep only the display
+// metadata for explicit downloads so browsing them never needs a server request.
+private enum ServerDownloads {
+    private static let key = "audio.sonokeep.mobile.opensubsonic.downloads.v1"
+
+    private struct Entry: Codable {
+        let song: OpenSubsonicSong
+        let profileID: UUID
+    }
+
+    private static var entries: [Entry] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+            return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+    }
+
+    static func record(_ song: OpenSubsonicSong, profileID: UUID, paths: [String: String]) {
+        let remaining = entries.filter { paths[$0.song.id] != nil && $0.song.id != song.id }
+        entries = [Entry(song: song, profileID: profileID)] + remaining
+    }
+
+    static func songs(profileID: UUID) -> [OpenSubsonicSong] {
+        entries.filter { $0.profileID == profileID }.map(\.song)
+    }
+
+    static func remove(profileID: UUID) {
+        entries = entries.filter { $0.profileID != profileID }
+    }
+
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+}
+
+private struct ServerDownloadsView: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    let playback: MobilePlaybackController?
+    let profileID: UUID
+    @State private var downloads: [OpenSubsonicSong] = []
+
+    var body: some View {
+        let songs = downloads.filter { servers.cachedSongPathsByID[$0.id] != nil }
+        List {
+            if songs.isEmpty {
+                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
+                    description: Text("Use the download button beside a song to keep an offline copy."))
+            } else {
+                ServerSongRows(servers: servers, playback: playback, songs: songs, profileID: profileID,
+                               offlineOnly: true)
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Downloads")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { downloads = ServerDownloads.songs(profileID: profileID) }
+    }
+}

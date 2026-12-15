@@ -9,6 +9,10 @@ public struct MobileLibraryView: View {
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @Environment(\.mobileOpenSubsonicStore) private var servers
+    @Environment(\.mobileRadioStore) private var radio
+    @State private var journalSummary: ListeningJournalSummary?
+
     public init(
         store: MobileLibraryStore,
         onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)? = nil
@@ -59,6 +63,40 @@ public struct MobileLibraryView: View {
                     }
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) \(store.categoryCount(for: category) == 1 ? "item" : "items")")
+                }
+            }
+
+            Section("Explore & Streams") {
+                NavigationLink {
+                    MobileOpenSubsonicView()
+                } label: {
+                    if let servers {
+                        ServerLibraryLabel(servers: servers)
+                    } else {
+                        ExploreLabel("OpenSubsonic Servers", icon: "server.rack", detail: "Navidrome, Jellyfin, Gonic")
+                    }
+                }
+                NavigationLink {
+                    MobileInternetRadioView()
+                } label: {
+                    if let radio {
+                        RadioLibraryLabel(radio: radio)
+                    } else {
+                        ExploreLabel("Internet Radio", icon: "antenna.radiowaves.left.and.right",
+                                     detail: "Lossless FLAC & Curated Streams")
+                    }
+                }
+                NavigationLink {
+                    MobileListeningJournalView(store: store)
+                } label: {
+                    let plays = max(store.playHistoryStats.totalPlays, journalSummary?.totalPlays ?? 0)
+                    let days = journalSummary?.currentStreakDays ?? 0
+                    ExploreLabel("Listening Journal", icon: "chart.line.uptrend.xyaxis",
+                                 detail: "\(plays) \(plays == 1 ? "play" : "plays") · \(days)-day streak")
+                }
+                .task(id: store.playHistoryStats.totalPlays) {
+                    let entries = await store.fetchRecentPlayHistory(limit: 400)
+                    if !Task.isCancelled { journalSummary = ListeningJournalService.summarize(entries) }
                 }
             }
 
@@ -222,5 +260,48 @@ struct MobileStarRatingMenu: View {
                 systemImage: currentStars > 0 ? "star.fill" : "star"
             )
         }
+    }
+}
+
+private struct ServerLibraryLabel: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+
+    var body: some View {
+        ExploreLabel("OpenSubsonic Servers", icon: "server.rack",
+                     detail: servers.activeProfile?.name ?? "Navidrome, Jellyfin, Gonic")
+    }
+}
+
+private struct RadioLibraryLabel: View {
+    @ObservedObject var radio: MobileRadioStore
+
+    var body: some View {
+        ExploreLabel("Internet Radio", icon: "antenna.radiowaves.left.and.right",
+                     detail: radio.activeStation?.name ?? "Lossless FLAC & Curated Streams")
+    }
+}
+
+private struct ExploreLabel: View {
+    let title: String
+    let icon: String
+    let detail: String
+    @Environment(\.mobileThemePalette) private var palette
+
+    init(_ title: String, icon: String, detail: String) {
+        self.title = title
+        self.icon = icon
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(palette.accentColor).frame(width: 26).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 }

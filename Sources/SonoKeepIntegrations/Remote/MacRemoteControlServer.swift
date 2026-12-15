@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import Network
 import SonoKeepCore
@@ -281,3 +282,4 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         return 0
     }
 }
+#endif

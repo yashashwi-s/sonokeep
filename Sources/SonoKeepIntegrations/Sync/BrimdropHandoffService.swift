@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import CryptoKit
 import Foundation
@@ -571,3 +572,4 @@ public final class BrimdropHandoffService: Sendable {
         return trimmed
     }
 }
+#endif

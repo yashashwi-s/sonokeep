@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreSpotlight
 import Foundation
 import SonoKeepCore
@@ -211,3 +212,4 @@ public final class SpotlightIndexer: Sendable {
         try await indexTracks(tracks, batchSize: batchSize, thumbnailProvider: thumbnailProvider)
     }
 }
+#endif

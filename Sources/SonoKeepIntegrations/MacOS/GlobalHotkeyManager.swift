@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Carbon.HIToolbox
 import Foundation
@@ -620,3 +621,4 @@ public final class GlobalHotkeyManager {
         )
     }
 }
+#endif

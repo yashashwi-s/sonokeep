@@ -59,6 +59,8 @@ final class MobileAppContainer: ObservableObject {
     private(set) var playbackController: MobilePlaybackController
     private(set) var importManager: MobileImportManager
     private(set) var syncManager: MobileSyncManager
+    let openSubsonicStore: MobileOpenSubsonicStore
+    let radioStore: MobileRadioStore
     let supporterManager: SupporterStoreManager
     let sharedDefaults: UserDefaults
 
@@ -125,6 +127,8 @@ final class MobileAppContainer: ObservableObject {
             database: db,
             observeAppLifecycle: !isRunningUnitTests
         )
+        self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults)
+        self.radioStore = MobileRadioStore(userDefaults: defaults)
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
         libraryStore.attachPlaybackController(playbackController)
@@ -733,7 +737,13 @@ private struct SonoKeepMainSceneRoot: View {
         .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
+                .environment(\.mobileRadioStore, container.radioStore)
+                .environment(\.mobilePlaybackController, playback)
         }
+        .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
+        .environment(\.mobileRadioStore, container.radioStore)
+        .environment(\.mobilePlaybackController, playback)
     }
 }
 

@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import CryptoKit
 import Foundation
@@ -2025,3 +2026,4 @@ public final class IPodClassicSyncEngine: Sendable {
         return formatter.string(from: date)
     }
 }
+#endif

@@ -18,6 +18,10 @@ public struct QueueAndSavedQueuesSheet: View {
     @Environment(\.editMode) private var editMode
     @Environment(\.mobileThemePalette) private var palette
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var previewQueue: SavedQueue?
+    @State private var transferring = false
     @State private var selectedTab: Tab = .upNext
     @State private var isShowingSaveAlert = false
     @State private var confirmingClear = false
@@ -64,11 +68,29 @@ public struct QueueAndSavedQueuesSheet: View {
                     editMode?.wrappedValue = .inactive
                 }
 
+                if controller.canUndoQueueMutation {
+                    Button {
+                        controller.undoLastQueueMutation()
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .background(palette.surfaceBackground)
+                }
                 if selectedTab == .upNext {
+                    if !controller.savedQueues.isEmpty { sessionStrip }
                     upNextList
                 } else {
                     savedQueuesList
                 }
+            }
+            .disabled(transferring)
+            .sheet(item: $previewQueue) { queue in
+                SavedQueuePreview(controller: controller, queue: queue)
+                    .mobileSheetTheme()
             }
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
@@ -157,6 +179,50 @@ public struct QueueAndSavedQueuesSheet: View {
             }
         }
         .presentationBackground(.regularMaterial)
+    }
+
+    private var sessionStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 10) {
+                ForEach(controller.savedQueues) { queue in
+                    let active = controller.activeSavedQueueID == queue.id
+                    let session = controller.sessionState(forSavedQueue: queue.id)
+                    let shuffle = active ? controller.isShuffleEnabled : session.isShuffleEnabled
+                    let mode = active ? controller.repeatMode : session.repeatMode
+                    let count = active ? controller.queue.count : queue.trackIDs.count
+                    Button {
+                        guard !active else { return }
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        Task { await controller.switchToSavedQueue(queue.id, preservePauseState: true) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                if active { Image(systemName: "checkmark.circle.fill") }
+                                Text(queue.name).font(.subheadline.weight(.semibold))
+                            }
+                            HStack(spacing: 6) {
+                                Text(MobileLibraryFormatting.songCountLabel(count))
+                                if shuffle { Image(systemName: "shuffle") }
+                                if mode != .off { Image(systemName: mode == .one ? "repeat.1" : "repeat") }
+                            }
+                            .font(.caption)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .frame(minHeight: 44)
+                        .background(active ? palette.accentColor.opacity(0.14) : palette.surfaceBackground, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(queue.name), \(MobileLibraryFormatting.songCountLabel(count))")
+                    .accessibilityValue([shuffle ? "Shuffle" : "", mode == .off ? "" : "Repeat \(mode.rawValue)"]
+                        .filter { !$0.isEmpty }.joined(separator: ", "))
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var upNextList: some View {
@@ -261,11 +327,11 @@ public struct QueueAndSavedQueuesSheet: View {
                     Text(track.displayTitle)
                         .font(.body.weight(isCurrent ? .semibold : .regular))
                         .foregroundStyle(titleColor)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     Text(trackSubtitle(track))
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
 
                 Spacer(minLength: 8)
@@ -274,13 +340,48 @@ public struct QueueAndSavedQueuesSheet: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
         .accessibilityLabel("\(track.displayTitle) by \(track.artistDisplay)")
         .accessibilityValue(isCurrent ? (controller.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
+        .contextMenu {
+            let destinations = controller.savedQueues.filter { $0.id != controller.activeSavedQueueID }
+            if !destinations.isEmpty {
+                Menu("Move to Saved Queue…", systemImage: "arrow.right.square") {
+                    ForEach(destinations) { queue in
+                        Button(queue.name) { transfer(track, at: index, to: queue, move: true) }
+                    }
+                }
+                Menu("Copy to Saved Queue…", systemImage: "doc.on.doc") {
+                    ForEach(destinations) { queue in
+                        Button(queue.name) { transfer(track, at: index, to: queue, move: false) }
+                    }
+                }
+            }
+        }
         .accessibilityHint(isCurrent ? "Restarts the song" : "Plays from this position")
+    }
+
+    private func transfer(_ track: Track, at index: Int, to queue: SavedQueue, move: Bool) {
+        guard !transferring else { return }
+        transferring = true
+        Task {
+            defer { transferring = false }
+            guard controller.queue.indices.contains(index), controller.queue[index].id == track.id,
+                  controller.activeSavedQueueID != queue.id else { return }
+            controller.clearQueueError()
+            if move {
+                await controller.moveQueueTrack(at: index, toSavedQueue: queue.id)
+            } else {
+                await controller.copyTrack(track, toSavedQueue: queue.id)
+            }
+            if controller.queueError == nil {
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            }
+        }
     }
 
     private var savedQueuesList: some View {
@@ -297,40 +398,50 @@ public struct QueueAndSavedQueuesSheet: View {
                 Section("Saved Sessions") {
                     ForEach(controller.savedQueues) { saved in
                         let isActive = (controller.activeSavedQueueID == saved.id)
-                        Button {
-                            Task {
-                                await controller.switchToSavedQueue(saved.id)
-                                if controller.queueError == nil { selectedTab = .upNext }
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(saved.name)
-                                            .font(.body.weight(isActive ? .semibold : .regular))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        if isActive {
-                                            Text("Active")
-                                                .font(.caption2.weight(.medium))
-                                                .foregroundStyle(.tint)
+                        let layout = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        layout {
+                            Button {
+                                Task {
+                                    await controller.switchToSavedQueue(saved.id, preservePauseState: true)
+                                    if controller.queueError == nil { selectedTab = .upNext }
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(saved.name)
+                                                .font(.body.weight(isActive ? .semibold : .regular))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                            if isActive {
+                                                Text("Active")
+                                                    .font(.caption2.weight(.medium))
+                                                    .foregroundStyle(.tint)
+                                            }
                                         }
+                                        Text(savedQueueSummary(saved))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
                                     }
-                                    Text(savedQueueSummary(saved))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    if isActive {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(.tint)
+                                            .accessibilityHidden(true)
+                                    }
                                 }
-                                Spacer()
-                                if isActive {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.tint)
-                                        .accessibilityHidden(true)
-                                }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .mobilePointerHover(.highlight)
+                            Button { previewQueue = saved } label: {
+                                Text("Preview").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Preview \(saved.name)")
                         }
-                        .buttonStyle(.plain)
-                        .mobilePointerHover(.highlight)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 deletingQueue = saved
@@ -348,7 +459,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         .contextMenu {
                             Button {
                                 Task {
-                                    await controller.switchToSavedQueue(saved.id)
+                                    await controller.switchToSavedQueue(saved.id, preservePauseState: true)
                                     if controller.queueError == nil { selectedTab = .upNext }
                                 }
                             } label: {
@@ -399,5 +510,45 @@ public struct QueueAndSavedQueuesSheet: View {
         let mins = total / 60
         let secs = total % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+private struct SavedQueuePreview: View {
+    @ObservedObject var controller: MobilePlaybackController
+    let queue: SavedQueue
+    @Environment(\.dismiss) private var dismiss
+    @State private var tracks: [Track]?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let tracks {
+                    if tracks.isEmpty {
+                        ContentUnavailableView("No Available Songs", systemImage: "music.note")
+                    } else {
+                        List(Array(tracks.enumerated()), id: \.offset) { index, track in
+                            HStack {
+                                Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                                VStack(alignment: .leading) {
+                                    Text(track.displayTitle)
+                                    Text(track.artistDisplay).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                } else {
+                    ProgressView("Loading songs")
+                }
+            }
+            .navigationTitle(queue.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .task(id: queue.id) {
+                tracks = await controller.previewTracks(forSavedQueue: queue.id, limit: queue.trackIDs.count)
+            }
+        }
     }
 }

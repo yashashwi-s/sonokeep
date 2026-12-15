@@ -1,3 +1,4 @@
+#if os(macOS)
 import Darwin
 import Foundation
 import Network
@@ -1546,3 +1547,4 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         return model.isEmpty ? "Mac" : model
     }
 }
+#endif

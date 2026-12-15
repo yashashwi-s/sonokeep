@@ -16,6 +16,10 @@ public struct MobileHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobilePlaybackController) private var playback
+    private enum DiscoveryDestination: Hashable { case journal, radio }
+    @State private var discovery: DiscoveryDestination?
+    @State private var bookmarks: [TrackBookmark] = []
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
     @State private var trackIDsForPlaylistPicker: [UUID] = []
@@ -64,7 +68,21 @@ public struct MobileHomeView: View {
         }
         .navigationTitle("Home")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showingSectionEditor = true } }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Button("Listening Journal", systemImage: "chart.line.uptrend.xyaxis") { discovery = .journal }
+                    Button("Internet Radio", systemImage: "antenna.radiowaves.left.and.right") { discovery = .radio }
+                } label: {
+                    Label("Listen & Discover", systemImage: "headphones.circle")
+                }
+                Button("Edit") { showingSectionEditor = true }
+            }
+        }
+        .navigationDestination(item: $discovery) { destination in
+            switch destination {
+            case .journal: MobileListeningJournalView(store: store)
+            case .radio: MobileInternetRadioView()
+            }
         }
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showingSectionEditor) {
@@ -101,6 +119,9 @@ public struct MobileHomeView: View {
             }
         } message: {
             Text("This removes the saved queue from this device. Your songs remain in your library.")
+        }
+        .task(id: showsBookmarks) {
+            if showsBookmarks { bookmarks = await store.fetchAllBookmarks() }
         }
         .task {
             if !store.hasCompletedInitialLoad && !store.isLoading {
@@ -263,253 +284,269 @@ public struct MobileHomeView: View {
         .background(palette.canvasBackground)
         .refreshable {
             await store.reload()
+            if showsBookmarks { bookmarks = await store.fetchAllBookmarks() }
         }
+    }
+
+    private var showsBookmarks: Bool {
+        store.homeConfig.visibleSections.contains { $0.kind == .bookmarks }
     }
 
     @ViewBuilder
     private func sectionView(for item: HomeSectionItem) -> some View {
         switch item.kind {
-        case .recentlyAdded:
-            recentlyAddedSection(title: item.displayTitle)
-        case .albums:
-            albumsShelfSection(title: item.displayTitle)
-        case .mostPlayed:
-            mostPlayedSection(title: item.displayTitle)
-        case .loved:
-            lovedSection(title: item.displayTitle)
-        case .thisTimeLastYear:
-            thisTimeLastYearSection(title: item.displayTitle)
-        case .smartPlaylist(let playlistID):
-            smartPlaylistSection(playlistID: playlistID, fallbackTitle: item.displayTitle)
-        case .genre(let genreName):
-            genreSection(genreName: genreName, title: item.displayTitle)
+        case .recentlyAdded, .albums, .unplayedAlbums, .rediscover, .hiResAudio, .availableOffline:
+            albumSection(item)
+        case .continueListening, .recentlyPlayed, .mostPlayed, .loved, .thisTimeLastYear, .genre:
+            trackSection(item)
+        case .smartPlaylist(let id):
+            if store.smartPlaylist(by: id) == nil && !item.rule.hideIfEmpty {
+                missingPlaylistSection(playlistID: id, fallbackTitle: item.displayTitle)
+            } else {
+                trackSection(item)
+            }
+        case .favoriteArtists:
+            artistSection(item)
+        case .bookmarks:
+            bookmarkSection(item)
         case .savedQueues:
-            savedQueuesSection(title: item.displayTitle)
+            let queues = resolvedGroups(store.savedQueues, rule: item.rule, title: { $0.name }) { queue in
+                queue.trackIDs.compactMap { store.track(by: $0) }
+            }
+            if queues.isEmpty {
+                emptySection(item)
+            } else {
+                savedQueuesSection(title: item.displayTitle, queues: queues)
+            }
         }
     }
 
-    // MARK: - Individual Home Sections
+    @ViewBuilder
+    private func emptySection(_ item: HomeSectionItem) -> some View {
+        if !item.rule.hideIfEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
+                quietEmptyHint("No matching items yet.")
+            }
+        }
+    }
 
-    private func recentlyAddedSection(title: String) -> some View {
-        let albums = store.recentlyAddedAlbums(limit: 16)
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(title: title, subtitle: nil) {
-                // M8: Push AlbumsGridView with initialSort: .recentlyAdded directly on both iPhone
-                // and iPad so "See All" preserves the Recently Added ordering instead of jumping
-                // to generic artist-sorted Albums on iPad.
-                NavigationLink {
-                    AlbumsGridView(store: store, initialSort: .recentlyAdded)
+    @ViewBuilder
+    private func albumSection(_ item: HomeSectionItem) -> some View {
+        let albums = store.albums(forSection: item)
+        if albums.isEmpty {
+            emptySection(item)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: item.displayTitle, subtitle: nil) {
+                    if item.kind == .recentlyAdded {
+                        NavigationLink {
+                            AlbumsGridView(store: store, initialSort: .recentlyAdded)
+                        } label: {
+                            Text("See All").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                        }
+                    } else if item.kind == .albums {
+                        seeAllDestinationButton(sidebarDestination: .library(.albums)) {
+                            AlbumsGridView(store: store)
+                        }
+                    }
+                }
+                albumShelf(albums)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trackSection(_ item: HomeSectionItem) -> some View {
+        let tracks = store.tracks(forSection: item)
+        if tracks.isEmpty {
+            emptySection(item)
+        } else {
+            let plays = store.playHistoryStats.totalPlays
+            let subtitle = item.kind == .mostPlayed && plays > 0 ? "\(plays) plays on this device" : nil
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: item.displayTitle, subtitle: subtitle) {
+                    if case .smartPlaylist(let id) = item.kind {
+                        NavigationLink {
+                            SmartPlaylistDetailView(playlistID: id, store: store)
+                        } label: {
+                            Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                        }
+                    } else {
+                        sectionTrailingButton("Play All") { play(tracks, index: 0, kind: item.kind) }
+                    }
+                }
+                adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
+                    let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
+                    let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
+                    compactTrackRow(track: track, trailingText: item.kind == .mostPlayed ? count : duration) {
+                        play(tracks, index: index, kind: item.kind)
+                    }
+                }
+            }
+        }
+    }
+
+    private func play(_ tracks: [Track], index: Int, kind: HomeSectionKind) {
+        guard tracks.indices.contains(index) else { return }
+        let track = tracks[index]
+        if kind == .continueListening, let position = track.resumePositionSeconds, position > 0, let playback {
+            Task {
+                await playback.play(tracks: tracks, startingAt: index)
+                if playback.currentTrack?.id == track.id { playback.seek(to: position) }
+            }
+        } else {
+            store.play(tracks: tracks, startingAt: index)
+        }
+    }
+
+    @ViewBuilder
+    private func artistSection(_ item: HomeSectionItem) -> some View {
+        let rule = item.rule
+        let needsAll = rule.sort != .default || rule.excludePlayedWithinDays != nil
+            || rule.hiResOnly || rule.losslessOnly || rule.lovedOnly
+        let ranked = needsAll ? store.favoriteArtists(limit: store.artists.count)
+                              : store.favoriteArtists(limit: item.rule.limit)
+        let artists = resolvedGroups(ranked, rule: item.rule, title: { $0.name }, tracks: { $0.tracks })
+        if artists.isEmpty {
+            emptySection(item)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: item.displayTitle, subtitle: nil) {
+                    seeAllDestinationButton(sidebarDestination: .library(.artists)) { ArtistsListView(store: store) }
+                }
+                adaptiveCardList(items: artists, dividerLeading: 60) { _, artist in
+                    NavigationLink {
+                        ArtistDetailView(artistKey: artist.id, store: store)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "music.mic").foregroundStyle(.secondary).accessibilityHidden(true)
+                            VStack(alignment: .leading) {
+                                Text(artist.name)
+                                Text(MobileLibraryFormatting.songCountLabel(artist.tracks.count))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
+                        }
+                        .padding(14).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func bookmarkSection(_ item: HomeSectionItem) -> some View {
+        let available = bookmarks.filter { store.track(by: $0.trackID) != nil }
+        let shown = resolvedGroups(available, rule: item.rule, title: { $0.name }) { bookmark in
+            store.track(by: bookmark.trackID).map { [$0] } ?? []
+        }
+        if shown.isEmpty {
+            emptySection(item)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
+                adaptiveCardList(items: shown, dividerLeading: 60) { _, bookmark in
+                    if let track = store.track(by: bookmark.trackID) {
+                        Button {
+                            guard let playback else { return }
+                            Task {
+                                await playback.play(tracks: [track], startingAt: 0)
+                                if playback.currentTrack?.id == track.id {
+                                    playback.seek(to: bookmark.positionSeconds)
+                                }
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(bookmark.name.isEmpty ? track.displayTitle : bookmark.name, systemImage: "bookmark")
+                                Text("\(track.displayTitle) · \(MobileLibraryFormatting.trackDuration(bookmark.positionSeconds))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(playback == nil)
+                        .accessibilityHint("Plays from the bookmark")
+                    }
+                }
+            }
+        }
+    }
+
+    // Non-album groups retain their native ranking unless a rule overrides it.
+    private func resolvedGroups<Item>(
+        _ items: [Item], rule: HomeSectionFilterRule, title: (Item) -> String, tracks: (Item) -> [Track]
+    ) -> [Item] {
+        let cutoff = rule.excludePlayedWithinDays.map { Date().addingTimeInterval(-Double($0) * 86400) }
+        let filtering = cutoff != nil || rule.losslessOnly || rule.hiResOnly || rule.lovedOnly
+        if !filtering && rule.sort == .default { return Array(items.prefix(rule.limit)) }
+        var groups: [(item: Item, score: Double)] = []
+        for item in items {
+            let songs = tracks(item)
+            if filtering && !songs.contains(where: { track in
+                let hiRes = track.isHiRes || track.sampleRate > 48000 || track.bitDepth > 16
+                    || track.format == .dsf || track.format == .dff
+                return (!rule.losslessOnly || track.isLossless) && (!rule.hiResOnly || hiRes)
+                    && (!rule.lovedOnly || track.isLoved)
+                    && (cutoff.map { (track.lastPlayed ?? .distantPast) < $0 } ?? true)
+            }) { continue }
+            let score: Double
+            switch rule.sort {
+            case .default, .titleAscending: score = 0
+            case .recentlyAdded: score = (songs.map(\.dateAdded).max() ?? .distantPast).timeIntervalSince1970
+            case .recentlyPlayed: score = (songs.compactMap(\.lastPlayed).max() ?? .distantPast).timeIntervalSince1970
+            case .yearDescending: score = Double(songs.compactMap(\.year).max() ?? 0)
+            case .mostPlayed, .leastPlayed:
+                score = Double(songs.reduce(0) { $0 + $1.playCount }) * (rule.sort == .leastPlayed ? -1 : 1)
+            }
+            groups.append((item, score))
+        }
+        if rule.sort == .titleAscending {
+            groups.sort { title($0.item).localizedStandardCompare(title($1.item)) == .orderedAscending }
+        } else if rule.sort != .default {
+            groups.sort { $0.score > $1.score }
+        }
+        return groups.prefix(rule.limit).map(\.item)
+    }
+
+    private func missingPlaylistSection(playlistID: UUID, fallbackTitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionHeader(title: fallbackTitle, subtitle: nil) {
+                Button(role: .destructive) {
+                    var updated = store.homeConfig
+                    updated.remove(kind: .smartPlaylist(playlistID))
+                    store.updateHomeConfig(updated)
                 } label: {
-                    Text("See All")
+                    Text("Remove Section")
                         .font(.subheadline)
+                        .foregroundStyle(palette.criticalColor)
                         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
             }
-
-            if albums.isEmpty {
-                quietEmptyHint("Recently imported albums will appear here.")
-            } else {
-                albumShelf(albums)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func albumsShelfSection(title: String) -> some View {
-        let albums = Array(store.groupedAlbums.prefix(16))
-        let recentlyAddedIsVisible = store.homeConfig.visibleSections.contains { $0.kind == .recentlyAdded }
-        let duplicatesRecent = recentlyAddedIsVisible && albums.map(\.id) == store.recentlyAddedAlbums(limit: 16).map(\.id)
-        // Hide Albums shelf when it would simply mirror Recently Added verbatim
-        if !albums.isEmpty && !duplicatesRecent {
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: title, subtitle: nil) {
-                    seeAllDestinationButton(sidebarDestination: .library(.albums)) {
-                        AlbumsGridView(store: store)
-                    }
-                }
-
-                albumShelf(albums)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func mostPlayedSection(title: String) -> some View {
-        let topTracks = store.mostPlayedTracks(limit: 8)
-        if !topTracks.isEmpty {
-            let totalPlays = store.playHistoryStats.totalPlays
-            let statsSubtitle: String? = totalPlays > 0
-                ? "\(totalPlays) \(totalPlays == 1 ? "play" : "plays") on this device"
-                : nil
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: title, subtitle: statsSubtitle) {
-                    sectionTrailingButton("Play All") {
-                        store.play(tracks: topTracks, startingAt: 0)
-                    }
-                }
-
-                adaptiveCardList(items: topTracks, dividerLeading: 72) { index, track in
-                    compactTrackRow(
-                        track: track,
-                        trailingText: "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
-                    ) {
-                        store.play(tracks: topTracks, startingAt: index)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func lovedSection(title: String) -> some View {
-        let loved = store.lovedTracks(limit: 12)
-        if !loved.isEmpty {
-            let shown = Array(loved.prefix(6))
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: title, subtitle: nil) {
-                    sectionTrailingButton("Play All") {
-                        store.play(tracks: loved, startingAt: 0)
-                    }
-                }
-
-                adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
-                    compactTrackRow(
-                        track: track,
-                        trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                    ) {
-                        store.play(tracks: loved, startingAt: index)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func thisTimeLastYearSection(title: String) -> some View {
-        let tracks = store.thisTimeLastYearTracks
-        if !tracks.isEmpty {
-            let shown = Array(tracks.prefix(6))
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: title, subtitle: nil) {
-                    sectionTrailingButton("Play All") {
-                        store.play(tracks: tracks, startingAt: 0)
-                    }
-                }
-
-                adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
-                    compactTrackRow(
-                        track: track,
-                        trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                    ) {
-                        store.play(tracks: tracks, startingAt: index)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func smartPlaylistSection(playlistID: UUID, fallbackTitle: String) -> some View {
-        if let playlist = store.smartPlaylist(by: playlistID) {
-            let matching = store.tracks(for: playlist)
-            let shown = Array(matching.prefix(usesTwoColumnGrid ? 6 : 5))
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(
-                    title: playlist.name,
-                    subtitle: MobileLibraryFormatting.songCountLabel(matching.count)
-                ) {
-                    NavigationLink {
-                        SmartPlaylistDetailView(playlistID: playlist.id, store: store)
-                    } label: {
-                        Text("Open")
-                            .font(.subheadline)
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                            .contentShape(Rectangle())
-                    }
-                    .mobilePointerHover(.highlight)
-                }
-
-                if matching.isEmpty {
-                    quietEmptyHint("No songs currently match this smart playlist.")
-                } else {
-                    adaptiveCardList(items: shown, dividerLeading: 72) { index, track in
-                        compactTrackRow(
-                            track: track,
-                            trailingText: MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                        ) {
-                            store.play(tracks: matching, startingAt: index)
-                        }
-                    }
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                sectionHeader(title: fallbackTitle, subtitle: nil) {
-                    Button(role: .destructive) {
+            quietEmptyHint("Playlist unavailable · Relink or Remove")
+            Menu("Relink") {
+                ForEach(store.smartPlaylists) { playlist in
+                    Button(playlist.name) {
                         var updated = store.homeConfig
-                        updated.remove(kind: .smartPlaylist(playlistID))
-                        store.updateHomeConfig(updated)
-                    } label: {
-                        Text("Remove Section")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.criticalColor)
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .mobilePointerHover(.highlight)
-                }
-                quietEmptyHint("Playlist unavailable · Relink or Remove")
-                Menu("Relink") {
-                    ForEach(store.smartPlaylists) { playlist in
-                        Button(playlist.name) {
-                            var updated = store.homeConfig
-                            if let index = updated.sections.firstIndex(where: { $0.kind == .smartPlaylist(playlistID) }) {
-                                updated.sections[index] = HomeSectionItem(kind: .smartPlaylist(playlist.id), customTitle: playlist.name)
-                                store.updateHomeConfig(HomeSectionConfig(sections: updated.sections))
-                            }
+                        if let index = updated.sections.firstIndex(where: { $0.kind == .smartPlaylist(playlistID) }) {
+                            updated.sections[index].kind = .smartPlaylist(playlist.id)
+                            updated.sections[index].customTitle = playlist.name
+                            store.updateHomeConfig(HomeSectionConfig(sections: updated.sections))
                         }
                     }
-                }.padding(.horizontal, horizontalMargin).disabled(store.smartPlaylists.isEmpty)
-            }
-        }
-    }
-
-    private func genreSection(genreName: String, title: String) -> some View {
-        let albums = store.albums(inGenre: genreName)
-        let genreTracks = store.tracks(inGenre: genreName)
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(
-                title: title,
-                subtitle: MobileLibraryFormatting.songCountLabel(genreTracks.count)
-            ) {
-                if !genreTracks.isEmpty {
-                    sectionTrailingButton("Play All") {
-                        store.play(tracks: genreTracks, startingAt: 0)
-                    }
                 }
-            }
-
-            if albums.isEmpty {
-                quietEmptyHint("No albums tagged with \(genreName).")
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(albums.prefix(16)) { album in
-                            albumShelfCard(album)
-                        }
-                    }
-                    .padding(.horizontal, horizontalMargin)
-                }
-            }
+            }.padding(.horizontal, horizontalMargin).disabled(store.smartPlaylists.isEmpty)
         }
     }
 
     @ViewBuilder
-    private func savedQueuesSection(title: String) -> some View {
-        let queues = store.savedQueues
+    private func savedQueuesSection(title: String, queues: [SavedQueue]) -> some View {
         if !queues.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(title: title, subtitle: nil) { EmptyView() }
@@ -714,7 +751,7 @@ public struct MobileHomeView: View {
             }
         case .compactRows:
             LazyVStack(alignment: .leading) {
-                ForEach(albums.prefix(6)) { album in
+                ForEach(albums) { album in
                     NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
                         HStack {
                             MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath, size: 44)
@@ -729,20 +766,24 @@ public struct MobileHomeView: View {
             }.padding(.horizontal, horizontalMargin)
         case .sleeveGrid:
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 14) {
-                ForEach(albums.prefix(8)) { album in albumShelfCard(album, width: 128) }
+                ForEach(albums) { album in albumShelfCard(album, width: 128) }
             }.padding(.horizontal, horizontalMargin)
         case .featuredAlbum:
-            if let first = albums.first {
-                albumShelfCard(first, width: min(340, max(160, metrics.containerWidth - 2 * horizontalMargin)))
-                    .frame(maxWidth: .infinity)
+            if !albums.isEmpty {
+                let width = min(340, max(160, metrics.containerWidth - 2 * horizontalMargin))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(albums) { album in albumShelfCard(album, width: width) }
+                    }
+                    .padding(.horizontal, horizontalMargin)
+                }
             }
         }
     }
 
     private func albumShelfCard(_ album: GroupedAlbum, width: CGFloat? = nil) -> some View {
         let albumCardWidth = width ?? self.albumCardWidth
-        return
-        NavigationLink {
+        return NavigationLink {
             AlbumDetailView(albumID: album.id, store: store)
         } label: {
             VStack(alignment: .leading, spacing: 6) {

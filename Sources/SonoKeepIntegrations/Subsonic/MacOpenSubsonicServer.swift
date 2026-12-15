@@ -1,3 +1,4 @@
+#if os(macOS)
 import CryptoKit
 import Foundation
 import Network
@@ -689,3 +690,4 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         return start...end
     }
 }
+#endif

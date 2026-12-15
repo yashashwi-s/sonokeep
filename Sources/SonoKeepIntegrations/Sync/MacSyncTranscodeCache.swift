@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import SonoKeepCore
 import SonoKeepMetadata
@@ -345,3 +346,4 @@ public actor MacSyncTranscodeCache {
         return filtered.isEmpty ? SyncSHA256.hashData(Data(raw.utf8)) : filtered
     }
 }
+#endif

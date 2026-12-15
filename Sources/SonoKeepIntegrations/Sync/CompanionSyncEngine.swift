@@ -1,3 +1,4 @@
+#if os(macOS)
 import CryptoKit
 import Foundation
 import Network
@@ -1919,3 +1920,4 @@ public final class CompanionSyncEngine: Sendable {
         return candidate
     }
 }
+#endif

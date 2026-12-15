@@ -735,6 +735,209 @@ public final class MobileLibraryStore: ObservableObject {
         return Self.computeLovedTracks(from: tracks, limit: clamped)
     }
 
+    // MARK: - Wave M3 Marvis-Grade Home Section Resolvers, Credits Graph & Listening Journal
+
+    public func applyHomePreset(_ preset: HomeLayoutPreset) {
+        updateHomeConfig(HomeSectionConfig.preset(preset))
+    }
+
+    /// Resolves album-based shelves (Recently Added, Albums, Unplayed Albums, Rediscover, Hi-Res, Available Offline, Continue Listening)
+    /// honoring per-section sort, limit, exclude-recent, lossless, hi-res, and loved filter rules.
+    public func albums(forSection item: HomeSectionItem) -> [GroupedAlbum] {
+        let rule = item.rule
+        let now = Date()
+        var candidates: [GroupedAlbum]
+
+        switch item.kind {
+        case .recentlyAdded:
+            candidates = cachedRecentlyAddedAlbums.count == groupedAlbums.count
+                ? cachedRecentlyAddedAlbums
+                : Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
+        case .albums:
+            candidates = groupedAlbums
+        case .unplayedAlbums:
+            candidates = groupedAlbums.filter { album in
+                album.tracks.allSatisfy { $0.playCount == 0 }
+            }
+        case .rediscover:
+            let cutoff = now.addingTimeInterval(-Double(rule.excludePlayedWithinDays ?? 45) * 86_400)
+            candidates = groupedAlbums.filter { album in
+                let totalPlays = album.tracks.reduce(0) { $0 + $1.playCount }
+                let latestPlay = album.tracks.compactMap(\.lastPlayed).max()
+                return totalPlays > 0 && (latestPlay == nil || latestPlay! < cutoff)
+            }
+        case .hiResAudio:
+            candidates = groupedAlbums.filter { album in
+                album.tracks.contains { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }
+            }
+        case .availableOffline:
+            candidates = groupedAlbums.filter { album in
+                album.tracks.contains { !$0.isOffline }
+            }
+        case .continueListening:
+            candidates = groupedAlbums.filter { album in
+                album.tracks.contains { $0.lastPlayed != nil || ($0.resumePositionSeconds ?? 0) > 5 }
+            }.sorted { lhs, rhs in
+                let lDate = lhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
+                let rDate = rhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
+                return lDate > rDate
+            }
+        default:
+            candidates = groupedAlbums
+        }
+
+        candidates = applyAlbumFilterRule(candidates, rule: rule, now: now)
+        candidates = applyAlbumSortRule(candidates, sort: rule.sort)
+        return Array(candidates.prefix(rule.limit))
+    }
+
+    /// Resolves track-based shelves (Recently Played, Most Played, Loved, Hi-Res, Rediscover, Available Offline, Genre, Smart Playlist)
+    /// honoring per-section rules.
+    public func tracks(forSection item: HomeSectionItem) -> [Track] {
+        let rule = item.rule
+        let now = Date()
+        var candidates: [Track]
+
+        switch item.kind {
+        case .recentlyAdded:
+            candidates = recentlyAddedTracks(limit: max(rule.limit * 3, 64))
+        case .recentlyPlayed:
+            candidates = tracks.filter { $0.lastPlayed != nil }.sorted {
+                ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast)
+            }
+        case .mostPlayed:
+            candidates = mostPlayedTracks(limit: max(rule.limit * 3, 64))
+        case .loved:
+            candidates = lovedTracks(limit: max(rule.limit * 3, 128))
+        case .rediscover:
+            let cutoff = now.addingTimeInterval(-Double(rule.excludePlayedWithinDays ?? 45) * 86_400)
+            candidates = tracks.filter { t in
+                t.playCount > 0 && (t.lastPlayed == nil || t.lastPlayed! < cutoff)
+            }
+        case .hiResAudio:
+            candidates = tracks.filter { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }
+        case .availableOffline:
+            candidates = tracks.filter { !$0.isOffline }
+        case .continueListening:
+            candidates = tracks.filter { ($0.resumePositionSeconds ?? 0) > 5 || $0.lastPlayed != nil }.sorted {
+                ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast)
+            }
+        case .thisTimeLastYear:
+            candidates = thisTimeLastYearTracks
+        case .smartPlaylist(let id):
+            if let sp = smartPlaylist(by: id) {
+                candidates = tracks(for: sp)
+            } else {
+                candidates = []
+            }
+        case .genre(let genreName):
+            candidates = tracks(inGenre: genreName)
+        default:
+            candidates = []
+        }
+
+        candidates = applyTrackFilterRule(candidates, rule: rule, now: now)
+        candidates = applyTrackSortRule(candidates, sort: rule.sort)
+        return Array(candidates.prefix(rule.limit))
+    }
+
+    public func favoriteArtists(limit: Int = 12) -> [MobileArtistGroup] {
+        let ranked = artists.sorted { lhs, rhs in
+            let lScore = lhs.tracks.reduce(0) { $0 + $1.playCount + ($1.isLoved ? 5 : 0) }
+            let rScore = rhs.tracks.reduce(0) { $0 + $1.playCount + ($1.isLoved ? 5 : 0) }
+            if lScore != rScore { return lScore > rScore }
+            if lhs.tracks.count != rhs.tracks.count { return lhs.tracks.count > rhs.tracks.count }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        return Array(ranked.prefix(max(1, limit)))
+    }
+
+    public func fetchAllBookmarks() async -> [TrackBookmark] {
+        (try? await database.fetchAllBookmarks()) ?? []
+    }
+
+    public func fetchRecentPlayHistory(limit: Int = 300) async -> [PlayHistoryEntry] {
+        (try? await database.fetchPlayHistory(from: nil, to: nil, limit: limit)) ?? []
+    }
+
+    public func creditsReport(for track: Track, maxPerSection: Int = 12) -> CreditsConnectionReport {
+        CreditsGraphEngine.explore(for: track, in: tracks, maxPerSection: maxPerSection)
+    }
+
+    public func albumOfTheDay() -> AlbumOfTheDaySpotlight? {
+        SonicJourneyEngine.albumOfTheDay(in: tracks)
+    }
+
+    public func deepCuts(limit: Int = 20) -> [Track] {
+        SonicJourneyEngine.deepCuts(in: tracks, limit: limit)
+    }
+
+    public func sonicJourney(from start: Track, to end: Track, maxIntermediateHops: Int = 6) -> [SonicJourneyStep] {
+        SonicJourneyEngine.buildSonicJourney(from: start, to: end, in: tracks, maxIntermediateHops: maxIntermediateHops)
+    }
+
+    private func applyAlbumFilterRule(_ input: [GroupedAlbum], rule: HomeSectionFilterRule, now: Date) -> [GroupedAlbum] {
+        let cutoff: Date? = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+        return input.filter { album in
+            if rule.losslessOnly && !album.tracks.contains(where: \.isLossless) { return false }
+            if rule.hiResOnly && !album.tracks.contains(where: { $0.isHiRes || $0.format == .dsf || $0.format == .dff || $0.sampleRate > 48_000 || $0.bitDepth > 16 }) { return false }
+            if rule.lovedOnly && !album.tracks.contains(where: \.isLoved) { return false }
+            if let cutoff, let latest = album.tracks.compactMap(\.lastPlayed).max(), latest >= cutoff {
+                return false
+            }
+            return true
+        }
+    }
+
+    private func applyAlbumSortRule(_ input: [GroupedAlbum], sort: HomeSectionSortMode) -> [GroupedAlbum] {
+        switch sort {
+        case .default:
+            return input
+        case .recentlyAdded:
+            return input.sorted { ($0.tracks.map(\.dateAdded).max() ?? .distantPast) > ($1.tracks.map(\.dateAdded).max() ?? .distantPast) }
+        case .recentlyPlayed:
+            return input.sorted { ($0.tracks.compactMap(\.lastPlayed).max() ?? .distantPast) > ($1.tracks.compactMap(\.lastPlayed).max() ?? .distantPast) }
+        case .mostPlayed:
+            return input.sorted { $0.tracks.reduce(0) { $0 + $1.playCount } > $1.tracks.reduce(0) { $0 + $1.playCount } }
+        case .leastPlayed:
+            return input.sorted { $0.tracks.reduce(0) { $0 + $1.playCount } < $1.tracks.reduce(0) { $0 + $1.playCount } }
+        case .titleAscending:
+            return input.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .yearDescending:
+            return input.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+        }
+    }
+
+    private func applyTrackFilterRule(_ input: [Track], rule: HomeSectionFilterRule, now: Date) -> [Track] {
+        let cutoff: Date? = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+        return input.filter { t in
+            if rule.losslessOnly && !t.isLossless { return false }
+            if rule.hiResOnly && !(t.isHiRes || t.format == .dsf || t.format == .dff || t.sampleRate > 48_000 || t.bitDepth > 16) { return false }
+            if rule.lovedOnly && !t.isLoved { return false }
+            if let cutoff, let last = t.lastPlayed, last >= cutoff { return false }
+            return true
+        }
+    }
+
+    private func applyTrackSortRule(_ input: [Track], sort: HomeSectionSortMode) -> [Track] {
+        switch sort {
+        case .default:
+            return input
+        case .recentlyAdded:
+            return input.sorted { $0.dateAdded > $1.dateAdded }
+        case .recentlyPlayed:
+            return input.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+        case .mostPlayed:
+            return input.sorted { $0.playCount > $1.playCount }
+        case .leastPlayed:
+            return input.sorted { $0.playCount < $1.playCount }
+        case .titleAscending:
+            return input.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        case .yearDescending:
+            return input.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+        }
+    }
+
     private nonisolated static func computeRecentlyAddedAlbums(from groupedAlbums: [GroupedAlbum], limit: Int) -> [GroupedAlbum] {
         let sorted = groupedAlbums.sorted { lhs, rhs in
             let lDate = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
@@ -1429,9 +1632,26 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func addTracks(_ trackIDs: [UUID], toManualPlaylist playlistID: UUID) async throws {
+        try await addTracks(trackIDs, toManualPlaylist: playlistID, at: .bottom)
+    }
+
+    /// Inserts tracks into a manual playlist at the top, bottom, or a specific index (fixes M16).
+    public func addTracks(
+        _ trackIDs: [UUID],
+        toManualPlaylist playlistID: UUID,
+        at position: PlaylistInsertPosition
+    ) async throws {
         guard !trackIDs.isEmpty else { return }
         try await database.editMobilePlaylist(id: playlistID) { current in
-            current.trackIDs.append(contentsOf: trackIDs)
+            switch position {
+            case .top:
+                current.trackIDs.insert(contentsOf: trackIDs, at: 0)
+            case .bottom:
+                current.trackIDs.append(contentsOf: trackIDs)
+            case .atIndex(let index):
+                let clamped = max(0, min(current.trackIDs.count, index))
+                current.trackIDs.insert(contentsOf: trackIDs, at: clamped)
+            }
         }
         await reload()
         postLibraryDidChangeNotification()

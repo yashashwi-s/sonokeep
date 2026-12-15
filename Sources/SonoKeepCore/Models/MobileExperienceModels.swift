@@ -1,12 +1,20 @@
 import Foundation
 
-// MARK: - Customizable Mobile Home Sections
+// MARK: - Customizable Mobile Home Sections (Marvis-Grade Builder, 100% Free)
 
 /// Sections available on the customizable iPhone/iPad Home screen.
 public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
+    case continueListening
     case recentlyAdded
+    case recentlyPlayed
     case mostPlayed
     case loved
+    case unplayedAlbums
+    case rediscover
+    case favoriteArtists
+    case hiResAudio
+    case availableOffline
+    case bookmarks
     case thisTimeLastYear
     case smartPlaylist(UUID)
     case genre(String)
@@ -15,9 +23,17 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
 
     public var id: String {
         switch self {
+        case .continueListening: return "continueListening"
         case .recentlyAdded: return "recentlyAdded"
+        case .recentlyPlayed: return "recentlyPlayed"
         case .mostPlayed: return "mostPlayed"
         case .loved: return "loved"
+        case .unplayedAlbums: return "unplayedAlbums"
+        case .rediscover: return "rediscover"
+        case .favoriteArtists: return "favoriteArtists"
+        case .hiResAudio: return "hiResAudio"
+        case .availableOffline: return "availableOffline"
+        case .bookmarks: return "bookmarks"
         case .thisTimeLastYear: return "thisTimeLastYear"
         case .smartPlaylist(let id): return "smartPlaylist:\(id.uuidString)"
         case .genre(let name): return "genre:\(name.lowercased())"
@@ -28,9 +44,17 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
 
     public var defaultTitle: String {
         switch self {
+        case .continueListening: return "Continue Listening"
         case .recentlyAdded: return "Recently Added"
+        case .recentlyPlayed: return "Recently Played"
         case .mostPlayed: return "Most Played"
         case .loved: return "Loved"
+        case .unplayedAlbums: return "Unplayed Albums"
+        case .rediscover: return "Rediscover"
+        case .favoriteArtists: return "Favorite Artists"
+        case .hiResAudio: return "Hi-Res Audio"
+        case .availableOffline: return "Available Offline"
+        case .bookmarks: return "Bookmarks"
         case .thisTimeLastYear: return "This Time Last Year"
         case .smartPlaylist: return "Smart Playlist"
         case .genre(let name): return name
@@ -41,14 +65,136 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
 
     public var systemImage: String {
         switch self {
+        case .continueListening: return "play.circle"
         case .recentlyAdded: return "clock"
+        case .recentlyPlayed: return "clock.arrow.circlepath"
         case .mostPlayed: return "chart.bar"
         case .loved: return "heart"
+        case .unplayedAlbums: return "sparkles"
+        case .rediscover: return "arrow.counterclockwise"
+        case .favoriteArtists: return "music.mic"
+        case .hiResAudio: return "waveform"
+        case .availableOffline: return "arrow.down.circle"
+        case .bookmarks: return "bookmark"
         case .thisTimeLastYear: return "calendar.badge.clock"
         case .smartPlaylist: return "gearshape.2"
         case .genre: return "guitars"
         case .savedQueues: return "list.bullet.rectangle"
         case .albums: return "square.stack"
+        }
+    }
+
+    /// All built-in (non-parametric) Home section kinds available in the Home builder.
+    public static let allBuiltInKinds: [HomeSectionKind] = [
+        .continueListening,
+        .recentlyAdded,
+        .albums,
+        .recentlyPlayed,
+        .mostPlayed,
+        .loved,
+        .unplayedAlbums,
+        .rediscover,
+        .favoriteArtists,
+        .hiResAudio,
+        .availableOffline,
+        .bookmarks,
+        .savedQueues,
+        .thisTimeLastYear
+    ]
+}
+
+/// Sort override for an individual Home screen section (Marvis-grade per-section customization).
+public enum HomeSectionSortMode: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case `default`
+    case recentlyAdded
+    case recentlyPlayed
+    case mostPlayed
+    case titleAscending
+    case yearDescending
+    case leastPlayed
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .default: return "Default"
+        case .recentlyAdded: return "Recently Added"
+        case .recentlyPlayed: return "Recently Played"
+        case .mostPlayed: return "Most Played"
+        case .titleAscending: return "Title (A–Z)"
+        case .yearDescending: return "Newest Year"
+        case .leastPlayed: return "Least Played"
+        }
+    }
+}
+
+/// Per-section rules, limits, and filters for the customizable mobile Home screen (100% Free).
+public struct HomeSectionFilterRule: Codable, Sendable, Hashable {
+    public var limit: Int
+    public var sort: HomeSectionSortMode
+    public var excludePlayedWithinDays: Int?
+    public var losslessOnly: Bool
+    public var hiResOnly: Bool
+    public var lovedOnly: Bool
+    public var hideIfEmpty: Bool
+
+    public static let `default` = HomeSectionFilterRule()
+
+    public init(
+        limit: Int = 16,
+        sort: HomeSectionSortMode = .default,
+        excludePlayedWithinDays: Int? = nil,
+        losslessOnly: Bool = false,
+        hiResOnly: Bool = false,
+        lovedOnly: Bool = false,
+        hideIfEmpty: Bool = true
+    ) {
+        self.limit = max(4, min(60, limit))
+        self.sort = sort
+        self.excludePlayedWithinDays = excludePlayedWithinDays.map { max(1, min(365, $0)) }
+        self.losslessOnly = losslessOnly
+        self.hiResOnly = hiResOnly
+        self.lovedOnly = lovedOnly
+        self.hideIfEmpty = hideIfEmpty
+    }
+
+    public var hasCustomFilters: Bool {
+        sort != .default
+            || excludePlayedWithinDays != nil
+            || losslessOnly
+            || hiResOnly
+            || lovedOnly
+            || limit != 16
+    }
+}
+
+/// Curated 100%-free Home layout presets for fast one-tap personalization.
+public enum HomeLayoutPreset: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
+    case essentials
+    case collector
+    case discovery
+    case classical
+    case powerLibrary
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .essentials: return "Essentials"
+        case .collector: return "Collector"
+        case .discovery: return "Discovery"
+        case .classical: return "Classical & Liner Notes"
+        case .powerLibrary: return "Power Library"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .essentials: return "Continue Listening, Recently Added, Albums, Loved & Saved Queues"
+        case .collector: return "Hi-Res Audio, Unplayed Albums, Recently Added, Lossless Focus"
+        case .discovery: return "Rediscover, Unplayed Albums, This Time Last Year & Favorite Artists"
+        case .classical: return "Continue Listening, Bookmarks, Albums & Long-Form Sessions"
+        case .powerLibrary: return "Saved Queues, Recently Played, Most Played, Available Offline & Smart Shelves"
         }
     }
 }
@@ -58,6 +204,11 @@ public struct HomeSectionItem: Codable, Sendable, Hashable, Identifiable {
     public var kind: HomeSectionKind
     public var isVisible: Bool
     public var customTitle: String?
+    public var rule: HomeSectionFilterRule
+
+    enum CodingKeys: String, CodingKey {
+        case kind, isVisible, customTitle, rule
+    }
 
     public var displayTitle: String {
         if let customTitle, !customTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -69,11 +220,21 @@ public struct HomeSectionItem: Codable, Sendable, Hashable, Identifiable {
     public init(
         kind: HomeSectionKind,
         isVisible: Bool = true,
-        customTitle: String? = nil
+        customTitle: String? = nil,
+        rule: HomeSectionFilterRule = .default
     ) {
         self.kind = kind
         self.isVisible = isVisible
         self.customTitle = customTitle
+        self.rule = rule
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.kind = try c.decode(HomeSectionKind.self, forKey: .kind)
+        self.isVisible = try c.decodeIfPresent(Bool.self, forKey: .isVisible) ?? true
+        self.customTitle = try c.decodeIfPresent(String.self, forKey: .customTitle)
+        self.rule = try c.decodeIfPresent(HomeSectionFilterRule.self, forKey: .rule) ?? .default
     }
 }
 
@@ -82,6 +243,7 @@ public struct HomeSectionConfig: Codable, Sendable, Hashable {
     public var sections: [HomeSectionItem]
 
     public static let `default` = HomeSectionConfig(sections: [
+        HomeSectionItem(kind: .continueListening, isVisible: true),
         HomeSectionItem(kind: .recentlyAdded, isVisible: true),
         HomeSectionItem(kind: .albums, isVisible: true),
         HomeSectionItem(kind: .loved, isVisible: true),
@@ -89,6 +251,50 @@ public struct HomeSectionConfig: Codable, Sendable, Hashable {
         HomeSectionItem(kind: .savedQueues, isVisible: true),
         HomeSectionItem(kind: .thisTimeLastYear, isVisible: true)
     ])
+
+    public static func preset(_ preset: HomeLayoutPreset) -> HomeSectionConfig {
+        switch preset {
+        case .essentials:
+            return .default
+        case .collector:
+            return HomeSectionConfig(sections: [
+                HomeSectionItem(kind: .hiResAudio, isVisible: true, rule: HomeSectionFilterRule(limit: 20, sort: .recentlyAdded, hiResOnly: true)),
+                HomeSectionItem(kind: .unplayedAlbums, isVisible: true, rule: HomeSectionFilterRule(limit: 16, sort: .recentlyAdded, losslessOnly: true)),
+                HomeSectionItem(kind: .recentlyAdded, isVisible: true, rule: HomeSectionFilterRule(limit: 20)),
+                HomeSectionItem(kind: .albums, isVisible: true, rule: HomeSectionFilterRule(limit: 20, sort: .yearDescending)),
+                HomeSectionItem(kind: .favoriteArtists, isVisible: true),
+                HomeSectionItem(kind: .availableOffline, isVisible: true)
+            ])
+        case .discovery:
+            return HomeSectionConfig(sections: [
+                HomeSectionItem(kind: .rediscover, isVisible: true, rule: HomeSectionFilterRule(limit: 16, excludePlayedWithinDays: 60)),
+                HomeSectionItem(kind: .unplayedAlbums, isVisible: true, rule: HomeSectionFilterRule(limit: 16)),
+                HomeSectionItem(kind: .thisTimeLastYear, isVisible: true),
+                HomeSectionItem(kind: .favoriteArtists, isVisible: true),
+                HomeSectionItem(kind: .loved, isVisible: true),
+                HomeSectionItem(kind: .recentlyPlayed, isVisible: true)
+            ])
+        case .classical:
+            return HomeSectionConfig(sections: [
+                HomeSectionItem(kind: .continueListening, isVisible: true),
+                HomeSectionItem(kind: .bookmarks, isVisible: true),
+                HomeSectionItem(kind: .albums, isVisible: true, rule: HomeSectionFilterRule(limit: 24, sort: .titleAscending)),
+                HomeSectionItem(kind: .hiResAudio, isVisible: true),
+                HomeSectionItem(kind: .savedQueues, isVisible: true),
+                HomeSectionItem(kind: .recentlyAdded, isVisible: true)
+            ])
+        case .powerLibrary:
+            return HomeSectionConfig(sections: [
+                HomeSectionItem(kind: .savedQueues, isVisible: true),
+                HomeSectionItem(kind: .continueListening, isVisible: true),
+                HomeSectionItem(kind: .recentlyPlayed, isVisible: true, rule: HomeSectionFilterRule(limit: 24)),
+                HomeSectionItem(kind: .mostPlayed, isVisible: true, rule: HomeSectionFilterRule(limit: 24)),
+                HomeSectionItem(kind: .availableOffline, isVisible: true),
+                HomeSectionItem(kind: .bookmarks, isVisible: true),
+                HomeSectionItem(kind: .recentlyAdded, isVisible: true)
+            ])
+        }
+    }
 
     public init(sections: [HomeSectionItem] = HomeSectionConfig.default.sections) {
         self.sections = Self.deduplicated(sections)
@@ -925,6 +1131,30 @@ public struct SavedQueue: Codable, Sendable, Hashable, Identifiable {
         self.currentPositionSeconds = max(0, currentPositionSeconds)
         self.updatedAt = updatedAt
     }
+}
+
+/// Per-queue shuffle, repeat, and original-order metadata persisted alongside `SavedQueue` (fixes H11).
+public struct SavedQueueSessionState: Codable, Sendable, Hashable {
+    public var isShuffleEnabled: Bool
+    public var repeatMode: RepeatMode
+    public var originalPositions: [Int]?
+
+    public init(
+        isShuffleEnabled: Bool = false,
+        repeatMode: RepeatMode = .off,
+        originalPositions: [Int]? = nil
+    ) {
+        self.isShuffleEnabled = isShuffleEnabled
+        self.repeatMode = repeatMode
+        self.originalPositions = originalPositions
+    }
+}
+
+/// Explicit insertion target for adding tracks into a manual playlist (fixes M16).
+public enum PlaylistInsertPosition: Sendable, Hashable {
+    case top
+    case bottom
+    case atIndex(Int)
 }
 
 /// Aggregated on-device listening history statistics computed from `play_history`.

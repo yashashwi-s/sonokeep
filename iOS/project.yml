@@ -134,6 +134,8 @@ targets:
         product: SonoKeepAudio
       - package: SonoKeep
         product: SonoKeepSync
+      - package: SonoKeep
+        product: SonoKeepIntegrations
       - target: SonoKeepWidgets
         embed: true
       - target: SonoKeepShareExtension
@@ -228,6 +230,8 @@ targets:
         product: SonoKeepAudio
       - package: SonoKeep
         product: SonoKeepSync
+      - package: SonoKeep
+        product: SonoKeepIntegrations
 
 schemes:
   SonoKeepMobile:

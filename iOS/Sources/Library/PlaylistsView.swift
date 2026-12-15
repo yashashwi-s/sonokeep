@@ -767,6 +767,7 @@ public struct AddToPlaylistSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var insertPosition: PlaylistInsertPosition = .bottom
     @State private var newPlaylistName = ""
 
     public init(
@@ -782,6 +783,17 @@ public struct AddToPlaylistSheet: View {
     public var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Picker("Insertion position", selection: $insertPosition) {
+                        Text("Add to Bottom").tag(PlaylistInsertPosition.bottom)
+                        Text("Add to Top").tag(PlaylistInsertPosition.top)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .onChange(of: insertPosition) { _, _ in
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    }
+                }
                 Section("New Playlist") {
                     let createLayout = dynamicTypeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -811,7 +823,7 @@ public struct AddToPlaylistSheet: View {
                             let localCount = store.tracks(for: playlist).count
                             Button {
                                 change.perform("Couldn't add these songs") {
-                                    try await store.addTracks(trackIDs, toManualPlaylist: playlist.id)
+                                    try await store.addTracks(trackIDs, toManualPlaylist: playlist.id, at: insertPosition)
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                     onCompleted?()
                                     dismiss()

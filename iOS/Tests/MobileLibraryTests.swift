@@ -1,6 +1,7 @@
 import CoreGraphics
 import ImageIO
 import SonoKeepCore
+import SonoKeepIntegrations
 import SonoKeepMetadata
 import UIKit
 import UniformTypeIdentifiers
@@ -762,5 +763,118 @@ final class MobileLibraryTests: XCTestCase {
         cache.invalidate(hash: missingHash)
         let siblingAfter = await cache.loadImage(artworkHash: siblingHash, maxPixelSize: 160)
         XCTAssertNotNil(siblingAfter)
+    }
+
+    // MARK: - Wave M3 Tests (Marvis Home Builder, Ordered Playlist Insertion, OpenSubsonic & Radio Stores)
+
+    @MainActor
+    func testWaveM3MarvisHomeSectionRulesPresetsAndOrderedPlaylistInsertion() async throws {
+        // 1. All 14 built-in Home section kinds must have valid UIKit SF Symbols.
+        for kind in HomeSectionKind.allBuiltInKinds {
+            XCTAssertNotNil(UIImage(systemName: kind.systemImage), "Invalid SF Symbol '\(kind.systemImage)' for \(kind.id)")
+        }
+        for preset in HomeLayoutPreset.allCases {
+            XCTAssertFalse(HomeSectionConfig.preset(preset).visibleSections.isEmpty)
+        }
+
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try LibraryDatabase(inMemory: true)
+        let source = LibrarySource(name: "WaveM3", rootPath: dir.path)
+        try await db.upsertSource(source)
+
+        let hiRes = Track(
+            id: UUID(), sourceID: source.id, filePath: dir.appendingPathComponent("hires.flac").path,
+            format: .flac, sampleRate: 96_000, bitDepth: 24, durationSeconds: 200, isLossless: true, isHiRes: true,
+            title: "HiRes Master", artists: ["Studio Trio"], album: "Studio Master", albumArtists: ["Studio Trio"],
+            playCount: 0, isLoved: true
+        )
+        let mp3 = Track(
+            id: UUID(), sourceID: source.id, filePath: dir.appendingPathComponent("mp3.mp3").path,
+            format: .mp3, sampleRate: 44_100, bitDepth: 0, durationSeconds: 180, isLossless: false, isHiRes: false,
+            title: "Compressed Cut", artists: ["Pop Duo"], album: "Radio Hits", albumArtists: ["Pop Duo"],
+            playCount: 10, lastPlayed: Date(), isLoved: false
+        )
+        let oldFav = Track(
+            id: UUID(), sourceID: source.id, filePath: dir.appendingPathComponent("old.flac").path,
+            format: .flac, sampleRate: 44_100, bitDepth: 16, durationSeconds: 240, isLossless: true, isHiRes: false,
+            title: "Forgotten Gem", artists: ["Archive Band"], album: "Deep Cuts", albumArtists: ["Archive Band"],
+            playCount: 5, lastPlayed: Date().addingTimeInterval(-120 * 86_400), isLoved: true
+        )
+        try await db.upsertTracks([hiRes, mp3, oldFav])
+
+        let store = MobileLibraryStore(database: db, userDefaults: makeIsolatedDefaults())
+        await store.reload()
+
+        let hiResShelf = HomeSectionItem(kind: .hiResAudio, rule: HomeSectionFilterRule(limit: 10, hiResOnly: true))
+        XCTAssertEqual(store.tracks(forSection: hiResShelf).map(\.id), [hiRes.id])
+
+        let rediscoverShelf = HomeSectionItem(kind: .rediscover, rule: HomeSectionFilterRule(limit: 10, excludePlayedWithinDays: 60))
+        XCTAssertEqual(store.tracks(forSection: rediscoverShelf).map(\.id), [oldFav.id])
+
+        let unplayedShelf = HomeSectionItem(kind: .unplayedAlbums)
+        XCTAssertEqual(store.albums(forSection: unplayedShelf).map(\.title), ["Studio Master"])
+
+        // 2. Ordered playlist insertion (M16): bottom, then top, then atIndex(1)
+        let playlist = try await store.createManualPlaylist(name: "Ordered Mix", trackIDs: [mp3.id])
+        try await store.addTracks([hiRes.id], toManualPlaylist: playlist.id, at: .top)
+        try await store.addTracks([oldFav.id], toManualPlaylist: playlist.id, at: .atIndex(1))
+        let updated = try XCTUnwrap(store.manualPlaylist(by: playlist.id))
+        XCTAssertEqual(updated.trackIDs, [hiRes.id, oldFav.id, mp3.id])
+    }
+
+    @MainActor
+    func testWaveM3OpenSubsonicAndRadioStoresZeroNetworkCRUD() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // OpenSubsonic profile CRUD & offline track mapping (zero network calls)
+        let subsonic = MobileOpenSubsonicStore(
+            userDefaults: makeIsolatedDefaults(),
+            cacheDirectory: dir.appendingPathComponent("subsonic-cache", isDirectory: true)
+        )
+        XCTAssertTrue(subsonic.profiles.isEmpty)
+        let profile = try subsonic.addOrUpdateProfile(
+            name: "Home Navidrome",
+            serverURL: "https://music.example.local:4533",
+            username: "listener",
+            password: "secret",
+            maxOfflineCacheMB: 1024
+        )
+        XCTAssertEqual(subsonic.profiles.count, 1)
+        XCTAssertEqual(subsonic.activeProfile?.id, profile.id)
+        let sampleSongJSON = """
+        {
+            "id": "song-42",
+            "title": "Blue in Green",
+            "album": "Kind of Blue",
+            "artist": "Miles Davis",
+            "track": 3,
+            "discNumber": 1,
+            "year": 1959,
+            "genre": "Jazz",
+            "duration": 327,
+            "bitRate": 900,
+            "bitDepth": 24,
+            "samplingRate": 96000,
+            "suffix": "flac"
+        }
+        """
+        let sampleSong = try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(sampleSongJSON.utf8))
+        let localTrack = subsonic.makeTrack(from: sampleSong, localURL: dir.appendingPathComponent("song-42.flac"))
+        XCTAssertEqual(localTrack.format, .flac)
+        XCTAssertTrue(localTrack.isHiRes)
+        subsonic.deleteProfile(profile.id)
+        XCTAssertTrue(subsonic.profiles.isEmpty)
+
+        // Radio store curated defaults + custom station + M3U import + discovery bookmark
+        let radio = MobileRadioStore(userDefaults: makeIsolatedDefaults())
+        XCTAssertFalse(radio.stations.isEmpty)
+        XCTAssertFalse(radio.losslessStations.isEmpty)
+        XCTAssertFalse(radio.isPlaying)
+        XCTAssertTrue(radio.addCustomStation(name: "Studio Jazz FLAC", streamURL: "https://jazz.example.local/stream.flac", genre: "Jazz"))
+        XCTAssertEqual(radio.stations.first?.codecBadge, "FLAC")
+        let importedCount = radio.importPlaylistText("#EXTM3U\n#EXTINF:-1,Ambient One\nhttps://ambient.example.local/live.mp3\n")
+        XCTAssertEqual(importedCount, 1)
     }
 }

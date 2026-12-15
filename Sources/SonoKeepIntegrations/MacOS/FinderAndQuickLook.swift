@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Foundation
 import SonoKeepCore
@@ -216,3 +217,4 @@ public final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSourc
         }
     }
 }
+#endif

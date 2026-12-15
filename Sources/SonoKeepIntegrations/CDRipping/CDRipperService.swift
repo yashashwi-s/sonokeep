@@ -1,3 +1,4 @@
+#if os(macOS)
 import AudioToolbox
 import CryptoKit
 import Foundation
@@ -1145,3 +1146,4 @@ public actor CDRipperService {
         return parts.joined(separator: "_").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+#endif

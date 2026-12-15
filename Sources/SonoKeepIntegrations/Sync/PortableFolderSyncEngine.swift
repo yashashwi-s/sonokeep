@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import AudioToolbox
 import AVFoundation
@@ -1698,3 +1699,4 @@ public final class PortableFolderSyncEngine: Sendable {
         }
     }
 }
+#endif
