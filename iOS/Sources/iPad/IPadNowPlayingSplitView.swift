@@ -257,6 +257,7 @@ public struct IPadNowPlayingSplitView<
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsWindows
     @Environment(\.mobileStudio) private var studio
@@ -302,6 +303,14 @@ public struct IPadNowPlayingSplitView<
     /// `oledPureBlackAccessibility` is enabled; `MobileStageTheme` handles the pure `#000000` canvas.
     private var activePlayerSkin: StudioMobilePlayerSkin {
         studio.value.playerSkin
+    }
+
+    private var activeStageStyle: StudioStageStyle {
+        studio.value.look.stageStyle
+    }
+
+    private var activeArtworkSeed: ArtworkColorSeed? {
+        (playback ?? studio.playback)?.artworkSeed ?? studio.seed
     }
 
     private var stageTheme: MobileStageTheme {
@@ -645,19 +654,31 @@ public struct IPadNowPlayingSplitView<
         let available = max(1, width - 2 * metrics.horizontalMargin)
         let artworkEdge = min(available, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
+        let usesBespokeStage = listening.mobileStage != .linerNotes
+            && activePlayerSkin != .compactStudio
+            && activeStageStyle != .standard
+        let liveImage = (playback ?? studio.playback)?.currentArtworkImage
+        let gesturePrefs = (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences()
 
         VStack(spacing: stackSpacing) {
             if listening.mobileStage == .linerNotes, let track = state.currentTrack {
                 MobileLinerNotes(track: track)
+                trackMetadataHeader
+            } else if usesBespokeStage {
+                bespokeIPadStageHeader(
+                    available: available,
+                    artworkEdge: artworkEdge,
+                    liveImage: liveImage,
+                    gesturePreferences: gesturePrefs
+                )
             } else {
                 styledArtwork(edge: artworkEdge, metrics: metrics)
                     .modifier(ArtworkGestures(
-                        preferences: (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences(),
+                        preferences: gesturePrefs,
                         perform: performIPadArtworkAction
                     ))
+                trackMetadataHeader
             }
-
-            trackMetadataHeader
 
             if let track = state.currentTrack {
                 MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: activePlayerSkin == .compactStudio)
@@ -733,11 +754,220 @@ public struct IPadNowPlayingSplitView<
     }
 
     @ViewBuilder
+    private func bespokeIPadStageHeader(
+        available: CGFloat,
+        artworkEdge: CGFloat,
+        liveImage: UIImage?,
+        gesturePreferences: MobileGesturePreferences
+    ) -> some View {
+        let hairline = 1.0 / max(1.0, displayScale)
+        switch activeStageStyle {
+        case .standard:
+            EmptyView()
+
+        case .editorialSplit:
+            if available >= 620 && !dynamicTypeSize.isAccessibilitySize {
+                let splitArtEdge = max(160, min(available * 0.52, artworkEdge + 40, 380))
+                HStack(alignment: .center, spacing: 24) {
+                    framedIPadArtwork(edge: splitArtEdge, cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    iPadEditorialMetadata(hairline: hairline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    iPadEditorialMetadata(hairline: hairline)
+                }
+            }
+
+        case .vinylStage:
+            let stageW = max(180, min(560, available, max(220, artworkEdge * 1.48)))
+            VStack(spacing: 16) {
+                iPadVinylStageArtwork(width: stageW, liveImage: liveImage)
+                    .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+
+                VStack(spacing: 4) {
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                            .font(palette.headingFont(.title3, baseSize: 22))
+                            .foregroundStyle(palette.primaryInk)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        iPadLoveButton
+                        Spacer(minLength: 0)
+                    }
+                    if let track = state.currentTrack {
+                        let artist = MobileDesignTokens.artistDisplayName(for: track)
+                        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Text(album.isEmpty ? artist : "\(artist) · \(album)")
+                            .font(palette.bodyFont(.subheadline, baseSize: 16))
+                            .foregroundStyle(palette.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    }
+                }
+            }
+
+        case .minimalistPrint:
+            let printEdge = max(160, min(520, available, max(200, artworkEdge + 36)))
+            let spec = iPadAudioSpecLine
+            let stackSpec = available < 360 || dynamicTypeSize.isAccessibilitySize
+            VStack(spacing: 0) {
+                framedIPadArtwork(edge: printEdge, cornerRadius: palette.radius, liveImage: liveImage)
+                    .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    .padding(.bottom, 12)
+
+                Rectangle()
+                    .fill(palette.separator)
+                    .frame(height: max(hairline, 0.5))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                                .font(palette.headingFont(.title3, baseSize: 20))
+                                .foregroundStyle(palette.primaryInk)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            if let track = state.currentTrack {
+                                Text(MobileDesignTokens.artistDisplayName(for: track))
+                                    .font(palette.bodyFont(.callout, baseSize: 16))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if !stackSpec && !spec.isEmpty {
+                            Text(spec)
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.secondaryInk)
+                                .multilineTextAlignment(.trailing)
+                        }
+
+                        iPadLoveButton
+                    }
+
+                    if stackSpec && !spec.isEmpty {
+                        Text(spec)
+                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                .background(palette.surfaceBackground)
+            }
+        }
+    }
+
+    private var iPadAudioSpecLine: String {
+        guard let track = state.currentTrack else { return "" }
+        let codec = state.telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let format = codec.isEmpty ? track.format.displayName : codec
+        let bits = state.telemetry.bitDepth > 0 ? state.telemetry.bitDepth : track.bitDepth
+        let rate = state.telemetry.sampleRateHz > 0 ? state.telemetry.sampleRateHz : track.sampleRate
+        var parts: [String] = []
+        if !format.isEmpty { parts.append(format) }
+        if bits > 0 { parts.append("\(bits)-bit") }
+        if rate > 0 { parts.append(MobileDesignTokens.formatSampleRate(hz: rate)) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func iPadEditorialMetadata(hairline: CGFloat) -> some View {
+        let spec = iPadAudioSpecLine
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                        .font(palette.headingFont(.title2, baseSize: 24))
+                        .tracking(palette.studio.typography == .system ? -0.35 : 0)
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                    if let track = state.currentTrack {
+                        Text(MobileDesignTokens.artistDisplayName(for: track))
+                            .font(palette.bodyFont(.body, baseSize: 17))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(2)
+                        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !album.isEmpty {
+                            Text(album)
+                                .font(palette.captionFont(.subheadline, baseSize: 15))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                iPadLoveButton
+            }
+            if !spec.isEmpty {
+                Rectangle()
+                    .fill(palette.separator)
+                    .frame(height: max(hairline, 0.5))
+                Text(spec)
+                    .font(palette.technicalFont(.caption, baseSize: 12))
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var iPadLoveButton: some View {
+        if studio.value.badges.love, let track = state.currentTrack {
+            Button {
+                MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
+                if reduceMotion {
+                    actions.onToggleLove(track)
+                } else {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        actions.onToggleLove(track)
+                    }
+                }
+            } label: {
+                Image(systemName: track.isLoved ? "heart.fill" : "heart")
+                    .font(.title3)
+                    .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
+                    .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(.plain)
+            .mobilePointerHover(.highlight)
+            .accessibilityLabel(track.isLoved ? "Remove from Loved" : "Love Song")
+            .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+        }
+    }
+
+    private func iPadVinylStageArtwork(width: CGFloat, liveImage: UIImage?) -> some View {
+        MobileVinylStageArtwork(
+            stageWidth: width,
+            isPlaying: state.isPlaying,
+            artworkPrimary: activeArtworkSeed?.primary,
+            accentColor: palette.studio.accent.fill
+        ) {
+            if let liveImage {
+                Image(uiImage: liveImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                artworkBuilder(state.currentTrack)
+            }
+        }
+        .accessibilityLabel(artworkAccessibilityLabel)
+    }
+
+    @ViewBuilder
     private func styledArtwork(edge: CGFloat, metrics: MobileLayoutMetrics) -> some View {
         let liveImage = (playback ?? studio.playback)?.currentArtworkImage
         switch activePlayerSkin {
         case .editorial, .oledPureBlack, .daylightPaper:
-            framedIPadArtwork(edge: edge, cornerRadius: MobileDesignTokens.artworkHeroRadius, liveImage: liveImage)
+            framedIPadArtwork(edge: edge, cornerRadius: palette.radius, liveImage: liveImage)
 
         case .vinylTurntable:
             MobileVinylPlatter(
@@ -750,7 +980,7 @@ public struct IPadNowPlayingSplitView<
         case .compactStudio:
             let consoleEdge = max(120, min(edge - 88, 220))
             VStack(spacing: MobileDesignTokens.space12) {
-                framedIPadArtwork(edge: consoleEdge, cornerRadius: MobileDesignTokens.artworkCardRadius, liveImage: liveImage)
+                framedIPadArtwork(edge: consoleEdge, cornerRadius: palette.radius, liveImage: liveImage)
                 technicalTelemetryGrid
             }
 
@@ -759,53 +989,28 @@ public struct IPadNowPlayingSplitView<
                 max(150, metrics.containerHeight - 390),
                 min(edge + 2 * metrics.horizontalMargin, 440)
             )
-            framedIPadArtwork(edge: fullBleedEdge, cornerRadius: MobileDesignTokens.artworkHeroRadius, liveImage: liveImage)
+            framedIPadArtwork(edge: fullBleedEdge, cornerRadius: palette.radius, liveImage: liveImage)
         }
     }
 
-    @ViewBuilder
     private func framedIPadArtwork(edge: CGFloat, cornerRadius: CGFloat, liveImage: UIImage?) -> some View {
-        if let liveImage {
-            MobileStageCover(
-                image: liveImage,
-                frameStyle: studio.value.artworkFrame,
-                radius: cornerRadius,
-                ink: stageTheme.ink
-            )
-            .frame(width: edge, height: edge)
-            .accessibilityLabel(artworkAccessibilityLabel)
-        } else {
-            let frameStyle = studio.value.artworkFrame
-            let shape = RoundedRectangle(cornerRadius: frameStyle == .clean ? cornerRadius : 3, style: .continuous)
-            let inset: CGFloat = frameStyle == .floatingPrint ? edge * 0.065 : frameStyle == .keyline ? edge * 0.025 : 0
-            ZStack {
-                if frameStyle == .floatingPrint {
-                    shape.fill(Color(red: 0.98, green: 0.96, blue: 0.92))
-                        .shadow(color: .black.opacity(0.28), radius: edge * 0.025, y: edge * 0.015)
-                }
+        MobileFramedArtwork(
+            style: studio.value.artworkFrame,
+            slotSize: edge,
+            cleanCornerRadius: cornerRadius,
+            artworkPrimary: activeArtworkSeed?.primary,
+            accentColor: palette.studio.accent.fill
+        ) {
+            if let liveImage {
+                Image(uiImage: liveImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
                 artworkBuilder(state.currentTrack)
-                    .frame(width: max(60, edge - 2 * inset), height: max(60, edge - 2 * inset))
-                    .clipShape(shape)
-                if frameStyle == .sleeve {
-                    LinearGradient(
-                        colors: [.black.opacity(0.32), .white.opacity(0.32), .black.opacity(0.24), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: edge * 0.075)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipShape(shape)
-                }
-                if frameStyle != .floatingPrint {
-                    shape.strokeBorder(
-                        stageTheme.ink.opacity(frameStyle == .keyline ? 0.86 : 0.18),
-                        lineWidth: frameStyle == .keyline ? 1 : 0.5
-                    )
-                }
             }
-            .frame(width: edge, height: edge)
-            .accessibilityLabel(artworkAccessibilityLabel)
         }
+        .frame(width: edge, height: edge)
+        .accessibilityLabel(artworkAccessibilityLabel)
     }
 
     private var artworkAccessibilityLabel: String {

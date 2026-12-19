@@ -121,7 +121,7 @@ final class StudioDesignSystemTests: XCTestCase {
         let degraded = paid.resolvedForEntitlement(hasStudioPass: false, isMobile: false)
         XCTAssertEqual(degraded.skin, .paper)
         XCTAssertEqual(degraded.accentSource, .preset(.forest))
-        XCTAssertEqual(degraded.artworkMatching, .off)
+        XCTAssertEqual(degraded.artworkMatching, .subtleChromeWash, "Subtle Tint is included free on all platforms; Editorial Wash degrades to Subtle Tint")
         XCTAssertEqual(degraded.ratingGlyph, .stars)
         XCTAssertEqual(paid.skin, .cobalt, "Dormant user settings remain untouched")
     }
@@ -1011,6 +1011,130 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(nfcPage.map(\.id), [nfdTrack.id], "NFC query must match NFD-stored performer")
         XCTAssertEqual(nfcAnchors.map(\.letter), ["E"])
         XCTAssertEqual(nfcStats.count, 1)
+    }
+
+    func testWaveG4CollectionsArchivalInksFramesEvaluatorAndPracticeLoops() async throws {
+        // 1. All 8 new archival inks & all 4 Studio Collections meet 4.5:1 normal and 7.0:1 Increase Contrast
+        let archivalInks: [StudioAccentPresetID] = [
+            .prussianInk, .terracotta, .burnishedBrass, .pineSlate,
+            .oxblood, .machinedTitanium, .indigoCarbon, .oliveDrab
+        ]
+        let sampleArt = ArtworkColorSeed(
+            primary: StudioSRGB(hex: "#E64A19")!,
+            secondary: StudioSRGB(hex: "#1E88E5")!
+        )
+        for ink in archivalInks {
+            XCTAssertTrue(ink.isStudioPass)
+            for isDark in [false, true] {
+                for ic in [false, true] {
+                    let minRatio = ic ? 7.0 : 4.5
+                    let resolved = StudioColorResolver.resolve(
+                        skin: isDark ? .graphite : .paper,
+                        isDark: isDark,
+                        accentSource: .preset(ink),
+                        artworkMatching: .fullAtmosphere,
+                        artworkSeed: sampleArt,
+                        accessibility: StudioAccessibilityFlags(increaseContrast: ic)
+                    )
+                    for bg in resolved.surfaces.allReadingBackgrounds {
+                        XCTAssertGreaterThanOrEqual(
+                            resolved.accent.foreground.contrastRatio(against: bg),
+                            minRatio,
+                            "Archival ink \(ink) dark=\(isDark) ic=\(ic) failed contrast"
+                        )
+                    }
+                    XCTAssertGreaterThanOrEqual(resolved.surfaces.text.contrastRatio(against: resolved.transportBackground), minRatio)
+                    XCTAssertGreaterThanOrEqual(resolved.surfaces.detail.contrastRatio(against: resolved.transportBackground), minRatio)
+                }
+            }
+        }
+
+        // 2. All 4 Living Lookbook collections apply cleanly and preserve functional preferences
+        for recipe in StudioCollectionRecipe.allRecipes {
+            var base = StudioAppearancePreferences.default
+            base.lastFreeSkin = .paper
+            let applied = recipe.appliedAppearance(to: base)
+            XCTAssertEqual(applied.lastFreeSkin, .paper)
+            XCTAssertTrue(recipe.matches(appearance: applied, frame: recipe.artworkFrame))
+            let isDark = recipe.scheme == .dark
+            let resolved = StudioColorResolver.resolve(
+                skin: applied.skin,
+                isDark: isDark,
+                accentSource: applied.accentSource,
+                artworkMatching: applied.artworkMatching,
+                artworkSeed: sampleArt,
+                typographyOverride: applied.typographyOverride,
+                themeOverrides: applied.themeOverrides
+            )
+            XCTAssertGreaterThanOrEqual(resolved.surfaces.text.contrastRatio(against: resolved.surfaces.canvas), 4.5)
+            XCTAssertGreaterThanOrEqual(resolved.surfaces.text.contrastRatio(against: resolved.transportBackground), 4.5)
+        }
+
+        // 3. Subtle Tint is FREE on Mac & Mobile; Editorial Wash degrades to Subtle Tint when unentitled
+        XCTAssertFalse(StudioArtworkMatchingMode.subtleChromeWash.isStudioPassOnMac)
+        XCTAssertFalse(StudioArtworkMatchingMode.subtleChromeWash.isStudioPassOnMobile)
+        XCTAssertTrue(StudioArtworkMatchingMode.fullAtmosphere.isStudioPassOnMac)
+        var subtlePrefs = StudioAppearancePreferences.default
+        subtlePrefs.artworkMatching = .subtleChromeWash
+        XCTAssertTrue(subtlePrefs.usedStudioPassFeatures.isEmpty)
+        XCTAssertEqual(subtlePrefs.resolvedForEntitlement(hasStudioPass: false, isMobile: false).artworkMatching, .subtleChromeWash)
+        var washPrefs = StudioAppearancePreferences.default
+        washPrefs.artworkMatching = .fullAtmosphere
+        XCTAssertEqual(washPrefs.resolvedForEntitlement(hasStudioPass: false, isMobile: false).artworkMatching, .subtleChromeWash)
+
+        // 4. Legacy frame serialization & pixel-snapped metrics across all 4 LOD tiers
+        let legacyJSON = Data("[\"clean\",\"keyline\",\"sleeve\",\"floatingPrint\",\"jewelCase\"]".utf8)
+        let decodedFrames = try JSONDecoder().decode([StudioArtworkFrameStyle].self, from: legacyJSON)
+        XCTAssertEqual(decodedFrames, [.clean, .keyline, .sleeve, .floatingPrint, .jewelCase])
+        XCTAssertEqual(StudioArtworkFrameMetrics.compute(style: .sleeve, slotSize: 36).discGrooveRadii.count, 0)
+        XCTAssertEqual(StudioArtworkFrameMetrics.compute(style: .sleeve, slotSize: 60).discGrooveRadii.count, 6)
+        XCTAssertEqual(StudioArtworkFrameMetrics.compute(style: .sleeve, slotSize: 120).discGrooveRadii.count, 12)
+        XCTAssertEqual(StudioArtworkFrameMetrics.compute(style: .sleeve, slotSize: 320).discGrooveRadii.count, 18)
+        XCTAssertEqual(StudioArtworkFrameMetrics.compute(style: .jewelCase, slotSize: 320).jewelRidgeXPositions.count, 5)
+
+        // 5. Profile Duplication & Platform-Aware Paid Feature Evaluator
+        let freeBaseProfile = StudioProfileDocument(
+            name: "Desk",
+            sharedAppearance: .default,
+            artworkFrame: .clean,
+            widgetSkin: .standard,
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .vinylTurntable)
+        )
+        XCTAssertTrue(freeBaseProfile.paidFeatures(for: .macOS).isEmpty, "Paid iPhone override must never lock free Mac apply")
+        XCTAssertTrue(freeBaseProfile.paidFeatures(for: .iOS).contains(.mobilePlayerStage))
+        XCTAssertTrue(freeBaseProfile.paidFeatures(for: .all).contains(.mobilePlayerStage))
+
+        let frameOnlyProfile = StudioProfileDocument(name: "Framed", artworkFrame: .jewelCase)
+        XCTAssertTrue(frameOnlyProfile.paidFeatures(for: .macOS).contains(.artworkFrame))
+        let dup1 = frameOnlyProfile.duplicated(existingNames: ["Framed"])
+        let dup2 = frameOnlyProfile.duplicated(existingNames: ["Framed", dup1.name])
+        XCTAssertEqual(dup1.name, "Framed Copy")
+        XCTAssertEqual(dup2.name, "Framed Copy 2")
+        XCTAssertNotEqual(dup1.id, frameOnlyProfile.id)
+        XCTAssertEqual(dup1.artworkFrame, .jewelCase)
+
+        // 6. Named TrackPracticeLoop validation, ±0.25s nudging, and SQLite CRUD
+        let trackID = UUID()
+        XCTAssertTrue(TrackPracticeLoop.isValidRange(start: 10.0, end: 15.0, trackDuration: 120.0))
+        XCTAssertFalse(TrackPracticeLoop.isValidRange(start: 10.0, end: 10.2, trackDuration: 120.0))
+        XCTAssertEqual(TrackPracticeLoop.nudgedStart(currentStart: 10.0, currentEnd: 15.0, delta: 0.25, trackDuration: 120.0), 10.25)
+        XCTAssertNil(TrackPracticeLoop.nudgedStart(currentStart: 14.5, currentEnd: 14.8, delta: 0.25, trackDuration: 120.0))
+        XCTAssertEqual(TrackPracticeLoop.nudgedEnd(currentStart: 10.0, currentEnd: 15.0, delta: -0.25, trackDuration: 120.0), 14.75)
+
+        let dbURL = FileManager.default.temporaryDirectory.appendingPathComponent("wave_g4_loops_\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+        let db = try LibraryDatabase(url: dbURL)
+        let loop = TrackPracticeLoop(trackID: trackID, trackPath: "/music/solo.flac", name: "Second chorus", startSeconds: 72.5, endSeconds: 88.75)
+        try await db.upsertPracticeLoop(loop)
+        let fetched = try await db.fetchPracticeLoops(forTrackID: trackID, trackPath: "/music/solo.flac")
+        XCTAssertEqual(fetched.count, 1)
+        XCTAssertEqual(fetched[0].name, "Second chorus")
+        XCTAssertEqual(fetched[0].startSeconds, 72.5, accuracy: 0.001)
+        XCTAssertEqual(fetched[0].endSeconds, 88.75, accuracy: 0.001)
+        try await db.deletePracticeLoop(id: loop.id)
+        let afterDelete = try await db.fetchPracticeLoops(forTrackID: trackID, trackPath: "/music/solo.flac")
+        XCTAssertTrue(afterDelete.isEmpty)
+        await db.close()
     }
 
     private func makeSplitImage(leftRGB: (UInt8, UInt8, UInt8), rightRGB: (UInt8, UInt8, UInt8)) -> CGImage {

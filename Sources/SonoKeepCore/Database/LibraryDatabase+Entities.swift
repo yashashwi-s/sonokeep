@@ -1686,4 +1686,123 @@ extension LibraryDatabase {
         }
         return result
     }
+
+    // MARK: - Named Track Practice Loops (Free)
+
+    public func upsertPracticeLoop(_ loop: TrackPracticeLoop) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("""
+        INSERT INTO track_practice_loops (
+            id, track_id, track_path, cue_sheet_path, cue_track_number, name, start_seconds, end_seconds, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            track_id = excluded.track_id,
+            track_path = excluded.track_path,
+            cue_sheet_path = excluded.cue_sheet_path,
+            cue_track_number = excluded.cue_track_number,
+            name = excluded.name,
+            start_seconds = excluded.start_seconds,
+            end_seconds = excluded.end_seconds,
+            updated_at = excluded.updated_at;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, loop.id.uuidString)
+        Self.bindText(stmt, 2, loop.trackID.uuidString)
+        Self.bindText(stmt, 3, loop.trackPath)
+        Self.bindOptionalText(stmt, 4, loop.cueSheetPath)
+        Self.bindOptionalInt(stmt, 5, loop.cueTrackNumber)
+        Self.bindText(stmt, 6, loop.name)
+        sqlite3_bind_double(stmt, 7, loop.startSeconds)
+        sqlite3_bind_double(stmt, 8, loop.endSeconds)
+        sqlite3_bind_double(stmt, 9, loop.createdAt.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 10, loop.updatedAt.timeIntervalSince1970)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func deletePracticeLoop(id: UUID) throws {
+        let handle = try requireHandle()
+        let stmt = try prepare("DELETE FROM track_practice_loops WHERE id = ?;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, id.uuidString)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    public func fetchPracticeLoops(
+        forTrackID trackID: UUID,
+        trackPath: String? = nil,
+        cueSheetPath: String? = nil,
+        cueTrackNumber: Int? = nil
+    ) throws -> [TrackPracticeLoop] {
+        let sql: String
+        if let trackPath, !trackPath.isEmpty {
+            if let cueSheetPath, !cueSheetPath.isEmpty, cueTrackNumber != nil {
+                sql = """
+                SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, name, start_seconds, end_seconds, created_at, updated_at
+                FROM track_practice_loops
+                WHERE track_id = ? OR (track_path = ? AND cue_sheet_path = ? AND cue_track_number = ?)
+                ORDER BY start_seconds ASC, created_at ASC;
+                """
+            } else {
+                sql = """
+                SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, name, start_seconds, end_seconds, created_at, updated_at
+                FROM track_practice_loops
+                WHERE track_id = ? OR (track_path = ? AND cue_sheet_path IS NULL)
+                ORDER BY start_seconds ASC, created_at ASC;
+                """
+            }
+        } else {
+            sql = """
+            SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, name, start_seconds, end_seconds, created_at, updated_at
+            FROM track_practice_loops
+            WHERE track_id = ?
+            ORDER BY start_seconds ASC, created_at ASC;
+            """
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        if let trackPath, !trackPath.isEmpty {
+            Self.bindText(stmt, 2, trackPath)
+            if let cueSheetPath, !cueSheetPath.isEmpty, let cueNum = cueTrackNumber {
+                Self.bindText(stmt, 3, cueSheetPath)
+                sqlite3_bind_int(stmt, 4, Int32(cueNum))
+            }
+        }
+        return readPracticeLoops(from: stmt)
+    }
+
+    public func fetchAllPracticeLoops() throws -> [TrackPracticeLoop] {
+        let stmt = try prepare("""
+        SELECT id, track_id, track_path, cue_sheet_path, cue_track_number, name, start_seconds, end_seconds, created_at, updated_at
+        FROM track_practice_loops
+        ORDER BY updated_at DESC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        return readPracticeLoops(from: stmt)
+    }
+
+    private func readPracticeLoops(from stmt: OpaquePointer) -> [TrackPracticeLoop] {
+        var result: [TrackPracticeLoop] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                  let trackID = UUID(uuidString: Self.columnString(stmt, 1)) else { continue }
+            result.append(TrackPracticeLoop(
+                id: id,
+                trackID: trackID,
+                trackPath: Self.columnString(stmt, 2),
+                cueSheetPath: Self.columnOptionalString(stmt, 3),
+                cueTrackNumber: Self.columnOptionalInt(stmt, 4),
+                name: Self.columnString(stmt, 5),
+                startSeconds: sqlite3_column_double(stmt, 6),
+                endSeconds: sqlite3_column_double(stmt, 7),
+                createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 8)),
+                updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 9))
+            ))
+        }
+        return result
+    }
 }

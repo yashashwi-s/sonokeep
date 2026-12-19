@@ -88,6 +88,12 @@ public struct StudioSRGB: Codable, Sendable, Hashable {
         public var l: Double
         public var c: Double
         public var h: Double // radians
+
+        public init(l: Double, c: Double, h: Double) {
+            self.l = l
+            self.c = c
+            self.h = h
+        }
     }
 
     public var oklch: OKLCH {
@@ -555,13 +561,22 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
     case slateBlue
     case forest
     case graphite
-    // 6 Studio Pass Preset Accents
+    // 6 Original Studio Pass Preset Accents
     case amber
     case cobalt
     case rosewood
     case sage
     case copper
     case plum
+    // 8 Wave G4 Calibrated Archival Ink Accents (Studio Pass)
+    case prussianInk
+    case terracotta
+    case burnishedBrass
+    case pineSlate
+    case oxblood
+    case machinedTitanium
+    case indigoCarbon
+    case oliveDrab
 
     public var id: String { rawValue }
 
@@ -569,7 +584,9 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
         switch self {
         case .vermilion, .slateBlue, .forest, .graphite:
             return false
-        case .amber, .cobalt, .rosewood, .sage, .copper, .plum:
+        case .amber, .cobalt, .rosewood, .sage, .copper, .plum,
+             .prussianInk, .terracotta, .burnishedBrass, .pineSlate,
+             .oxblood, .machinedTitanium, .indigoCarbon, .oliveDrab:
             return true
         }
     }
@@ -586,35 +603,59 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
         case .sage: return "Sage"
         case .copper: return "Copper"
         case .plum: return "Plum"
+        case .prussianInk: return "Prussian Ink"
+        case .terracotta: return "Terracotta"
+        case .burnishedBrass: return "Burnished Brass"
+        case .pineSlate: return "Pine Slate"
+        case .oxblood: return "Oxblood"
+        case .machinedTitanium: return "Machined Titanium"
+        case .indigoCarbon: return "Indigo Carbon"
+        case .oliveDrab: return "Archive Olive"
         }
     }
 
     public func swatchAndFill(isDark: Bool) -> (fill: StudioSRGB, onFill: StudioSRGB) {
         if isDark {
             switch self {
-            case .vermilion: return (StudioSRGB(hex: "#FF8653")!, .black)
-            case .slateBlue: return (StudioSRGB(hex: "#80B6FF")!, .black)
-            case .forest:    return (StudioSRGB(hex: "#61D59B")!, .black)
-            case .graphite:  return (StudioSRGB(hex: "#C1C7D0")!, .black)
-            case .amber:     return (StudioSRGB(hex: "#FFC258")!, .black)
-            case .cobalt:    return (StudioSRGB(hex: "#839EFF")!, .black)
-            case .rosewood:  return (StudioSRGB(hex: "#FF8196")!, .black)
-            case .sage:      return (StudioSRGB(hex: "#99D49B")!, .black)
-            case .copper:    return (StudioSRGB(hex: "#F89A63")!, .black)
-            case .plum:      return (StudioSRGB(hex: "#D6A0EE")!, .black)
+            case .vermilion:        return (StudioSRGB(hex: "#FF8653")!, .black)
+            case .slateBlue:        return (StudioSRGB(hex: "#80B6FF")!, .black)
+            case .forest:           return (StudioSRGB(hex: "#61D59B")!, .black)
+            case .graphite:         return (StudioSRGB(hex: "#C1C7D0")!, .black)
+            case .amber:            return (StudioSRGB(hex: "#FFC258")!, .black)
+            case .cobalt:           return (StudioSRGB(hex: "#839EFF")!, .black)
+            case .rosewood:         return (StudioSRGB(hex: "#FF8196")!, .black)
+            case .sage:             return (StudioSRGB(hex: "#99D49B")!, .black)
+            case .copper:           return (StudioSRGB(hex: "#F89A63")!, .black)
+            case .plum:             return (StudioSRGB(hex: "#D6A0EE")!, .black)
+            case .prussianInk:      return (StudioSRGB(hex: "#94B9CF")!, .black)
+            case .terracotta:       return (StudioSRGB(hex: "#E49B80")!, .black)
+            case .burnishedBrass:   return (StudioSRGB(hex: "#D0AD70")!, .black)
+            case .pineSlate:        return (StudioSRGB(hex: "#91BBAA")!, .black)
+            case .oxblood:          return (StudioSRGB(hex: "#D99AA4")!, .black)
+            case .machinedTitanium: return (StudioSRGB(hex: "#B1BEC6")!, .black)
+            case .indigoCarbon:     return (StudioSRGB(hex: "#A8B5D5")!, .black)
+            case .oliveDrab:        return (StudioSRGB(hex: "#B6C28A")!, .black)
             }
         } else {
             switch self {
-            case .vermilion: return (StudioSRGB(hex: "#E94F20")!, .black)
-            case .slateBlue: return (StudioSRGB(hex: "#4078D6")!, .black)
-            case .forest:    return (StudioSRGB(hex: "#169764")!, .black)
-            case .graphite:  return (StudioSRGB(hex: "#555B66")!, .white)
-            case .amber:     return (StudioSRGB(hex: "#E69C16")!, .black)
-            case .cobalt:    return (StudioSRGB(hex: "#315BFF")!, .white)
-            case .rosewood:  return (StudioSRGB(hex: "#CE455D")!, .black)
-            case .sage:      return (StudioSRGB(hex: "#6D996D")!, .black)
-            case .copper:    return (StudioSRGB(hex: "#CF7139")!, .black)
-            case .plum:      return (StudioSRGB(hex: "#9852B7")!, .white)
+            case .vermilion:        return (StudioSRGB(hex: "#E94F20")!, .black)
+            case .slateBlue:        return (StudioSRGB(hex: "#4078D6")!, .black)
+            case .forest:           return (StudioSRGB(hex: "#169764")!, .black)
+            case .graphite:         return (StudioSRGB(hex: "#555B66")!, .white)
+            case .amber:            return (StudioSRGB(hex: "#E69C16")!, .black)
+            case .cobalt:           return (StudioSRGB(hex: "#315BFF")!, .white)
+            case .rosewood:         return (StudioSRGB(hex: "#CE455D")!, .black)
+            case .sage:             return (StudioSRGB(hex: "#6D996D")!, .black)
+            case .copper:           return (StudioSRGB(hex: "#CF7139")!, .black)
+            case .plum:             return (StudioSRGB(hex: "#9852B7")!, .white)
+            case .prussianInk:      return (StudioSRGB(hex: "#234E68")!, .white)
+            case .terracotta:       return (StudioSRGB(hex: "#A33F26")!, .white)
+            case .burnishedBrass:   return (StudioSRGB(hex: "#795817")!, .white)
+            case .pineSlate:        return (StudioSRGB(hex: "#285C4D")!, .white)
+            case .oxblood:          return (StudioSRGB(hex: "#792B37")!, .white)
+            case .machinedTitanium: return (StudioSRGB(hex: "#46545D")!, .white)
+            case .indigoCarbon:     return (StudioSRGB(hex: "#394669")!, .white)
+            case .oliveDrab:        return (StudioSRGB(hex: "#536026")!, .white)
             }
         }
     }
@@ -622,39 +663,55 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
     public func foreground(isDark: Bool) -> StudioSRGB {
         if isDark {
             switch self {
-            case .vermilion: return StudioSRGB(hex: "#FFA179")!
-            case .slateBlue: return StudioSRGB(hex: "#9CCDFF")!
-            case .forest:    return StudioSRGB(hex: "#88E8B6")!
-            case .graphite:  return StudioSRGB(hex: "#DCE0E6")!
-            case .amber:     return StudioSRGB(hex: "#FFDA85")!
-            case .cobalt:    return StudioSRGB(hex: "#B6C6FF")!
-            case .rosewood:  return StudioSRGB(hex: "#FFB2BF")!
-            case .sage:      return StudioSRGB(hex: "#B1E3AC")!
-            case .copper:    return StudioSRGB(hex: "#FFBA8C")!
-            case .plum:      return StudioSRGB(hex: "#EAC2FF")!
+            case .vermilion:        return StudioSRGB(hex: "#FFA179")!
+            case .slateBlue:        return StudioSRGB(hex: "#9CCDFF")!
+            case .forest:           return StudioSRGB(hex: "#88E8B6")!
+            case .graphite:         return StudioSRGB(hex: "#DCE0E6")!
+            case .amber:            return StudioSRGB(hex: "#FFDA85")!
+            case .cobalt:           return StudioSRGB(hex: "#B6C6FF")!
+            case .rosewood:         return StudioSRGB(hex: "#FFB2BF")!
+            case .sage:             return StudioSRGB(hex: "#B1E3AC")!
+            case .copper:           return StudioSRGB(hex: "#FFBA8C")!
+            case .plum:             return StudioSRGB(hex: "#EAC2FF")!
+            case .prussianInk:      return StudioSRGB(hex: "#94B9CF")!
+            case .terracotta:       return StudioSRGB(hex: "#EEA990")!
+            case .burnishedBrass:   return StudioSRGB(hex: "#D0AD70")!
+            case .pineSlate:        return StudioSRGB(hex: "#91BBAA")!
+            case .oxblood:          return StudioSRGB(hex: "#E6A8B1")!
+            case .machinedTitanium: return StudioSRGB(hex: "#B1BEC6")!
+            case .indigoCarbon:     return StudioSRGB(hex: "#A8B5D5")!
+            case .oliveDrab:        return StudioSRGB(hex: "#B6C28A")!
             }
         } else {
             switch self {
-            case .vermilion: return StudioSRGB(hex: "#982D09")!
-            case .slateBlue: return StudioSRGB(hex: "#174A91")!
-            case .forest:    return StudioSRGB(hex: "#10593B")!
-            case .graphite:  return StudioSRGB(hex: "#373B43")!
-            case .amber:     return StudioSRGB(hex: "#714100")!
-            case .cobalt:    return StudioSRGB(hex: "#2339AC")!
-            case .rosewood:  return StudioSRGB(hex: "#8D1E38")!
-            case .sage:      return StudioSRGB(hex: "#345831")!
-            case .copper:    return StudioSRGB(hex: "#81390F")!
-            case .plum:      return StudioSRGB(hex: "#652684")!
+            case .vermilion:        return StudioSRGB(hex: "#982D09")!
+            case .slateBlue:        return StudioSRGB(hex: "#174A91")!
+            case .forest:           return StudioSRGB(hex: "#10593B")!
+            case .graphite:         return StudioSRGB(hex: "#373B43")!
+            case .amber:            return StudioSRGB(hex: "#714100")!
+            case .cobalt:           return StudioSRGB(hex: "#2339AC")!
+            case .rosewood:         return StudioSRGB(hex: "#8D1E38")!
+            case .sage:             return StudioSRGB(hex: "#345831")!
+            case .copper:           return StudioSRGB(hex: "#81390F")!
+            case .plum:             return StudioSRGB(hex: "#652684")!
+            case .prussianInk:      return StudioSRGB(hex: "#234E68")!
+            case .terracotta:       return StudioSRGB(hex: "#8C311B")!
+            case .burnishedBrass:   return StudioSRGB(hex: "#6B4C0E")!
+            case .pineSlate:        return StudioSRGB(hex: "#285C4D")!
+            case .oxblood:          return StudioSRGB(hex: "#792B37")!
+            case .machinedTitanium: return StudioSRGB(hex: "#46545D")!
+            case .indigoCarbon:     return StudioSRGB(hex: "#394669")!
+            case .oliveDrab:        return StudioSRGB(hex: "#536026")!
             }
         }
     }
 
     public var legacyFreeAccent: SKAccentColor {
         switch self {
-        case .vermilion, .amber, .copper, .rosewood: return .vermilion
-        case .slateBlue, .cobalt, .plum: return .slateBlue
-        case .forest, .sage: return .forest
-        case .graphite: return .graphite
+        case .vermilion, .amber, .copper, .rosewood, .terracotta, .burnishedBrass, .oxblood: return .vermilion
+        case .slateBlue, .cobalt, .plum, .prussianInk, .indigoCarbon: return .slateBlue
+        case .forest, .sage, .pineSlate, .oliveDrab: return .forest
+        case .graphite, .machinedTitanium: return .graphite
         }
     }
 }
@@ -734,13 +791,14 @@ public enum StudioArtworkMatchingMode: String, Codable, CaseIterable, Sendable, 
     public var displayName: String {
         switch self {
         case .off: return "Off"
-        case .subtleChromeWash: return "Subtle Chrome Wash"
-        case .fullAtmosphere: return "Full Atmosphere"
+        case .subtleChromeWash: return "Subtle Tint"
+        case .fullAtmosphere: return "Editorial Wash"
         }
     }
 
+    /// Subtle Tint is included free on all platforms; Editorial Wash is Studio Pass.
     public var isStudioPassOnMac: Bool {
-        self != .off
+        self == .fullAtmosphere
     }
 
     public var isStudioPassOnMobile: Bool {
@@ -1259,11 +1317,17 @@ public enum StudioColorResolver {
         var transportBg = surfaces.canvas
         var headerBg = surfaces.sidebar
 
-        func safeWash(base: StudioSRGB, tint: StudioSRGB, maxFraction: Double) -> StudioSRGB {
-            guard maxFraction > 0.0 else { return base }
+        func safeWash(base: StudioSRGB, tint: StudioSRGB, maxFraction: Double, chromaMultiplier: Double, chromaCap: Double) -> StudioSRGB {
+            guard maxFraction > 0.0, !accessibility.increaseContrast, !accessibility.reduceTransparency else { return base }
+            let seedOKLCH = tint.oklch
+            let cappedTint = StudioSRGB.fromOKLCH(StudioSRGB.OKLCH(
+                l: seedOKLCH.l,
+                c: min(seedOKLCH.c * chromaMultiplier, chromaCap),
+                h: seedOKLCH.h
+            ))
             var frac = maxFraction
-            while frac >= 0.02 {
-                let candidate = base.mixed(with: tint, amount: frac)
+            while frac >= 0.015 {
+                let candidate = base.mixed(with: cappedTint, amount: frac)
                 if surfaces.text.contrastRatio(against: candidate) >= minTextRatio,
                    surfaces.detail.contrastRatio(against: candidate) >= minTextRatio {
                     return candidate
@@ -1287,27 +1351,24 @@ public enum StudioColorResolver {
             case .off:
                 break
             case .subtleChromeWash:
-                let playerFrac = isDark ? 0.14 : 0.08
-                transportBg = safeWash(base: surfaces.canvas, tint: seed.primary, maxFraction: playerFrac)
+                let playerFrac = isDark ? 0.10 : 0.06
+                transportBg = safeWash(base: surfaces.canvas, tint: seed.primary, maxFraction: playerFrac, chromaMultiplier: 0.50, chromaCap: 0.10)
                 if scope == .fullAtmosphere {
-                    headerBg = safeWash(base: surfaces.sidebar, tint: seed.primary, maxFraction: playerFrac * 0.5)
+                    headerBg = safeWash(base: surfaces.sidebar, tint: seed.primary, maxFraction: playerFrac * 0.5, chromaMultiplier: 0.50, chromaCap: 0.10)
                 }
             case .fullAtmosphere:
-                effectivePlayerRoles = artRoles
-                if scope != .transportAndWaveform {
-                    effectiveListRoles = artRoles
-                }
-                let stageFrac = isDark ? 0.22 : 0.16
-                transportBg = safeWash(base: surfaces.canvas, tint: seed.primary, maxFraction: stageFrac)
+                let stageFrac = isDark ? 0.20 : 0.15
+                transportBg = safeWash(base: surfaces.canvas, tint: seed.primary, maxFraction: stageFrac, chromaMultiplier: 0.72, chromaCap: 0.14)
                 if scope == .fullAtmosphere {
-                    let hdrFrac = isDark ? 0.12 : 0.08
-                    headerBg = safeWash(base: surfaces.sidebar, tint: seed.primary, maxFraction: hdrFrac)
+                    headerBg = safeWash(base: surfaces.sidebar, tint: seed.primary, maxFraction: stageFrac * 0.5, chromaMultiplier: 0.72, chromaCap: 0.14)
+                    effectivePlayerRoles = artRoles
+                    effectiveListRoles = artRoles
                 }
             }
         } else if scope == .fullAtmosphere {
             let manualFrac = isDark ? 0.10 : 0.05
-            transportBg = safeWash(base: surfaces.canvas, tint: manualRoles.fill, maxFraction: manualFrac)
-            headerBg = safeWash(base: surfaces.sidebar, tint: manualRoles.fill, maxFraction: manualFrac * 0.6)
+            transportBg = safeWash(base: surfaces.canvas, tint: manualRoles.fill, maxFraction: manualFrac, chromaMultiplier: 0.50, chromaCap: 0.10)
+            headerBg = safeWash(base: surfaces.sidebar, tint: manualRoles.fill, maxFraction: manualFrac * 0.6, chromaMultiplier: 0.50, chromaCap: 0.10)
         }
 
         // If scope is transportAndWaveform only and artwork is Off, lists use skin default accent while player keeps manual accent.
@@ -1829,6 +1890,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     public var lastFreeAccent: StudioAccentSource
     public var customFonts: StudioCustomFonts
     public var themeOverrides: StudioThemeInheritanceOverrides
+    public var stageStyle: StudioStageStyle
 
     public static let `default` = StudioAppearancePreferences()
 
@@ -1848,7 +1910,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         lastFreeSkin: StudioSkinID = .studio,
         lastFreeAccent: StudioAccentSource = .system,
         customFonts: StudioCustomFonts = .default,
-        themeOverrides: StudioThemeInheritanceOverrides = .empty
+        themeOverrides: StudioThemeInheritanceOverrides = .empty,
+        stageStyle: StudioStageStyle = .standard
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1866,13 +1929,14 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.lastFreeAccent = lastFreeAccent.isStudioPass ? .system : lastFreeAccent
         self.customFonts = customFonts
         self.themeOverrides = themeOverrides
+        self.stageStyle = stageStyle
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, skin, scheme, accentSource, accentScope, artworkMatching,
              typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
              ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
-             customFonts, themeOverrides
+             customFonts, themeOverrides, stageStyle
     }
 
     public init(from decoder: Decoder) throws {
@@ -1893,7 +1957,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
             lastFreeSkin: try c.decodeIfPresent(StudioSkinID.self, forKey: .lastFreeSkin) ?? .studio,
             lastFreeAccent: try c.decodeIfPresent(StudioAccentSource.self, forKey: .lastFreeAccent) ?? .system,
             customFonts: try c.decodeIfPresent(StudioCustomFonts.self, forKey: .customFonts) ?? .default,
-            themeOverrides: try c.decodeIfPresent(StudioThemeInheritanceOverrides.self, forKey: .themeOverrides) ?? .empty
+            themeOverrides: try c.decodeIfPresent(StudioThemeInheritanceOverrides.self, forKey: .themeOverrides) ?? .empty,
+            stageStyle: try c.decodeIfPresent(StudioStageStyle.self, forKey: .stageStyle) ?? .standard
         )
     }
 
@@ -1914,6 +1979,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if coverCornerOverride == .softSquircle { used.append(.softSquircleCovers) }
         if chromeStyleOverride == .softCard { used.append(.softCardChrome) }
         if ratingGlyph.isStudioPass { used.append(.customRatingGlyph) }
+        if stageStyle.isStudioPass { used.append(.stageStyle) }
         return used
     }
 
@@ -1923,11 +1989,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         var copy = self
         if copy.skin.isStudioPass { copy.skin = copy.lastFreeSkin }
         if copy.accentSource.isStudioPass { copy.accentSource = copy.lastFreeAccent }
-        if isMobile {
-            if copy.artworkMatching == .fullAtmosphere { copy.artworkMatching = .subtleChromeWash }
-        } else {
-            if copy.artworkMatching != .off { copy.artworkMatching = .off }
-        }
+        if copy.artworkMatching == .fullAtmosphere { copy.artworkMatching = .subtleChromeWash }
         if copy.accentScope == .fullAtmosphere { copy.accentScope = .controlsAndSelections }
         copy.typographyOverride = nil
         copy.customFonts = .default
@@ -1935,6 +1997,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if copy.coverCornerOverride == .softSquircle { copy.coverCornerOverride = .classic }
         if copy.chromeStyleOverride == .softCard { copy.chromeStyleOverride = .hairline }
         if copy.ratingGlyph.isStudioPass { copy.ratingGlyph = .stars }
+        copy.stageStyle = .standard
         return copy
     }
 
@@ -2363,13 +2426,16 @@ public enum StudioPassFeature: Sendable, Hashable {
     case homeShelfStyle
     case iPadWorkspaceCustomisation
     case alternateAppIcon
+    case artworkFrame
+    case widgetSkin
+    case stageStyle
 
     public var displayName: String {
         switch self {
         case .premiumSkin(let skin): return "\(skin.displayName) Skin"
         case .premiumAccent: return "Studio Pass Accent"
         case .customAccentPicker: return "Custom Color Picker"
-        case .fullAtmosphereArtwork: return "Full Atmosphere Artwork Matching"
+        case .fullAtmosphereArtwork: return "Editorial Artwork Wash"
         case .typographyOverride: return "Custom Typography Pairing"
         case .customFonts: return "Custom Installed Fonts"
         case .themeInheritance: return "Parent Theme Overrides"
@@ -2389,7 +2455,7 @@ public enum StudioPassFeature: Sendable, Hashable {
         case .studioTransportHeight: return "Studio Transport Deck"
         case .topTransport: return "Top Transport Placement"
         case .transportMetadataTemplate: return "Transport Metadata Template"
-        case .premiumSeekbarStyle: return "Minimal Line & Live Mini-Spectrum"
+        case .premiumSeekbarStyle: return "Minimal Line Seekbar"
         case .statusBar: return "Footer Status Bar"
         case .customToolbarCommands: return "Custom Toolbar Commands"
         case .theaterMode: return "Theater Mode"
@@ -2399,6 +2465,9 @@ public enum StudioPassFeature: Sendable, Hashable {
         case .homeShelfStyle: return "Custom Home Shelf Styles"
         case .iPadWorkspaceCustomisation: return "iPad Workspace & Dock Layouts"
         case .alternateAppIcon: return "Alternate App Icons"
+        case .artworkFrame: return "Physical Artwork Frames"
+        case .widgetSkin: return "Studio Widget Skins"
+        case .stageStyle: return "Theater & Now Playing Stage"
         }
     }
 }
@@ -2917,30 +2986,39 @@ public struct StudioLayoutDocument: Codable, Sendable, Hashable {
 // MARK: - Wave M5 Mobile Studio Skins, Frames, Widget Skins & Cross-Device Studio Profiles
 
 /// Artwork frame presentation applied to Now Playing hero artwork and album cards.
+/// Preserves legacy raw values (`"clean"`, `"keyline"`, `"sleeve"`, `"floatingPrint"`) while adding `.jewelCase`
+/// and canonical aliases (`.none`, `.galleryKeyline`, `.recordSleeve`).
 public enum StudioArtworkFrameStyle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
     case clean
+    case keyline
     case sleeve
     case floatingPrint
-    case keyline
+    case jewelCase
+
+    public static let none: StudioArtworkFrameStyle = .clean
+    public static let galleryKeyline: StudioArtworkFrameStyle = .keyline
+    public static let recordSleeve: StudioArtworkFrameStyle = .sleeve
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { self != .clean }
 
     public var displayName: String {
         switch self {
-        case .clean: return "Clean"
+        case .clean: return "None"
+        case .keyline: return "Gallery Keyline"
         case .sleeve: return "Record Sleeve"
         case .floatingPrint: return "Floating Print"
-        case .keyline: return "Gallery Keyline"
+        case .jewelCase: return "Jewel Case"
         }
     }
 
     public var summary: String {
         switch self {
-        case .clean: return "Unframed rounded cover"
-        case .sleeve: return "Subtle archival sleeve edge and spine crease"
-        case .floatingPrint: return "Matted print border with lifted elevation"
-        case .keyline: return "Crisp 1 pt museum keyline border"
+        case .clean: return "Unframed cover with resolved corner radius"
+        case .keyline: return "Museum archival mat with crisp hairline keyline"
+        case .sleeve: return "Matte LP jacket spine crease and vinyl crescent"
+        case .floatingPrint: return "Archival paper border with weighted bottom margin"
+        case .jewelCase: return "Polycarbonate CD tray ridges and subtle rim specular"
         }
     }
 }

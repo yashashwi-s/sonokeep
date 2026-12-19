@@ -326,8 +326,17 @@ struct StudioProfilesView: View {
             isDark: isDark,
             accentSource: profile.sharedAppearance.accentSource
         )
-        let usesPass = !state.hasStudioPassEntitlement
-            && !profile.sharedAppearance.usedStudioPassFeatures.isEmpty
+        let macPaidFeatures = profile.paidFeatures(for: .macOS)
+        let otherDevicePaid = !state.hasStudioPassEntitlement
+            && macPaidFeatures.isEmpty
+            && !profile.paidFeatures(for: .all).isEmpty
+        let usesPass = !state.hasStudioPassEntitlement && !macPaidFeatures.isEmpty
+        let effectiveFrame = profile.macOverride?.artworkFrame ?? profile.artworkFrame
+        let subtitleParts: [String] = [
+            profile.sharedAppearance.skin.shortName,
+            profile.sharedAppearance.accentSource.displayName,
+            effectiveFrame == .clean ? nil : effectiveFrame.displayName
+        ].compactMap { $0 }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -399,7 +408,7 @@ struct StudioProfilesView: View {
                                     .background(p.surface, in: Capsule())
                             }
                         }
-                        Text("\(profile.sharedAppearance.skin.shortName) · \(profile.sharedAppearance.accentSource.displayName)")
+                        Text(subtitleParts.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(p.secondaryInk)
                             .lineLimit(1)
@@ -409,8 +418,14 @@ struct StudioProfilesView: View {
 
             HStack(spacing: 6) {
                 if profile.macOverride != nil { devicePill("Mac") }
-                if profile.iPhoneOverride != nil { devicePill("iPhone") }
-                if profile.iPadOverride != nil { devicePill("iPad") }
+                if profile.iPhoneOverride != nil {
+                    devicePill("iPhone")
+                        .help(otherDevicePaid ? "Includes Studio Pass cosmetics on iPhone; applies free on Mac" : "iPhone device override")
+                }
+                if profile.iPadOverride != nil {
+                    devicePill("iPad")
+                        .help(otherDevicePaid ? "Includes Studio Pass cosmetics on iPad; applies free on Mac" : "iPad device override")
+                }
                 Spacer()
                 if renamingProfileID != profile.id {
                     Button(isActive ? "Applied" : (usesPass ? "Preview" : "Apply")) {
@@ -418,6 +433,18 @@ struct StudioProfilesView: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(isActive)
+
+                    Button {
+                        if let duplicate = state.duplicateSyncedStudioProfile(id: profile.id) {
+                            renamingProfileID = duplicate.id
+                            renameDraft = duplicate.name
+                        }
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Duplicate profile")
+                    .accessibilityLabel("Duplicate \(profile.name)")
 
                     Button {
                         renamingProfileID = profile.id

@@ -2287,11 +2287,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
                 if let frame = override?.artworkFrame {
                     current.artworkFrame = frame
+                } else if incoming.artworkFrame == nil {
+                    current.artworkFrame = matched.artworkFrame
                 }
                 if let widgetSkin = override?.widgetSkin {
                     current.widgetSkin = widgetSkin
                     if !widgetSkin.isStudioPass {
                         current.lastFreeWidgetSkin = widgetSkin
+                    }
+                } else if incoming.widgetSkin == nil {
+                    current.widgetSkin = matched.widgetSkin
+                    if !matched.widgetSkin.isStudioPass {
+                        current.lastFreeWidgetSkin = matched.widgetSkin
                     }
                 }
                 if let seekbar = override?.seekbarStyle {

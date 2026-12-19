@@ -1079,4 +1079,157 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertTrue(state.savedListeningSessions.isEmpty)
         XCTAssertNil(state.activeListeningSessionID)
     }
+
+    func testWaveG4MacCollectionsFramesProfileDuplicationAndPracticeLoops() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveG4Mac-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let baselineWorkspace = state.studioWorkspace
+        let baselineLayout = state.activeLayout
+        let baselineAppearance = state.studioAppearance
+
+        // 1. Living Lookbook collection audition & revert (unentitled user -> live in-memory preview only)
+        state.hasStudioPassEntitlement = false
+        state.applyCollection(.afterHoursVinyl)
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertEqual(state.studioAppearance.skin, .obsidian)
+        XCTAssertEqual(state.studioAppearance.stageStyle, .vinylStage)
+        XCTAssertEqual(state.studioArtworkFrame, .recordSleeve)
+        XCTAssertEqual(state.studioDraft?.previewLabel, "After Hours Vinyl")
+        XCTAssertNil(state.studioDraft?.name, "Collection audition must never overload imported layout Save-as-Copy name")
+        XCTAssertEqual(state.studioWorkspace, baselineWorkspace, "Collection must not mutate functional workspace settings")
+        XCTAssertEqual(state.activeLayout, baselineLayout)
+        XCTAssertEqual(state.preferences.syncedStudioArtworkFrame, .clean, "Preview must stay strictly in memory")
+
+        state.revertStudioPreview()
+        XCTAssertNil(state.studioDraft)
+        XCTAssertFalse(state.studioLocked)
+        XCTAssertEqual(state.studioAppearance, baselineAppearance)
+        XCTAssertEqual(state.studioArtworkFrame, .clean)
+
+        // 2. Subtle Tint is 100% Free on Mac (never triggers Studio Pass lock)
+        state.editLook { $0.artworkMatching = .subtleChromeWash }
+        XCTAssertFalse(state.studioLocked)
+        XCTAssertEqual(state.studioAppearance.artworkMatching, .subtleChromeWash)
+        XCTAssertEqual(state.preferences.effectiveStudioAppearance.artworkMatching, .subtleChromeWash)
+
+        // 3. Frame-only persistence & Undo works even when appearance did not change
+        state.hasStudioPassEntitlement = true
+        XCTAssertEqual(state.preferences.syncedStudioArtworkFrame, .clean)
+        state.editArtworkFrame(.jewelCase)
+        XCTAssertEqual(state.preferences.syncedStudioArtworkFrame, .jewelCase)
+        XCTAssertEqual(state.studioArtworkFrame, .jewelCase)
+        XCTAssertTrue(state.canUndoStudio)
+        state.undoStudio()
+        XCTAssertEqual(state.preferences.syncedStudioArtworkFrame, .clean)
+        XCTAssertEqual(state.studioArtworkFrame, .clean)
+
+        // Entitled collection commit persists appearance, stageStyle, and artworkFrame cleanly
+        state.applyCollection(.braunArchive)
+        XCTAssertNil(state.studioDraft)
+        XCTAssertEqual(state.preferences.effectiveStudioAppearance.skin, .paper)
+        XCTAssertEqual(state.preferences.effectiveStudioAppearance.stageStyle, .editorialSplit)
+        XCTAssertEqual(state.preferences.syncedStudioArtworkFrame, .galleryKeyline)
+
+        // 4. Platform-accurate paidFeatures(for: .macOS) & 100% Free Profile Duplication
+        state.hasStudioPassEntitlement = false
+        let iPhoneOnlyPaidProfile = StudioProfileDocument(
+            name: "Desk Setup",
+            sharedAppearance: .default,
+            artworkFrame: .clean,
+            widgetSkin: .standard,
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .vinylTurntable)
+        )
+        let frameOnlyPaidProfile = StudioProfileDocument(
+            name: "Silver Jewel",
+            sharedAppearance: .default,
+            artworkFrame: .jewelCase,
+            widgetSkin: .standard
+        )
+        state.preferences.syncedStudioProfiles = [frameOnlyPaidProfile, iPhoneOnlyPaidProfile]
+
+        XCTAssertTrue(iPhoneOnlyPaidProfile.paidFeatures(for: .macOS).isEmpty)
+        XCTAssertTrue(frameOnlyPaidProfile.paidFeatures(for: .macOS).contains(.artworkFrame))
+
+        // Applying profile with only a paid iPhone override commits FREE on Mac
+        state.applySyncedStudioProfile(iPhoneOnlyPaidProfile)
+        XCTAssertFalse(state.studioLocked)
+        XCTAssertEqual(state.activeStudioProfileID, iPhoneOnlyPaidProfile.id)
+
+        // Duplicating a paid profile is 100% FREE, preserves active selection, and does NOT activate paid cosmetics
+        let dup1 = try XCTUnwrap(state.duplicateSyncedStudioProfile(id: frameOnlyPaidProfile.id))
+        XCTAssertEqual(dup1.name, "Silver Jewel Copy")
+        XCTAssertNotEqual(dup1.id, frameOnlyPaidProfile.id)
+        XCTAssertEqual(dup1.artworkFrame, .jewelCase)
+        XCTAssertEqual(state.preferences.syncedStudioProfiles.first?.id, dup1.id)
+        XCTAssertEqual(state.activeStudioProfileID, iPhoneOnlyPaidProfile.id)
+        XCTAssertFalse(state.studioLocked)
+
+        let dup2 = try XCTUnwrap(state.duplicateSyncedStudioProfile(id: frameOnlyPaidProfile.id))
+        XCTAssertEqual(dup2.name, "Silver Jewel Copy 2")
+
+        // Applying frame-only paid profile while unentitled enters Live Preview and reverts cleanly
+        state.applySyncedStudioProfile(frameOnlyPaidProfile)
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertEqual(state.studioArtworkFrame, .jewelCase)
+        XCTAssertEqual(state.studioDraft?.previewLabel, "Silver Jewel")
+        state.revertStudioPreview()
+        XCTAssertFalse(state.studioLocked)
+        XCTAssertEqual(state.studioArtworkFrame, .clean)
+
+        // 5. Named Practice Loops (100% Free): CRUD, ±0.25s nudging, invalid guard, and atomic apply
+        let track = Track(
+            filePath: dir.appendingPathComponent("solo.flac").path,
+            format: .flac,
+            durationSeconds: 180,
+            title: "Archival Solo",
+            artists: ["Test Quartet"],
+            album: "Studio Sessions"
+        )
+        try await state.database.upsertTracks([track])
+        state.currentTrack = track
+
+        state.setLoopPointA(30.0)
+        state.setLoopPointB(45.0)
+        XCTAssertEqual(state.abLoop.pointASeconds ?? -1, 30.0, accuracy: 0.001)
+        XCTAssertEqual(state.abLoop.pointBSeconds ?? -1, 45.0, accuracy: 0.001)
+
+        XCTAssertEqual(state.nudgeLoopA(by: 0.25) ?? -1, 30.25, accuracy: 0.001)
+        XCTAssertEqual(state.nudgeLoopB(by: -0.25) ?? -1, 44.75, accuracy: 0.001)
+
+        let savedOpt = await state.saveCurrentPracticeLoop(name: nil)
+        let saved = try XCTUnwrap(savedOpt)
+        XCTAssertEqual(saved.name, "Loop 01")
+        XCTAssertEqual(saved.startSeconds, 30.25, accuracy: 0.001)
+        XCTAssertEqual(saved.endSeconds, 44.75, accuracy: 0.001)
+        XCTAssertEqual(state.currentTrackPracticeLoops.count, 1)
+
+        await state.renamePracticeLoop(id: saved.id, name: "Second chorus")
+        XCTAssertEqual(state.currentTrackPracticeLoops.first?.name, "Second chorus")
+
+        // Clear Loop removes active range while retaining saved entries
+        state.clearABLoop()
+        XCTAssertNil(state.abLoop.pointASeconds)
+        XCTAssertNil(state.abLoop.pointBSeconds)
+        XCTAssertEqual(state.currentTrackPracticeLoops.count, 1)
+
+        // Apply saved loop atomically restores both endpoints
+        let renamedLoop = try XCTUnwrap(state.currentTrackPracticeLoops.first)
+        state.applyPracticeLoop(renamedLoop)
+        XCTAssertEqual(state.abLoop.pointASeconds ?? -1, 30.25, accuracy: 0.001)
+        XCTAssertEqual(state.abLoop.pointBSeconds ?? -1, 44.75, accuracy: 0.001)
+
+        // Invalid nudge must never swap or violate > 0.25s threshold
+        state.setLoopPointA(14.5)
+        state.setLoopPointB(14.8)
+        XCTAssertNil(state.nudgeLoopA(by: 0.25))
+        XCTAssertNil(state.nudgeLoopB(by: -0.25))
+        XCTAssertEqual(state.abLoop.pointASeconds ?? -1, 14.5, accuracy: 0.001)
+        XCTAssertEqual(state.abLoop.pointBSeconds ?? -1, 14.8, accuracy: 0.001)
+
+        await state.deletePracticeLoop(id: saved.id)
+        XCTAssertTrue(state.currentTrackPracticeLoops.isEmpty)
+    }
 }

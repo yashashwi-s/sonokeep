@@ -15,10 +15,12 @@ public struct AlbumDetailView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    @State private var heroTint: Color?
+    @State private var albumSeed: ArtworkColorSeed?
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
@@ -124,7 +126,10 @@ public struct AlbumDetailView: View {
             Section {
                 albumHeroHeader(album)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-                    .listRowBackground(heroTintBackground)
+                    .listRowBackground(
+                        heroTintBackground
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: heroTintBackground)
+                    )
                     .listRowSeparator(.hidden)
             }
 
@@ -215,13 +220,21 @@ public struct AlbumDetailView: View {
             }
         }
         .task(id: album.artworkHash) {
-            if let tint = await store.artworkCache.dominantTint(
+            guard let thumb = await store.artworkCache.loadImage(
                 artworkHash: album.artworkHash,
-                trackFilePath: album.tracks.first?.filePath
-            ) {
-                heroTint = Color(uiColor: tint)
-            } else {
-                heroTint = nil
+                trackFilePath: album.tracks.first?.filePath,
+                maxPixelSize: 64
+            ), let cgImage = thumb.cgImage else {
+                albumSeed = nil
+                return
+            }
+            let extracted = await ArtworkPaletteExtractor.shared.extractPalette(
+                artworkHash: album.artworkHash ?? album.id,
+                cgImage: cgImage,
+                trackTitleHint: album.title
+            )
+            if !Task.isCancelled {
+                albumSeed = extracted
             }
         }
         .task(id: album.id) {
@@ -334,10 +347,20 @@ public struct AlbumDetailView: View {
     }
 
     private var heroTintBackground: Color {
-        guard colorSchemeContrast != .increased, let heroTint else {
-            return palette.canvasBackground
-        }
-        return heroTint.opacity(0.08)
+        let resolved = MobileAtmosphereWash.resolvedBackground(
+            base: palette.studio.surfaces.canvas,
+            text: palette.studio.surfaces.text,
+            detail: palette.studio.surfaces.detail,
+            accentForeground: palette.studio.accent.foreground,
+            seedPrimary: albumSeed?.primary,
+            mode: studio.value.look.artworkMatching,
+            isDark: palette.studio.isDark,
+            scaleFactor: 0.80,
+            increaseContrast: colorSchemeContrast == .increased,
+            reduceTransparency: reduceTransparency,
+            oledPureBlack: studio.value.oledPureBlackAccessibility || studio.value.playerSkin == .oledPureBlack
+        )
+        return resolved.color
     }
 
     @ViewBuilder
@@ -375,14 +398,23 @@ public struct AlbumDetailView: View {
         if useSideBySide {
             let artEdge: CGFloat = metrics.containerWidth < 680 ? 180 : 240
             HStack(alignment: .center, spacing: 24) {
-                MobileArtworkImage(
-                    artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
-                    size: artEdge,
-                    cornerRadius: 12,
-                    cache: store.artworkCache,
-                    accessibilityLabelText: "Album artwork for \(album.title)"
-                )
+                MobileFramedArtwork(
+                    style: studio.value.artworkFrame,
+                    slotSize: artEdge,
+                    cleanCornerRadius: palette.radius,
+                    artworkPrimary: albumSeed?.primary
+                ) {
+                    MobileArtworkImage(
+                        artworkHash: album.artworkHash,
+                        trackFilePath: album.tracks.first?.filePath,
+                        size: artEdge,
+                        cornerRadius: 0,
+                        cache: store.artworkCache,
+                        accessibilityLabelText: "Album artwork for \(album.title)",
+                        showsBorder: false,
+                        isRawFrameContent: true
+                    )
+                }
                 .frame(width: artEdge, height: artEdge)
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -412,16 +444,26 @@ public struct AlbumDetailView: View {
             }
             .padding(.vertical, 6)
         } else {
+            let stackedEdge: CGFloat = dynamicTypeSize.isAccessibilitySize ? 200 : 220
             VStack(spacing: 14) {
-                MobileArtworkImage(
-                    artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
-                    size: dynamicTypeSize.isAccessibilitySize ? 200 : 220,
-                    cornerRadius: 10,
-                    cache: store.artworkCache,
-                    accessibilityLabelText: "Album artwork for \(album.title)"
-                )
-                .frame(width: dynamicTypeSize.isAccessibilitySize ? 200 : 220, height: dynamicTypeSize.isAccessibilitySize ? 200 : 220)
+                MobileFramedArtwork(
+                    style: studio.value.artworkFrame,
+                    slotSize: stackedEdge,
+                    cleanCornerRadius: palette.radius,
+                    artworkPrimary: albumSeed?.primary
+                ) {
+                    MobileArtworkImage(
+                        artworkHash: album.artworkHash,
+                        trackFilePath: album.tracks.first?.filePath,
+                        size: stackedEdge,
+                        cornerRadius: 0,
+                        cache: store.artworkCache,
+                        accessibilityLabelText: "Album artwork for \(album.title)",
+                        showsBorder: false,
+                        isRawFrameContent: true
+                    )
+                }
+                .frame(width: stackedEdge, height: stackedEdge)
 
                 VStack(spacing: 4) {
                     Text(album.title)

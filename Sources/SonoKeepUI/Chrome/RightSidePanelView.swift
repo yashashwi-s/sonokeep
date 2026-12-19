@@ -97,12 +97,38 @@ public struct RightSidePanelView: View {
                                 ScrollView {
                                     VStack(alignment: .leading, spacing: 6) {
                                         if slot.content == .artwork {
-                                            CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 216,
-                                                              cornerRadius: palette.coverRadius).frame(maxWidth: .infinity)
+                                            StudioFramedArtwork(
+                                                style: appState.studioArtworkFrame,
+                                                size: 216,
+                                                cleanCornerRadius: palette.coverRadius,
+                                                artworkPrimaryColor: slot.source == .playing ? appState.activeArtworkSeed?.primary : nil
+                                            ) {
+                                                CachedArtworkView(
+                                                    hash: track.artworkHash,
+                                                    fallbackPath: track.filePath,
+                                                    size: 216,
+                                                    cornerRadius: palette.coverRadius,
+                                                    isRawFrameContent: true
+                                                )
+                                            }
+                                            .frame(maxWidth: .infinity)
                                         }
                                         HStack {
                                             if slot.content == .trackInfo {
-                                                CachedArtworkView(hash: track.artworkHash, fallbackPath: track.filePath, size: 58, cornerRadius: palette.coverRadius)
+                                                StudioFramedArtwork(
+                                                    style: appState.studioArtworkFrame,
+                                                    size: 58,
+                                                    cleanCornerRadius: palette.coverRadius,
+                                                    artworkPrimaryColor: slot.source == .playing ? appState.activeArtworkSeed?.primary : nil
+                                                ) {
+                                                    CachedArtworkView(
+                                                        hash: track.artworkHash,
+                                                        fallbackPath: track.filePath,
+                                                        size: 58,
+                                                        cornerRadius: palette.coverRadius,
+                                                        isRawFrameContent: true
+                                                    )
+                                                }
                                             }
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text(track.displayTitle)

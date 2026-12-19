@@ -11,6 +11,7 @@ public struct MobileArtworkImage: View {
     public let cache: MobileArtworkCache
     public let accessibilityLabelText: String?
     public let showsBorder: Bool
+    public let isRawFrameContent: Bool
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.displayScale) private var displayScale
@@ -24,7 +25,8 @@ public struct MobileArtworkImage: View {
         cornerRadius: CGFloat = 8,
         cache: MobileArtworkCache = .shared,
         accessibilityLabelText: String? = nil,
-        showsBorder: Bool = true
+        showsBorder: Bool = true,
+        isRawFrameContent: Bool = false
     ) {
         self.artworkHash = artworkHash
         self.trackFilePath = trackFilePath
@@ -33,6 +35,7 @@ public struct MobileArtworkImage: View {
         self.cache = cache
         self.accessibilityLabelText = accessibilityLabelText
         self.showsBorder = showsBorder
+        self.isRawFrameContent = isRawFrameContent
     }
 
     private var maxPixelSize: Int {
@@ -49,7 +52,7 @@ public struct MobileArtworkImage: View {
         let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
         let displayImage = (loadedTaskID == currentTaskID ? loadedImage : nil) ?? cached
 
-        Group {
+        let baseImage = Group {
             if let displayImage {
                 Image(uiImage: displayImage)
                     .resizable()
@@ -64,11 +67,19 @@ public struct MobileArtworkImage: View {
             }
         }
         .aspectRatio(1, contentMode: .fill)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            if showsBorder {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+
+        Group {
+            if isRawFrameContent {
+                baseImage
+            } else {
+                baseImage
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay {
+                        if showsBorder {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+                        }
+                    }
             }
         }
         .task(id: currentTaskID) {

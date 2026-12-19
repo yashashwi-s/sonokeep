@@ -1609,4 +1609,246 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertTrue(resumed)
         XCTAssertTrue(controller.isPlaying)
     }
+
+    // MARK: - Wave G4 Tests (Bespoke Collections, Free Duplication, Platform Paid Evaluator & Named Practice Loops)
+
+    @MainActor
+    func testWaveG4CollectionAuditionRevertAndFunctionalPreservation() {
+        var initial = MobileStudioSettings()
+        initial.oledPureBlackAccessibility = true
+        initial.meters = true
+        initial.metadataTemplate = StudioTransportMetadataTemplate.forPreset(.audiophile)
+        initial.listening.iPadArrangement = .reading
+        initial.listening.iPadSplitRatio = 0.56
+        initial.showAlphabetIndex = false
+
+        let coordinator = MobileAppearanceCoordinator(initial)
+        coordinator.platformScope = .iOS
+
+        // Unentitled audition of After Hours Vinyl enters live in-memory preview without touching saved baseline or functional settings.
+        coordinator.applyCollection(.afterHoursVinyl)
+        XCTAssertNotNil(coordinator.preview)
+        XCTAssertTrue(coordinator.isLockedPreview)
+        XCTAssertEqual(coordinator.previewLabel, "After Hours Vinyl")
+        XCTAssertEqual(coordinator.value.look.skin, .obsidian)
+        XCTAssertEqual(coordinator.value.look.scheme, .dark)
+        XCTAssertEqual(coordinator.value.look.accentSource, .preset(.burnishedBrass))
+        XCTAssertEqual(coordinator.value.look.stageStyle, .vinylStage)
+        XCTAssertEqual(coordinator.value.look.artworkMatching, .fullAtmosphere)
+        XCTAssertEqual(coordinator.value.artworkFrame, .recordSleeve)
+
+        // Functional & accessibility preferences stay 100% untouched.
+        XCTAssertTrue(coordinator.value.oledPureBlackAccessibility)
+        XCTAssertTrue(coordinator.value.meters)
+        XCTAssertEqual(coordinator.value.metadataTemplate, StudioTransportMetadataTemplate.forPreset(.audiophile))
+        XCTAssertEqual(coordinator.value.listening.iPadArrangement, .reading)
+        XCTAssertEqual(coordinator.value.listening.iPadSplitRatio, 0.56, accuracy: 0.001)
+        XCTAssertFalse(coordinator.value.showAlphabetIndex)
+
+        // Saved baseline never mutates during locked preview.
+        XCTAssertEqual(coordinator.saved.look.skin, .studio)
+        XCTAssertEqual(coordinator.saved.artworkFrame, .clean)
+        XCTAssertEqual(coordinator.saved.look.stageStyle, .standard)
+
+        // Revert restores full baseline cleanly.
+        coordinator.revert()
+        XCTAssertNil(coordinator.preview)
+        XCTAssertNil(coordinator.previewLabel)
+        XCTAssertEqual(coordinator.value.look.skin, .studio)
+        XCTAssertEqual(coordinator.value.artworkFrame, .clean)
+        XCTAssertEqual(coordinator.value.look.stageStyle, .standard)
+        XCTAssertTrue(coordinator.value.oledPureBlackAccessibility)
+        XCTAssertTrue(coordinator.value.meters)
+
+        // Entitled audition commits immediately and supports Undo.
+        coordinator.reconcile(true)
+        coordinator.applyCollection(.anodizedSilver)
+        XCTAssertNil(coordinator.preview)
+        XCTAssertEqual(coordinator.saved.look.skin, .graphite)
+        XCTAssertEqual(coordinator.saved.look.scheme, .light)
+        XCTAssertEqual(coordinator.saved.look.accentSource, .preset(.prussianInk))
+        XCTAssertEqual(coordinator.saved.artworkFrame, .jewelCase)
+        XCTAssertEqual(coordinator.saved.look.artworkMatching, .subtleChromeWash)
+        XCTAssertEqual(coordinator.saved.look.stageStyle, .editorialSplit)
+
+        coordinator.undo()
+        XCTAssertEqual(coordinator.saved.look.skin, .studio)
+        XCTAssertEqual(coordinator.saved.artworkFrame, .clean)
+        XCTAssertEqual(coordinator.saved.look.stageStyle, .standard)
+    }
+
+    @MainActor
+    func testWaveG4FreeProfileDuplicationAndPlatformAccuratePaidFeatures() {
+        // Subtle Tint is 100% free across iOS and iPadOS.
+        let subtleProfile = StudioProfileDocument(
+            name: "Subtle Free",
+            sharedAppearance: StudioAppearancePreferences(
+                skin: .paper,
+                scheme: .light,
+                accentSource: .preset(.vermilion),
+                artworkMatching: .subtleChromeWash,
+                stageStyle: .standard
+            ),
+            artworkFrame: .clean,
+            widgetSkin: .highContrastOLED
+        )
+        XCTAssertTrue(subtleProfile.paidFeatures(for: .iOS).isEmpty)
+        XCTAssertTrue(subtleProfile.paidFeatures(for: .iPadOS).isEmpty)
+
+        // Frame-only (.jewelCase) and stageStyle-only (.vinylStage) profiles accurately report paid features.
+        let jewelOnly = StudioProfileDocument(name: "CD Case", artworkFrame: .jewelCase)
+        XCTAssertEqual(jewelOnly.paidFeatures(for: .iOS), [.artworkFrame])
+        XCTAssertEqual(jewelOnly.paidFeatures(for: .iPadOS), [.artworkFrame])
+
+        let vinylStageOnly = StudioProfileDocument(
+            name: "Vinyl Stage",
+            sharedAppearance: StudioAppearancePreferences(stageStyle: .vinylStage)
+        )
+        XCTAssertEqual(vinylStageOnly.paidFeatures(for: .iOS), [.stageStyle])
+        XCTAssertEqual(vinylStageOnly.paidFeatures(for: .iPadOS), [.stageStyle])
+
+        // iPhone-only paid override must require Studio Pass on iOS, while applying free on iPadOS.
+        let iPhoneOnlyPaid = StudioProfileDocument(
+            name: "Mixed Device",
+            sharedAppearance: StudioAppearancePreferences(skin: .graphite, scheme: .dark, accentSource: .preset(.forest)),
+            artworkFrame: .clean,
+            widgetSkin: .standard,
+            iPhoneOverride: StudioDeviceOverride(mobilePlayerSkin: .daylightPaper),
+            iPadOverride: nil
+        )
+        XCTAssertTrue(iPhoneOnlyPaid.paidFeatures(for: .iOS).contains(.mobilePlayerStage))
+        XCTAssertTrue(iPhoneOnlyPaid.paidFeatures(for: .iPadOS).isEmpty)
+
+        let phoneCoord = MobileAppearanceCoordinator()
+        phoneCoord.platformScope = .iOS
+        phoneCoord.applyProfile(iPhoneOnlyPaid)
+        XCTAssertNotNil(phoneCoord.preview)
+        XCTAssertTrue(phoneCoord.isLockedPreview)
+
+        let padCoord = MobileAppearanceCoordinator()
+        padCoord.platformScope = .iPadOS
+        padCoord.applyProfile(iPhoneOnlyPaid)
+        XCTAssertNil(padCoord.preview)
+        XCTAssertEqual(padCoord.saved.look.skin, .graphite)
+        XCTAssertEqual(padCoord.saved.activeProfileID, iPhoneOnlyPaid.id)
+
+        // Free Duplicate Profile works even on a premium profile without activating paid cosmetics or changing active selection.
+        var seeded = MobileStudioSettings()
+        let baseProfile = StudioProfileDocument(name: "Active Free")
+        let premiumProfile = StudioProfileDocument(
+            name: "Vinyl Room",
+            sharedAppearance: StudioCollectionRecipe.recipe(for: .afterHoursVinyl).appliedAppearance(to: .default),
+            artworkFrame: .recordSleeve
+        )
+        seeded.savedProfiles = [baseProfile, premiumProfile]
+        seeded.activeProfileID = baseProfile.id
+
+        let freeCoord = MobileAppearanceCoordinator(seeded)
+        freeCoord.platformScope = .iOS
+
+        let copy1 = freeCoord.duplicateProfile(id: premiumProfile.id, originDeviceID: "iphone-g4")
+        XCTAssertNotNil(copy1)
+        XCTAssertNotEqual(copy1?.id, premiumProfile.id)
+        XCTAssertEqual(copy1?.name, "Vinyl Room Copy")
+        XCTAssertEqual(copy1?.artworkFrame, .recordSleeve)
+        XCTAssertEqual(copy1?.sharedAppearance.stageStyle, .vinylStage)
+        XCTAssertEqual(freeCoord.saved.savedProfiles.first?.id, copy1?.id)
+        XCTAssertEqual(freeCoord.saved.activeProfileID, baseProfile.id)
+        XCTAssertNil(freeCoord.preview, "Duplicating a premium profile must stay free and never enter preview")
+        XCTAssertEqual(freeCoord.value.look.skin, .studio)
+
+        let copy2 = freeCoord.duplicateProfile(id: premiumProfile.id, originDeviceID: "iphone-g4")
+        XCTAssertEqual(copy2?.name, "Vinyl Room Copy 2")
+        XCTAssertEqual(freeCoord.saved.savedProfiles.count, 4)
+    }
+
+    @MainActor
+    func testWaveG4NamedPracticeLoopsPersistenceAndQuarterSecondNudging() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let source = LibrarySource(name: "Practice", rootPath: tempDir.path)
+        try await db.upsertSource(source)
+
+        let wavURL = tempDir.appendingPathComponent("practice_loop_5s.wav")
+        _ = try writePhaseContinuousWAV(to: wavURL, sampleRate: 48_000, frameCount: 48_000 * 5)
+        var track = makeTrack(url: wavURL, title: "Etude in C", durationSeconds: 5.0)
+        track.sourceID = source.id
+        try await db.upsertTrack(track)
+
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedUserDefaults(),
+            enableSystemIntegration: false
+        )
+        defer { controller.stopPlayback() }
+
+        await controller.play(tracks: [track], startingAt: 0)
+        controller.pausePlayback()
+
+        // Set A = 1.00, B = 2.00 and test ±0.25s nudges.
+        controller.setABLoopStart(at: 1.00)
+        controller.setABLoopEnd(at: 2.00)
+        XCTAssertTrue(controller.isABLoopActive)
+        XCTAssertTrue(controller.canNudgeLoopABackward)
+        XCTAssertTrue(controller.canNudgeLoopAForward)
+        XCTAssertTrue(controller.canNudgeLoopBBackward)
+        XCTAssertTrue(controller.canNudgeLoopBForward)
+
+        XCTAssertEqual(controller.nudgeLoopA(by: 0.25), 1.25)
+        XCTAssertEqual(controller.abLoopStartSeconds ?? -1, 1.25, accuracy: 0.001)
+        XCTAssertEqual(controller.nudgeLoopB(by: 0.25), 2.25)
+        XCTAssertEqual(controller.abLoopEndSeconds ?? -1, 2.25, accuracy: 0.001)
+        XCTAssertEqual(controller.nudgeLoopA(by: -0.25), 1.00)
+        XCTAssertEqual(controller.nudgeLoopB(by: -0.25), 2.00)
+
+        // Guard against swapping or shrinking to <= 0.25s.
+        controller.setABLoopStart(at: 1.00)
+        controller.setABLoopEnd(at: 1.50)
+        XCTAssertFalse(controller.canNudgeLoopAForward)
+        XCTAssertNil(controller.nudgeLoopA(by: 0.25))
+        XCTAssertFalse(controller.canNudgeLoopBBackward)
+        XCTAssertNil(controller.nudgeLoopB(by: -0.25))
+
+        // Guard against negative A.
+        controller.setABLoopStart(at: 0.10)
+        XCTAssertFalse(controller.canNudgeLoopABackward)
+        XCTAssertNil(controller.nudgeLoopA(by: -0.25))
+
+        // Save default-named & custom-named loops to SQLite.
+        controller.setABLoopStart(at: 1.00)
+        controller.setABLoopEnd(at: 2.50)
+        let firstSaved = await controller.saveCurrentPracticeLoop()
+        XCTAssertEqual(firstSaved?.name, "Loop 01")
+
+        controller.setABLoopStart(at: 2.75)
+        controller.setABLoopEnd(at: 4.00)
+        let secondSaved = await controller.saveCurrentPracticeLoop(name: "Bridge Entrance")
+        XCTAssertEqual(secondSaved?.name, "Bridge Entrance")
+        XCTAssertEqual(controller.currentTrackPracticeLoops.count, 2)
+
+        // Clearing active loop preserves saved loops.
+        controller.clearABLoop()
+        XCTAssertNil(controller.abLoopStartSeconds)
+        XCTAssertNil(controller.abLoopEndSeconds)
+        XCTAssertEqual(controller.currentTrackPracticeLoops.count, 2)
+
+        // Applying a saved loop sets both endpoints atomically and seeks to A.
+        let bridge = try XCTUnwrap(controller.currentTrackPracticeLoops.first(where: { $0.name == "Bridge Entrance" }))
+        controller.applyPracticeLoop(bridge)
+        XCTAssertEqual(controller.abLoopStartSeconds ?? -1, 2.75, accuracy: 0.001)
+        XCTAssertEqual(controller.abLoopEndSeconds ?? -1, 4.00, accuracy: 0.001)
+        XCTAssertEqual(controller.currentTime, 2.75, accuracy: 0.05)
+
+        // Rename & delete round-trip through SQLite.
+        let renamed = await controller.renamePracticeLoop(id: bridge.id, name: "Guitar Solo")
+        XCTAssertTrue(renamed)
+        await controller.refreshPracticeLoopsForCurrentTrack()
+        XCTAssertTrue(controller.currentTrackPracticeLoops.contains(where: { $0.id == bridge.id && $0.name == "Guitar Solo" }))
+
+        await controller.deletePracticeLoop(id: bridge.id)
+        await controller.refreshPracticeLoopsForCurrentTrack()
+        XCTAssertEqual(controller.currentTrackPracticeLoops.count, 1)
+        XCTAssertFalse(controller.currentTrackPracticeLoops.contains(where: { $0.id == bridge.id }))
+    }
 }

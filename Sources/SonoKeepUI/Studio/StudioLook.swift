@@ -63,7 +63,10 @@ struct StudioLook: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
     @State private var hex = ""
+    @State private var themeAndInkExpanded = true
+    @State private var artworkAndAtmosphereExpanded = true
     @State private var craft = false
     @State private var inheritance = false
     private var a: StudioAppearancePreferences { state.studioAppearance }
@@ -75,8 +78,10 @@ struct StudioLook: View {
         StudioAccentPresetID.allCases.filter(\.isStudioPass).map(StudioAccentSource.preset)
     }
 
-    private func binding<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T>) -> Binding<T> {
-        Binding(get: { a[keyPath: key] }, set: { v in state.editLook { $0[keyPath: key] = v } })
+    private func binding<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T>, label: ((T) -> String?)? = nil) -> Binding<T> {
+        Binding(get: { a[keyPath: key] }, set: { v in
+            state.editLook(previewLabel: label?(v)) { $0[keyPath: key] = v }
+        })
     }
     private func override<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
         Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v } })
@@ -87,31 +92,86 @@ struct StudioLook: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let showBadge = !state.hasStudioPassEntitlement
+        return VStack(alignment: .leading, spacing: 12) {
+            StudioCollectionGallery()
+
             HStack {
-                Text("Theme").font(.headline)
                 Spacer()
                 Button("Reset Look") {
-                    state.editDetails { $0.patch.appearance = .default; $0.text = .standard; $0.density = .standard }
+                    state.editDetails {
+                        $0.patch.appearance = .default
+                        $0.syncedArtworkFrame = .clean
+                        $0.previewLabel = nil
+                        $0.text = .standard
+                        $0.density = .standard
+                    }
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(p.accentText)
             }
-            StudioSegmentedControl(
-                options: StudioColorSchemePreference.allCases.map { ($0, $0.displayName) },
-                selection: binding(\.scheme)
-            )
-            .accessibilityLabel("Brightness")
-            gallery(false)
-            gallery(true)
-            Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)
+
             Divider()
-            accents
+
+            DisclosureGroup("Theme & Ink", isExpanded: $themeAndInkExpanded) {
+                VStack(alignment: .leading, spacing: 12) {
+                    StudioSegmentedControl(
+                        options: StudioColorSchemePreference.allCases.map { ($0, $0.displayName) },
+                        selection: binding(\.scheme)
+                    )
+                    .accessibilityLabel("Brightness")
+                    gallery(false)
+                    gallery(true)
+                    Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)
+                    Divider()
+                    accents
+                }
+                .padding(.top, 8)
+            }
+
             Divider()
-            matching
+
+            DisclosureGroup("Artwork & Atmosphere", isExpanded: $artworkAndAtmosphereExpanded) {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        studioPicker(
+                            "Artwork Frame",
+                            Binding(
+                                get: { state.studioArtworkFrame },
+                                set: { state.editArtworkFrame($0) }
+                            ),
+                            \.displayName,
+                            showPassBadge: showBadge,
+                            isStudioPass: \.isStudioPass
+                        )
+                        Text(state.studioArtworkFrame.summary)
+                            .font(.caption)
+                            .foregroundStyle(p.secondaryInk)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        studioPicker(
+                            "Theater Stage",
+                            binding(\.stageStyle, label: { $0.isStudioPass ? $0.displayName : nil }),
+                            \.displayName,
+                            showPassBadge: showBadge,
+                            isStudioPass: \.isStudioPass
+                        )
+                        Text(a.stageStyle.summary)
+                            .font(.caption)
+                            .foregroundStyle(p.secondaryInk)
+                    }
+
+                    Divider()
+
+                    matching
+                }
+                .padding(.top, 8)
+            }
+
             Divider()
+
             DisclosureGroup("Typography & details", isExpanded: $craft) {
-                let showBadge = !state.hasStudioPassEntitlement
                 VStack(alignment: .leading, spacing: 9) {
                     studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
                     StudioCustomFontsEditor()
@@ -124,8 +184,10 @@ struct StudioLook: View {
                     studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
                 }.padding(.top, 8)
             }
+
             Divider()
-            DisclosureGroup(state.hasStudioPassEntitlement ? "Parent & Overrides" : "Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
+
+            DisclosureGroup(state.hasStudioPassEntitlement ? "Advanced · Parent & Overrides" : "Advanced · Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
                 StudioThemeInheritanceEditor().padding(.top, 8)
             }
             .id("studio-look-inheritance")
@@ -144,7 +206,7 @@ struct StudioLook: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: paid ? 3 : 4), spacing: 8) {
                 ForEach(StudioSkinID.allCases.filter { $0.isStudioPass == paid }) { skin in
                     Button {
-                        state.editLook { $0.skin = skin }
+                        state.editLook(previewLabel: skin.isStudioPass ? skin.displayName : nil) { $0.skin = skin }
                     } label: {
                         VStack(spacing: 4) {
                             SkinSample(skin: skin)
@@ -161,48 +223,79 @@ struct StudioLook: View {
 
     private func swatch(_ source: StudioAccentSource) -> some View {
         let role = roles(source, dark)
+        let selected = a.accentSource == source
+        let px = CGFloat(1.0 / max(1.0, displayScale))
         return Button {
-            state.editLook { $0.accentSource = source; $0.artworkMatching = .off }
+            state.editLook(previewLabel: source.isStudioPass ? source.displayName : nil) {
+                $0.accentSource = source
+            }
             hex = ""
         } label: {
-            Circle().fill(role.swatch.color).frame(width: 23, height: 23)
-                .overlay(Circle().stroke(role.fillNeedsKeyline ? role.ring.color : .clear))
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(role.swatch.color)
+                .frame(width: 26, height: 26)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .strokeBorder(
+                            role.fillNeedsKeyline ? role.ring.color : p.ink.opacity(0.22),
+                            lineWidth: px
+                        )
+                )
                 .overlay {
-                    if a.accentSource == source { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(role.onFill.color) }
-                }.padding(3)
-                .overlay(Circle().stroke(a.accentSource == source ? role.ring.color : .clear, lineWidth: 1.5))
-        }.buttonStyle(.plain).help(source.displayName + (!state.hasStudioPassEntitlement && source.isStudioPass ? " · Studio Pass" : ""))
-        .accessibilityLabel(source.displayName).accessibilityAddTraits(a.accentSource == source ? .isSelected : [])
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(role.onFill.color)
+                    }
+                }
+                .padding(2)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(selected ? role.ring.color : .clear, lineWidth: 1.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(source.displayName + (!state.hasStudioPassEntitlement && source.isStudioPass ? " · Studio Pass" : ""))
+        .accessibilityLabel(source.displayName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func custom(_ rgb: StudioSRGB, remember: Bool) {
-        if !remember && a.accentSource == .custom(hex: rgb.hexString) && a.artworkMatching == .off { return }
-        state.editLook {
+        if !remember && a.accentSource == .custom(hex: rgb.hexString) { return }
+        state.editLook(previewLabel: rgb.hexString) {
             $0.accentSource = .custom(hex: rgb.hexString)
-            $0.artworkMatching = .off
             if remember { $0.recentCustomHexes = Array(([rgb.hexString] + $0.recentCustomHexes.filter { $0 != rgb.hexString }).prefix(5)) }
         }
     }
 
     private var accents: some View {
         let rgb = roles(a.accentSource, dark).swatch
+        let swatchColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
         return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text("Accent").font(.headline)
-                Spacer()
-                Text(a.accentSource.displayName).foregroundStyle(p.accentText)
-            }
+            Text("Archival Inks").font(.subheadline.weight(.semibold))
             VStack(alignment: .leading, spacing: 5) {
                 Text("Included").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                LazyVGrid(columns: swatchColumns, alignment: .leading, spacing: 6) {
                     ForEach(freeSources, id: \.self) { swatch($0) }
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(state.hasStudioPassEntitlement ? "Studio Collection" : "Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                Text(state.hasStudioPassEntitlement ? "Studio Pass Inks" : "Archival & Studio Inks · Studio Pass")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.secondaryInk)
+                LazyVGrid(columns: swatchColumns, alignment: .leading, spacing: 6) {
                     ForEach(paidSources, id: \.self) { swatch($0) }
                 }
+            }
+            HStack(spacing: 8) {
+                Text(a.accentSource.displayName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.ink)
+                Text(rgb.hexString)
+                    .font(.caption.monospaced())
+                    .monospacedDigit()
+                    .foregroundStyle(p.secondaryInk)
+                Spacer()
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(state.hasStudioPassEntitlement ? "Custom Color" : "Custom · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
@@ -248,11 +341,24 @@ struct StudioLook: View {
     private var matching: some View {
         let showBadge = !state.hasStudioPassEntitlement
         return VStack(alignment: .leading, spacing: 8) {
-            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPassOnMac)
-            studioPicker("Accent Scope", binding(\.accentScope), \.displayName, showPassBadge: showBadge) { $0 == .fullAtmosphere }
+            studioPicker(
+                "Backdrop Atmosphere",
+                binding(\.artworkMatching, label: { $0.isStudioPassOnMac ? $0.displayName : nil }),
+                \.displayName,
+                showPassBadge: showBadge,
+                isStudioPass: \.isStudioPassOnMac
+            )
+            studioPicker(
+                "Accent Scope",
+                binding(\.accentScope, label: { $0 == .fullAtmosphere ? $0.displayName : nil }),
+                \.displayName,
+                showPassBadge: showBadge
+            ) { $0 == .fullAtmosphere }
             if let seed = state.activeArtworkSeed {
                 HStack {
-                    Circle().fill(seed.primary.color).frame(width: 16)
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(seed.primary.color)
+                        .frame(width: 16, height: 16)
                     Text(seed.primary.hexString).monospaced()
                     Button("Use this color") {
                         custom(seed.primary, remember: true)
@@ -263,7 +369,7 @@ struct StudioLook: View {
             }
             Text(a.artworkMatching == .off || state.activeArtworkSeed == nil
                 ? "Using \(a.accentSource.displayName) · \(a.accentScope.displayName)"
-                : "Matching \(state.currentTrack?.displayTitle ?? "playing artwork")")
+                : "\(a.artworkMatching.displayName) from \(state.currentTrack?.displayTitle ?? "playing artwork")")
                 .font(.caption).lineLimit(1).foregroundStyle(p.secondaryInk)
         }
     }

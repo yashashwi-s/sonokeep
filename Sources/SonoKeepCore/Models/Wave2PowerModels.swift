@@ -795,3 +795,122 @@ public struct TrackBookmark: Codable, Sendable, Hashable, Identifiable {
         return String(format: "%d:%02d", m, s)
     }
 }
+
+/// Persistent named A–B practice loop attached to a track (CUE-relative when applicable, 100% Free).
+public struct TrackPracticeLoop: Codable, Sendable, Hashable, Identifiable {
+    public static let minimumLoopDurationSeconds: Double = 0.25
+    public static let nudgeStepSeconds: Double = 0.25
+
+    public var id: UUID
+    public var trackID: UUID
+    public var trackPath: String
+    public var cueSheetPath: String?
+    public var cueTrackNumber: Int?
+    public var name: String
+    public var startSeconds: Double
+    public var endSeconds: Double
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        trackID: UUID,
+        trackPath: String,
+        cueSheetPath: String? = nil,
+        cueTrackNumber: Int? = nil,
+        name: String,
+        startSeconds: Double,
+        endSeconds: Double,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.trackID = trackID
+        self.trackPath = trackPath
+        self.cueSheetPath = cueSheetPath
+        self.cueTrackNumber = cueTrackNumber
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.name = trimmed.isEmpty ? "Loop" : trimmed
+        self.startSeconds = startSeconds.isFinite ? max(0, startSeconds) : 0
+        self.endSeconds = endSeconds.isFinite ? max(0, endSeconds) : 0
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    public var durationSeconds: Double {
+        max(0, endSeconds - startSeconds)
+    }
+
+    public static func isValidRange(start: Double, end: Double, trackDuration: Double?) -> Bool {
+        guard start.isFinite, end.isFinite, start >= 0 else { return false }
+        if let dur = trackDuration, dur.isFinite, dur > 0, end > dur + 0.001 {
+            return false
+        }
+        return (end - start) > minimumLoopDurationSeconds
+    }
+
+    public func isValid(trackDuration: Double? = nil) -> Bool {
+        Self.isValidRange(start: startSeconds, end: endSeconds, trackDuration: trackDuration)
+    }
+
+    public static func nudgedStart(
+        currentStart: Double,
+        currentEnd: Double,
+        delta: Double,
+        trackDuration: Double?
+    ) -> Double? {
+        guard currentStart.isFinite, currentEnd.isFinite, delta.isFinite else { return nil }
+        let candidate = ((currentStart + delta) * 100.0).rounded() / 100.0
+        guard isValidRange(start: candidate, end: currentEnd, trackDuration: trackDuration) else {
+            return nil
+        }
+        return candidate
+    }
+
+    public static func nudgedEnd(
+        currentStart: Double,
+        currentEnd: Double,
+        delta: Double,
+        trackDuration: Double?
+    ) -> Double? {
+        guard currentStart.isFinite, currentEnd.isFinite, delta.isFinite else { return nil }
+        let rawCandidate = ((currentEnd + delta) * 100.0).rounded() / 100.0
+        let candidate: Double
+        if let dur = trackDuration, dur.isFinite, dur > 0 {
+            candidate = min(dur, rawCandidate)
+        } else {
+            candidate = rawCandidate
+        }
+        guard isValidRange(start: currentStart, end: candidate, trackDuration: trackDuration) else {
+            return nil
+        }
+        return candidate
+    }
+
+    public static func defaultName(existingCount: Int) -> String {
+        String(format: "Loop %02d", max(1, existingCount + 1))
+    }
+
+    public static func formatPreciseTime(_ seconds: Double) -> String {
+        let clamped = seconds.isFinite ? max(0, seconds) : 0
+        let totalHundredths = Int((clamped * 100.0).rounded())
+        let h = totalHundredths / 360_000
+        let m = (totalHundredths % 360_000) / 6_000
+        let s = (totalHundredths % 6_000) / 100
+        let cs = totalHundredths % 100
+        if h > 0 {
+            return String(format: "%d:%02d:%02d.%02d", h, m, s, cs)
+        }
+        return String(format: "%02d:%02d.%02d", m, s, cs)
+    }
+
+    public var formattedRange: String {
+        func shortTime(_ sec: Double) -> String {
+            let total = max(0, Int(sec.rounded(.down)))
+            let m = total / 60
+            let s = total % 60
+            return String(format: "%d:%02d", m, s)
+        }
+        return "\(shortTime(startSeconds)) – \(shortTime(endSeconds))"
+    }
+}

@@ -90,43 +90,74 @@ final class StudioPassManager: ObservableObject {
 struct StudioPassPreviewBar: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
+    @Environment(\.displayScale) private var displayScale
     @State private var unlock = false
-    var body: some View {
-        HStack(spacing: 10) {
-            if state.studioLocked {
-                Text("Previewing Studio Pass").fontWeight(.medium)
-                let paid = state.studioDraft?.additions ?? []
-                let freeItems = state.freeStudioChangesSummary
-                Menu("\(paid.count) Studio Pass \(paid.count == 1 ? "option" : "options")") {
-                    Section("Requires Studio Pass") {
-                        ForEach(paid, id: \.self) { Text($0) }
-                    }
-                    if !freeItems.isEmpty {
-                        Section("Included free (kept with Keep Free Changes)") {
-                            ForEach(freeItems, id: \.self) { Text($0) }
-                        }
-                    } else {
-                        Section("Included free") {
-                            Text("No free changes to keep separately")
-                        }
-                    }
-                }.fixedSize()
-                Spacer()
-                if !freeItems.isEmpty {
-                    Button("Keep Free Changes") { state.keepFreeStudioChanges() }
-                }
-                Button("Unlock") { unlock = true }.buttonStyle(StudioPrimaryButton())
-            } else {
-                Text(state.studioDraft?.name ?? "Previewing changes")
-                Spacer()
-                Button(state.studioDraft?.name == nil ? "Keep changes" : "Save as Copy") { state.commitStudioPreview() }
-                    .buttonStyle(StudioPrimaryButton())
-            }
-            Button("Revert") { state.revertStudioPreview() }
+
+    private var previewTitle: String {
+        if let label = state.studioDraft?.previewLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !label.isEmpty {
+            return label
         }
-        .foregroundStyle(p.ink)
-        .padding(.horizontal, 16).frame(height: 42)
-        .background(p.resolved?.chromeHeaderBackground.color ?? p.surface)
+        if let name = state.studioDraft?.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        return "Studio Pass"
+    }
+
+    var body: some View {
+        let px = CGFloat(1.0 / max(1.0, displayScale))
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(p.hairline)
+                .frame(height: px)
+
+            HStack(spacing: 10) {
+                if state.studioLocked {
+                    Text("Previewing \(previewTitle)")
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    let paid = state.studioDraft?.additions ?? []
+                    let freeItems = state.freeStudioChangesSummary
+                    Menu("\(paid.count) Studio Pass \(paid.count == 1 ? "option" : "options")") {
+                        Section("Requires Studio Pass") {
+                            ForEach(paid, id: \.self) { Text($0) }
+                        }
+                        if !freeItems.isEmpty {
+                            Section("Included free (kept with Keep Free Changes)") {
+                                ForEach(freeItems, id: \.self) { Text($0) }
+                            }
+                        } else {
+                            Section("Included free") {
+                                Text("No free changes to keep separately")
+                            }
+                        }
+                    }.fixedSize()
+                    Spacer()
+                    if !freeItems.isEmpty {
+                        Button("Keep Free Changes") { state.keepFreeStudioChanges() }
+                    }
+                    Button("Unlock") { unlock = true }.buttonStyle(StudioPrimaryButton())
+                } else {
+                    Text(state.studioDraft?.previewLabel.map { "Previewing \($0)" }
+                         ?? state.studioDraft?.name
+                         ?? "Previewing changes")
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(state.studioDraft?.name == nil ? "Keep Changes" : "Save as Copy") {
+                        state.commitStudioPreview()
+                    }
+                    .buttonStyle(StudioPrimaryButton())
+                }
+                Button("Revert") { state.revertStudioPreview() }
+            }
+            .foregroundStyle(p.ink)
+            .padding(.horizontal, 16)
+            .frame(height: 42 - px)
+        }
+        .frame(height: 42)
+        .background(p.surface)
         .sheet(isPresented: $unlock) { StudioPassSheet() }
     }
 }

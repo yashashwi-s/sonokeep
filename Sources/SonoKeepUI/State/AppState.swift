@@ -302,6 +302,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var playbackSpeedRate: Double = 1.0
     @Published public var preservePitchOnSpeedChange: Bool = true
     @Published public var currentTrackBookmarks: [TrackBookmark] = []
+    @Published public var currentTrackPracticeLoops: [TrackPracticeLoop] = []
     @Published public var allBookmarks: [TrackBookmark] = []
     @Published public var lastBookmarkConfirmation: TrackBookmark? = nil
     @Published public var showPlaybackSpeedPopover: Bool = false
@@ -1263,6 +1264,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if oldValue?.id != currentTrack?.id {
                 refreshBookmarksForCurrentTrack()
+                refreshPracticeLoopsForCurrentTrack()
             }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
@@ -1804,6 +1806,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.playbackSpeedRate = primary.playbackSpeedRate
         self.preservePitchOnSpeedChange = primary.preservePitchOnSpeedChange
         self.currentTrackBookmarks = primary.currentTrackBookmarks
+        self.currentTrackPracticeLoops = primary.currentTrackPracticeLoops
         self.allBookmarks = primary.allBookmarks
         self.skippedInAutomationTrackIDs = primary.skippedInAutomationTrackIDs
         self.sleepTimer = primary.sleepTimer
@@ -2146,6 +2149,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] val in self?.currentTrackBookmarks = val }
             .store(in: &cancellables)
 
+        primary.$currentTrackPracticeLoops
+            .dropFirst()
+            .sink { [weak self] val in self?.currentTrackPracticeLoops = val }
+            .store(in: &cancellables)
+
         primary.$allBookmarks
             .dropFirst()
             .sink { [weak self] val in self?.allBookmarks = val }
@@ -2426,6 +2434,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.scrobbleQueue = try await database.fetchScrobbleQueue()
             self.allBookmarks = (try? await database.fetchAllBookmarks()) ?? []
             refreshBookmarksForCurrentTrack()
+            refreshPracticeLoopsForCurrentTrack()
 
             await applyPreferencesToEngines()
             try? await scrobbleManager.loadPersistedQueue()
@@ -5350,23 +5359,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         try TagActionRunner.run(group: group, on: tracks)
     }
 
-    public func setLoopPointA() {
+    public func setLoopPointA(_ seconds: Double? = nil) {
         if let primary = primaryState {
-            primary.setLoopPointA()
+            primary.setLoopPointA(seconds)
             return
         }
-        let pos = playbackProgress.currentTimeSeconds
+        let pos = seconds ?? playbackProgress.currentTimeSeconds
         playbackEngine.setLoopPointA(pos)
+        abLoop = playbackEngine.abLoop
         showToast("Loop A Set", detail: SonoKeepFormatters.duration(pos))
     }
 
-    public func setLoopPointB() {
+    public func setLoopPointB(_ seconds: Double? = nil) {
         if let primary = primaryState {
-            primary.setLoopPointB()
+            primary.setLoopPointB(seconds)
             return
         }
-        let pos = playbackProgress.currentTimeSeconds
+        let pos = seconds ?? playbackProgress.currentTimeSeconds
         playbackEngine.setLoopPointB(pos)
+        abLoop = playbackEngine.abLoop
         showToast("Loop B Set", detail: SonoKeepFormatters.duration(pos))
     }
 
@@ -5376,7 +5387,221 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         playbackEngine.clearABLoop()
+        abLoop = playbackEngine.abLoop
         showToast("A-B Loop Cleared")
+    }
+
+    // MARK: - Named Practice Loops (100% Free)
+
+    private var effectiveLoopDurationSeconds: Double? {
+        if durationSeconds > 0 { return durationSeconds }
+        if let trackDur = currentTrack?.effectiveDurationSeconds, trackDur > 0 { return trackDur }
+        return nil
+    }
+
+    public func refreshPracticeLoopsForCurrentTrack() {
+        guard !isSecondaryWindow else { return }
+        guard let track = currentTrack else {
+            currentTrackPracticeLoops = []
+            return
+        }
+        let db = database
+        Task { [weak self] in
+            let rows = (try? await db.fetchPracticeLoops(
+                forTrackID: track.id,
+                trackPath: track.filePath,
+                cueSheetPath: track.cueSheetPath,
+                cueTrackNumber: track.cueTrackNumber
+            )) ?? []
+            await MainActor.run { [weak self] in
+                guard let self, self.currentTrack?.id == track.id else { return }
+                self.currentTrackPracticeLoops = rows
+            }
+        }
+    }
+
+    @discardableResult
+    public func saveCurrentPracticeLoop(name: String? = nil) async -> TrackPracticeLoop? {
+        if let primary = primaryState {
+            return await primary.saveCurrentPracticeLoop(name: name)
+        }
+        let liveLoop = playbackEngine.abLoop
+        guard let track = currentTrack,
+              let start = liveLoop.pointASeconds,
+              let end = liveLoop.pointBSeconds else {
+            return nil
+        }
+        guard TrackPracticeLoop.isValidRange(
+            start: start,
+            end: end,
+            trackDuration: effectiveLoopDurationSeconds
+        ) else {
+            return nil
+        }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedName = trimmed.isEmpty
+            ? TrackPracticeLoop.defaultName(existingCount: currentTrackPracticeLoops.count)
+            : trimmed
+        let now = Date()
+        let loop = TrackPracticeLoop(
+            trackID: track.id,
+            trackPath: track.filePath,
+            cueSheetPath: track.cueSheetPath,
+            cueTrackNumber: track.cueTrackNumber,
+            name: resolvedName,
+            startSeconds: start,
+            endSeconds: end,
+            createdAt: now,
+            updatedAt: now
+        )
+        do {
+            try await database.upsertPracticeLoop(loop)
+        } catch {
+            showToast("Loop Save Failed", detail: error.localizedDescription, isError: true)
+            return nil
+        }
+        let refreshed = (try? await database.fetchPracticeLoops(
+            forTrackID: track.id,
+            trackPath: track.filePath,
+            cueSheetPath: track.cueSheetPath,
+            cueTrackNumber: track.cueTrackNumber
+        )) ?? currentTrackPracticeLoops
+        if currentTrack?.id == track.id {
+            currentTrackPracticeLoops = refreshed
+        }
+        showToast("Loop Saved", detail: loop.name)
+        return loop
+    }
+
+    /// Sets both loop endpoints atomically and seeks playback to point A.
+    public func applyPracticeLoop(_ loop: TrackPracticeLoop) {
+        if let primary = primaryState {
+            primary.applyPracticeLoop(loop)
+            return
+        }
+        guard TrackPracticeLoop.isValidRange(
+            start: loop.startSeconds,
+            end: loop.endSeconds,
+            trackDuration: effectiveLoopDurationSeconds
+        ) else {
+            return
+        }
+        playbackEngine.clearABLoop()
+        playbackEngine.setLoopPointA(loop.startSeconds)
+        playbackEngine.setLoopPointB(loop.endSeconds)
+        abLoop = playbackEngine.abLoop
+        seek(to: loop.startSeconds)
+    }
+
+    @discardableResult
+    public func nudgeLoopA(by delta: Double) -> Double? {
+        if let primary = primaryState {
+            return primary.nudgeLoopA(by: delta)
+        }
+        let liveLoop = playbackEngine.abLoop
+        guard let currentA = liveLoop.pointASeconds, delta.isFinite else { return nil }
+        let dur = effectiveLoopDurationSeconds
+        let nextA: Double
+        if let currentB = liveLoop.pointBSeconds {
+            guard let candidate = TrackPracticeLoop.nudgedStart(
+                currentStart: currentA,
+                currentEnd: currentB,
+                delta: delta,
+                trackDuration: dur
+            ), abs(candidate - currentA) >= 0.001 else {
+                return nil
+            }
+            nextA = candidate
+        } else {
+            let candidate = ((currentA + delta) * 100.0).rounded() / 100.0
+            guard candidate >= 0, abs(candidate - currentA) >= 0.001 else { return nil }
+            if let dur, candidate > dur + 0.001 { return nil }
+            nextA = candidate
+        }
+        playbackEngine.setLoopPointA(nextA)
+        abLoop = playbackEngine.abLoop
+        return nextA
+    }
+
+    @discardableResult
+    public func nudgeLoopB(by delta: Double) -> Double? {
+        if let primary = primaryState {
+            return primary.nudgeLoopB(by: delta)
+        }
+        let liveLoop = playbackEngine.abLoop
+        guard let currentB = liveLoop.pointBSeconds, delta.isFinite else { return nil }
+        let dur = effectiveLoopDurationSeconds
+        let nextB: Double
+        if let currentA = liveLoop.pointASeconds {
+            guard let candidate = TrackPracticeLoop.nudgedEnd(
+                currentStart: currentA,
+                currentEnd: currentB,
+                delta: delta,
+                trackDuration: dur
+            ), abs(candidate - currentB) >= 0.001 else {
+                return nil
+            }
+            nextB = candidate
+        } else {
+            let raw = ((currentB + delta) * 100.0).rounded() / 100.0
+            let candidate = dur.map { min($0, raw) } ?? raw
+            guard candidate >= 0, abs(candidate - currentB) >= 0.001 else { return nil }
+            nextB = candidate
+        }
+        playbackEngine.setLoopPointB(nextB)
+        abLoop = playbackEngine.abLoop
+        return nextB
+    }
+
+    public func renamePracticeLoop(id: UUID, name rawName: String) async {
+        if let primary = primaryState {
+            await primary.renamePracticeLoop(id: id, name: rawName)
+            return
+        }
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let existing: TrackPracticeLoop?
+        if let hit = currentTrackPracticeLoops.first(where: { $0.id == id }) {
+            existing = hit
+        } else {
+            existing = (try? await database.fetchAllPracticeLoops())?.first(where: { $0.id == id })
+        }
+        guard var updated = existing else { return }
+        updated.name = trimmed
+        updated.updatedAt = Date()
+        try? await database.upsertPracticeLoop(updated)
+        if let track = currentTrack {
+            let refreshed = (try? await database.fetchPracticeLoops(
+                forTrackID: track.id,
+                trackPath: track.filePath,
+                cueSheetPath: track.cueSheetPath,
+                cueTrackNumber: track.cueTrackNumber
+            )) ?? []
+            if currentTrack?.id == track.id {
+                currentTrackPracticeLoops = refreshed
+            }
+        }
+    }
+
+    public func deletePracticeLoop(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deletePracticeLoop(id: id)
+            return
+        }
+        try? await database.deletePracticeLoop(id: id)
+        if let track = currentTrack {
+            let refreshed = (try? await database.fetchPracticeLoops(
+                forTrackID: track.id,
+                trackPath: track.filePath,
+                cueSheetPath: track.cueSheetPath,
+                cueTrackNumber: track.cueTrackNumber
+            )) ?? []
+            if currentTrack?.id == track.id {
+                currentTrackPracticeLoops = refreshed
+            }
+        } else {
+            currentTrackPracticeLoops = []
+        }
     }
 
     public func setGroupByField(_ field: String?) {

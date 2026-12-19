@@ -177,7 +177,12 @@ struct MobilePracticePanel: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.mobileThemePalette) private var palette
     @State private var bookmarkName = ""
+    @State private var showingSaveLoopAlert = false
+    @State private var saveLoopNameDraft = ""
+    @State private var renamingLoop: TrackPracticeLoop?
+    @State private var renameLoopDraft = ""
 
     var body: some View {
         List {
@@ -202,12 +207,52 @@ struct MobilePracticePanel: View {
             }
             loop
                 .disabled(controller.currentTrack == nil)
+            savedLoops
+                .disabled(controller.currentTrack == nil)
             bookmarks
         }
         .environment(\.defaultMinListRowHeight, 44)
         .mobileGroupedListSurface()
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: controller.currentTrack?.id) { _, _ in bookmarkName = "" }
+        .onChange(of: controller.currentTrack?.id) { _, _ in
+            bookmarkName = ""
+            showingSaveLoopAlert = false
+            renamingLoop = nil
+        }
+        .alert("Save Practice Loop", isPresented: $showingSaveLoopAlert) {
+            TextField("Loop name", text: $saveLoopNameDraft)
+            Button("Save") {
+                let name = saveLoopNameDraft
+                Task { _ = await controller.saveCurrentPracticeLoop(name: name) }
+                saveLoopNameDraft = ""
+            }
+            Button("Cancel", role: .cancel) {
+                saveLoopNameDraft = ""
+            }
+        } message: {
+            if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds {
+                Text("\(TrackPracticeLoop.formatPreciseTime(a)) – \(TrackPracticeLoop.formatPreciseTime(b))")
+            }
+        }
+        .alert(
+            "Rename Loop",
+            isPresented: Binding(
+                get: { renamingLoop != nil },
+                set: { if !$0 { renamingLoop = nil } }
+            ),
+            presenting: renamingLoop
+        ) { target in
+            TextField("Loop name", text: $renameLoopDraft)
+            Button("Save") {
+                let updatedName = renameLoopDraft
+                Task { _ = await controller.renamePracticeLoop(id: target.id, name: updatedName) }
+                renamingLoop = nil
+                renameLoopDraft = ""
+            }
+            Button("Cancel", role: .cancel) {
+                renamingLoop = nil
+            }
+        }
     }
 
     private var columns: [GridItem] {
@@ -249,28 +294,234 @@ struct MobilePracticePanel: View {
 
     private var loop: some View {
         Section {
-            Button { controller.setABLoopStart() } label: {
-                LabeledContent("Set A", value: loopTime(controller.abLoopStartSeconds))
-                    .frame(minHeight: 44)
+            loopEndpointRow(
+                tag: "A",
+                value: controller.abLoopStartSeconds,
+                canNudgeBack: controller.canNudgeLoopABackward,
+                canNudgeForward: controller.canNudgeLoopAForward,
+                onSetHere: {
+                    controller.setABLoopStart()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    if let updated = controller.abLoopStartSeconds {
+                        UIAccessibility.post(notification: .announcement, argument: "Loop A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                    }
+                },
+                onNudge: { delta in
+                    if let updated = controller.nudgeLoopA(by: delta) {
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        UIAccessibility.post(notification: .announcement, argument: "Loop A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                    }
+                }
+            )
+
+            loopEndpointRow(
+                tag: "B",
+                value: controller.abLoopEndSeconds,
+                canNudgeBack: controller.canNudgeLoopBBackward,
+                canNudgeForward: controller.canNudgeLoopBForward,
+                onSetHere: {
+                    controller.setABLoopEnd()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    if let updated = controller.abLoopEndSeconds {
+                        UIAccessibility.post(notification: .announcement, argument: "Loop B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                    }
+                },
+                onNudge: { delta in
+                    if let updated = controller.nudgeLoopB(by: delta) {
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        UIAccessibility.post(notification: .announcement, argument: "Loop B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                    }
+                }
+            )
+
+            HStack(spacing: 12) {
+                if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds, b > a {
+                    Text(String(format: "%.2f seconds", b - a))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(palette.secondaryInk)
+                } else {
+                    Text("Set A and B to loop")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    saveLoopNameDraft = controller.nextDefaultPracticeLoopName()
+                    showingSaveLoopAlert = true
+                } label: {
+                    Text("Save Loop")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(controller.isABLoopActive ? palette.accentColor : palette.secondaryInk)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!controller.isABLoopActive)
             }
-            Button { controller.setABLoopEnd() } label: {
-                LabeledContent("Set B", value: loopTime(controller.abLoopEndSeconds))
-                    .frame(minHeight: 44)
+
+            Button("Clear Loop") {
+                controller.clearABLoop()
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             }
-            Button("Clear Loop") { controller.clearABLoop() }
-                .frame(minHeight: 44)
-                .disabled(controller.abLoopStartSeconds == nil && controller.abLoopEndSeconds == nil)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .disabled(controller.abLoopStartSeconds == nil && controller.abLoopEndSeconds == nil)
         } header: {
-            Text(controller.isABLoopActive ? "A–B Loop · Active" : "A–B Loop")
+            HStack {
+                Text("A–B Loop")
+                Spacer()
+                if controller.isABLoopActive {
+                    Text("Active")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentColor)
+                }
+            }
         } footer: {
-            Text("Set B more than a quarter second after A to start looping.")
+            Text("Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song.")
         }
     }
 
-    private func loopTime(_ seconds: Double?) -> String {
-        guard let seconds else { return "Unset" }
-        let ticks = Int((seconds * 100).rounded())
-        return String(format: "%d:%02d.%02d", ticks / 6000, ticks / 100 % 60, ticks % 100)
+    @ViewBuilder
+    private func loopEndpointRow(
+        tag: String,
+        value: Double?,
+        canNudgeBack: Bool,
+        canNudgeForward: Bool,
+        onSetHere: @escaping () -> Void,
+        onNudge: @escaping (Double) -> Void
+    ) -> some View {
+        let formatted = value.map(TrackPracticeLoop.formatPreciseTime) ?? "Unset"
+        let mainButton = Button(action: onSetHere) {
+            HStack(spacing: 10) {
+                Text(tag)
+                    .font(.subheadline.weight(.semibold).monospaced())
+                    .foregroundStyle(palette.primaryInk)
+                    .frame(width: 18, alignment: .leading)
+                Text(formatted)
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(value == nil ? palette.secondaryInk : palette.primaryInk)
+                    .lineLimit(1)
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Set loop point \(tag)")
+        .accessibilityValue(formatted)
+
+        let nudgeControls = HStack(spacing: 6) {
+            Button {
+                onNudge(-TrackPracticeLoop.nudgeStepSeconds)
+            } label: {
+                Text("−0.25")
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(canNudgeBack ? palette.primaryInk : palette.secondaryInk.opacity(0.45))
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 54, minHeight: 44)
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canNudgeBack)
+            .accessibilityLabel("Nudge loop point \(tag) earlier by 0.25 seconds")
+
+            Button {
+                onNudge(TrackPracticeLoop.nudgeStepSeconds)
+            } label: {
+                Text("+0.25")
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(canNudgeForward ? palette.primaryInk : palette.secondaryInk.opacity(0.45))
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 54, minHeight: 44)
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canNudgeForward)
+            .accessibilityLabel("Nudge loop point \(tag) later by 0.25 seconds")
+        }
+
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                mainButton
+                nudgeControls
+            }
+            .padding(.vertical, 2)
+        } else {
+            HStack(spacing: 8) {
+                mainButton
+                Spacer(minLength: 4)
+                nudgeControls
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var savedLoops: some View {
+        if !controller.currentTrackPracticeLoops.isEmpty {
+            Section("Saved Loops") {
+                ForEach(controller.currentTrackPracticeLoops) { savedLoop in
+                    let isActiveMatch: Bool = {
+                        guard let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds else { return false }
+                        return abs(a - savedLoop.startSeconds) < 0.01 && abs(b - savedLoop.endSeconds) < 0.01
+                    }()
+                    Button {
+                        controller.applyPracticeLoop(savedLoop)
+                        UIAccessibility.post(notification: .announcement, argument: "Applied \(savedLoop.name), \(savedLoop.formattedRange)")
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(savedLoop.name)
+                                .font(.body.weight(isActiveMatch ? .semibold : .regular))
+                                .foregroundStyle(isActiveMatch ? palette.accentColor : palette.primaryInk)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            Spacer(minLength: 8)
+                            Text(savedLoop.formattedRange)
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(savedLoop.name), \(savedLoop.formattedRange)")
+                    .accessibilityAddTraits(isActiveMatch ? .isSelected : [])
+                    .accessibilityHint("Applies this loop and jumps to its start")
+                    .swipeActions(edge: .trailing) {
+                        Button("Delete", role: .destructive) {
+                            Task { await controller.deletePracticeLoop(id: savedLoop.id) }
+                        }
+                        Button("Rename") {
+                            renamingLoop = savedLoop
+                            renameLoopDraft = savedLoop.name
+                        }
+                        .tint(palette.accentColor)
+                    }
+                    .contextMenu {
+                        Button("Apply Loop", systemImage: "repeat") {
+                            controller.applyPracticeLoop(savedLoop)
+                        }
+                        Button("Rename…", systemImage: "pencil") {
+                            renamingLoop = savedLoop
+                            renameLoopDraft = savedLoop.name
+                        }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            Task { await controller.deletePracticeLoop(id: savedLoop.id) }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private var bookmarks: some View {

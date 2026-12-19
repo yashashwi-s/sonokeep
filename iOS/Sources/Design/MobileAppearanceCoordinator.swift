@@ -166,36 +166,71 @@ struct MobileStudioSettings: Codable, Equatable {
         )
     }
 
+    func evaluationProfile(for platform: StudioPlatformScope = MobileAppearanceCoordinator.currentPlatformScope) -> StudioProfileDocument {
+        let override = StudioDeviceOverride(
+            mobilePlayerSkin: playerSkin,
+            artworkFrame: artworkFrame,
+            widgetSkin: widgetSkin,
+            seekbarStyle: timeline,
+            shelfStyle: shelf
+        )
+        return StudioProfileDocument(
+            name: "Current",
+            sharedAppearance: look,
+            artworkFrame: artworkFrame,
+            widgetSkin: widgetSkin,
+            iPhoneOverride: platform == .iOS ? override : nil,
+            iPadOverride: platform == .iPadOS ? override : nil
+        )
+    }
+
+    /// Single source of truth for paid cosmetics used on `platform`, delegating to Core's unified
+    /// `StudioProfileDocument.paidFeatures(for:)` evaluator while keeping functional & accessibility tools 100% free.
+    func paidFeatures(for platform: StudioPlatformScope = MobileAppearanceCoordinator.currentPlatformScope) -> [StudioPassFeature] {
+        var features = evaluationProfile(for: platform).paidFeatures(for: platform)
+        if look.accentScope == .fullAtmosphere && !features.contains(.fullAtmosphereArtwork) {
+            features.append(.fullAtmosphereArtwork)
+        }
+        if listening.mobileStage.isStudioPass && !features.contains(.mobilePlayerStage) {
+            features.append(.mobilePlayerStage)
+        }
+        return features
+    }
+
+    func requiresPass(for platform: StudioPlatformScope) -> Bool {
+        !paidFeatures(for: platform).isEmpty
+    }
+
     var requiresPass: Bool {
-        // Core's shared preview helper also charges for iPad arrangements. Only inspect cosmetics here.
-        // Local accessibility options (`oledPureBlackAccessibility`, `.oledPureBlack`, `.highContrastOLED`) are always 100% Free.
-        look.usedStudioPassFeatures.contains { $0 != .softCardChrome }
-            || look.accentScope == .fullAtmosphere
-            || listening.mobileStage.isStudioPass
-            || playerSkin.isStudioPass
-            || artworkFrame.isStudioPass
-            || widgetSkin.isStudioPass
-            || timeline.isStudioPass
-            || shelf.isStudioPass
+        requiresPass(for: MobileAppearanceCoordinator.currentPlatformScope)
     }
 }
 
 /// Each scene owns a draft. Only committed preferences reach storage.
 @Observable final class MobileAppearanceCoordinator {
+    static var currentPlatformScope: StudioPlatformScope {
+        UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : .iOS
+    }
+
     private(set) var saved: MobileStudioSettings
     private(set) var preview: StudioPreviewPatch?
     private(set) var previewLabel: String?
     private var draft: MobileStudioSettings?
     private var history: [MobileStudioSettings] = []
     private(set) var owned = false
+    var platformScope: StudioPlatformScope = MobileAppearanceCoordinator.currentPlatformScope
     var seed: ArtworkColorSeed?
     var playback: MobilePlaybackController?
     var value: MobileStudioSettings { draft ?? (owned ? saved : saved.free) }
     var canUndo: Bool { !history.isEmpty }
-    var isLockedPreview: Bool { !owned && preview != nil && value.requiresPass }
+    var isLockedPreview: Bool { !owned && preview != nil && value.requiresPass(for: platformScope) }
     var hasFreeChanges: Bool {
         guard let draft else { return false }
         return normalizedForFreeDiff(draft) != normalizedForFreeDiff(saved)
+    }
+
+    func paidFeatures(for profile: StudioProfileDocument) -> [StudioPassFeature] {
+        profile.paidFeatures(for: platformScope)
     }
 
     private func normalizedForFreeDiff(_ settings: MobileStudioSettings) -> MobileStudioSettings {
@@ -272,7 +307,7 @@ struct MobileStudioSettings: Codable, Equatable {
 
     private func apply(_ next: MobileStudioSettings, forcePreview: Bool = false, label: String? = nil) {
         let normalized = withCurrentProfileCatalog(next)
-        if forcePreview || (!owned && normalized.requiresPass) {
+        if forcePreview || (!owned && normalized.requiresPass(for: platformScope)) {
             draft = normalized
             preview = normalized.patch
             previewLabel = label
@@ -385,6 +420,21 @@ struct MobileStudioSettings: Codable, Equatable {
         history.removeAll()
     }
 
+    /// Applies a curated Wave G4 Studio Collection recipe (skin, scheme, archival ink, physical frame,
+    /// typography, atmosphere, and stage style) while keeping all functional workspace, layout,
+    /// accessibility, and playback preferences untouched.
+    func applyCollection(_ id: StudioCollectionID) {
+        let recipe = StudioCollectionRecipe.recipe(for: id)
+        edit({
+            $0.look = recipe.appliedAppearance(to: $0.look)
+            $0.artworkFrame = recipe.artworkFrame
+            if $0.playerSkin != .oledPureBlack {
+                $0.playerSkin = .editorial
+            }
+            $0.listening.mobileStage = .standard
+        }, forcePreview: !owned && recipe.isStudioPass, label: recipe.displayName)
+    }
+
     func start(_ setup: StudioStarterSetupID) {
         edit({
             var look = setup.appearance
@@ -411,7 +461,7 @@ struct MobileStudioSettings: Codable, Equatable {
             seekbarStyle: current.timeline,
             shelfStyle: current.shelf
         )
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let isPad = platformScope == .iPadOS
         let profile = StudioProfileDocument(
             name: name.isEmpty ? current.look.skin.shortName : name,
             sharedAppearance: current.look,
@@ -438,8 +488,9 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 
     func applyProfile(_ profile: StudioProfileDocument) {
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let isPad = platformScope == .iPadOS
         let override = isPad ? profile.iPadOverride : profile.iPhoneOverride
+        let requiresPassOnPlatform = !profile.paidFeatures(for: platformScope).isEmpty
         edit({
             var look = profile.sharedAppearance
             look.lastFreeSkin = $0.look.lastFreeSkin
@@ -454,7 +505,32 @@ struct MobileStudioSettings: Codable, Equatable {
             if let seekbar = override?.seekbarStyle { $0.timeline = seekbar }
             if let shelf = override?.shelfStyle { $0.shelf = shelf }
             $0.activeProfileID = profile.id
-        }, forcePreview: !owned && profile.sharedAppearance.usedStudioPassFeatures.contains { $0 != .softCardChrome }, label: profile.name, preservesActiveProfile: true)
+        }, forcePreview: !owned && requiresPassOnPlatform, label: profile.name, preservesActiveProfile: true)
+    }
+
+    /// Creates a 100% free duplicate of any saved profile (including premium profiles) without
+    /// activating paid cosmetics or disturbing the currently selected profile.
+    @discardableResult
+    func duplicateProfile(id: UUID, originDeviceID: String = "mobile") -> StudioProfileDocument? {
+        guard let source = saved.savedProfiles.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let now = Date()
+        let copy = source.duplicated(
+            existingNames: saved.savedProfiles.map(\.name),
+            originDeviceID: originDeviceID,
+            now: now
+        )
+        var next = saved
+        next.savedProfiles.insert(copy, at: 0)
+        next.updatedAt = now
+        saved = next
+        if var activeDraft = draft {
+            activeDraft.savedProfiles = next.savedProfiles
+            activeDraft.updatedAt = next.updatedAt
+            draft = activeDraft
+        }
+        return copy
     }
 
     @discardableResult
@@ -575,23 +651,48 @@ struct StudioSceneModifier: ViewModifier {
 
 struct MobilePreviewBar: View {
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var store: SupporterStoreManager
     @EnvironmentObject private var library: MobileLibraryStore
     @State private var unlock = false
+
     private var titleText: String {
-        if studio.isLockedPreview {
-            return "Previewing Studio Pass"
+        if let label = studio.previewLabel, !label.isEmpty {
+            return "Previewing \(label)"
         }
-        return studio.previewLabel.map { "Previewing \($0)" } ?? "Previewing changes"
+        return studio.isLockedPreview ? "Previewing Studio Pass" : "Previewing changes"
     }
+
     var body: some View {
         if studio.preview != nil {
+            let hairline = 1.0 / max(1.0, displayScale)
             ViewThatFits(in: .horizontal) {
-                HStack { Text(titleText); Spacer(); actions }
-                VStack { Text(titleText); actions }
+                HStack(spacing: 12) {
+                    Text(titleText)
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    actions
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(titleText)
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(2)
+                    actions
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.footnote.weight(.medium)).padding(.horizontal).padding(.vertical, 4)
-            .background(.regularMaterial)
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(minHeight: 48)
+            .background(palette.surfaceBackground)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(palette.separator)
+                    .frame(height: max(hairline, 0.5))
+            }
             .sheet(isPresented: $unlock) {
                 NavigationStack { SupporterView(libraryStore: library, supporterManager: store, showsDoneButton: true) }
             }
@@ -599,16 +700,24 @@ struct MobilePreviewBar: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 15) {
+        HStack(spacing: 14) {
             if studio.isLockedPreview {
                 if studio.hasFreeChanges {
-                    Button("Keep Free") { studio.keepFree() }
+                    Button("Keep Free Changes") { studio.keepFree() }
+                        .foregroundStyle(palette.primaryInk)
                 }
-                Button("Unlock") { unlock = true }.fontWeight(.semibold)
+                Button("Unlock") { unlock = true }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(palette.accentColor)
             } else {
-                Button("Keep changes") { studio.keepChanges() }.fontWeight(.semibold)
+                Button("Keep Changes") { studio.keepChanges() }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(palette.accentColor)
             }
             Button("Revert") { studio.revert() }
-        }.frame(minHeight: 44).buttonStyle(.borderless)
+                .foregroundStyle(palette.secondaryInk)
+        }
+        .frame(minHeight: 44)
+        .buttonStyle(.borderless)
     }
 }

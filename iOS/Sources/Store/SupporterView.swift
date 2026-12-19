@@ -53,17 +53,17 @@ public struct SupporterView: View {
 
             Section("Free forever") {
                 Label("Playback, USB-C DAC and DSD-to-PCM", systemImage: "hifispeaker")
-                Label("Parametric EQ and 8,850 AutoEQ profiles", systemImage: "slider.horizontal.3")
+                Label("Parametric EQ, 8,850 AutoEQ profiles and Named Practice Loops", systemImage: "slider.horizontal.3")
                 Label("OpenSubsonic, Radio, CarPlay and library sync", systemImage: "antenna.radiowaves.left.and.right")
-                Label("Home Section Builder and iPad 3-column workstation", systemImage: "rectangle.split.3x1")
+                Label("Home Section Builder, Subtle Tint and iPad 3-column workstation", systemImage: "rectangle.split.3x1")
                 Label("Editorial and OLED Pure Black, including OLED widgets", systemImage: "moon.stars")
-                Label("Save, switch and sync Studio Profiles over local Wi-Fi with a paired Mac", systemImage: "wifi")
+                Label("Save, duplicate, switch and sync Studio Profiles over local Wi-Fi", systemImage: "wifi")
             }
             Section("Studio Pass cosmetics") {
-                Label("Four signature player skins and six additional app skins", systemImage: "paintpalette")
-                Label("Typography packs, device fonts, custom accents and artwork atmospheres", systemImage: "textformat")
-                Label("Artwork frames, decorative Home shelves, timelines, widget skins and alternate app icons", systemImage: "square.grid.2x2")
-                Text("Use these looks in your synced Studio Profiles. Profile sync itself stays free.")
+                Label("Four curated Studio Collections and six additional archival skins", systemImage: "paintpalette")
+                Label("Archival Inks, Editorial Wash, typography packs and device fonts", systemImage: "textformat")
+                Label("Physical Artwork Frames, Theater & Now Playing stages, widget skins and alternate icons", systemImage: "photo.artframe")
+                Text("Use these looks in your synced Studio Profiles. Profile sync and duplication stay free.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -80,60 +80,73 @@ public struct SupporterView: View {
 }
 
 private struct StudioPassShowcase: View {
-    private struct Look: Identifiable {
-        let skin: StudioSkinID
-        let accent: StudioAccentPresetID
-        let player: StudioMobilePlayerSkin
-        let frame: StudioArtworkFrameStyle
-        var id: StudioMobilePlayerSkin { player }
-
-        func settings(oled: Bool) -> MobileStudioSettings {
-            MobileStudioSettings(
-                look: .init(skin: skin, scheme: player == .daylightPaper ? .light : .dark, accentSource: .preset(accent)),
-                listening: .init(mobileStage: player.mappedLegacyStage),
-                playerSkin: player, artworkFrame: frame, oledPureBlackAccessibility: oled
-            )
-        }
-    }
-
-    private static let looks = [
-        Look(skin: .vinyl, accent: .amber, player: .vinylTurntable, frame: .clean),
-        Look(skin: .obsidian, accent: .plum, player: .ultraBlur, frame: .keyline),
-        Look(skin: .cobalt, accent: .cobalt, player: .compactStudio, frame: .sleeve),
-        Look(skin: .copper, accent: .rosewood, player: .daylightPaper, frame: .floatingPrint)
-    ]
-    @State private var selection = StudioPassShowcase.looks[0]
+    private static let recipes = StudioCollectionRecipe.allRecipes
+    @State private var selectionID: StudioCollectionID = .braunArchive
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+
+    private var selectedRecipe: StudioCollectionRecipe {
+        StudioCollectionRecipe.recipe(for: selectionID)
+    }
+
+    private func showcaseSettings(for recipe: StudioCollectionRecipe) -> MobileStudioSettings {
+        MobileStudioSettings(
+            look: recipe.appliedAppearance(to: .default),
+            listening: .default,
+            playerSkin: studio.value.oledPureBlackAccessibility ? .oledPureBlack : .editorial,
+            artworkFrame: recipe.artworkFrame,
+            oledPureBlackAccessibility: studio.value.oledPureBlackAccessibility
+        )
+    }
 
     var body: some View {
+        let p = 1.0 / max(1.0, displayScale)
         VStack(spacing: 12) {
-            MobileStagePreview(settings: selection.settings(oled: studio.value.oledPureBlackAccessibility),
-                               expanded: true)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
-                ForEach(Self.looks) { look in
-                    let selected = selection.id == look.id
+            MobileStagePreview(settings: showcaseSettings(for: selectedRecipe), expanded: true)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], spacing: 8) {
+                ForEach(Self.recipes) { recipe in
+                    let selected = selectionID == recipe.collectionID
                     Button {
-                        selection = look
+                        selectionID = recipe.collectionID
                     } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: selected ? "checkmark.circle.fill" : look.player.systemImage)
-                                .foregroundStyle(palette.accentColor)
-                            Text(look.player.displayName)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(recipe.catalogueIndex)
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(palette.secondaryInk)
+                                Spacer(minLength: 4)
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(palette.accentColor)
+                                }
+                            }
+                            Text(recipe.displayName)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(palette.primaryInk)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(1)
+                            Text(recipe.artworkFrame.displayName)
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
                         }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+                        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(selected ? palette.selectionBorder : palette.separator, lineWidth: selected ? 2 : 0.5)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    selected ? palette.selectionBorder : palette.separator,
+                                    lineWidth: selected ? 2 : max(p, 0.5)
+                                )
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(recipe.catalogueIndex) \(recipe.displayName), \(recipe.materialSummary)")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

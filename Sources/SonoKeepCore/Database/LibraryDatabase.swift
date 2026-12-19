@@ -858,6 +858,21 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_track_bookmarks_track_id ON track_bookmarks(track_id);
         CREATE INDEX IF NOT EXISTS idx_track_bookmarks_path ON track_bookmarks(track_path);
 
+        CREATE TABLE IF NOT EXISTS track_practice_loops (
+            id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            track_path TEXT NOT NULL,
+            cue_sheet_path TEXT,
+            cue_track_number INTEGER,
+            name TEXT NOT NULL,
+            start_seconds REAL NOT NULL,
+            end_seconds REAL NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_track_id ON track_practice_loops(track_id);
+        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_path ON track_practice_loops(track_path);
+
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,
             lyrics_text,

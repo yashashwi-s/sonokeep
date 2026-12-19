@@ -872,12 +872,19 @@ public struct AlbumGridView: View {
                     openOnThisDayItem(item)
                 } label: {
                     HStack(alignment: .center, spacing: SKTokens.space12) {
-                        CachedArtworkView(
-                            hash: item.artworkHash,
-                            fallbackPath: fallbackPath,
+                        StudioFramedArtwork(
+                            style: appState.studioArtworkFrame,
                             size: 56,
-                            cornerRadius: palette.coverRadius
-                        )
+                            cleanCornerRadius: palette.coverRadius
+                        ) {
+                            CachedArtworkView(
+                                hash: item.artworkHash,
+                                fallbackPath: fallbackPath,
+                                size: 56,
+                                cornerRadius: palette.coverRadius,
+                                isRawFrameContent: true
+                            )
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text("ON THIS DAY")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
@@ -953,12 +960,19 @@ public struct AlbumGridView: View {
                                 openOnThisDayItem(item)
                             } label: {
                                 VStack(alignment: .leading, spacing: SKTokens.space4) {
-                                    CachedArtworkView(
-                                        hash: item.artworkHash,
-                                        fallbackPath: fallbackPath,
+                                    StudioFramedArtwork(
+                                        style: appState.studioArtworkFrame,
                                         size: 108,
-                                        cornerRadius: palette.coverRadius
-                                    )
+                                        cleanCornerRadius: palette.coverRadius
+                                    ) {
+                                        CachedArtworkView(
+                                            hash: item.artworkHash,
+                                            fallbackPath: fallbackPath,
+                                            size: 108,
+                                            cornerRadius: palette.coverRadius,
+                                            isRawFrameContent: true
+                                        )
+                                    }
                                     Text(item.album)
                                         .font(SKTokens.captionFont(textSize, weight: .medium))
                                         .foregroundStyle(palette.ink)
@@ -1206,12 +1220,19 @@ private struct AlbumGridCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             ZStack(alignment: .bottomTrailing) {
-                CachedArtworkView(
-                    hash: album.artworkHash,
-                    fallbackPath: fallbackPath,
+                StudioFramedArtwork(
+                    style: state.studioArtworkFrame,
                     size: artSize,
-                    cornerRadius: palette.coverRadius
-                )
+                    cleanCornerRadius: palette.coverRadius
+                ) {
+                    CachedArtworkView(
+                        hash: album.artworkHash,
+                        fallbackPath: fallbackPath,
+                        size: artSize,
+                        cornerRadius: palette.coverRadius,
+                        isRawFrameContent: true
+                    )
+                }
 
                 if isHovering {
                     let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
@@ -1375,12 +1396,19 @@ private struct AlbumInlineDetailPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
                 ZStack(alignment: .bottom) {
-                    CachedArtworkView(
-                        hash: album.artworkHash,
-                        fallbackPath: tracks.first?.filePath,
+                    StudioFramedArtwork(
+                        style: appState.studioArtworkFrame,
                         size: 104,
-                        cornerRadius: palette.coverRadius
-                    )
+                        cleanCornerRadius: palette.coverRadius
+                    ) {
+                        CachedArtworkView(
+                            hash: album.artworkHash,
+                            fallbackPath: tracks.first?.filePath,
+                            size: 104,
+                            cornerRadius: palette.coverRadius,
+                            isRawFrameContent: true
+                        )
+                    }
 
                     if isMissingCover {
                         Button(action: onFindCover) {

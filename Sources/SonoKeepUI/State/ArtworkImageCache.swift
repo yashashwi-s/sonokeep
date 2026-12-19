@@ -253,6 +253,7 @@ public struct CachedArtworkView: View {
     public let fallbackPath: String?
     public let size: CGFloat
     public let cornerRadius: CGFloat
+    public let isRawFrameContent: Bool
 
     @State private var image: NSImage?
 
@@ -262,11 +263,18 @@ public struct CachedArtworkView: View {
         let revision: Int
     }
 
-    public init(hash: String?, fallbackPath: String? = nil, size: CGFloat, cornerRadius: CGFloat = 3) {
+    public init(
+        hash: String?,
+        fallbackPath: String? = nil,
+        size: CGFloat,
+        cornerRadius: CGFloat = 3,
+        isRawFrameContent: Bool = false
+    ) {
         self.hash = hash
         self.fallbackPath = fallbackPath
         self.size = size
         self.cornerRadius = cornerRadius
+        self.isRawFrameContent = isRawFrameContent
     }
 
     private var loadKey: LoadKey {
@@ -278,7 +286,7 @@ public struct CachedArtworkView: View {
     }
 
     public var body: some View {
-        ZStack {
+        let rawContent = ZStack {
             if let image {
                 Image(nsImage: image)
                     .resizable()
@@ -292,12 +300,21 @@ public struct CachedArtworkView: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        )
+
+        Group {
+            if isRawFrameContent {
+                rawContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                rawContent
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    )
+            }
+        }
         .task(id: loadKey) {
             guard let hash, !hash.isEmpty else {
                 image = nil

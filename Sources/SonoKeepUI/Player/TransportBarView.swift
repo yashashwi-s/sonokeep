@@ -16,6 +16,7 @@ public struct TransportBarView: View {
     @State private var showEQPopover: Bool = false
     @State private var showSleepTimerPopover: Bool = false
     @State private var showQueuePopover: Bool = false
+    @State private var showPracticePopover: Bool = false
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepFadeSeconds: Double = 5.0
 
     public let placement: StudioTransportPlacement
@@ -159,15 +160,25 @@ public struct TransportBarView: View {
                 }
             } else {
             if shows(.albumArt) {
+                let artSide: CGFloat = height > 60 ? 60 : 44
                 Button {
                     toggleNowPlaying()
                 } label: {
-                    CachedArtworkView(
-                        hash: appState.currentTrack?.artworkHash,
-                        fallbackPath: appState.currentTrack?.filePath,
-                        size: height > 60 ? 60 : 44,
-                        cornerRadius: palette.coverRadius
-                    )
+                    StudioFramedArtwork(
+                        style: appState.studioArtworkFrame,
+                        size: artSide,
+                        cleanCornerRadius: palette.coverRadius,
+                        artworkPrimaryColor: appState.activeArtworkSeed?.primary
+                    ) {
+                        CachedArtworkView(
+                            hash: appState.currentTrack?.artworkHash,
+                            fallbackPath: appState.currentTrack?.filePath,
+                            size: artSide,
+                            cornerRadius: palette.coverRadius,
+                            isRawFrameContent: true
+                        )
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(appState.currentTrack == nil)
@@ -552,6 +563,34 @@ public struct TransportBarView: View {
 
     private func rightUtilitySection(compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 12) {
+            // 0. Practice & Named A–B Loops (100% Free)
+            let hasLoopOrSaved = appState.abLoop.pointASeconds != nil
+                || appState.abLoop.pointBSeconds != nil
+            Button {
+                appState.refreshPracticeLoopsForCurrentTrack()
+                showPracticePopover.toggle()
+            } label: {
+                Text("A–B")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(hasLoopOrSaved ? palette.playerAccent : palette.secondaryInk)
+                    .padding(.horizontal, 5)
+                    .frame(height: 22)
+                    .background(
+                        hasLoopOrSaved ? palette.accentSoftFill : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Practice & Named A–B Loops")
+            .accessibilityLabel("Practice A–B Loops")
+            .accessibilityValue(appState.abLoop.isActive ? "Active" : "\(appState.currentTrackPracticeLoops.count) saved")
+            .popover(isPresented: $showPracticePopover, arrowEdge: popoverArrowEdge) {
+                StudioPracticePopover()
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
+            }
+
             // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
             let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
             let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.playerAccent)
@@ -674,6 +713,10 @@ public struct TransportBarView: View {
                 Button("Bookmarks… (\(appState.currentTrackBookmarks.count))") {
                     appState.refreshBookmarksForCurrentTrack()
                     appState.showBookmarksPopover = true
+                }
+                Button("Practice Loops… (\(appState.currentTrackPracticeLoops.count))") {
+                    appState.refreshPracticeLoopsForCurrentTrack()
+                    showPracticePopover = true
                 }
                 if let current = appState.currentTrack {
                     Divider()

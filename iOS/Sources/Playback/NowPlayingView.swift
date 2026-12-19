@@ -33,7 +33,8 @@ public struct NowPlayingView: View {
         let theme = MobileStageTheme(settings: settings, dark: scheme == .dark, seed: controller.artworkSeed,
                                      flags: palette.studio.accessibility)
         NowPlayingStage(controller: controller, theme: theme, skin: settings.playerSkin,
-                        stage: settings.listening.mobileStage, selectedPanel: selectedPanel,
+                        stage: settings.listening.mobileStage, stageStyle: settings.look.stageStyle,
+                        selectedPanel: selectedPanel,
                         onDismiss: onDismiss, onEditTags: onEditTags)
     }
 
@@ -52,12 +53,14 @@ private struct NowPlayingStage: View {
     let theme: MobileStageTheme
     let skin: StudioMobilePlayerSkin
     let stage: StudioMobileStage
+    let stageStyle: StudioStageStyle
     let selectedPanel: Binding<IPadNowPlayingPanel?>?
     let onDismiss: (() -> Void)?
     let onEditTags: ((Track) -> Void)?
 
     @Environment(\.dismiss) private var environmentDismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     @Environment(\.dynamicTypeSize) private var typeSize
     private var palette: MobileThemePalette { theme.palette }
@@ -213,8 +216,12 @@ private struct NowPlayingStage: View {
     @ViewBuilder
     private func playerBody(_ track: Track, size: CGSize) -> some View {
         let sideBySide = size.width >= 540 && size.width > size.height && !typeSize.isAccessibilitySize
+        let usesBespokeStage = stage != .linerNotes && skin != .compactStudio && stageStyle != .standard
         if sideBySide {
-            HStack(spacing: 22) {
+            let isEditorial = usesBespokeStage && stageStyle == .editorialSplit
+            let artFraction: CGFloat = isEditorial ? 0.44 : 0.40
+            let gap: CGFloat = isEditorial ? 20 : 22
+            HStack(spacing: gap) {
                 Group {
                     if showingLyrics {
                         liveLyrics
@@ -223,14 +230,21 @@ private struct NowPlayingStage: View {
                             artworkSection(for: track, maxEdge: size.height - 16)
                                 .frame(minHeight: size.height)
                         }.scrollBounceBehavior(.basedOnSize)
+                    } else if usesBespokeStage && stageStyle == .vinylStage {
+                        let stageW = max(180, min(size.width * artFraction, (size.height - 20) * 1.58))
+                        vinylStageHero(width: stageW)
                     } else {
-                        artworkSection(for: track, maxEdge: min(size.height - 16, size.width * 0.4))
+                        artworkSection(for: track, maxEdge: min(size.height - 16, size.width * artFraction))
                     }
                 }
-                .frame(width: size.width * 0.4)
+                .frame(width: size.width * artFraction)
                 ScrollView {
                     VStack(spacing: 8) {
-                        trackMetadataAndLoveRow(for: track)
+                        if isEditorial {
+                            editorialMetadataBlock(for: track)
+                        } else {
+                            trackMetadataAndLoveRow(for: track)
+                        }
                         formatTelemetryBadge
                         controls(track, compact: true)
                     }
@@ -257,7 +271,11 @@ private struct NowPlayingStage: View {
                         trackMetadataAndLoveRow(for: track)
                         formatTelemetryBadge
                         controls(track, compact: false)
-                        artworkSection(for: track, maxEdge: 200)
+                        if usesBespokeStage && stageStyle == .vinylStage {
+                            vinylStageHero(width: max(180, min(size.width - 32, 280)))
+                        } else {
+                            artworkSection(for: track, maxEdge: 200)
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -273,32 +291,262 @@ private struct NowPlayingStage: View {
                     liveLyrics
                 } else {
                     GeometryReader { remaining in
-                        let isFullBleed = (skin == .ultraBlur)
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                artworkSection(
-                                    for: track,
-                                    maxEdge: isFullBleed
-                                        ? min(remaining.size.width, max(120, remaining.size.height - 136))
-                                        : max(96, remaining.size.height - 152)
-                                )
-                                trackMetadataAndLoveRow(for: track)
-                                    .padding(.horizontal, isFullBleed ? 22 : 0)
-                                formatTelemetryBadge
-                                    .padding(.horizontal, isFullBleed ? 22 : 0)
+                        if usesBespokeStage {
+                            bespokePortraitStage(for: track, remaining: remaining.size)
+                        } else {
+                            let isFullBleed = (skin == .ultraBlur)
+                            ScrollView {
+                                VStack(spacing: 14) {
+                                    artworkSection(
+                                        for: track,
+                                        maxEdge: isFullBleed
+                                            ? min(remaining.size.width, max(120, remaining.size.height - 136))
+                                            : max(96, remaining.size.height - 152)
+                                    )
+                                    trackMetadataAndLoveRow(for: track)
+                                        .padding(.horizontal, isFullBleed ? 22 : 0)
+                                    formatTelemetryBadge
+                                        .padding(.horizontal, isFullBleed ? 22 : 0)
+                                }
+                                .padding(.vertical, isFullBleed ? 4 : 8)
+                                .frame(minHeight: remaining.size.height)
                             }
-                            .padding(.vertical, isFullBleed ? 4 : 8)
-                            .frame(minHeight: remaining.size.height)
+                            .scrollBounceBehavior(.basedOnSize)
+                            .padding(.horizontal, skin == .ultraBlur ? 0 : 22)
                         }
-                        .scrollBounceBehavior(.basedOnSize)
                     }
-                    .padding(.horizontal, skin == .ultraBlur ? 0 : 22)
                 }
                 controls(track, compact: size.height < 620)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
             }
         }
+    }
+
+    @ViewBuilder
+    private func bespokePortraitStage(for track: Track, remaining: CGSize) -> some View {
+        switch stageStyle {
+        case .standard:
+            EmptyView()
+
+        case .editorialSplit:
+            let artSide = max(120, min(remaining.width - 44, remaining.height - 144))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    artworkSquare(cornerRadius: palette.radius, maxDimension: artSide)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    editorialMetadataBlock(for: track)
+                    formatTelemetryBadge
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 8)
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+        case .vinylStage:
+            let stageW = max(180, min(remaining.width - 32, (remaining.height - 136) * 1.58))
+            ScrollView {
+                VStack(spacing: 16) {
+                    vinylStageHero(width: stageW)
+                    VStack(spacing: 4) {
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            Text(resolvedMetadata(for: track).line1)
+                                .font(theme.paper ? .system(.title3, design: .serif, weight: .semibold) : palette.headingFont(.title3, baseSize: 21))
+                                .foregroundStyle(theme.ink)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                            if studio.value.badges.love { loveButton }
+                            Spacer(minLength: 0)
+                        }
+                        if let line2 = resolvedMetadata(for: track).line2 {
+                            Text(line2)
+                                .font(palette.bodyFont(.body, baseSize: 16))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    formatTelemetryBadge
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+        case .minimalistPrint:
+            let artSide = max(120, min(remaining.width, remaining.height - 116))
+            let hairline = 1.0 / max(1.0, displayScale)
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    artworkSquare(cornerRadius: palette.radius, maxDimension: artSide)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.bottom, 12)
+                    minimalistPrintStrip(for: track, width: remaining.width, hairline: hairline)
+                    if studio.value.meters {
+                        MobileSpectrum(levels: true)
+                            .frame(maxWidth: 360)
+                            .padding(.top, 8)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func resolvedMetadata(for track: Track) -> (line1: String, line2: String?) {
+        let tpl = studio.value.metadataTemplate
+        let resolved = tpl.resolve(for: track)
+        let line1 = resolved.line1.isEmpty ? track.displayTitle : resolved.line1
+        let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
+        if line2IntentionallyEmpty {
+            return (line1, nil)
+        }
+        let line2 = resolved.line2.isEmpty
+            ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+            : resolved.line2
+        return (line1, line2)
+    }
+
+    private func audioSpecificationLine(for track: Track) -> String {
+        let telemetry = controller.telemetry
+        let codec = telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let format = codec.isEmpty ? track.format.displayName : codec
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
+        var parts: [String] = []
+        if !format.isEmpty { parts.append(format) }
+        if bits > 0 { parts.append("\(bits)-bit") }
+        if rate > 0 { parts.append(MobileDesignTokens.formatSampleRate(hz: rate)) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func editorialMetadataBlock(for track: Track) -> some View {
+        let meta = resolvedMetadata(for: track)
+        let spec = audioSpecificationLine(for: track)
+        let hairline = 1.0 / max(1.0, displayScale)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(meta.line1)
+                        .font(theme.paper ? .system(size: 24, weight: .semibold, design: .serif) : palette.headingFont(.title2, baseSize: 24))
+                        .tracking(palette.studio.typography == .system ? -0.35 : 0)
+                        .foregroundStyle(theme.ink)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    if let line2 = meta.line2 {
+                        Text(line2)
+                            .font(palette.bodyFont(.body, baseSize: 17))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if studio.value.badges.love { loveButton }
+            }
+            if !spec.isEmpty {
+                Rectangle()
+                    .fill(palette.separator)
+                    .frame(height: max(hairline, 0.5))
+                Text(spec)
+                    .font(palette.technicalFont(.footnote, baseSize: 13))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func minimalistPrintStrip(for track: Track, width: CGFloat, hairline: CGFloat) -> some View {
+        let meta = resolvedMetadata(for: track)
+        let spec = audioSpecificationLine(for: track)
+        let stackSpec = width < 360 || typeSize.isAccessibilitySize
+
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(palette.separator)
+                .frame(height: max(hairline, 0.5))
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(meta.line1)
+                            .font(palette.headingFont(.title3, baseSize: 20))
+                            .foregroundStyle(theme.ink)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        if let line2 = meta.line2 {
+                            Text(line2)
+                                .font(palette.bodyFont(.callout, baseSize: 16))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if !stackSpec && !spec.isEmpty {
+                        Button { showingSignalPath = true } label: {
+                            Text(spec)
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.secondaryInk)
+                                .multilineTextAlignment(.trailing)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Signal path, \(spec)")
+                    }
+
+                    if studio.value.badges.love { loveButton }
+                }
+
+                if stackSpec && !spec.isEmpty {
+                    Button { showingSignalPath = true } label: {
+                        Text(spec)
+                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Signal path, \(spec)")
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(palette.surfaceBackground)
+        }
+    }
+
+    private func vinylStageHero(width: CGFloat) -> some View {
+        MobileVinylStageArtwork(
+            stageWidth: width,
+            isPlaying: controller.isPlaying,
+            artworkPrimary: controller.artworkSeed?.primary,
+            accentColor: palette.studio.accent.fill
+        ) {
+            if let image = controller.currentArtworkImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                MobileGeometricSleeveFallback(
+                    canvas: palette.canvasBackground,
+                    surface: palette.surfaceBackground,
+                    ink: theme.ink,
+                    detail: palette.secondaryInk,
+                    accent: palette.accentButtonFill,
+                    hairline: palette.separator,
+                    typography: palette.studio.typography
+                )
+            }
+        }
+        .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
     }
 
     private var liveLyrics: some View {
@@ -563,10 +811,16 @@ private struct NowPlayingStage: View {
     }
 
     private func artworkSquare(cornerRadius: CGFloat, maxDimension: CGFloat) -> some View {
-        MobileStageCover(image: controller.currentArtworkImage, frameStyle: studio.value.artworkFrame,
-                         radius: cornerRadius, ink: theme.ink)
-            .frame(maxWidth: maxDimension, maxHeight: maxDimension)
-            .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
+        MobileStageCover(
+            image: controller.currentArtworkImage,
+            frameStyle: studio.value.artworkFrame,
+            radius: cornerRadius,
+            ink: theme.ink,
+            artworkPrimary: controller.artworkSeed?.primary,
+            accentOverride: palette.studio.accent.fill
+        )
+        .frame(maxWidth: maxDimension, maxHeight: maxDimension)
+        .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {

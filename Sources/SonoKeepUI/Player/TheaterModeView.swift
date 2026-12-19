@@ -9,6 +9,7 @@ struct TheaterModeView: View {
     var capturedFrame: AudioTelemetryFrame? = nil
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
@@ -18,11 +19,18 @@ struct TheaterModeView: View {
     @State private var lastInput = Date()
     @State private var pausedSync = false
     @State private var sleeve: NSImage?
-    @State private var portrait: NSImage?
+    @State private var showPracticePopover = false
     @FocusState private var focused: Bool
     private var listening: StudioListeningPreferences { state.studioListening }
+    private var stageStyle: StudioStageStyle { state.studioAppearance.stageStyle }
     private var track: Track? { state.currentTrack }
-    private var show: Bool { chrome || hovered || focused || scrubbing || voiceOver }
+    private var show: Bool { chrome || hovered || focused || scrubbing || showPracticePopover || voiceOver }
+    private var stageBackdropColor: Color {
+        if listening.theaterStage == .albumStage, listening.theaterBackdrop != .solid {
+            return p.resolved?.transportBackground.color ?? p.background
+        }
+        return p.background
+    }
     private func wake() {
         lastInput = Date()
         chrome = true
@@ -31,14 +39,8 @@ struct TheaterModeView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                p.background
-                if listening.theaterStage == .albumStage, listening.theaterBackdrop != .solid,
-                   let image = listening.theaterBackdrop == .artist ? portrait : sleeve {
-                    Image(nsImage: image).resizable().scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 76).opacity(0.28).clipped()
-                    p.background.opacity(0.32)
-                }
+                stageBackdropColor
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: stageBackdropColor)
                 stage(geo.size)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.top, 50)
@@ -87,24 +89,12 @@ struct TheaterModeView: View {
         .task(id: track?.id) {
             pausedSync = false
             sleeve = nil
-            portrait = nil
             guard let track else { return }
             if let hash = track.artworkHash {
                 let image = await state.artworkCache.loadThumbnail(hash: hash, maxPixelSize: 1400, database: state.database, fallbackFilePath: track.filePath)
                 guard !Task.isCancelled else { return }
                 sleeve = image
             }
-            let folder = URL(fileURLWithPath: track.filePath).deletingLastPathComponent()
-            let data = await Task.detached(priority: .utility) { () -> Data? in
-                for directory in [folder, folder.deletingLastPathComponent()] {
-                    for name in ["artist.jpg", "artist.png", "artist.jpeg"] {
-                        let url = directory.appendingPathComponent(name)
-                        if let data = try? Data(contentsOf: url, options: .mappedIfSafe) { return data }
-                    }
-                }
-                return nil
-            }.value
-            if !Task.isCancelled { portrait = data.flatMap(NSImage.init(data:)) }
         }
     }
 
@@ -141,6 +131,16 @@ struct TheaterModeView: View {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }.labelsHidden().fixedSize()
             if listening.theaterStage == .albumStage {
+                Picker("Layout", selection: Binding(
+                    get: { state.studioAppearance.stageStyle },
+                    set: { next in
+                        state.editLook(previewLabel: next.isStudioPass ? next.displayName : nil) {
+                            $0.stageStyle = next
+                        }
+                    }
+                )) {
+                    ForEach(StudioStageStyle.allCases) { Text($0.displayName).tag($0) }
+                }.labelsHidden().fixedSize()
                 Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
                 }.labelsHidden().fixedSize()
@@ -152,15 +152,10 @@ struct TheaterModeView: View {
     }
 
     @ViewBuilder private func stage(_ size: CGSize) -> some View {
-        let height = size.height - (state.studioDraft == nil ? 132 : 174)
+        let height = size.height - (embedded ? 66 : (state.studioDraft == nil ? 132 : 174))
         switch listening.theaterStage {
         case .albumStage:
-            VStack(spacing: 14) {
-                cover(min(size.width * 0.8, size.height * 0.58, max(80, height - 120)))
-                    .shadow(color: .black.opacity(0.19), radius: 18, y: 10)
-                credits.padding(.horizontal, 32).padding(.vertical, 12)
-                    .background(p.surface, in: RoundedRectangle(cornerRadius: 14))
-            }.padding(.horizontal)
+            albumStageComposition(size: size, availableHeight: max(120, height))
         case .lyricsCinema, .linerNotes:
             HStack(spacing: 38) {
                 VStack(spacing: 16) {
@@ -205,6 +200,226 @@ struct TheaterModeView: View {
         }
     }
 
+    @ViewBuilder private func albumStageComposition(size: CGSize, availableHeight: CGFloat) -> some View {
+        switch stageStyle {
+        case .standard:
+            let artSide = min(size.width * 0.8, size.height * 0.58, max(80, availableHeight - 120))
+            VStack(spacing: 14) {
+                cover(artSide)
+                    .shadow(
+                        color: state.studioArtworkFrame == .clean ? .black.opacity(0.14) : .clear,
+                        radius: state.studioArtworkFrame == .clean ? 12 : 0,
+                        y: state.studioArtworkFrame == .clean ? 6 : 0
+                    )
+                credits.padding(.horizontal, 32).padding(.vertical, 12)
+                    .background(p.surface, in: RoundedRectangle(cornerRadius: 14))
+            }.padding(.horizontal)
+
+        case .editorialSplit:
+            editorialSplitStage(size: size, availableHeight: availableHeight)
+
+        case .vinylStage:
+            vinylStage(size: size, availableHeight: availableHeight)
+
+        case .minimalistPrint:
+            minimalistPrintStage(size: size, availableHeight: availableHeight)
+        }
+    }
+
+    @ViewBuilder private func editorialSplitStage(size: CGSize, availableHeight: CGFloat) -> some View {
+        let px = CGFloat(1.0 / max(1.0, displayScale))
+        let isHorizontal = size.width >= 760
+        let specText = resolvedAudioSpecLine
+
+        let titleFont: Font = p.resolved?.typography == .editorialSerif
+            ? .system(size: isHorizontal ? 38 : 28, weight: .semibold, design: .serif)
+            : .system(size: isHorizontal ? 38 : 28, weight: .semibold)
+        let titleTracking: CGFloat = p.resolved?.typography == .editorialSerif ? 0 : -0.35
+
+        let metadataColumn = VStack(alignment: .leading, spacing: 8) {
+            Text(track?.displayTitle ?? "Not Playing")
+                .font(titleFont)
+                .tracking(titleTracking)
+                .foregroundStyle(p.ink)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(track?.artistDisplay ?? "SonoKeep")
+                .font(.system(size: isHorizontal ? 20 : 18, weight: .medium))
+                .foregroundStyle(p.playerAccent)
+                .lineLimit(2)
+
+            if let album = track?.album, !album.isEmpty {
+                Text(album)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(p.secondaryInk)
+                    .lineLimit(2)
+            }
+
+            if !specText.isEmpty {
+                Rectangle()
+                    .fill(p.hairline)
+                    .frame(height: px)
+                    .padding(.vertical, 16)
+
+                Text(specText)
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(p.secondaryInk)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: 390, alignment: .leading)
+
+        if isHorizontal {
+            let usableW = max(320, size.width - 80 - 36)
+            let artSide = min(560, usableW * 0.54, max(140, availableHeight - 24))
+            HStack(alignment: .center, spacing: 36) {
+                cover(artSide)
+                metadataColumn
+            }
+            .padding(40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            let artSide = min(380, max(120, size.width - 64), max(120, availableHeight - 200))
+            VStack(alignment: .leading, spacing: 20) {
+                cover(artSide)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                metadataColumn
+            }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func vinylStage(size: CGSize, availableHeight: CGFloat) -> some View {
+        let maxByHeight = max(180, (availableHeight - 104) * 1.58)
+        let stageW = min(780, max(180, size.width - 64), maxByHeight)
+
+        return VStack(spacing: 16) {
+            StudioVinylStageArtwork(
+                stageWidth: stageW,
+                isPlaying: state.playbackStatus == .playing,
+                artworkPrimaryColor: state.activeArtworkSeed?.primary,
+                accentColor: p.resolved?.accent.fill,
+                labelTitle: track?.album.isEmpty == false ? (track?.album ?? "") : (track?.displayTitle ?? ""),
+                labelSubtitle: track?.artistDisplay ?? "",
+                isWindowVisible: visible
+            ) {
+                rawSleeveContent(slotSize: stageW / 1.58)
+            }
+
+            VStack(spacing: 4) {
+                Text(track?.displayTitle ?? "Not Playing")
+                    .font(p.resolved?.typography == .editorialSerif
+                          ? .system(size: 24, weight: .semibold, design: .serif)
+                          : .system(size: 24, weight: .semibold))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+                Text(track?.artistDisplay ?? "SonoKeep")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(p.playerAccent)
+                    .lineLimit(1)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: stageW)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private func minimalistPrintStage(size: CGSize, availableHeight: CGFloat) -> some View {
+        let px = CGFloat(1.0 / max(1.0, displayScale))
+        let stripMinH: CGFloat = 64
+        let artSide = min(660, max(96, size.width - 64), max(96, availableHeight - stripMinH - 20))
+        let specText = resolvedAudioSpecLine
+
+        return VStack(spacing: 0) {
+            cover(artSide)
+
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(p.hairline)
+                    .frame(height: px)
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(track?.displayTitle ?? "Not Playing")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(p.ink)
+                                .lineLimit(1)
+                            Text(track?.artistDisplay ?? "SonoKeep")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundStyle(p.secondaryInk)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 12)
+                        if !specText.isEmpty {
+                            Text(specText)
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(p.secondaryInk)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(track?.displayTitle ?? "Not Playing")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(p.ink)
+                            .lineLimit(1)
+                        Text(track?.artistDisplay ?? "SonoKeep")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundStyle(p.secondaryInk)
+                            .lineLimit(1)
+                        if !specText.isEmpty {
+                            Text(specText)
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(p.secondaryInk)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: stripMinH)
+                .background(p.surface)
+            }
+            .frame(width: artSide)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var resolvedAudioSpecLine: String {
+        guard let track else { return "" }
+        var parts: [String] = []
+        let fmt = track.format.displayName
+        if !fmt.isEmpty { parts.append(fmt) }
+        if track.format.isDSD {
+            let rate = SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: true)
+            if !rate.isEmpty { parts.append(rate) }
+        } else {
+            if track.bitDepth > 0 {
+                parts.append("\(track.bitDepth)-bit")
+            }
+            if track.sampleRate > 0 {
+                let khz = Double(track.sampleRate) / 1000.0
+                let formatted = khz.truncatingRemainder(dividingBy: 1) == 0
+                    ? "\(Int(khz)) kHz"
+                    : String(format: "%.1f kHz", khz)
+                parts.append(formatted)
+            }
+        }
+        if let dr = track.dynamicRangeDR {
+            parts.append("DR\(dr)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var credits: some View {
         VStack(spacing: 4) {
             Text(track?.displayTitle ?? "Not Playing").font(.system(size: 28, weight: .bold))
@@ -213,11 +428,30 @@ struct TheaterModeView: View {
         }.lineLimit(1)
     }
 
-    @ViewBuilder private func cover(_ size: CGFloat) -> some View {
+    @ViewBuilder private func rawSleeveContent(slotSize: CGFloat) -> some View {
         if let sleeve {
-            Image(nsImage: sleeve).resizable().scaledToFit().frame(width: size, height: size)
+            Image(nsImage: sleeve)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
         } else {
-            Image(systemName: "music.note").font(.largeTitle).frame(width: size, height: size).background(p.surface)
+            ZStack {
+                p.surface
+                Image(systemName: "music.note")
+                    .font(.system(size: max(18, slotSize * 0.22)))
+                    .foregroundStyle(p.secondaryInk)
+            }
+        }
+    }
+
+    private func cover(_ size: CGFloat) -> some View {
+        StudioFramedArtwork(
+            style: state.studioArtworkFrame,
+            size: size,
+            cleanCornerRadius: p.coverRadius,
+            artworkPrimaryColor: state.activeArtworkSeed?.primary
+        ) {
+            rawSleeveContent(slotSize: size)
         }
     }
 
@@ -226,7 +460,24 @@ struct TheaterModeView: View {
             StudioTransport()
             NowPlayingScrubBarView(progress: state.playbackProgress, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
                                    onSeek: { state.seek(to: $0) }, editingChanged: { scrubbing = $0 })
-        }.padding(.horizontal, 26).frame(maxWidth: 700).frame(height: 70)
+            Button {
+                showPracticePopover.toggle()
+            } label: {
+                Image(systemName: "repeat")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(state.abLoop.isActive ? p.playerAccent : p.secondaryInk)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Practice & Named A–B Loops")
+            .accessibilityLabel("Practice and A–B Loops")
+            .popover(isPresented: $showPracticePopover, arrowEdge: .top) {
+                StudioPracticePopover()
+                    .environmentObject(state)
+                    .skThemedPresentation(appState: state)
+            }
+        }.padding(.horizontal, 26).frame(maxWidth: 740).frame(height: 70)
             .background(p.surface, in: RoundedRectangle(cornerRadius: 18)).padding(.bottom, 10)
 
     }

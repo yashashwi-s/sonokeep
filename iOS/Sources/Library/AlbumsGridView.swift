@@ -355,13 +355,29 @@ public struct AlbumsGridView: View {
             AlbumDetailView(albumID: album.id, store: store)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                MobileArtworkImage(
-                    artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath,
-                    size: artworkSize,
-                    cornerRadius: 8,
-                    cache: store.artworkCache
-                )
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geo in
+                            let side = max(16, min(geo.size.width, geo.size.height))
+                            MobileFramedArtwork(
+                                style: studio.value.artworkFrame,
+                                slotSize: side,
+                                cleanCornerRadius: palette.radius
+                            ) {
+                                MobileArtworkImage(
+                                    artworkHash: album.artworkHash,
+                                    trackFilePath: album.tracks.first?.filePath,
+                                    size: artworkSize,
+                                    cornerRadius: 0,
+                                    cache: store.artworkCache,
+                                    showsBorder: false,
+                                    isRawFrameContent: true
+                                )
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
 
                 Text(album.title)
                     .font(.subheadline.weight(.medium))

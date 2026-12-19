@@ -50,6 +50,7 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.displayScale) private var displayScale
     @State private var hex = "#227453"
     @State private var importing = false
     @State private var exporting = false
@@ -136,10 +137,17 @@ public struct MobileAppearanceSettingsView: View {
                             }
                             .tint(palette.accentColor)
                         }
+                        Button("Duplicate") {
+                            duplicateSavedProfile(profile)
+                        }
+                        .tint(palette.secondaryInk)
                     }
                     .contextMenu {
                         Button("Apply Profile", systemImage: "checkmark.circle") {
                             studio.applyProfile(profile)
+                        }
+                        Button("Duplicate", systemImage: "doc.on.doc") {
+                            duplicateSavedProfile(profile)
                         }
                         if studio.preview == nil {
                             Button("Rename…", systemImage: "pencil") {
@@ -189,6 +197,13 @@ public struct MobileAppearanceSettingsView: View {
         profileName = ""
     }
 
+    private func duplicateSavedProfile(_ profile: StudioProfileDocument) {
+        if let copy = studio.duplicateProfile(id: profile.id) {
+            renamingProfile = copy
+            renameProfileDraft = copy.name
+        }
+    }
+
     private func profileRow(_ profile: StudioProfileDocument) -> some View {
         let selected = studio.value.activeProfileID == profile.id
         let isDark: Bool = {
@@ -203,7 +218,9 @@ public struct MobileAppearanceSettingsView: View {
             isDark: isDark,
             accentSource: profile.sharedAppearance.accentSource
         )
-        let usesPass = !studio.owned && !profile.sharedAppearance.usedStudioPassFeatures.isEmpty
+        let paidOnDevice = studio.paidFeatures(for: profile)
+        let usesPass = !studio.owned && !paidOnDevice.isEmpty
+        let hasOtherDevicePaid = !studio.owned && !usesPass && !profile.paidFeatures(for: .all).isEmpty
 
         return Button { studio.applyProfile(profile) } label: {
             HStack(spacing: 12) {
@@ -262,6 +279,12 @@ public struct MobileAppearanceSettingsView: View {
                             if profile.macOverride != nil { devicePill("Mac") }
                             if profile.iPhoneOverride != nil { devicePill("iPhone") }
                             if profile.iPadOverride != nil { devicePill("iPad") }
+                            if hasOtherDevicePaid {
+                                Text("Studio Pass on other devices")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -284,6 +307,16 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     @ViewBuilder private var lookControls: some View {
+        Section {
+            MobileCollectionGallery()
+                .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
+                .listRowBackground(Color.clear)
+        } header: {
+            Text("Studio Collections")
+        } footer: {
+            Text("Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched.")
+        }
+
         Section("Skin") {
             Picker("Appearance", selection: studio.binding(\.look.scheme)) {
                 ForEach(StudioColorSchemePreference.allCases) { Text($0.displayName).tag($0) }
@@ -292,11 +325,29 @@ public struct MobileAppearanceSettingsView: View {
                 ForEach(StudioSkinID.allCases) { skin in skinTile(skin) }
             }.buttonStyle(.plain)
         }
+
         accents
-        Section("Match Artwork") {
-            Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
-                ForEach(StudioArtworkMatchingMode.allCases) {
-                    Text($0.displayName + (!studio.owned && $0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
+
+        Section("Artwork Frame & Stage") {
+            MobileFramePicker()
+            MobileStageStylePicker()
+        }
+
+        Section("Album Backdrop Atmosphere") {
+            Picker(
+                "Atmosphere",
+                selection: Binding(
+                    get: { studio.value.look.artworkMatching },
+                    set: { next in
+                        studio.edit(
+                            { $0.look.artworkMatching = next },
+                            label: next.isStudioPassOnMobile ? next.displayName : nil
+                        )
+                    }
+                )
+            ) {
+                ForEach(StudioArtworkMatchingMode.allCases) { mode in
+                    Text(mode.displayName + (!studio.owned && mode.isStudioPassOnMobile ? " · Studio Pass" : (!studio.owned ? " · Included" : ""))).tag(mode)
                 }
             }
             Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
@@ -305,11 +356,11 @@ public struct MobileAppearanceSettingsView: View {
                 }
             }
             if look.artworkMatching != .off {
-                Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected accent.").font(.caption)
+                Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected ink.").font(.caption)
             }
         }
+
         craft
-        Section("Artwork") { MobileFramePicker() }
     }
 
     @ViewBuilder private var homeControls: some View {
@@ -420,7 +471,9 @@ public struct MobileAppearanceSettingsView: View {
 
     private func skinTile(_ skin: StudioSkinID) -> some View {
         let sample = MobileDesignTokens.resolve(.init(skin: skin, accentSource: skin.defaultAccentSource), dark: palette.studio.isDark)
-        return Button { studio.edit { $0.look.skin = skin } } label: {
+        return Button {
+            studio.edit({ $0.look.skin = skin }, label: skin.isStudioPass ? skin.displayName : nil)
+        } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     RoundedRectangle(cornerRadius: sample.coverCorner.radiusPoints)
@@ -447,21 +500,107 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     private var accents: some View {
-        Section("Accent") {
-            let sources: [StudioAccentSource] = [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))]) {
-                ForEach(sources, id: \.self) { source in
+        let pixel = 1.0 / max(1.0, displayScale)
+        let activeRole = StudioColorResolver.resolve(
+            skin: look.skin,
+            isDark: palette.studio.isDark,
+            accentSource: look.accentSource
+        ).accent
+
+        return Section("Archival Inks & Accent") {
+            HStack(spacing: 10) {
+                ForEach([StudioAccentSource.system, StudioAccentSource.ink], id: \.self) { source in
+                    let selected = source == look.accentSource
                     let role = StudioColorResolver.resolve(skin: look.skin, isDark: palette.studio.isDark, accentSource: source).accent
-                    Button { studio.edit { $0.look.accentSource = source } } label: {
-                        VStack {
-                            Circle().fill(role.swatch.color).frame(width: 35, height: 35)
-                                .overlay { if source == look.accentSource { Image(systemName: "checkmark").foregroundStyle(role.onFill.color) } }
-                            Text(source.displayName).font(.caption)
-                            if !studio.owned && source.isStudioPass { Text("Studio Pass").font(.caption2).foregroundStyle(.secondary) }
-                        }.frame(minHeight: 80)
-                    }.accessibilityAddTraits(source == look.accentSource ? .isSelected : [])
+                    Button {
+                        studio.edit { $0.look.accentSource = source }
+                    } label: {
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(role.swatch.color)
+                                .frame(width: 18, height: 18)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .strokeBorder(palette.primaryInk.opacity(0.24), lineWidth: pixel)
+                                )
+                            Text(source == .system ? "System" : "Ink")
+                                .font(.subheadline.weight(selected ? .semibold : .regular))
+                                .foregroundStyle(palette.primaryInk)
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(palette.accentColor)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(selected ? palette.selectionBorder : palette.separator, lineWidth: selected ? 2 : max(pixel, 0.5))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(source.displayName)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-            }.buttonStyle(.plain)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
+                ForEach(StudioAccentPresetID.allCases) { preset in
+                    let source = StudioAccentSource.preset(preset)
+                    let selected = source == look.accentSource
+                    let role = StudioColorResolver.resolve(skin: look.skin, isDark: palette.studio.isDark, accentSource: source).accent
+                    Button {
+                        studio.edit(
+                            { $0.look.accentSource = source },
+                            label: preset.isStudioPass ? preset.displayName : nil
+                        )
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(role.swatch.color)
+                                .frame(width: 26, height: 26)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .strokeBorder(
+                                            selected ? palette.selectionBorder : palette.primaryInk.opacity(0.24),
+                                            lineWidth: selected ? 2 : max(pixel, 0.5)
+                                        )
+                                )
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(role.onFill.color)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(preset.displayName + (!studio.owned && preset.isStudioPass ? ", Studio Pass" : ""))
+                    .accessibilityValue(role.swatch.hexString)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text(look.accentSource.displayName)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.primaryInk)
+                Text(activeRole.swatch.hexString)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer(minLength: 4)
+                if !studio.owned && look.accentSource.isStudioPass {
+                    Text("Studio Pass")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
             ColorPicker(studio.owned ? "Custom Color" : "Custom · Studio Pass", selection: Binding(get: {
                 StudioSRGB(hex: hex)?.color ?? palette.accentButtonFill
             }, set: { color in

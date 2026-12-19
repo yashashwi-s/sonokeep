@@ -1195,8 +1195,9 @@ private struct IPadNowPlayingSheetHost: View {
                     artworkHash: track?.artworkHash,
                     trackFilePath: track?.filePath,
                     size: 440,
-                    cornerRadius: MobileDesignTokens.artworkHeroRadius,
-                    showsBorder: false
+                    cornerRadius: 0,
+                    showsBorder: false,
+                    isRawFrameContent: true
                 )
             }
         )
@@ -1256,8 +1257,9 @@ private struct SonoKeepNowPlayingSceneRoot: View {
                     artworkHash: track?.artworkHash,
                     trackFilePath: track?.filePath,
                     size: 440,
-                    cornerRadius: MobileDesignTokens.artworkHeroRadius,
-                    showsBorder: false
+                    cornerRadius: 0,
+                    showsBorder: false,
+                    isRawFrameContent: true
                 )
             }
         )

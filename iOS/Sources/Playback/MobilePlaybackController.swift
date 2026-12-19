@@ -275,6 +275,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     @Published public private(set) var currentTrackBookmarks: [TrackBookmark] = []
+    @Published public private(set) var currentTrackPracticeLoops: [TrackPracticeLoop] = []
 
     @Published public var lyricsOffsetSeconds: Double = 0.0 {
         didSet {
@@ -935,6 +936,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentQueueIndex = 0
         currentTrack = nil
         duration = 0
+        clearABLoop()
+        currentTrackBookmarks = []
+        currentTrackPracticeLoops = []
         activeSavedQueueID = nil
         stopPlayback()
     }
@@ -1493,6 +1497,212 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         abLoopEndSeconds = nil
     }
 
+    // MARK: - Named Practice Loops & ±0.25s Precision Nudging (100% Free)
+
+    private var effectivePracticeLoopDuration: Double? {
+        let d = max(duration, currentTrack?.effectiveDurationSeconds ?? 0)
+        return (d.isFinite && d > 0) ? d : nil
+    }
+
+    public var canNudgeLoopABackward: Bool {
+        guard let a = abLoopStartSeconds else { return false }
+        if let b = abLoopEndSeconds {
+            return TrackPracticeLoop.nudgedStart(
+                currentStart: a,
+                currentEnd: b,
+                delta: -TrackPracticeLoop.nudgeStepSeconds,
+                trackDuration: effectivePracticeLoopDuration
+            ) != nil
+        }
+        return ((a - TrackPracticeLoop.nudgeStepSeconds) * 100.0).rounded() / 100.0 >= 0
+    }
+
+    public var canNudgeLoopAForward: Bool {
+        guard let a = abLoopStartSeconds else { return false }
+        if let b = abLoopEndSeconds {
+            return TrackPracticeLoop.nudgedStart(
+                currentStart: a,
+                currentEnd: b,
+                delta: TrackPracticeLoop.nudgeStepSeconds,
+                trackDuration: effectivePracticeLoopDuration
+            ) != nil
+        }
+        let candidate = ((a + TrackPracticeLoop.nudgeStepSeconds) * 100.0).rounded() / 100.0
+        if let dur = effectivePracticeLoopDuration {
+            return candidate < dur - TrackPracticeLoop.minimumLoopDurationSeconds
+        }
+        return candidate.isFinite
+    }
+
+    public var canNudgeLoopBBackward: Bool {
+        guard let a = abLoopStartSeconds, let b = abLoopEndSeconds else { return false }
+        return TrackPracticeLoop.nudgedEnd(
+            currentStart: a,
+            currentEnd: b,
+            delta: -TrackPracticeLoop.nudgeStepSeconds,
+            trackDuration: effectivePracticeLoopDuration
+        ) != nil
+    }
+
+    public var canNudgeLoopBForward: Bool {
+        guard let a = abLoopStartSeconds, let b = abLoopEndSeconds else { return false }
+        guard let nextB = TrackPracticeLoop.nudgedEnd(
+            currentStart: a,
+            currentEnd: b,
+            delta: TrackPracticeLoop.nudgeStepSeconds,
+            trackDuration: effectivePracticeLoopDuration
+        ) else {
+            return false
+        }
+        return abs(nextB - b) >= 0.005
+    }
+
+    @discardableResult
+    public func nudgeLoopA(by delta: Double) -> Double? {
+        guard let a = abLoopStartSeconds, delta.isFinite, delta != 0 else { return nil }
+        if let b = abLoopEndSeconds {
+            guard let nextA = TrackPracticeLoop.nudgedStart(
+                currentStart: a,
+                currentEnd: b,
+                delta: delta,
+                trackDuration: effectivePracticeLoopDuration
+            ) else {
+                return nil
+            }
+            abLoopStartSeconds = nextA
+            return nextA
+        }
+        let candidate = ((a + delta) * 100.0).rounded() / 100.0
+        guard candidate.isFinite, candidate >= 0 else { return nil }
+        if let dur = effectivePracticeLoopDuration, candidate >= dur - TrackPracticeLoop.minimumLoopDurationSeconds {
+            return nil
+        }
+        abLoopStartSeconds = candidate
+        return candidate
+    }
+
+    @discardableResult
+    public func nudgeLoopB(by delta: Double) -> Double? {
+        guard let a = abLoopStartSeconds, let b = abLoopEndSeconds, delta.isFinite, delta != 0 else { return nil }
+        guard let nextB = TrackPracticeLoop.nudgedEnd(
+            currentStart: a,
+            currentEnd: b,
+            delta: delta,
+            trackDuration: effectivePracticeLoopDuration
+        ), abs(nextB - b) >= 0.005 else {
+            return nil
+        }
+        abLoopEndSeconds = nextB
+        if currentTime >= nextB {
+            seek(to: a)
+        }
+        return nextB
+    }
+
+    /// Sets both loop endpoints atomically and seeks immediately to A.
+    public func applyPracticeLoop(_ loop: TrackPracticeLoop) {
+        let dur = effectivePracticeLoopDuration
+        guard TrackPracticeLoop.isValidRange(start: loop.startSeconds, end: loop.endSeconds, trackDuration: dur)
+                || (dur == nil && loop.isValid(trackDuration: nil)) else {
+            return
+        }
+        abLoopStartSeconds = loop.startSeconds
+        abLoopEndSeconds = loop.endSeconds
+        seek(to: loop.startSeconds)
+        MobileHaptics.selectionConfirmed()
+    }
+
+    public func refreshPracticeLoopsForCurrentTrack() async {
+        guard let track = currentTrack, let database else {
+            currentTrackPracticeLoops = []
+            return
+        }
+        let fetched = (try? await database.fetchPracticeLoops(
+            forTrackID: track.id,
+            trackPath: track.filePath,
+            cueSheetPath: track.cueSheetPath,
+            cueTrackNumber: track.cueTrackNumber
+        )) ?? []
+        if currentTrack?.id == track.id {
+            currentTrackPracticeLoops = fetched
+        }
+    }
+
+    public func nextDefaultPracticeLoopName() -> String {
+        let existingLower = Set(currentTrackPracticeLoops.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var index = max(1, currentTrackPracticeLoops.count + 1)
+        var candidate = TrackPracticeLoop.defaultName(existingCount: index - 1)
+        while existingLower.contains(candidate.lowercased()) {
+            index += 1
+            candidate = TrackPracticeLoop.defaultName(existingCount: index - 1)
+        }
+        return candidate
+    }
+
+    @discardableResult
+    public func saveCurrentPracticeLoop(name: String? = nil) async -> TrackPracticeLoop? {
+        guard let track = currentTrack,
+              let start = abLoopStartSeconds,
+              let end = abLoopEndSeconds,
+              TrackPracticeLoop.isValidRange(start: start, end: end, trackDuration: effectivePracticeLoopDuration) else {
+            return nil
+        }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedName = trimmed.isEmpty ? nextDefaultPracticeLoopName() : trimmed
+        let now = Date()
+        let loop = TrackPracticeLoop(
+            trackID: track.id,
+            trackPath: track.filePath,
+            cueSheetPath: track.cueSheetPath,
+            cueTrackNumber: track.cueTrackNumber,
+            name: resolvedName,
+            startSeconds: start,
+            endSeconds: end,
+            createdAt: now,
+            updatedAt: now
+        )
+        if let database {
+            try? await database.upsertPracticeLoop(loop)
+            await refreshPracticeLoopsForCurrentTrack()
+        } else {
+            currentTrackPracticeLoops.append(loop)
+            currentTrackPracticeLoops.sort {
+                if $0.startSeconds != $1.startSeconds { return $0.startSeconds < $1.startSeconds }
+                return $0.createdAt < $1.createdAt
+            }
+        }
+        MobileHaptics.selectionConfirmed()
+        return loop
+    }
+
+    @discardableResult
+    public func renamePracticeLoop(id: UUID, name: String) async -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        var updated = currentTrackPracticeLoops[index]
+        updated.name = trimmed
+        updated.updatedAt = Date()
+        if let database {
+            try? await database.upsertPracticeLoop(updated)
+            await refreshPracticeLoopsForCurrentTrack()
+        } else {
+            currentTrackPracticeLoops[index] = updated
+        }
+        return true
+    }
+
+    public func deletePracticeLoop(id: UUID) async {
+        if let database {
+            try? await database.deletePracticeLoop(id: id)
+            await refreshPracticeLoopsForCurrentTrack()
+        } else {
+            currentTrackPracticeLoops.removeAll { $0.id == id }
+        }
+    }
+
     public func refreshBookmarksForCurrentTrack() async {
         guard let track = currentTrack, let database else {
             currentTrackBookmarks = []
@@ -1962,6 +2172,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         resetPlaySession(for: track)
         Task { @MainActor [weak self] in
             await self?.refreshBookmarksForCurrentTrack()
+            await self?.refreshPracticeLoopsForCurrentTrack()
         }
 
         if !resolution.existsOnDisk {
@@ -2211,6 +2422,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         loadArtworkAndLyricsAsync(for: newTrack)
         Task { @MainActor [weak self] in
             await self?.refreshBookmarksForCurrentTrack()
+            await self?.refreshPracticeLoopsForCurrentTrack()
         }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)

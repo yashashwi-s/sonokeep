@@ -1160,6 +1160,7 @@ extension AppState {
             self.scrobbleQueue = destScrobble
             self.allBookmarks = destBookmarks
             self.currentTrackBookmarks = []
+            self.currentTrackPracticeLoops = []
 
             let updatedEntry = LibraryCatalogEntry(
                 id: entry.id,

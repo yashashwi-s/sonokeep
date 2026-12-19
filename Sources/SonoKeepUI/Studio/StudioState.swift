@@ -56,6 +56,7 @@ struct StudioDraft: Equatable {
     var density: SKRowDensity
     var columns: [TableColumnConfig]?
     var name: String?
+    var previewLabel: String? = nil
     var theater = false
     var activeProfileID: UUID? = nil
     var preservesActiveProfile = false
@@ -70,8 +71,10 @@ struct StudioDraft: Equatable {
         for feature in patch.paidFeaturesInPreview(for: .macOS) {
             appendUnique(feature.displayName)
         }
+        if let frame = syncedArtworkFrame, frame.isStudioPass {
+            appendUnique(StudioPassFeature.artworkFrame.displayName)
+        }
         if theater { appendUnique("Theater Mode") }
-        if patch.appearance?.artworkMatching == .subtleChromeWash { appendUnique("Artwork matching") }
         if patch.appearance?.accentScope == .fullAtmosphere { appendUnique("Full Atmosphere scope") }
         if let starter = patch.activeStarterID, starter.isStudioPass { appendUnique(starter.displayName) }
         return result
@@ -81,6 +84,12 @@ struct StudioDraft: Equatable {
 extension AppState {
     var studioAppearance: StudioAppearancePreferences {
         studioPreviewPatch?.appearance ?? preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+    }
+
+    public var studioArtworkFrame: StudioArtworkFrameStyle {
+        if let frame = studioDraft?.syncedArtworkFrame { return frame }
+        let stored = preferences.syncedStudioArtworkFrame
+        return (hasStudioPassEntitlement || !stored.isStudioPass) ? stored : .clean
     }
 
     var studioWorkspace: StudioWorkspaceExtensions {
@@ -754,13 +763,43 @@ extension AppState {
         applyLayout(savedLayouts[idx])
     }
 
-    func editLook(_ change: (inout StudioAppearancePreferences) -> Void) {
+    func editLook(previewLabel: String? = nil, _ change: (inout StudioAppearancePreferences) -> Void) {
         var next = studioAppearance
         change(&next)
         if !next.skin.isStudioPass { next.lastFreeSkin = next.skin }
         if !next.accentSource.isStudioPass { next.lastFreeAccent = next.accentSource }
         var draft = currentDraft
         draft.patch.appearance = next
+        if let previewLabel {
+            draft.previewLabel = previewLabel
+        }
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
+        editStudio(draft)
+    }
+
+    public func editArtworkFrame(_ frame: StudioArtworkFrameStyle) {
+        var draft = currentDraft
+        draft.syncedArtworkFrame = frame
+        if frame.isStudioPass {
+            draft.previewLabel = frame.displayName
+        }
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
+        editStudio(draft)
+    }
+
+    /// Applies one of the 4 curated Living Lookbook collections to cosmetic appearance and artwork frame only,
+    /// leaving every functional workspace, sidebar, filter, text size, and density setting untouched.
+    public func applyCollection(_ id: StudioCollectionID) {
+        let recipe = StudioCollectionRecipe.recipe(for: id)
+        var next = recipe.appliedAppearance(to: studioAppearance)
+        if !next.skin.isStudioPass { next.lastFreeSkin = next.skin }
+        if !next.accentSource.isStudioPass { next.lastFreeAccent = next.accentSource }
+        var draft = currentDraft
+        draft.patch.appearance = next
+        draft.syncedArtworkFrame = recipe.artworkFrame
+        draft.previewLabel = recipe.displayName
         draft.preservesActiveProfile = false
         draft.activeProfileID = nil
         editStudio(draft)
@@ -808,6 +847,7 @@ extension AppState {
         var draft = currentDraft
         draft.patch = .init(appearance: a, workspace: setup.workspace, listening: setup.listening, activeStarterID: setup)
         draft.name = setup.displayName
+        draft.previewLabel = setup.displayName
         draft.filters = [.musicBeePowerDesk, .classicalArchive].contains(setup)
         draft.sidebar = setup != .minimalHiFiDeck
         draft.preservesActiveProfile = false
@@ -947,6 +987,9 @@ extension AppState {
             if a.skin != baseApp.skin { items.append("\(a.skin.displayName) theme") }
             if a.scheme != baseApp.scheme { items.append("\(a.scheme.displayName) brightness") }
             if a.accentSource != baseApp.accentSource { items.append("\(a.accentSource.displayName) accent") }
+            if a.artworkMatching != baseApp.artworkMatching, !a.artworkMatching.isStudioPassOnMac {
+                items.append("Atmosphere: \(a.artworkMatching.displayName)")
+            }
             if a.coverCornerOverride != baseApp.coverCornerOverride, let corners = a.coverCornerOverride {
                 items.append("\(corners.displayName) cover corners")
             }
@@ -1053,7 +1096,14 @@ extension AppState {
             } else {
                 let existing = preferences.effectiveStudioAppearance
                 let baseFree = existing.resolvedForEntitlement(hasStudioPass: false)
-                persistedToSave = existing.mergingFreeChanges(from: a.resolvedForEntitlement(hasStudioPass: false), baselineFree: baseFree)
+                let editedFree = a.resolvedForEntitlement(hasStudioPass: false)
+                var merged = existing.mergingFreeChanges(from: editedFree, baselineFree: baseFree)
+                if editedFree.artworkMatching != baseFree.artworkMatching,
+                   !editedFree.artworkMatching.isStudioPassOnMac,
+                   merged.artworkMatching != .fullAtmosphere {
+                    merged.artworkMatching = editedFree.artworkMatching
+                }
+                persistedToSave = merged
             }
             preferences.studioAppearance = persistedToSave
             preferences.studioAppearanceUpdatedAt = Date()
@@ -1067,16 +1117,21 @@ extension AppState {
             } else if persistedToSave != beforeAppearance {
                 preferences.activeSyncedStudioProfileID = nil
             }
-            if let frame = draft.syncedArtworkFrame, hasStudioPassEntitlement || !frame.isStudioPass {
-                preferences.syncedStudioArtworkFrame = frame
-            }
-            if let widgetSkin = draft.syncedWidgetSkin, hasStudioPassEntitlement || !widgetSkin.isStudioPass {
-                preferences.syncedStudioWidgetSkin = widgetSkin
-            }
             let effective = persistedToSave.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
             preferences.themePreset = effective.skin.legacyFreeTheme
             if case .preset(let preset) = effective.accentSource { preferences.accentColor = preset.legacyFreeAccent }
             else { preferences.accentColor = .system }
+        }
+        if let frame = draft.syncedArtworkFrame, hasStudioPassEntitlement || !frame.isStudioPass {
+            let previousFrame = preferences.syncedStudioArtworkFrame
+            preferences.syncedStudioArtworkFrame = frame
+            if !draft.preservesActiveProfile && frame != previousFrame {
+                preferences.activeSyncedStudioProfileID = nil
+            }
+            preferences.studioAppearanceUpdatedAt = Date()
+        }
+        if let widgetSkin = draft.syncedWidgetSkin, hasStudioPassEntitlement || !widgetSkin.isStudioPass {
+            preferences.syncedStudioWidgetSkin = widgetSkin
         }
         if let listening = draft.patch.listening {
             if hasStudioPassEntitlement {
@@ -1321,13 +1376,40 @@ extension AppState {
             workspace.seekbarStyle = seekbar
             draft.patch.workspace = workspace
         }
-        draft.syncedArtworkFrame = profile.artworkFrame
+        let effectiveFrame = profile.macOverride?.artworkFrame ?? profile.artworkFrame
+        draft.syncedArtworkFrame = effectiveFrame
         draft.syncedWidgetSkin = profile.widgetSkin
+        draft.previewLabel = profile.name
         draft.preservesActiveProfile = true
         draft.activeProfileID = profile.id
 
-        let needsPreview = !hasStudioPassEntitlement && !draft.additions.isEmpty
+        let needsPreview = !hasStudioPassEntitlement
+            && (!profile.paidFeatures(for: .macOS).isEmpty || !draft.additions.isEmpty)
         editStudio(draft, preview: needsPreview)
+    }
+
+    /// Creates a 100% free duplicate of a saved cross-device Studio Profile without activating paid cosmetics.
+    /// Preserves the original profile and active selection; inserts duplicate at index 0.
+    @discardableResult
+    public func duplicateSyncedStudioProfile(
+        id: UUID,
+        originDeviceID: String = "mac"
+    ) -> StudioProfileDocument? {
+        guard let source = preferences.syncedStudioProfiles.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let now = Date()
+        let existingNames = preferences.syncedStudioProfiles.map(\.name)
+        let copy = source.duplicated(
+            existingNames: existingNames,
+            originDeviceID: originDeviceID,
+            now: now
+        )
+        preferences.deletedSyncedStudioProfileTombstones.removeValue(forKey: copy.id)
+        preferences.syncedStudioProfiles.insert(copy, at: 0)
+        preferences.studioAppearanceUpdatedAt = now
+        saveStudioPreferences()
+        return copy
     }
 
     /// Renames a saved cross-device Studio Profile and bumps its LWW timestamp for Wi-Fi sync.

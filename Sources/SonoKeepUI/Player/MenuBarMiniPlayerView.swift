@@ -38,12 +38,20 @@ public struct MenuBarMiniPlayerView: View {
         VStack(alignment: .leading, spacing: 10) {
             // Artwork + Track Info + Signal Status
             HStack(alignment: .top, spacing: 10) {
-                CachedArtworkView(
-                    hash: appState.currentTrack?.artworkHash,
-                    fallbackPath: appState.currentTrack?.filePath,
+                StudioFramedArtwork(
+                    style: appState.studioArtworkFrame,
                     size: 48,
-                    cornerRadius: SKTokens.artworkRadius
-                )
+                    cleanCornerRadius: palette.coverRadius,
+                    artworkPrimaryColor: appState.activeArtworkSeed?.primary
+                ) {
+                    CachedArtworkView(
+                        hash: appState.currentTrack?.artworkHash,
+                        fallbackPath: appState.currentTrack?.filePath,
+                        size: 48,
+                        cornerRadius: palette.coverRadius,
+                        isRawFrameContent: true
+                    )
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     if let track = appState.currentTrack {
@@ -370,7 +378,20 @@ struct FloatingPlayerView: View {
         }
     }
     private func cover(_ size: CGFloat) -> some View {
-        CachedArtworkView(hash: track?.artworkHash, fallbackPath: track?.filePath, size: size, cornerRadius: p.coverRadius)
+        StudioFramedArtwork(
+            style: state.studioArtworkFrame,
+            size: size,
+            cleanCornerRadius: p.coverRadius,
+            artworkPrimaryColor: state.activeArtworkSeed?.primary
+        ) {
+            CachedArtworkView(
+                hash: track?.artworkHash,
+                fallbackPath: track?.filePath,
+                size: size,
+                cornerRadius: p.coverRadius,
+                isRawFrameContent: true
+            )
+        }
     }
     private var pin: some View {
         Button("Always on Top", systemImage: mode.miniPlayerAlwaysOnTop ? "pin.fill" : "pin") { state.togglePin() }
