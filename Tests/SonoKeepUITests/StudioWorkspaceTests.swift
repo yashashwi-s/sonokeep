@@ -1438,6 +1438,41 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertEqual(persisted2.lastFMAPIKey, "must-not-lose-api", "Failed Keychain migration must NOT wipe the only copy in SQLite")
         XCTAssertTrue(persisted2.listenBrainzToken.isEmpty, "Successfully migrated token must be scrubbed from SQLite")
         XCTAssertEqual(mockKC2[AppState.CredentialKey.listenBrainzToken], "migrates-ok-lb")
+
+        // Round 3 Regression A: Newly entered credential whose Keychain save fails MUST NOT be written in plaintext to SQLite
+        state2.credentialStore = .init(
+            load: { mockKC2[$0] },
+            save: { _, _ in throw MockKCError() },
+            delete: { mockKC2.removeValue(forKey: $0) }
+        )
+        state2.preferences.lastFMSessionKey = "brand-new-secret-must-not-hit-sqlite"
+        state2.preferences.lastFMAPIKey = "rotated-new-api-must-not-hit-sqlite"
+        state2.savePreferences()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        let afterNewSaveFailure = try await state2.database.fetchPreferences()
+        XCTAssertTrue(afterNewSaveFailure.lastFMSessionKey.isEmpty, "Failed Keychain save for new credential must NEVER persist plaintext to SQLite")
+        XCTAssertEqual(afterNewSaveFailure.lastFMAPIKey, "must-not-lose-api", "Only the original legacy SQLite value may remain preserved, never a newly edited value")
+
+        // Round 3 Regression B: Switching from a library with failed legacy migration clears unmigrated state so post-switch saves on destination DB stay scrubbed
+        let destAfterFailDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-dest-after-fail-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: destAfterFailDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destAfterFailDir) }
+        let destAfterFailSeed = try LibraryDatabase(url: destAfterFailDir.appendingPathComponent("library.sqlite"))
+        await destAfterFailSeed.close()
+
+        let switchAfterFail = await state2.switchLibrary(
+            to: LibraryCatalogEntry(name: "Clean Dest", directoryPath: destAfterFailDir.path),
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        XCTAssertTrue(switchAfterFail.succeeded, switchAfterFail.errorMessage ?? "switch after failed migration failed")
+        XCTAssertTrue(state2.unmigratedLegacyCredentials.isEmpty, "Switching libraries must clear unmigrated legacy credential state")
+        state2.savePreferences()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        let destPostSave = try await state2.database.fetchPreferences()
+        XCTAssertTrue(destPostSave.lastFMAPIKey.isEmpty, "Post-switch save on destination library must NEVER reintroduce plaintext secrets")
+        XCTAssertTrue(destPostSave.lastFMSessionKey.isEmpty)
+        XCTAssertTrue(destPostSave.listenBrainzToken.isEmpty)
         await state2.database.close()
 
         // 3. Switching from an in-memory library with credentials to an on-disk library never writes plaintext secrets to disk

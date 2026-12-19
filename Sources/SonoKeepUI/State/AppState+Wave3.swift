@@ -1116,6 +1116,7 @@ extension AppState {
             self.albumNotesStore = newNotesStore
             self.safeTagWriter = SafeTagWriter(snapshotDirectory: newSnapshotsDir, backupRawFiles: false)
             self.isUsingInMemoryDatabase = false
+            self.unmigratedLegacyCredentials.removeAll()
             self.databaseOpenError = nil
 
             // Reset ephemeral view & selection state cleanly

@@ -141,7 +141,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal var credentialStore: CredentialStoreBridge = .keychain
-    internal var unmigratedCredentialKeys: Set<String> = []
+    /// Legacy credentials that already existed in the current library's SQLite DB and failed Keychain migration.
+    /// Scoped strictly to their originating library so failed new saves or switched libraries never write plaintext.
+    internal var unmigratedLegacyCredentials: [String: String] = [:]
 
     internal final class ActiveDatabaseBox: @unchecked Sendable {
         private let lock = NSLock()
@@ -2279,7 +2281,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     (CredentialKey.listenBrainzToken, \.listenBrainzToken),
                     (CredentialKey.discogsPersonalToken, \.discogsPersonalToken)
                 ]
-                var failedKeys: Set<String> = []
+                var failedLegacy: [String: String] = [:]
                 var hasScrubbablePlaintext = false
                 for (key, keyPath) in secretSpecs {
                     let sqliteValue = loadedPrefs[keyPath: keyPath]
@@ -2293,11 +2295,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             try credentialStore.save(key, sqliteValue)
                             hasScrubbablePlaintext = true
                         } catch {
-                            failedKeys.insert(key)
+                            failedLegacy[key] = sqliteValue
                         }
                     }
                 }
-                self.unmigratedCredentialKeys = failedKeys
+                self.unmigratedLegacyCredentials = failedLegacy
                 if hasScrubbablePlaintext {
                     shouldPersistPreferences = true
                 }
@@ -7329,11 +7331,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let forceAll = (scrubSecrets == true)
         if forceAll || (scrubSecrets ?? !isUsingInMemoryDatabase) {
-            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMAPIKey) { diskPrefs.lastFMAPIKey = "" }
-            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMAPISecret) { diskPrefs.lastFMAPISecret = "" }
-            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMSessionKey) { diskPrefs.lastFMSessionKey = "" }
-            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.listenBrainzToken) { diskPrefs.listenBrainzToken = "" }
-            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.discogsPersonalToken) { diskPrefs.discogsPersonalToken = "" }
+            diskPrefs.lastFMAPIKey = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMAPIKey] ?? "")
+            diskPrefs.lastFMAPISecret = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMAPISecret] ?? "")
+            diskPrefs.lastFMSessionKey = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMSessionKey] ?? "")
+            diskPrefs.listenBrainzToken = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.listenBrainzToken] ?? "")
+            diskPrefs.discogsPersonalToken = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.discogsPersonalToken] ?? "")
         }
         return diskPrefs
     }
@@ -7465,13 +7467,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
                     credentialStore.delete(key)
-                    unmigratedCredentialKeys.remove(key)
+                    unmigratedLegacyCredentials.removeValue(forKey: key)
                 } else {
                     do {
                         try credentialStore.save(key, trimmed)
-                        unmigratedCredentialKeys.remove(key)
+                        unmigratedLegacyCredentials.removeValue(forKey: key)
                     } catch {
-                        unmigratedCredentialKeys.insert(key)
+                        // Never promote a newly entered credential into SQLite plaintext on Keychain failure;
+                        // only pre-existing legacy SQLite values from bootstrap stay preserved in their own DB.
                     }
                 }
             }
