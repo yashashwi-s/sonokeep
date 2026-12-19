@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepCore
 
 /// Off-render-thread, sample-clocked VU and sample peak. A sine with RMS amplitude
 /// 10^(-18/20) relative to a unit sample has mean absolute amplitude RMS * 2√2/π.
@@ -70,15 +71,83 @@ public struct AudioMeterDetector: Sendable {
         }
     }
 
+    /// Most goniometer points published per analysis block.
+    public static let goniometerCapacity = 64
+    /// Integration time of the stereo moments behind correlation and balance.
+    public static let stereoIntegrationSeconds = 0.2
+    /// Mean-square level per channel (-70 dBFS RMS) below which correlation and balance read 0.
+    static let stereoSilenceEnergy = 1e-7
+
+    /// Exponentially weighted second moments E[L²], E[R²], E[LR], updated per sample.
+    private struct StereoField: Sendable {
+        var ll = 0.0
+        var rr = 0.0
+        var lr = 0.0
+
+        @inline(__always)
+        mutating func consume(_ l: Float, _ r: Float, _ weight: Double) {
+            let x = l.isFinite ? Double(l) : 0
+            let y = r.isFinite ? Double(r) : 0
+            ll += weight * (x * x - ll)
+            rr += weight * (y * y - rr)
+            lr += weight * (x * y - lr)
+        }
+
+        var isSilent: Bool { ll < stereoSilenceEnergy || rr < stereoSilenceEnergy }
+
+        /// Pearson correlation of the zero-mean channels, `-1...1`; 0 when either channel is silent.
+        var correlation: Float {
+            guard !isSilent else { return 0 }
+            let value = lr / (ll * rr).squareRoot()
+            return value.isFinite ? Float(min(1, max(-1, value))) : 0
+        }
+
+        /// `(R_rms - L_rms) / (R_rms + L_rms)`, `-1` hard left, `+1` hard right; 0 when both are silent.
+        var balance: Float {
+            guard ll >= stereoSilenceEnergy || rr >= stereoSilenceEnergy else { return 0 }
+            let l = ll.squareRoot(), r = rr.squareRoot()
+            return Float(min(1, max(-1, (r - l) / (r + l))))
+        }
+    }
+
     public private(set) var sampleRate: Double
     private var coefficients: Coefficients
     private var left = Channel()
     private var right = Channel()
+    private var stereo = StereoField()
+    private var stereoWeight: Double
+    /// Latest block's 45°-rotated mid/side points, evenly spread over the block. Capacity is reserved once.
+    public private(set) var goniometerPoints: [StereoVectorPoint]
 
     public init(sampleRate: Double = 44_100) {
         let rate = sampleRate.isFinite && sampleRate >= 1 && sampleRate <= 100_000_000 ? sampleRate : 44_100
         self.sampleRate = rate
         coefficients = Coefficients(rate: rate)
+        stereoWeight = 1 - exp(-1 / (Self.stereoIntegrationSeconds * rate))
+        goniometerPoints = []
+        goniometerPoints.reserveCapacity(Self.goniometerCapacity)
+    }
+
+    /// Smoothed Pearson phase correlation, `-1...1`. `+1` mono, `-1` polarity-inverted, about 0 for quadrature, 0 on silence.
+    public var phaseCorrelation: Float { stereo.correlation }
+
+    /// Normalised RMS balance, `-1...1`. Negative leans left. 0 on silence.
+    public var stereoBalance: Float { stereo.balance }
+
+    /// Decays the stereo field while no PCM arrives (paused or starved), so the scope and correlation settle to rest.
+    public mutating func relaxStereoField(by factor: Double = 0.5) {
+        let k = factor.isFinite ? min(1, max(0, factor)) : 0
+        stereo.ll *= k
+        stereo.rr *= k
+        stereo.lr *= k
+        let f = Float(k)
+        for i in goniometerPoints.indices {
+            goniometerPoints[i].x *= f
+            goniometerPoints[i].y *= f
+        }
+        if stereo.ll < Self.stereoSilenceEnergy && stereo.rr < Self.stereoSilenceEnergy {
+            goniometerPoints.removeAll(keepingCapacity: true)
+        }
     }
 
     public mutating func resetPeaks() {
@@ -105,10 +174,21 @@ public struct AudioMeterDetector: Sendable {
         if self.sampleRate != sampleRate { self = Self(sampleRate: sampleRate) }
         left.peak = 0
         right.peak = 0
+        guard frameCount > 0 else { return }
+        let pointCount = min(Self.goniometerCapacity, frameCount)
+        var captured = 0
+        var nextCapture = 0
+        goniometerPoints.removeAll(keepingCapacity: true)
         for index in 0..<frameCount {
             let (l, r) = sample(index)
             left.consume(l, coefficients)
             right.consume(r, coefficients)
+            stereo.consume(l, r, stereoWeight)
+            if index == nextCapture && captured < pointCount {
+                goniometerPoints.append(StereoVectorPoint(left: l, right: r))
+                captured += 1
+                nextCapture = captured * frameCount / pointCount
+            }
         }
     }
 
@@ -121,5 +201,8 @@ public struct AudioMeterDetector: Sendable {
         frame.rightHeldSamplePeakDB = Channel.db(right.held)
         frame.leftOverload = left.overload
         frame.rightOverload = right.overload
+        frame.phaseCorrelation = stereo.correlation
+        frame.stereoBalance = stereo.balance
+        frame.goniometerPoints = goniometerPoints
     }
 }

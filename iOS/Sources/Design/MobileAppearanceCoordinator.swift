@@ -31,6 +31,7 @@ struct MobileStudioSettings: Codable, Equatable {
     var shelf = StudioHomeShelfStyle.standard
     var smart = SmartShelfVisibility.automatic
     var meters = false
+    var spectrogramPalette = LiveSpectrogramPalette.analyticalMonochrome
     var metadataTemplate = StudioTransportMetadataTemplate.default
     var showAlphabetIndex = true
     var iPadThumbnailFacets = false
@@ -40,7 +41,7 @@ struct MobileStudioSettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case look, listening, playerSkin, lastFreePlayerSkin, artworkFrame, widgetSkin, lastFreeWidgetSkin, oledPureBlackAccessibility
         case savedProfiles, deletedProfileTombstones, activeProfileID
-        case timeline, lastFreeTimeline, badges, shelf, smart, meters
+        case timeline, lastFreeTimeline, badges, shelf, smart, meters, spectrogramPalette
         case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize, updatedAt
     }
 
@@ -62,6 +63,7 @@ struct MobileStudioSettings: Codable, Equatable {
         shelf: StudioHomeShelfStyle = .standard,
         smart: SmartShelfVisibility = .automatic,
         meters: Bool = false,
+        spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome,
         metadataTemplate: StudioTransportMetadataTemplate = .default,
         showAlphabetIndex: Bool = true,
         iPadThumbnailFacets: Bool = false,
@@ -86,6 +88,7 @@ struct MobileStudioSettings: Codable, Equatable {
         self.shelf = shelf
         self.smart = smart
         self.meters = meters
+        self.spectrogramPalette = spectrogramPalette
         self.metadataTemplate = metadataTemplate
         self.showAlphabetIndex = showAlphabetIndex
         self.iPadThumbnailFacets = iPadThumbnailFacets
@@ -123,6 +126,7 @@ struct MobileStudioSettings: Codable, Equatable {
         self.shelf = try c.decodeIfPresent(StudioHomeShelfStyle.self, forKey: .shelf) ?? .standard
         self.smart = try c.decodeIfPresent(SmartShelfVisibility.self, forKey: .smart) ?? .automatic
         self.meters = try c.decodeIfPresent(Bool.self, forKey: .meters) ?? false
+        self.spectrogramPalette = try c.decodeIfPresent(LiveSpectrogramPalette.self, forKey: .spectrogramPalette) ?? .analyticalMonochrome
         self.metadataTemplate = try c.decodeIfPresent(StudioTransportMetadataTemplate.self, forKey: .metadataTemplate) ?? .default
         self.showAlphabetIndex = try c.decodeIfPresent(Bool.self, forKey: .showAlphabetIndex) ?? true
         self.iPadThumbnailFacets = try c.decodeIfPresent(Bool.self, forKey: .iPadThumbnailFacets) ?? false
@@ -159,6 +163,7 @@ struct MobileStudioSettings: Codable, Equatable {
             copy.timeline = lastFreeTimeline.isStudioPass ? .classicBar : lastFreeTimeline
         }
         if shelf.isStudioPass { copy.shelf = .standard }
+        if spectrogramPalette.isStudioPass { copy.spectrogramPalette = .analyticalMonochrome }
         return copy
     }
 
@@ -204,6 +209,9 @@ struct MobileStudioSettings: Codable, Equatable {
         if listening.mobileStage.isStudioPass && !features.contains(.mobilePlayerStage) {
             features.append(.mobilePlayerStage)
         }
+        if spectrogramPalette.isStudioPass && !features.contains(.meterFace) {
+            features.append(.meterFace)
+        }
         return features
     }
 
@@ -225,6 +233,7 @@ extension StudioStageStyle: MobileListeningChoice {}
 extension StudioMeterFace: MobileListeningChoice {}
 extension StudioLinerTreatment: MobileListeningChoice {}
 extension StudioLyricsTreatment: MobileListeningChoice {}
+extension LiveSpectrogramPalette: MobileListeningChoice {}
 
 /// Each scene owns a draft. Only committed preferences reach storage.
 @Observable final class MobileAppearanceCoordinator {
@@ -287,6 +296,13 @@ extension StudioLyricsTreatment: MobileListeningChoice {}
         Binding(get: { self.value.look[keyPath: key] }, set: { choice in
             self.edit({ $0.look[keyPath: key] = choice },
                       label: NSLocalizedString(choice.displayName, comment: "Listening Room appearance"))
+        })
+    }
+
+    func spectrogramPaletteChoice() -> Binding<LiveSpectrogramPalette> {
+        Binding(get: { self.value.spectrogramPalette }, set: { choice in
+            self.edit({ $0.spectrogramPalette = choice },
+                      label: NSLocalizedString(choice.displayName, comment: "Spectrogram palette"))
         })
     }
 
@@ -397,6 +413,9 @@ extension StudioLyricsTreatment: MobileListeningChoice {}
             merged.iPadThumbnailSize = editedFree.iPadThumbnailSize
             merged.badges = editedFree.badges
             merged.meters = editedFree.meters
+            if !saved.spectrogramPalette.isStudioPass {
+                merged.spectrogramPalette = editedFree.spectrogramPalette
+            }
             merged.metadataTemplate = editedFree.metadataTemplate
             merged.smart = editedFree.smart
             merged.showAlphabetIndex = editedFree.showAlphabetIndex

@@ -31,6 +31,8 @@ struct ReferenceMeterFaces: View {
         case .precisionIvory: Color(red: 0.11, green: 0.12, blue: 0.105)
         case .anodizedSilver: Color(red: 0.10, green: 0.115, blue: 0.13)
         case .blackLaboratory: Color(red: 0.955, green: 0.94, blue: 0.90)
+        case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
+        case .phosphorScope: Color(red: 0.72, green: 0.96, blue: 0.82)
         }
     }
 
@@ -40,6 +42,8 @@ struct ReferenceMeterFaces: View {
         case .precisionIvory: Color(red: 0.85, green: 0.815, blue: 0.74)
         case .anodizedSilver: Color(red: 0.75, green: 0.775, blue: 0.795)
         case .blackLaboratory: Color(red: 0.16, green: 0.175, blue: 0.19)
+        case .sapphireGlass: Color(red: 0.075, green: 0.145, blue: 0.26)
+        case .phosphorScope: Color(red: 0.09, green: 0.19, blue: 0.155)
         }
     }
 
@@ -49,6 +53,8 @@ struct ReferenceMeterFaces: View {
         case .precisionIvory: Color(red: 0.15, green: 0.36, blue: 0.29)
         case .anodizedSilver: Color(red: 0.14, green: 0.31, blue: 0.42)
         case .blackLaboratory: Color(red: 0.57, green: 0.73, blue: 0.67)
+        case .sapphireGlass: Color(red: 0.31, green: 0.72, blue: 1.0)
+        case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
         }
     }
 
@@ -57,6 +63,8 @@ struct ReferenceMeterFaces: View {
         case .standard: palette.criticalTextColor
         case .precisionIvory, .anodizedSilver: Color(red: 0.57, green: 0.145, blue: 0.09)
         case .blackLaboratory: Color(red: 1.0, green: 0.54, blue: 0.41)
+        case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.32)
+        case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
         }
     }
 
@@ -66,6 +74,8 @@ struct ReferenceMeterFaces: View {
         case .precisionIvory: Color(red: 0.96, green: 0.935, blue: 0.875)
         case .anodizedSilver: Color(red: 0.885, green: 0.90, blue: 0.91)
         case .blackLaboratory: Color(red: 0.08, green: 0.09, blue: 0.10)
+        case .sapphireGlass: Color(red: 0.035, green: 0.043, blue: 0.055)
+        case .phosphorScope: Color(red: 0.039, green: 0.059, blue: 0.051)
         }
     }
 
@@ -207,13 +217,49 @@ private struct VUDial: View {
         case .precisionIvory: Color(red: 0.975, green: 0.946, blue: 0.87)
         case .blackLaboratory: Color(white: 0.085)
         case .anodizedSilver: Color(red: 0.835, green: 0.85, blue: 0.86)
+        case .sapphireGlass: Color(red: 0.039, green: 0.141, blue: 0.329)
+        case .phosphorScope: Color(red: 0.035, green: 0.075, blue: 0.063)
         case .standard: .white
         }
     }
-    private var ink: Color { face == .blackLaboratory ? Color(white: 0.96) : Color(white: 0.09) }
-    private var red: Color {
-        face == .blackLaboratory ? Color(red: 1, green: 0.58, blue: 0.46) : Color(red: 0.51, green: 0.10, blue: 0.04)
+
+    private var ink: Color {
+        switch face {
+        case .blackLaboratory: Color(white: 0.96)
+        case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
+        case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
+        case .precisionIvory, .anodizedSilver, .standard: Color(white: 0.09)
+        }
     }
+
+    private var numeralInk: Color {
+        switch face {
+        case .sapphireGlass: Color(red: 0.34, green: 0.93, blue: 0.62)
+        case .phosphorScope: Color(red: 0.46, green: 0.95, blue: 0.70)
+        default: ink
+        }
+    }
+
+    private var red: Color {
+        switch face {
+        case .blackLaboratory: Color(red: 1, green: 0.58, blue: 0.46)
+        case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.30)
+        case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
+        case .precisionIvory, .anodizedSilver, .standard: Color(red: 0.51, green: 0.10, blue: 0.04)
+        }
+    }
+
+    private var needleColor: Color {
+        switch face {
+        case .sapphireGlass:
+            level >= 0 ? Color(red: 1.0, green: 0.46, blue: 0.30) : Color(red: 0.95, green: 0.99, blue: 1.0)
+        case .phosphorScope:
+            level >= 0 ? Color(red: 1.0, green: 0.74, blue: 0.28) : Color(red: 0.42, green: 0.95, blue: 0.68)
+        default:
+            ink
+        }
+    }
+
     private let pivot = CGPoint(x: 120, y: 135)
 
     private func point(_ value: Float, radius: Double) -> CGPoint {
@@ -233,13 +279,64 @@ private struct VUDial: View {
             let scale = max(0.01, size.width / 240)
             let pixel = 1 / (scale * displayScale)
             context.scaleBy(x: scale, y: scale)
-            let faceRect = Path(roundedRect: CGRect(x: 0, y: 0, width: 240, height: 156), cornerRadius: 4)
-            context.fill(faceRect, with: .color(paper))
-            context.stroke(faceRect, with: .color(ink), lineWidth: pixel)
+            let bounds = CGRect(x: 0, y: 0, width: 240, height: 156)
+            let faceRect = Path(roundedRect: bounds, cornerRadius: 4)
+
+            switch face {
+            case .sapphireGlass:
+                let backlight = Gradient(colors: [
+                    Color(red: 0.075, green: 0.267, blue: 0.549),
+                    Color(red: 0.039, green: 0.141, blue: 0.329),
+                    Color(red: 0.024, green: 0.086, blue: 0.215)
+                ])
+                context.fill(
+                    faceRect,
+                    with: .radialGradient(
+                        backlight,
+                        center: CGPoint(x: 120, y: 124),
+                        startRadius: 8,
+                        endRadius: 156
+                    )
+                )
+                // Crisp black-glass inner bezel and subtle optical edge sheen
+                context.stroke(faceRect, with: .color(Color(red: 0.22, green: 0.47, blue: 0.76).opacity(0.65)), lineWidth: pixel * 1.5)
+                var sheen = Path()
+                sheen.move(to: CGPoint(x: 8, y: 1.5))
+                sheen.addLine(to: CGPoint(x: 232, y: 1.5))
+                context.stroke(sheen, with: .color(Color(red: 0.76, green: 0.92, blue: 1.0).opacity(0.32)), lineWidth: pixel)
+
+            case .phosphorScope:
+                context.fill(faceRect, with: .color(paper))
+                // Etched P31 laboratory graticule grid
+                context.drawLayer { layer in
+                    layer.clip(to: faceRect)
+                    let gridColor = Color(red: 0.090, green: 0.200, blue: 0.165)
+                    for col in 1..<8 {
+                        let x = CGFloat(col) * 30.0
+                        var line = Path()
+                        line.move(to: CGPoint(x: x, y: 0))
+                        line.addLine(to: CGPoint(x: x, y: 156))
+                        layer.stroke(line, with: .color(gridColor), lineWidth: pixel)
+                    }
+                    for row in 1..<5 {
+                        let y = CGFloat(row) * 31.2
+                        var line = Path()
+                        line.move(to: CGPoint(x: 0, y: y))
+                        line.addLine(to: CGPoint(x: 240, y: y))
+                        layer.stroke(line, with: .color(gridColor), lineWidth: pixel)
+                    }
+                }
+                context.stroke(faceRect, with: .color(Color(red: 0.145, green: 0.34, blue: 0.27)), lineWidth: pixel * 1.5)
+
+            default:
+                context.fill(faceRect, with: .color(paper))
+                context.stroke(faceRect, with: .color(ink), lineWidth: pixel)
+            }
+
             let zero = AudioTelemetryFrame.vuDeflectionAngle(vu: 0) - 90
             var arc = Path()
             arc.addArc(center: pivot, radius: 104, startAngle: .degrees(-140), endAngle: .degrees(zero), clockwise: false)
-            context.stroke(arc, with: .color(ink), lineWidth: 1)
+            context.stroke(arc, with: .color(ink), lineWidth: face == .sapphireGlass ? 1.15 : 1)
             var hot = Path()
             hot.addArc(center: pivot, radius: 104, startAngle: .degrees(zero), endAngle: .degrees(-40), clockwise: false)
             context.stroke(hot, with: .color(red), lineWidth: 2.5)
@@ -247,21 +344,38 @@ private struct VUDial: View {
             for value in -20...3 {
                 let isMajor = major.contains(value)
                 guard isMajor || value >= -10 || value.isMultiple(of: 2) else { continue }
-                let color = value >= 0 ? red : ink
+                let tickColor = value >= 0 ? red : ink
+                let textColor = value >= 0 ? red : numeralInk
                 context.stroke(tick(Float(value), from: 104, to: isMajor ? 96 : 100),
-                               with: .color(color), lineWidth: isMajor ? 1.25 : pixel)
+                               with: .color(tickColor), lineWidth: isMajor ? 1.25 : pixel)
                 if isMajor {
                     let label = Text(verbatim: value > 0 ? "+\(value)" : "\(value)")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(color)
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(textColor)
                     context.draw(label, at: point(Float(value), radius: 116))
                 }
             }
             let caption = Text(verbatim: "\(channel)   VU").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundColor(ink)
+                .foregroundColor(face == .sapphireGlass ? numeralInk : ink)
             context.draw(caption, at: CGPoint(x: 120, y: 86))
-            context.stroke(tick(level, from: 0, to: 106), with: .color(ink), lineWidth: 1.25)
-            context.stroke(tick(level, from: -14, to: 0), with: .color(ink), lineWidth: 3)
-            context.fill(Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10)), with: .color(ink))
+
+            if face == .phosphorScope || face == .sapphireGlass {
+                context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor.opacity(0.24)), lineWidth: 3.2)
+            }
+            context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor), lineWidth: 1.35)
+            context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 3)
+
+            let pivotOuter = Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10))
+            if face == .sapphireGlass {
+                context.fill(pivotOuter, with: .color(Color(red: 0.04, green: 0.06, blue: 0.09)))
+                context.stroke(pivotOuter, with: .color(ink.opacity(0.75)), lineWidth: pixel * 1.2)
+                context.fill(Path(ellipseIn: CGRect(x: 118, y: 133, width: 4, height: 4)), with: .color(needleColor))
+            } else if face == .phosphorScope {
+                context.fill(pivotOuter, with: .color(Color(red: 0.06, green: 0.13, blue: 0.10)))
+                context.stroke(pivotOuter, with: .color(ink), lineWidth: pixel * 1.2)
+                context.fill(Path(ellipseIn: CGRect(x: 118, y: 133, width: 4, height: 4)), with: .color(needleColor))
+            } else {
+                context.fill(pivotOuter, with: .color(ink))
+            }
         }
     }
 }

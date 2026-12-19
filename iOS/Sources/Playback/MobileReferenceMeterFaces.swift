@@ -50,27 +50,85 @@ struct MobileTelemetryDisplay<Content: View>: View {
     }
 }
 
+enum MobileReferenceInstrumentTab: String, CaseIterable, Identifiable {
+    case all = "All"
+    case vuAndPeak = "VU & Peak"
+    case goniometer = "Goniometer"
+    case waterfall = "Waterfall"
+
+    var id: String { rawValue }
+}
+
 struct MobileReferenceMeterFaces: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedTab: MobileReferenceInstrumentTab = .all
+    @State private var spectrogramHistory = SpectrogramHistoryBuffer()
 
     var body: some View {
+        let face = studio.value.look.meterFace
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    MobileMeterFacePicker()
-                    MobileMeterPanel(controller: controller, face: studio.value.look.meterFace)
-                    Button {
-                        controller.engine.telemetryTap.distributor.resetPeaks()
-                    } label: {
-                        Label("Reset Peaks", systemImage: "arrow.counterclockwise")
-                            .frame(minHeight: 44).contentShape(Rectangle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        MobileMeterFacePicker()
+                        Text(LocalizedStringKey(face.summary))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Text("0 VU = −18 dBFS RMS · sine wave, unit sample reference")
-                        .font(.footnote)
-                    Text("Sample Peak · 1 s hold · 20 dB/s decay · OVER ≥ −0.1 dBFS")
-                        .font(.footnote)
+
+                    Picker("Instrument", selection: $selectedTab) {
+                        ForEach(MobileReferenceInstrumentTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+
+                    if selectedTab == .all || selectedTab == .vuAndPeak {
+                        MobileMeterPanel(controller: controller, face: face)
+                        Button {
+                            controller.engine.telemetryTap.distributor.resetPeaks()
+                        } label: {
+                            Label("Reset Peaks", systemImage: "arrow.counterclockwise")
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                    }
+
+                    if selectedTab == .all || selectedTab == .goniometer || selectedTab == .waterfall {
+                        MobileTelemetryDisplay(controller: controller) { frame in
+                            VStack(alignment: .leading, spacing: 14) {
+                                if selectedTab == .all || selectedTab == .goniometer {
+                                    MobileStereoGoniometerPanel(frame: frame, face: face, compact: false)
+                                }
+                                if selectedTab == .all || selectedTab == .waterfall {
+                                    waterfallPalettePicker
+                                    MobileWaterfallSpectrogramPanel(
+                                        history: spectrogramHistory,
+                                        palette: studio.value.spectrogramPalette,
+                                        hasStudioPass: studio.owned,
+                                        compact: false
+                                    )
+                                }
+                            }
+                            .onChange(of: frame) { _, next in
+                                if next.isAvailable && controller.isPlaying {
+                                    spectrogramHistory.append(bands: next.spectrum48)
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("0 VU = −18 dBFS RMS · sine wave, unit sample reference")
+                            .font(.footnote)
+                        Text("Sample Peak · 1 s hold · 20 dB/s decay · OVER ≥ −0.1 dBFS")
+                            .font(.footnote)
+                        Text("Goniometer · 45° M/S vectorscope · Pearson phase correlation (−1 to +1)")
+                            .font(.footnote)
+                    }
+                    .foregroundStyle(.secondary)
                 }.frame(maxWidth: 640).padding()
             }
             .navigationTitle("Reference Instruments")
@@ -78,22 +136,108 @@ struct MobileReferenceMeterFaces: View {
             .toolbar { Button("Done") { dismiss() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         }
+        .onChange(of: controller.currentTrack?.id) { _, _ in
+            spectrogramHistory.reset()
+        }
+    }
+
+    private var waterfallPalettePicker: some View {
+        Picker("Spectrogram Palette", selection: studio.spectrogramPaletteChoice()) {
+            ForEach(LiveSpectrogramPalette.allCases) { palette in
+                mobileChoiceLabel(palette.displayName, paid: palette.isStudioPass, owned: studio.owned)
+                    .tag(palette)
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(minHeight: 44, alignment: .leading)
     }
 }
 
 private struct InstrumentInk: Equatable {
     let background: Color
+    let dialFill: Color
+    let dialGradientTop: Color?
+    let dialGradientBottom: Color?
     let primary: Color
+    let tick: Color
+    let numeral: Color
+    let needle: Color
     let danger: Color
+    let border: Color
+
     init(_ face: StudioMeterFace, dark: Bool) {
-        let negative = face == .blackLaboratory || (face == .standard && dark)
-        primary = negative ? .white : .black
-        danger = StudioSRGB(hex: negative ? "#FF8968" : "#912517")?.color ?? .red
         switch face {
-        case .standard: background = dark ? .black : .white
-        case .blackLaboratory: background = StudioSRGB(hex: "#191B1B")?.color ?? .black
-        case .precisionIvory: background = StudioSRGB(hex: "#F5F1E7")?.color ?? .white
-        case .anodizedSilver: background = StudioSRGB(hex: "#D7D7D2")?.color ?? .gray
+        case .standard:
+            background = dark ? .black : .white
+            dialFill = background
+            dialGradientTop = nil
+            dialGradientBottom = nil
+            primary = dark ? .white : .black
+            tick = primary
+            numeral = primary
+            needle = primary
+            danger = StudioSRGB(hex: dark ? "#FF8968" : "#912517")?.color ?? .red
+            border = primary.opacity(0.6)
+
+        case .blackLaboratory:
+            background = StudioSRGB(hex: "#191B1B")?.color ?? .black
+            dialFill = StudioSRGB(hex: "#131515")?.color ?? .black
+            dialGradientTop = nil
+            dialGradientBottom = nil
+            primary = .white
+            tick = .white
+            numeral = .white
+            needle = .white
+            danger = StudioSRGB(hex: "#FF8968")?.color ?? .red
+            border = Color.white.opacity(0.55)
+
+        case .precisionIvory:
+            background = StudioSRGB(hex: "#F5F1E7")?.color ?? .white
+            dialFill = StudioSRGB(hex: "#F7F3E7")?.color ?? .white
+            dialGradientTop = nil
+            dialGradientBottom = nil
+            primary = .black
+            tick = .black
+            numeral = .black
+            needle = .black
+            danger = StudioSRGB(hex: "#912517")?.color ?? .red
+            border = Color.black.opacity(0.55)
+
+        case .anodizedSilver:
+            background = StudioSRGB(hex: "#D7D7D2")?.color ?? .gray
+            dialFill = StudioSRGB(hex: "#DFE0DA")?.color ?? .gray
+            dialGradientTop = nil
+            dialGradientBottom = nil
+            primary = .black
+            tick = .black
+            numeral = .black
+            needle = .black
+            danger = StudioSRGB(hex: "#912517")?.color ?? .red
+            border = Color.black.opacity(0.55)
+
+        case .sapphireGlass:
+            background = StudioSRGB(hex: "#090B0E")?.color ?? .black
+            dialFill = StudioSRGB(hex: "#0C2B63")?.color ?? .blue
+            dialGradientTop = StudioSRGB(hex: "#0A2454")?.color
+            dialGradientBottom = StudioSRGB(hex: "#13448C")?.color
+            primary = StudioSRGB(hex: "#E6F4FF")?.color ?? .white
+            tick = StudioSRGB(hex: "#CBE7FF")?.color ?? .cyan
+            numeral = StudioSRGB(hex: "#4CE89C")?.color ?? .green
+            needle = StudioSRGB(hex: "#E6F4FF")?.color ?? .white
+            danger = StudioSRGB(hex: "#FF7052")?.color ?? .red
+            border = Color(red: 0.56, green: 0.78, blue: 1.0).opacity(0.45)
+
+        case .phosphorScope:
+            background = StudioSRGB(hex: "#0A0F0D")?.color ?? .black
+            dialFill = StudioSRGB(hex: "#070C0A")?.color ?? .black
+            dialGradientTop = nil
+            dialGradientBottom = nil
+            primary = StudioSRGB(hex: "#5CE6A0")?.color ?? .green
+            tick = StudioSRGB(hex: "#5CE6A0")?.color ?? .green
+            numeral = StudioSRGB(hex: "#8CF2BE")?.color ?? .green
+            needle = StudioSRGB(hex: "#9AF5C7")?.color ?? .green
+            danger = StudioSRGB(hex: "#FFB347")?.color ?? .orange
+            border = StudioSRGB(hex: "#17332A")?.color ?? .green.opacity(0.4)
         }
     }
 }
@@ -148,8 +292,8 @@ struct MobileMeterPanel: View {
             }
             .padding(12)
             .foregroundStyle(ink.primary)
-            .background(ink.background)
-            .overlay(Rectangle().strokeBorder(ink.primary.opacity(0.6), lineWidth: 1 / scale))
+            .background(ink.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ink.border, lineWidth: 1 / scale))
         }
     }
 
@@ -202,29 +346,56 @@ private struct VUScale: View, Equatable {
         Canvas { ctx, size in
             let unit = size.width / 240
             ctx.scaleBy(x: unit, y: unit)
+            let faceRect = Path(roundedRect: CGRect(x: 2, y: 2, width: 236, height: 152), cornerRadius: 4)
+            if let top = ink.dialGradientTop, let bottom = ink.dialGradientBottom {
+                ctx.fill(
+                    faceRect,
+                    with: .linearGradient(
+                        Gradient(colors: [top, bottom]),
+                        startPoint: CGPoint(x: 120, y: 2),
+                        endPoint: CGPoint(x: 120, y: 154)
+                    )
+                )
+                ctx.stroke(faceRect, with: .color(ink.border), lineWidth: 1)
+            } else if ink.dialFill != ink.background {
+                ctx.fill(faceRect, with: .color(ink.dialFill))
+                ctx.stroke(faceRect, with: .color(ink.border), lineWidth: 1)
+                // Etched CRT graticule hairlines for dark laboratory / phosphor scope dials
+                var grid = Path()
+                for x in stride(from: 40.0, through: 200.0, by: 40.0) {
+                    grid.move(to: CGPoint(x: x, y: 4))
+                    grid.addLine(to: CGPoint(x: x, y: 152))
+                }
+                for y in [40.0, 80.0, 120.0] {
+                    grid.move(to: CGPoint(x: 4, y: y))
+                    grid.addLine(to: CGPoint(x: 236, y: y))
+                }
+                ctx.stroke(grid, with: .color(ink.border.opacity(0.65)), lineWidth: 0.6)
+            }
             for red in [false, true] {
                 var arc = Path()
                 let start = red ? Dial.angle(0) : -50 * Double.pi / 180
                 let end = red ? Dial.angle(3) : Dial.angle(0)
                 arc.addArc(center: Dial.pivot, radius: 104, startAngle: .radians(start - .pi / 2),
                            endAngle: .radians(end - .pi / 2), clockwise: false)
-                ctx.stroke(arc, with: .color(red ? ink.danger : ink.primary), lineWidth: red ? 3 : 1)
+                ctx.stroke(arc, with: .color(red ? ink.danger : ink.tick), lineWidth: red ? 3 : 1)
             }
             for tick in -20...3 {
                 let major = Self.labels.contains(tick)
                 let angle = Dial.angle(Float(tick))
-                let color = tick >= 0 ? ink.danger : ink.primary
+                let tickColor = tick >= 0 ? ink.danger : ink.tick
+                let numColor = tick >= 0 ? ink.danger : ink.numeral
                 var mark = Path()
                 mark.move(to: Dial.point(angle, radius: 104))
                 mark.addLine(to: Dial.point(angle, radius: major ? 96 : 100))
-                ctx.stroke(mark, with: .color(color), lineWidth: major ? 1.5 : 0.8)
+                ctx.stroke(mark, with: .color(tickColor), lineWidth: major ? 1.5 : 0.8)
                 if major {
                     let title = tick > 0 ? "+\(tick)" : String(tick)
-                    let label = Text(verbatim: title).font(.system(size: 11, weight: .semibold)).foregroundColor(color)
+                    let label = Text(verbatim: title).font(.system(size: 11, weight: .semibold)).foregroundColor(numColor)
                     ctx.draw(label, at: Dial.point(angle, radius: 118))
                 }
             }
-            ctx.draw(Text("VU").font(.system(size: 13, weight: .medium)).foregroundColor(ink.primary),
+            ctx.draw(Text("VU").font(.system(size: 13, weight: .medium)).foregroundColor(ink.numeral),
                      at: CGPoint(x: 120, y: 86))
         }
     }
@@ -238,13 +409,14 @@ private struct VUNeedle: View {
             let unit = size.width / 240
             ctx.scaleBy(x: unit, y: unit)
             let angle = Dial.angle(vu)
+            let color = vu >= 0 ? ink.danger : ink.needle
             for radius in [108.0, -16] {
                 var line = Path()
                 line.move(to: Dial.pivot)
                 line.addLine(to: Dial.point(angle, radius: radius))
-                ctx.stroke(line, with: .color(ink.primary), lineWidth: radius > 0 ? 1.25 : 3)
+                ctx.stroke(line, with: .color(color), lineWidth: radius > 0 ? 1.25 : 3)
             }
-            ctx.fill(Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10)), with: .color(ink.primary))
+            ctx.fill(Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10)), with: .color(ink.needle))
         }
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import SonoKeepAudio
+import SonoKeepCore
 
 final class AudioMeterDetectorTests: XCTestCase {
     private func sine(rate: Int, milliseconds: Int) -> [Float] {
@@ -183,5 +184,127 @@ final class AudioMeterDetectorTests: XCTestCase {
         XCTAssertEqual(distributor.observerCount, 0)
         push([1], to: tap)
         XCTAssertFalse(tap.pollFrame(isPlaying: true).leftOverload)
+    }
+
+    // MARK: - Wave H stereo field: phase correlation, balance and goniometer
+
+    private func tone(rate: Int, seconds: Double, phase: Double = 0, amplitude: Double = 0.5) -> [Float] {
+        let step = 2 * Double.pi * 1000 / Double(rate)
+        return (0..<Int(Double(rate) * seconds)).map { Float(amplitude * sin(step * Double($0) + phase)) }
+    }
+
+    func testPhaseCorrelationMonoInvertedQuadratureAndSilence() {
+        for rate in [44_100, 48_000, 96_000] {
+            let l = tone(rate: rate, seconds: 1)
+            var mono = AudioMeterDetector(sampleRate: Double(rate))
+            XCTAssertEqual(mono.process(left: l, right: l).phaseCorrelation, 1, accuracy: 1e-5)
+
+            var inverted = AudioMeterDetector(sampleRate: Double(rate))
+            XCTAssertEqual(inverted.process(left: l, right: l.map { -$0 }).phaseCorrelation, -1, accuracy: 1e-5)
+
+            var quadrature = AudioMeterDetector(sampleRate: Double(rate))
+            let shifted = tone(rate: rate, seconds: 1, phase: .pi / 2)
+            XCTAssertEqual(quadrature.process(left: l, right: shifted).phaseCorrelation, 0, accuracy: 0.02)
+
+            var silent = AudioMeterDetector(sampleRate: Double(rate))
+            let zeros = [Float](repeating: 0, count: rate)
+            let rest = silent.process(left: zeros, right: zeros)
+            XCTAssertEqual(rest.phaseCorrelation, 0)
+            XCTAssertEqual(rest.stereoBalance, 0)
+            XCTAssertTrue(rest.goniometerPoints.allSatisfy { $0 == .origin })
+        }
+        // Scaling one channel does not change correlation; one dead channel reads 0.
+        var scaled = AudioMeterDetector(sampleRate: 48_000)
+        let l = tone(rate: 48_000, seconds: 0.5)
+        XCTAssertEqual(scaled.process(left: l, right: l.map { $0 * 0.25 }).phaseCorrelation, 1, accuracy: 1e-5)
+        var oneSided = AudioMeterDetector(sampleRate: 48_000)
+        XCTAssertEqual(oneSided.process(left: l, right: [Float](repeating: 0, count: l.count)).phaseCorrelation, 0)
+    }
+
+    func testPhaseCorrelationIsSmoothedBlockIndependentAndSettlesAfterSignal() {
+        let l = tone(rate: 48_000, seconds: 1)
+        var whole = AudioMeterDetector(sampleRate: 48_000)
+        var split = whole
+        whole.process(left: l, right: l.map { -$0 })
+        for start in stride(from: 0, to: l.count, by: 509) {
+            let part = Array(l[start..<min(start + 509, l.count)])
+            split.process(left: part, right: part.map { -$0 })
+        }
+        XCTAssertEqual(whole.phaseCorrelation, split.phaseCorrelation, accuracy: 1e-6)
+        XCTAssertEqual(whole.stereoBalance, split.stereoBalance, accuracy: 1e-6)
+
+        // Switching from inverted to mono moves the reading through zero, not instantly.
+        let short = Array(l.prefix(480)) // 10 ms
+        let moving = whole.process(left: short, right: short).phaseCorrelation
+        XCTAssertGreaterThan(moving, -1)
+        XCTAssertLessThan(moving, 1)
+
+        // Three seconds of digital silence decays the moments below the gate.
+        let zeros = [Float](repeating: 0, count: 48_000 * 3)
+        XCTAssertEqual(whole.process(left: zeros, right: zeros).phaseCorrelation, 0)
+
+        var paused = AudioMeterDetector(sampleRate: 48_000)
+        paused.process(left: l, right: l)
+        for _ in 0..<40 { paused.relaxStereoField() }
+        XCTAssertEqual(paused.phaseCorrelation, 0)
+        XCTAssertTrue(paused.goniometerPoints.isEmpty)
+    }
+
+    func testStereoBalance() {
+        let l = tone(rate: 48_000, seconds: 1)
+        var centred = AudioMeterDetector(sampleRate: 48_000)
+        XCTAssertEqual(centred.process(left: l, right: l).stereoBalance, 0, accuracy: 1e-5)
+        var leftHeavy = AudioMeterDetector(sampleRate: 48_000)
+        XCTAssertEqual(leftHeavy.process(left: l, right: l.map { $0 / 2 }).stereoBalance, -1.0 / 3, accuracy: 1e-4)
+        var hardRight = AudioMeterDetector(sampleRate: 48_000)
+        XCTAssertEqual(hardRight.process(left: [Float](repeating: 0, count: l.count), right: l).stereoBalance, 1, accuracy: 1e-6)
+    }
+
+    func testGoniometerRotationAndDownsampling() {
+        let r = Float(0.70710678)
+        XCTAssertEqual(StereoVectorPoint(left: 0.5, right: 0.5), StereoVectorPoint(x: 0, y: 2 * 0.5 * r))
+        XCTAssertEqual(StereoVectorPoint(left: 0.5, right: -0.5), StereoVectorPoint(x: 2 * 0.5 * r, y: 0))
+        XCTAssertEqual(StereoVectorPoint(left: 1, right: 0).x, r, accuracy: 1e-7)
+        XCTAssertEqual(StereoVectorPoint(left: 1, right: 0).y, r, accuracy: 1e-7)
+        XCTAssertEqual(StereoVectorPoint(left: 0, right: 1).x, -r, accuracy: 1e-7)
+        XCTAssertEqual(StereoVectorPoint(left: 1, right: 1), StereoVectorPoint(x: 0, y: 1)) // 1.414 clamped
+        XCTAssertEqual(StereoVectorPoint(left: -1, right: 1), StereoVectorPoint(x: -1, y: 0))
+        XCTAssertEqual(StereoVectorPoint(left: .nan, right: .infinity), .origin)
+
+        var detector = AudioMeterDetector(sampleRate: 48_000)
+        let l = tone(rate: 48_000, seconds: 0.1)
+        let mono = detector.process(left: l, right: l)
+        XCTAssertEqual(mono.goniometerPoints.count, AudioMeterDetector.goniometerCapacity)
+        XCTAssertTrue(mono.goniometerPoints.allSatisfy { abs($0.x) < 1e-7 && abs($0.y) <= 0.5 * 2 * r + 1e-6 })
+        XCTAssertEqual(mono.goniometerPoints.first?.y ?? 1, 0, accuracy: 1e-7) // sin(0)
+        let inverted = detector.process(left: l, right: l.map { -$0 })
+        XCTAssertTrue(inverted.goniometerPoints.allSatisfy { abs($0.y) < 1e-7 })
+
+        // Short blocks publish one point per sample, in order; empty blocks keep the last points.
+        let tiny = detector.process(left: [0.1, 0.2, 0.3], right: [0, 0, 0])
+        XCTAssertEqual(tiny.goniometerPoints, [0.1, 0.2, 0.3].map { StereoVectorPoint(left: $0, right: 0) })
+        XCTAssertEqual(detector.process(left: [], right: []).goniometerPoints.count, 3)
+        XCTAssertEqual(AudioTelemetryFrame.silent.goniometerPoints, [])
+        XCTAssertEqual(AudioTelemetryFrame.silent.phaseCorrelation, 0)
+        XCTAssertEqual(AudioTelemetryFrame.unavailable(reason: "x").stereoBalance, 0)
+    }
+
+    func testTapPublishesStereoFieldOnFrame() {
+        let tap = AudioTelemetryTap()
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        let l = tone(rate: 48_000, seconds: 0.05)
+        let inverted = l.map { -$0 }
+        l.withUnsafeBufferPointer { left in
+            inverted.withUnsafeBufferPointer { right in
+                tap.pushAudioThread(left: left.baseAddress!, right: right.baseAddress!,
+                                    frameCount: l.count, sampleRate: 48_000, isDoP: false)
+            }
+        }
+        let frame = tap.pollFrame(isPlaying: true)
+        XCTAssertEqual(frame.phaseCorrelation, -1, accuracy: 1e-5)
+        XCTAssertEqual(frame.stereoBalance, 0, accuracy: 1e-5)
+        XCTAssertEqual(frame.goniometerPoints.count, 64)
+        XCTAssertTrue(frame.goniometerPoints.allSatisfy { abs($0.y) < 1e-6 })
     }
 }

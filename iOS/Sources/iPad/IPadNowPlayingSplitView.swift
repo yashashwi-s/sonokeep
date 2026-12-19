@@ -668,7 +668,7 @@ public struct IPadNowPlayingSplitView<
         let artworkEdge = min(available, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
         let usesBespokeStage = listening.mobileStage != .linerNotes
-            && (activePlayerSkin != .compactStudio || activeStageStyle == .reelToReel)
+            && (activePlayerSkin != .compactStudio || activeStageStyle == .reelToReel || activeStageStyle == .cassetteDeck)
             && activeStageStyle != .standard
         let liveImage = (playback ?? studio.playback)?.currentArtworkImage
         let gesturePrefs = (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences()
@@ -698,9 +698,19 @@ public struct IPadNowPlayingSplitView<
                 MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: activePlayerSkin == .compactStudio)
             }
 
-            // Analytical spectrum & dBFS levels are 100% Free across every skin (matching NowPlayingView).
+            // Analytical spectrum, goniometer, waterfall & dBFS levels are 100% Free across every skin (matching NowPlayingView).
             if studio.value.meters {
-                MobileSpectrum(levels: true)
+                if let controller = playback ?? studio.playback {
+                    MobileInlineAnalyticalLab(
+                        controller: controller,
+                        face: studio.value.look.meterFace,
+                        palette: studio.value.spectrogramPalette,
+                        hasStudioPass: studio.owned,
+                        onOpenReferenceLab: { showingInstruments = true }
+                    )
+                } else {
+                    MobileSpectrum(levels: true)
+                }
             }
 
             if playback != nil || studio.playback != nil {
@@ -900,6 +910,35 @@ public struct IPadNowPlayingSplitView<
                 .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                 .background(palette.surfaceBackground)
             }
+
+        case .cassetteDeck:
+            let albumDuration = state.currentTrack.flatMap { library?.album(containing: $0.id)?.totalDurationSeconds }
+            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+                let width = min(available, 860)
+                let side = (width - 16) * 0.36
+                HStack(spacing: 16) {
+                    MobileCassetteDeckStage(
+                        controller: playback ?? studio.playback,
+                        programSeconds: albumDuration
+                    )
+                    .frame(width: (width - 16) * 0.64)
+                    framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                }
+            } else {
+                VStack(spacing: 12) {
+                    MobileCassetteDeckStage(
+                        controller: playback ?? studio.playback,
+                        programSeconds: albumDuration
+                    )
+                    .frame(maxWidth: min(available, 420))
+                    framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                }
+            }
+            trackMetadataHeader
         }
     }
 

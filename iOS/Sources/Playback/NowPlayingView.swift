@@ -220,7 +220,9 @@ private struct NowPlayingStage: View {
     @ViewBuilder
     private func playerBody(_ track: Track, size: CGSize) -> some View {
         let sideBySide = size.width >= 540 && size.width > size.height && !typeSize.isAccessibilitySize
-        let usesBespokeStage = stage != .linerNotes && (skin != .compactStudio || stageStyle == .reelToReel) && stageStyle != .standard
+        let usesBespokeStage = stage != .linerNotes
+            && (skin != .compactStudio || stageStyle == .reelToReel || stageStyle == .cassetteDeck)
+            && stageStyle != .standard
         if sideBySide {
             let isEditorial = usesBespokeStage && stageStyle == .editorialSplit
             let artFraction: CGFloat = isEditorial ? 0.44 : 0.40
@@ -234,6 +236,15 @@ private struct NowPlayingStage: View {
                             MobileOpenReelStage(controller: controller)
                                 .frame(maxHeight: size.height - 80)
                             artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
+                        }
+                    } else if usesBespokeStage && stageStyle == .cassetteDeck && size.height >= 260 {
+                        VStack(spacing: 8) {
+                            MobileCassetteDeckStage(
+                                controller: controller,
+                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                            )
+                            .frame(maxHeight: size.height - 80)
+                            artworkSquare(cornerRadius: 3, maxDimension: 56).frame(width: 56, height: 56)
                         }
                     } else if skin == .compactStudio {
                         ScrollView {
@@ -283,6 +294,12 @@ private struct NowPlayingStage: View {
                         controls(track, compact: false)
                         if usesBespokeStage && stageStyle == .vinylStage {
                             vinylStageHero(width: max(180, min(size.width - 32, 280)))
+                        } else if usesBespokeStage && stageStyle == .cassetteDeck {
+                            MobileCassetteDeckStage(
+                                controller: controller,
+                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                            )
+                            .frame(maxWidth: max(180, min(size.width - 32, 340)))
                         } else {
                             artworkSection(for: track, maxEdge: 200)
                         }
@@ -420,12 +437,37 @@ private struct NowPlayingStage: View {
                         .padding(.bottom, 12)
                     minimalistPrintStrip(for: track, width: remaining.width, hairline: hairline)
                     if studio.value.meters {
-                        MobileSpectrum(levels: true)
+                        inlineAnalyticalLab
                             .frame(maxWidth: 360)
                             .padding(.top, 8)
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+        case .cassetteDeck:
+            let width = min(remaining.width - 32, (remaining.height - 134) * 500 / 318)
+            ScrollView {
+                VStack(spacing: 12) {
+                    if width >= 220 {
+                        MobileCassetteDeckStage(
+                            controller: controller,
+                            programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                        )
+                        .frame(width: width)
+                        HStack(spacing: 12) {
+                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
+                            trackMetadataAndLoveRow(for: track)
+                        }
+                    } else {
+                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
+                        trackMetadataAndLoveRow(for: track)
+                    }
+                    formatTelemetryBadge
+                }
+                .padding(.horizontal, 16)
                 .frame(minHeight: remaining.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -807,7 +849,7 @@ private struct NowPlayingStage: View {
             }
             .padding(12)
             .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 14))
-            if studio.value.meters { MobileSpectrum(levels: true) }
+            if studio.value.meters { inlineAnalyticalLab }
         }
     }
 
@@ -955,9 +997,19 @@ private struct NowPlayingStage: View {
                 MobilePlayerBadges(track: track, telemetry: telemetry, technical: true, showsDR: !hasConsole)
             }
             if studio.value.meters && !hasConsole && !showingLyrics {
-                MobileSpectrum(levels: true).frame(maxWidth: 360)
+                inlineAnalyticalLab.frame(maxWidth: 360)
             }
         }
+    }
+
+    private var inlineAnalyticalLab: some View {
+        MobileInlineAnalyticalLab(
+            controller: controller,
+            face: studio.value.look.meterFace,
+            palette: studio.value.spectrogramPalette,
+            hasStudioPass: studio.owned,
+            onOpenReferenceLab: { showingInstruments = true }
+        )
     }
 
     private var signalLabel: String {

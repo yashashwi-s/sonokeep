@@ -173,7 +173,12 @@ struct StudioLook: View {
                             .foregroundStyle(p.secondaryInk)
                     }
 
-                    ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                        Text(a.meterFace.summary)
+                            .font(.caption)
+                            .foregroundStyle(p.secondaryInk)
+                    }
                     ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
                     ListeningRoomPicker(title: "Lyrics Typography", key: \.lyricsTreatment)
 

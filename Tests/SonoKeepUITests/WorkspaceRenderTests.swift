@@ -1146,4 +1146,200 @@ final class WorkspaceRenderTests: XCTestCase {
         state.preferences.studioListening = .init(theaterStage: .lyricsCinema)
         try await capture(TheaterModeView(capturedFrame: capturedFrame), name: "g5_07_libretto_lyrics", width: 1280, height: 800, dark: false)
     }
+
+    /// Captures real Retina Mac renders of Wave H Reference Lab & Physical Cassette Deck UI for visual QA.
+    func testRenderWaveHReferenceLabShowcase() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_H_RENDER_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_H_RENDER_DIR to render Wave H Reference Lab visual QA captures.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("h-render-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        _ = NSApplication.shared
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        state.hasStudioPassEntitlement = true
+        await state.loadDemoLibrary()
+
+        // Hi-Res 24-bit / 96 kHz FLAC track -> classifies as Type IV METAL cassette shell
+        let baseTrack = state.allTracks.first
+        let hiResTrack = Track(
+            filePath: baseTrack?.filePath ?? "/Users/music/Bill Evans/Waltz for Debby/02 Waltz for Debby.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 96_000,
+            bitDepth: 24,
+            channels: 2,
+            durationSeconds: 392.0,
+            isLossless: true,
+            isHiRes: true,
+            artworkHash: baseTrack?.artworkHash,
+            title: "Waltz for Debby (Take 2)",
+            artists: ["Bill Evans Trio"],
+            album: "Waltz for Debby",
+            genres: ["Jazz"],
+            discNumber: 1
+        )
+        state.currentTrack = hiResTrack
+        state.selectedTrackIDs = [hiResTrack.id]
+        state.playbackProgress.currentTimeSeconds = 148.0
+        state.playbackProgress.durationSeconds = hiResTrack.durationSeconds
+        state.signalPath = SignalPathInfo(
+            sourceSummary: "FLAC · 24-bit · 96 kHz",
+            outputSummary: "DAC Direct · 96 kHz",
+            nodes: [
+                .init(stage: "Source", title: "FLAC", detail: "24-bit · 96 kHz"),
+                .init(stage: "Decoder", title: "Lossless PCM", detail: "Bit-Perfect"),
+                .init(stage: "Output", title: "Reference DAC", detail: "96 kHz Stereo")
+            ]
+        )
+
+        // Feed genuine multi-harmonic stereo audio through AudioTelemetryTap to collect 64 real spectrogram frames + goniometer points
+        let tap = AudioTelemetryTap()
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        let sampleRate = 48_000.0
+        let block = 1024
+        var left = [Float](repeating: 0, count: block)
+        var right = [Float](repeating: 0, count: block)
+        var phaseL = 0.0
+        var phaseR = 0.0
+        var latestFrame = AudioTelemetryFrame.silent
+        var history = SpectrogramHistoryBuffer(maxFrames: 64, bandCount: 48)
+
+        for frameIdx in 0..<64 {
+            let sweep = Double(frameIdx) / 63.0
+            let f1 = 180.0 + 340.0 * sin(sweep * .pi)
+            let f2 = f1 * 2.5
+            let f3 = 1_400.0 + 2_200.0 * sweep
+            let f4 = 5_800.0 - 1_800.0 * sweep
+            let stereoSpread = 0.35 + 0.25 * sin(sweep * .pi * 2.0)
+
+            for i in 0..<block {
+                let tL = phaseL
+                let tR = phaseR
+                let baseL = Float(sin(tL) * 0.28 + sin(tL * (f2 / f1)) * 0.14 + sin(tL * (f3 / f1)) * 0.09 + sin(tL * (f4 / f1)) * 0.04)
+                let baseR = Float(sin(tR + stereoSpread) * 0.24 + sin(tR * (f2 / f1) - 0.55) * 0.15 + sin(tR * (f3 / f1) + 0.9) * 0.10 + sin(tR * (f4 / f1) - 0.4) * 0.05)
+                left[i] = baseL
+                right[i] = baseR
+                let inc = (2.0 * .pi * f1) / sampleRate
+                phaseL += inc
+                phaseR += inc
+            }
+
+            left.withUnsafeBufferPointer { lBuf in
+                right.withUnsafeBufferPointer { rBuf in
+                    tap.pushAudioThread(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: block, sampleRate: sampleRate, isDoP: false)
+                }
+            }
+            latestFrame = tap.pollFrame(isPlaying: true)
+            history.append(bands: latestFrame.spectrum48)
+        }
+        XCTAssertEqual(history.count, 64)
+        XCTAssertFalse(latestFrame.goniometerPoints.isEmpty)
+
+        func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: false
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertGreaterThan(png.count, 5_000, "\(name) appears blank")
+        }
+
+        // 1. Cassette Deck Theater Stage (1360x840 dark, Hi-Res 24/96 -> Type IV Metal shell)
+        state.applyCollection(.referenceMastering)
+        var deckAppearance = state.studioAppearance
+        deckAppearance.stageStyle = .cassetteDeck
+        state.preferences.studioAppearance = deckAppearance
+        state.preferences.studioListening = .init(theaterStage: .albumStage)
+        try await capture(
+            TheaterModeView(capturedFrame: latestFrame),
+            name: "h_01_cassette_deck_stage",
+            width: 1360,
+            height: 840,
+            dark: true
+        )
+
+        // 2. Stereo Goniometer (.phosphorScope) + Reference VU Meters (.sapphireGlass) side-by-side (1080x720 dark)
+        let labInstruments = HStack(alignment: .top, spacing: 24) {
+            StereoGoniometerPanel(frame: latestFrame, face: .phosphorScope, compact: false)
+                .frame(width: 410)
+            VStack(spacing: 18) {
+                ReferenceMeterFaces(frame: latestFrame, face: .sapphireGlass, compact: false)
+                ReferenceMeterFaces(frame: latestFrame, face: .phosphorScope, compact: true)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .background(Color(red: 0.055, green: 0.062, blue: 0.072))
+        try await capture(
+            labInstruments,
+            name: "h_02_stereo_goniometer_and_faces",
+            width: 1080,
+            height: 720,
+            dark: true
+        )
+
+        // 3. Rolling Waterfall Spectrogram (960x560 dark, 64 multi-harmonic frames in Free Analytical Monochrome + Studio Pass Thermal Mastering)
+        let spectroShowcase = VStack(spacing: 20) {
+            WaterfallSpectrogramPanel(
+                history: history,
+                palette: .analyticalMonochrome,
+                hasStudioPass: false,
+                compact: false
+            )
+            WaterfallSpectrogramPanel(
+                history: history,
+                palette: .thermalMastering,
+                hasStudioPass: true,
+                compact: false
+            )
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.065, green: 0.070, blue: 0.078))
+        try await capture(
+            spectroShowcase,
+            name: "h_03_waterfall_spectrogram",
+            width: 960,
+            height: 560,
+            dark: true
+        )
+    }
 }

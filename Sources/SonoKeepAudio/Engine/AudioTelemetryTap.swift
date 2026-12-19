@@ -1,5 +1,6 @@
 import Accelerate
 import Foundation
+import SonoKeepCore
 
 /// Spectra, legacy levels and calibrated instruments travel together on the same clock.
 public typealias AudioTelemetrySnapshot = AudioTelemetryFrame
@@ -33,6 +34,14 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
     public var rightHeldSamplePeakDB: Float = -60
     public var leftOverload = false
     public var rightOverload = false
+
+    /// Smoothed Pearson phase correlation, `-1...1`: `+1` mono, `-1` polarity-inverted, `0` on silence.
+    public var phaseCorrelation: Float = 0
+    /// Normalised RMS balance `(R - L) / (R + L)`, `-1...1`. Negative leans left. `0` on silence.
+    public var stereoBalance: Float = 0
+    /// Up to 64 goniometer points from the latest analysis block, oldest first.
+    /// 45° rotation: `x = (L - R) / √2` (side), `y = (L + R) / √2` (mid), both clamped to `-1...1`.
+    public var goniometerPoints: [StereoVectorPoint] = []
 
     /// Amplitude-proportional needle position in degrees relative to vertical.
     public static func vuDeflectionAngle(vu: Float) -> Double {
@@ -350,6 +359,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             }
             if peakHoldCounterL > 0 { peakHoldCounterL -= 1 } else { peakHoldL = max(-96, peakHoldL - 1.5) }
             if peakHoldCounterR > 0 { peakHoldCounterR -= 1 } else { peakHoldR = max(-96, peakHoldR - 1.5) }
+            meter.relaxStereoField()
             return buildFrame(sampleRate: effectiveSR)
         }
 

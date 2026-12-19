@@ -81,6 +81,18 @@ public struct MobileAppearanceSettingsView: View {
                 homeControls
             case .player:
                 MobileListeningRoomControls()
+                Section("Analytical Instruments · Included") {
+                    Picker("Waterfall Palette", selection: studio.spectrogramPaletteChoice()) {
+                        ForEach(LiveSpectrogramPalette.allCases) { item in
+                            mobileChoiceLabel(item.displayName, paid: item.isStudioPass, owned: studio.owned).tag(item)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(minHeight: 44)
+                    Text("VU, sample peak, stereo goniometer, phase correlation, and monochrome waterfall are always free.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 MobileSkinSelector()
                 metadata
                 MobileTimelineChoices()

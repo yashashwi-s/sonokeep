@@ -1,7 +1,7 @@
 import Foundation
 
 public enum StudioMeterFace: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
-    case standard, precisionIvory, blackLaboratory, anodizedSilver
+    case standard, precisionIvory, blackLaboratory, anodizedSilver, sapphireGlass, phosphorScope
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { self != .standard }
@@ -11,6 +11,20 @@ public enum StudioMeterFace: String, Codable, CaseIterable, Sendable, Hashable, 
         case .precisionIvory: return "Precision Ivory"
         case .blackLaboratory: return "Black Laboratory"
         case .anodizedSilver: return "Anodized Silver"
+        case .sapphireGlass: return "Sapphire Glass"
+        case .phosphorScope: return "Phosphor Scope"
+        }
+    }
+
+    /// One-line material description for pickers and previews.
+    public var summary: String {
+        switch self {
+        case .standard: return "Neutral console meter"
+        case .precisionIvory: return "Ivory dial with engraved black scale"
+        case .blackLaboratory: return "Matte black laboratory instrument"
+        case .anodizedSilver: return "Brushed silver panel with machined bezel"
+        case .sapphireGlass: return "Black glass panel with illuminated blue scale"
+        case .phosphorScope: return "P31 green phosphor graticule with amber trace"
         }
     }
 }

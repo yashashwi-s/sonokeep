@@ -2,8 +2,24 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepAudio
 
+/// Display modes available inside the 100% free Analytical Meters panel.
+public enum AnalyticalMeterPanelMode: String, CaseIterable, Hashable, Sendable {
+    case meters
+    case goniometer
+    case spectrogram
+
+    public var displayName: String {
+        switch self {
+        case .meters: return "Meters"
+        case .goniometer: return "Goniometer"
+        case .spectrogram: return "Spectrogram"
+        }
+    }
+}
+
 /// Standalone 100% free analytical audio telemetry panel (48-band spectrum, stereo L/R RMS & peak hold in dBFS,
-/// peak-hold reset, Reduce Motion numeric summary, and zero telemetry observer registration while hidden).
+/// calibrated 45° M/S stereo goniometer + phase correlation, rolling waterfall spectrogram, peak-hold reset,
+/// Reduce Motion numeric summary, and zero telemetry observer registration while hidden).
 public struct AnalyticalMetersView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
@@ -16,17 +32,22 @@ public struct AnalyticalMetersView: View {
     public let capturedFrame: AudioTelemetryFrame?
 
     @State private var liveFrame = AudioTelemetryFrame.silent
+    @State private var mode: AnalyticalMeterPanelMode
+    @State private var spectrogramHistory = SpectrogramHistoryBuffer()
+    @State private var spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome
     @Environment(\.displayScale) private var scale
     private var face: StudioMeterFace { state.studioAppearance.meterFace }
 
     public init(
         visible: Bool = true,
         compact: Bool = false,
-        capturedFrame: AudioTelemetryFrame? = nil
+        capturedFrame: AudioTelemetryFrame? = nil,
+        initialMode: AnalyticalMeterPanelMode = .meters
     ) {
         self.visible = visible
         self.compact = compact
         self.capturedFrame = capturedFrame
+        _mode = State(initialValue: initialMode)
     }
 
     private var frame: AudioTelemetryFrame { capturedFrame ?? liveFrame }
@@ -41,11 +62,29 @@ public struct AnalyticalMetersView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+            StudioSegmentedControl(
+                options: AnalyticalMeterPanelMode.allCases.map { ($0, $0.displayName) },
+                selection: $mode
+            )
+            .accessibilityLabel("Analytical instrument mode")
+
             HStack(spacing: 8) {
-                ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
-                    .labelsHidden().frame(maxWidth: 230, alignment: .leading)
+                if mode == .spectrogram {
+                    Picker("Spectrogram Palette", selection: $spectrogramPalette) {
+                        ForEach(LiveSpectrogramPalette.allCases) { item in
+                            let locked = item.isStudioPass && !state.hasStudioPassEntitlement
+                            Text(verbatim: locked ? "\(item.displayName) · Studio Pass" : item.displayName)
+                                .tag(item)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 230, alignment: .leading)
+                } else {
+                    ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                        .labelsHidden().frame(maxWidth: 230, alignment: .leading)
+                }
                 Spacer(minLength: 4)
-                if frame.isAvailable && !state.signalPath.isDoPActive && capturedFrame == nil {
+                if mode == .meters && frame.isAvailable && !state.signalPath.isDoPActive && capturedFrame == nil {
                     Button("Reset Peaks") {
                         state.playbackEngine.telemetryTap.distributor.resetPeaks()
                         liveFrame = state.playbackEngine.telemetryTap.distributor.latestSnapshot
@@ -62,7 +101,7 @@ public struct AnalyticalMetersView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
             } else if state.currentTrack == nil && capturedFrame == nil {
-                Text("Play a track to inspect live 48-band spectrum and stereo dBFS levels.")
+                Text("Play a track to inspect live 48-band spectrum, stereo goniometer, waterfall spectrogram, and dBFS levels.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -71,50 +110,75 @@ public struct AnalyticalMetersView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
             } else {
-                if face == .standard && !reduceMotion {
-                    Text("SPECTRUM · 48 BANDS").font(SKTokens.monoCaption(textSize, weight: .semibold))
-                    Canvas { context, size in
-                        let step = size.width / 48.0
-                        for i in 0..<5 {
-                            context.fill(
-                                Path(CGRect(x: 0, y: size.height * CGFloat(i) / 5.0, width: size.width, height: 1 / scale)),
-                                with: .color(p.hairline)
-                            )
-                        }
-                        for (index, level) in frame.spectrum48.enumerated() {
-                            let h = max(1, CGFloat(level) * size.height)
-                            let rect = CGRect(
-                                x: CGFloat(index) * step,
-                                y: size.height - h,
-                                width: max(1, step * 0.72),
-                                height: h
-                            )
-                            context.fill(
-                                Path(rect),
-                                with: .linearGradient(
-                                    Gradient(colors: [p.playerAccent, secondary]),
-                                    startPoint: .zero,
-                                    endPoint: CGPoint(x: size.width, y: 0)
+                switch mode {
+                case .meters:
+                    if face == .standard && !reduceMotion {
+                        Text("SPECTRUM · 48 BANDS").font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        Canvas { context, size in
+                            let step = size.width / 48.0
+                            for i in 0..<5 {
+                                context.fill(
+                                    Path(CGRect(x: 0, y: size.height * CGFloat(i) / 5.0, width: size.width, height: 1 / scale)),
+                                    with: .color(p.hairline)
                                 )
-                            )
+                            }
+                            for (index, level) in frame.spectrum48.enumerated() {
+                                let h = max(1, CGFloat(level) * size.height)
+                                let rect = CGRect(
+                                    x: CGFloat(index) * step,
+                                    y: size.height - h,
+                                    width: max(1, step * 0.72),
+                                    height: h
+                                )
+                                context.fill(
+                                    Path(rect),
+                                    with: .linearGradient(
+                                        Gradient(colors: [p.playerAccent, secondary]),
+                                        startPoint: .zero,
+                                        endPoint: CGPoint(x: size.width, y: 0)
+                                    )
+                                )
+                            }
                         }
+                        .frame(minHeight: compact ? 54 : 84, maxHeight: compact ? 96 : 260)
+                        .accessibilityLabel("48 band live audio spectrum")
                     }
-                    .frame(minHeight: compact ? 54 : 84, maxHeight: compact ? 96 : 260)
-                    .accessibilityLabel("48 band live audio spectrum")
+                    ReferenceMeterFaces(frame: frame, face: face, compact: compact)
+                    Text("0 VU = −18 dBFS RMS · sine reference")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(p.ink)
+                        .help("RMS is relative to a unit sample. Sample Peak measures individual samples.")
+
+                case .goniometer:
+                    StereoGoniometerPanel(frame: frame, face: face, compact: compact)
+
+                case .spectrogram:
+                    WaterfallSpectrogramPanel(
+                        history: spectrogramHistory,
+                        palette: spectrogramPalette,
+                        hasStudioPass: state.hasStudioPassEntitlement,
+                        compact: compact
+                    )
                 }
-                ReferenceMeterFaces(frame: frame, face: face, compact: compact)
-                Text("0 VU = −18 dBFS RMS · sine reference")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(p.ink)
-                    .help("RMS is relative to a unit sample. Sample Peak measures individual samples.")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Analytical meters")
-        .modifier(TelemetrySubscription(active: shouldObserveLive, interval: reduceMotion ? 0.25 : 0) {
-            liveFrame = $0
+        .modifier(TelemetrySubscription(active: shouldObserveLive, interval: reduceMotion ? 0.25 : 0) { next in
+            liveFrame = next
+            if next.isAvailable && !next.spectrum48.isEmpty {
+                spectrogramHistory.append(bands: next.spectrum48)
+            }
         })
-        .onChange(of: state.currentTrack?.id) { _, _ in liveFrame = .silent }
+        .onChange(of: capturedFrame, initial: true) { _, next in
+            if let next, next.isAvailable, !next.spectrum48.isEmpty {
+                spectrogramHistory.append(bands: next.spectrum48)
+            }
+        }
+        .onChange(of: state.currentTrack?.id) { _, _ in
+            liveFrame = .silent
+            spectrogramHistory.reset()
+        }
     }
 }
 

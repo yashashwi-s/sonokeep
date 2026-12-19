@@ -230,6 +230,17 @@ struct TheaterModeView: View {
             } credits: {
                 credits
             }
+
+        case .cassetteDeck:
+            CassetteDeckStage(
+                available: CGSize(width: size.width, height: availableHeight),
+                visible: visible,
+                capturedFrame: capturedFrame
+            ) { side in
+                cover(side)
+            } credits: {
+                credits
+            }
         }
     }
 

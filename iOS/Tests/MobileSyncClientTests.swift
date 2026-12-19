@@ -1446,4 +1446,36 @@ final class MobileSyncClientTests: XCTestCase {
             }
         }
     }
+
+    @MainActor
+    func testWaveHReferenceLabEntitlementAndFallbackParity() throws {
+        var look = StudioAppearancePreferences.default
+        look.stageStyle = .cassetteDeck
+        look.meterFace = .sapphireGlass
+
+        var settings = MobileStudioSettings(
+            look: look,
+            meters: true,
+            spectrogramPalette: .thermalMastering
+        )
+
+        XCTAssertTrue(settings.requiresPass(for: .iOS))
+        XCTAssertTrue(settings.requiresPass(for: .iPadOS))
+
+        let freeResolved = settings.free
+        XCTAssertEqual(freeResolved.look.stageStyle, .standard)
+        XCTAssertEqual(freeResolved.look.meterFace, .standard)
+        XCTAssertEqual(freeResolved.spectrogramPalette, .analyticalMonochrome)
+        XCTAssertTrue(freeResolved.meters, "Analytical meters remain 100% free after Studio Pass fallback")
+
+        settings.look.meterFace = .phosphorScope
+        let encoded = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(MobileStudioSettings.self, from: encoded)
+        XCTAssertEqual(decoded.look.stageStyle, .cassetteDeck)
+        XCTAssertEqual(decoded.look.meterFace, .phosphorScope)
+        XCTAssertEqual(decoded.spectrogramPalette, .thermalMastering)
+        XCTAssertEqual(LiveSpectrogramPalette.analyticalMonochrome.resolved(hasStudioPass: false), .analyticalMonochrome)
+        XCTAssertEqual(LiveSpectrogramPalette.cobaltLaboratory.resolved(hasStudioPass: false), .analyticalMonochrome)
+        XCTAssertEqual(LiveSpectrogramPalette.cobaltLaboratory.resolved(hasStudioPass: true), .cobaltLaboratory)
+    }
 }
