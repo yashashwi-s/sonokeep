@@ -205,16 +205,24 @@ public struct ResumeSavedQueueWidgetIntent: AudioPlaybackIntent {
     #endif
     public static var isDiscoverable: Bool = false
 
+    // App Intents transports UUIDs as their stable string representation on iOS 17.
+    @Parameter(title: "Saved Queue ID") public var queueIdentifier: String?
+    public var targetSavedQueueID: UUID? { queueIdentifier.flatMap(UUID.init(uuidString:)) }
+
     public init() {}
+
+    public init(targetSavedQueueID: UUID?) {
+        self.queueIdentifier = targetSavedQueueID?.uuidString
+    }
 
     public func perform() async throws -> some IntentResult {
         #if SONOKEEP_WIDGET_EXTENSION
-        WidgetCommandDispatcher.send(.resumeSavedQueue, optimisticIsPlaying: true)
+        WidgetCommandDispatcher.send(.resumeSavedQueue, targetSavedQueueID: targetSavedQueueID)
         #else
         await MainActor.run {
             _ = MobileAppContainer.shared
         }
-        _ = await MobileIntentRouter.shared.resumeLastOrFirstSavedQueue()
+        _ = await MobileIntentRouter.shared.resumeLastOrFirstSavedQueue(targetSavedQueueID: targetSavedQueueID)
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadAllControls()

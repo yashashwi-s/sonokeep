@@ -214,10 +214,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.switchSavedQueue(id: saved.id) {
-                        if !self.router.currentQueueSnapshot().isPlaying {
-                            await self.router.setPlaying(true)
-                        }
+                    if await self.router.resumeLastOrFirstSavedQueue(targetSavedQueueID: saved.id) {
                         onPresentNowPlaying()
                     }
                 }
@@ -409,7 +406,7 @@ public final class CarPlayTemplateBuilder {
             Task { @MainActor in
                 defer { completion() }
                 guard let self else { return }
-                if await self.router.play(tracks: tracks, startingAt: 0) {
+                if await self.router.play(tracks: tracks, startingAt: 0, sourceLabel: album.title) {
                     onPresentNowPlaying()
                 }
             }
@@ -433,7 +430,7 @@ public final class CarPlayTemplateBuilder {
                         Task { @MainActor in
                             defer { completion() }
                             guard let self else { return }
-                            if await self.router.play(tracks: tracks, startingAt: index) {
+                            if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: album.title) {
                                 onPresentNowPlaying()
                             }
                         }
@@ -452,7 +449,7 @@ public final class CarPlayTemplateBuilder {
                     Task { @MainActor in
                         defer { completion() }
                         guard let self else { return }
-                        if await self.router.play(tracks: tracks, startingAt: index) {
+                        if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: album.title) {
                             onPresentNowPlaying()
                         }
                     }
@@ -542,7 +539,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.play(tracks: allArtistTracks, startingAt: 0) {
+                    if await self.router.play(tracks: allArtistTracks, startingAt: 0, sourceLabel: artistName) {
                         onPresentNowPlaying()
                     }
                 }
@@ -729,7 +726,7 @@ public final class CarPlayTemplateBuilder {
             Task { @MainActor in
                 defer { completion() }
                 guard let self else { return }
-                if await self.router.play(tracks: tracks, startingAt: 0) {
+                if await self.router.play(tracks: tracks, startingAt: 0, sourceLabel: title) {
                     onPresentNowPlaying()
                 }
             }
@@ -746,7 +743,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.play(tracks: tracks, startingAt: index) {
+                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
                         onPresentNowPlaying()
                     }
                 }
@@ -887,7 +884,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.switchSavedQueue(id: saved.id) {
+                    if await self.router.resumeLastOrFirstSavedQueue(targetSavedQueueID: saved.id) {
                         await onQueueChanged()
                         onPresentNowPlaying()
                     }
@@ -1109,7 +1106,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.play(tracks: tracks, startingAt: index) {
+                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
                         onPresentNowPlaying()
                     }
                 }

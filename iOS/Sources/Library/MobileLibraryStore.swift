@@ -741,6 +741,11 @@ public final class MobileLibraryStore: ObservableObject {
         updateHomeConfig(HomeSectionConfig.preset(preset))
     }
 
+    private func isUnfinished(_ track: Track) -> Bool {
+        guard let position = track.resumePositionSeconds, position > 15 else { return false }
+        return track.effectiveDurationSeconds - position >= 15 && !track.isOffline
+    }
+
     /// Resolves album-based shelves (Recently Added, Albums, Unplayed Albums, Rediscover, Hi-Res, Available Offline, Continue Listening)
     /// honoring per-section sort, limit, exclude-recent, lossless, hi-res, and loved filter rules.
     public func albums(forSection item: HomeSectionItem) -> [GroupedAlbum] {
@@ -776,7 +781,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
         case .continueListening:
             candidates = groupedAlbums.filter { album in
-                album.tracks.contains { $0.lastPlayed != nil || ($0.resumePositionSeconds ?? 0) > 5 }
+                album.tracks.contains(where: isUnfinished)
             }.sorted { lhs, rhs in
                 let lDate = lhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
                 let rDate = rhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
@@ -819,7 +824,7 @@ public final class MobileLibraryStore: ObservableObject {
         case .availableOffline:
             candidates = tracks.filter { !$0.isOffline }
         case .continueListening:
-            candidates = tracks.filter { ($0.resumePositionSeconds ?? 0) > 5 || $0.lastPlayed != nil }.sorted {
+            candidates = tracks.filter(isUnfinished).sorted {
                 ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast)
             }
         case .thisTimeLastYear:
@@ -1231,6 +1236,7 @@ public final class MobileLibraryStore: ObservableObject {
         let lastPlayed = info[MobileTrackDeltaUserInfoKey.lastPlayed] as? Date
         let rgDb = info[MobileTrackDeltaUserInfoKey.replayGainTrackDb] as? Double
         let rgPeak = info[MobileTrackDeltaUserInfoKey.replayGainTrackPeak] as? Double
+        let resume = info[MobileTrackDeltaUserInfoKey.resumePosition] as? Double
 
         let now = Date()
         applySurgicalTrackPatches(trackIDs: [trackID], refreshSmartPlaylists: isLoved != nil || rating != nil || playCount != nil) { track in
@@ -1248,6 +1254,7 @@ public final class MobileLibraryStore: ObservableObject {
             if let lastPlayed {
                 track.lastPlayed = lastPlayed
             }
+            if let resume { track.resumePositionSeconds = resume > 0 ? resume : nil }
             if let rgDb {
                 track.replayGainTrackDb = rgDb
             }
@@ -1783,7 +1790,7 @@ public final class MobileLibraryStore: ObservableObject {
         if snapshot.accentRawValue != activeAccentRaw {
             snapshot.accentRawValue = activeAccentRaw
             snapshot.updatedAt = Date()
-            snapshot.save()
+            snapshot.savePreservingQueueIdentity()
         }
         WidgetCenter.shared.reloadAllTimelines()
     }

@@ -10,6 +10,7 @@ public struct SignalPathPopoverView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
     public let embedded: Bool
+    @State private var showLiveMeters: Bool = false
 
     public init(embedded: Bool = false) {
         self.embedded = embedded
@@ -53,6 +54,38 @@ public struct SignalPathPopoverView: View {
             }
 
             if !embedded {
+                hairline
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                showLiveMeters.toggle()
+                            }
+                        } label: {
+                            Label(showLiveMeters ? "Hide Live Meters" : "Show Live Meters", systemImage: "waveform.path.ecg")
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.accentText)
+
+                        Spacer(minLength: 4)
+
+                        Button("Pin to Panel") {
+                            appState.openAnalyticalMeters()
+                        }
+                        .buttonStyle(.link)
+                        .font(SKTokens.captionFont(textSize))
+                    }
+
+                    if showLiveMeters {
+                        AnalyticalMetersView(visible: true, compact: true)
+                            .padding(.top, 2)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+
                 hairline
 
                 HStack(spacing: 8) {

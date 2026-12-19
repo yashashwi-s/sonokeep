@@ -1106,6 +1106,184 @@ final class MobilePlaybackTests: XCTestCase {
 
         controller.undoLastQueueMutation()
         XCTAssertEqual(controller.queue.count, countBeforeMove)
+        await controller.waitForPendingQueueWrites()
+        let restoredDestination = try await db.fetchSavedQueue(id: queueB.id)
+        XCTAssertEqual(restoredDestination?.trackIDs, queueB.trackIDs)
+    }
+
+    // MARK: - Wave G1
+
+    @MainActor
+    private func sessionPlayer(_ db: LibraryDatabase, defaults: UserDefaults) -> MobilePlaybackController {
+        MobilePlaybackController(database: db, engine: MobileAudioEngine(enableAudioSession: false),
+                                 musicDirectoryURL: tempDir, userDefaults: defaults, enableSystemIntegration: false)
+    }
+
+    private func sessionTracks(_ db: LibraryDatabase) async throws -> [Track] {
+        let tracks = try ["Reprise", "Encore"].map { title in
+            let url = tempDir.appendingPathComponent("\(title).wav")
+            _ = try writePhaseContinuousWAV(to: url, frameCount: 96_000)
+            return makeTrack(url: url, title: title, durationSeconds: 2)
+        }
+        try await db.upsertTracks(tracks)
+        return tracks
+    }
+
+    @MainActor
+    func testImplicitSessionRestoresPausedAtExactOccurrenceAndSkipsMissingIDs() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let defaults = makeIsolatedUserDefaults()
+        let tracks = try await sessionTracks(db)
+        let first = sessionPlayer(db, defaults: defaults)
+        let missing = makeTrack(url: tempDir.appendingPathComponent("removed.wav"), title: "Removed")
+        await first.play(tracks: [tracks[0], missing, tracks[1], tracks[0], tracks[1]], startingAt: 3)
+        first.pausePlayback()
+        first.seek(to: 0.65)
+        first.toggleShuffle()
+        first.repeatMode = .all
+        await first.saveCurrentQueue(named: "Reprises")
+        first.checkpointSession()
+        let savedID = try XCTUnwrap(first.activeSavedQueueID)
+        let restored = sessionPlayer(db, defaults: defaults)
+        defer { first.stopPlayback(); restored.stopPlayback() }
+        await restored.restoreLastSessionIfNeeded()
+        XCTAssertEqual(restored.queue.map(\.id), [tracks[0].id, tracks[1].id, tracks[0].id, tracks[1].id])
+        XCTAssertEqual(restored.currentQueueIndex, 2)
+        XCTAssertEqual(restored.currentTime, 0.65, accuracy: 0.03)
+        XCTAssertEqual(restored.playbackStatus, .paused)
+        XCTAssertFalse(restored.isPlaying)
+        XCTAssertTrue(restored.isShuffleEnabled)
+        XCTAssertEqual(restored.repeatMode, .all)
+        XCTAssertEqual(restored.activeSavedQueueID, savedID)
+        XCTAssertEqual(restored.queueSourceLabel, "Reprises")
+        restored.clearQueue()
+        await restored.restoreLastSessionIfNeeded()
+        XCTAssertTrue(restored.queue.isEmpty)
+    }
+
+    @MainActor
+    func testResumePositionWrittenOnPauseAndClearedOnCompletionAndRestart() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let song = try await sessionTracks(db)[0]
+        let player = sessionPlayer(db, defaults: makeIsolatedUserDefaults())
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0)
+        player.pausePlayback()
+        // Set the playback clock deterministically without requiring a minute-long fixture.
+        player.duration = 60
+        player.currentTime = 21
+        player.pausePlayback()
+        await player.waitForPendingQueueWrites()
+        let paused = try await db.fetchTrack(id: song.id)
+        XCTAssertEqual(paused?.resumePositionSeconds, 21)
+        player.seek(to: 0)
+        await player.waitForPendingQueueWrites()
+        let restarted = try await db.fetchTrack(id: song.id)
+        XCTAssertNil(restarted?.resumePositionSeconds)
+        try await db.updateResumePosition(trackID: song.id, seconds: 25)
+        await player.handleStreamCompleted()
+        await player.waitForPendingQueueWrites()
+        let finished = try await db.fetchTrack(id: song.id)
+        XCTAssertNil(finished?.resumePositionSeconds)
+    }
+
+    @MainActor
+    func testQueueUndoAcrossClearUpcomingAndReplacementRestoresOccurrenceTimeAndSource() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let tracks = try await sessionTracks(db)
+        let player = sessionPlayer(db, defaults: makeIsolatedUserDefaults())
+        defer { player.stopPlayback() }
+        let original = [tracks[0], tracks[1], tracks[0], tracks[1]]
+        await player.play(tracks: original, startingAt: 2, sourceLabel: "Live set")
+        player.pausePlayback()
+        player.seek(to: 0.75)
+        player.toggleShuffle()
+        player.repeatMode = .one
+        XCTAssertEqual(player.remainingQueueDurationSeconds, 3.25, accuracy: 0.03)
+        player.clearUpcoming()
+        XCTAssertEqual(player.queue.count, 3)
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        await player.play(tracks: [tracks[1]], startingAt: 0, sourceLabel: "New set")
+        player.repeatMode = .off
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.count, 3)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.queueSourceLabel, "Live set")
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
+        XCTAssertTrue(player.isShuffleEnabled)
+        XCTAssertEqual(player.repeatMode, .one)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.id), original.map(\.id))
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
+        XCTAssertFalse(player.canUndoQueueMutation)
+        for _ in 0..<17 { player.enqueueLast([tracks[1]]) }
+        for _ in 0..<15 { player.undoLastQueueMutation() }
+        XCTAssertEqual(player.queue.count, original.count + 2)
+        XCTAssertFalse(player.canUndoQueueMutation)
+    }
+
+    @MainActor
+    func testContinueListeningExcludesFinishedAndRecentlyPlayedOnlySongs() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var tracks = try await sessionTracks(db)
+        for index in tracks.indices {
+            tracks[index].durationSeconds = 60
+            tracks[index].lastPlayed = Date()
+        }
+        tracks[0].resumePositionSeconds = 23
+        try await db.upsertTracks(tracks)
+        let store = MobileLibraryStore(database: db, inMemory: true, musicDirectoryURL: tempDir,
+                                       userDefaults: makeIsolatedUserDefaults())
+        await store.reload()
+        XCTAssertEqual(store.tracks(forSection: HomeSectionItem(kind: .continueListening)).map(\.id), [tracks[0].id])
+        XCTAssertEqual(store.tracks(forSection: HomeSectionItem(kind: .recentlyPlayed)).count, 2)
+        try await db.updateResumePosition(trackID: tracks[0].id, seconds: nil)
+        await store.reload()
+        XCTAssertTrue(store.tracks(forSection: HomeSectionItem(kind: .continueListening)).isEmpty)
+    }
+
+    func testNamedWidgetSnapshotPreservesQueueIdentityAlongsideName() throws {
+        let id = UUID()
+        let snapshot = WidgetNowPlayingSnapshot(activeSavedQueueName: "Reprises")
+        let data = try snapshot.encodedSnapshot(activeSavedQueueID: id)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(payload["activeSavedQueueID"] as? String, id.uuidString)
+        XCTAssertEqual(payload["activeSavedQueueName"] as? String, "Reprises")
+        XCTAssertEqual(try JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: data), snapshot)
+    }
+
+    @MainActor
+    func testNamedWidgetResumeSurvivesColdLaunchAndDeletedQueueDoesNotPlayAnother() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let tracks = try await sessionTracks(db)
+        let target = SavedQueue(name: "Mix", trackIDs: [tracks[1].id, tracks[0].id], currentIndex: 1)
+        let other = SavedQueue(name: "Mix", trackIDs: [tracks[1].id])
+        try await db.upsertSavedQueue(target)
+        try await db.upsertSavedQueue(other)
+        let defaults = makeIsolatedUserDefaults()
+        let previous = sessionPlayer(db, defaults: defaults)
+        await previous.switchToSavedQueue(other.id)
+        previous.pausePlayback()
+        let player = sessionPlayer(db, defaults: defaults)
+        defer { previous.stopPlayback(); player.stopPlayback() }
+        let router = MobileIntentRouter(database: db)
+        router.attach(playbackController: player, database: db)
+        let command = PendingWidgetCommand(kind: .resumeSavedQueue, targetSavedQueueID: target.id)
+        let wire = try JSONEncoder().encode(command)
+        await router.executeWidgetCommand(try JSONDecoder().decode(PendingWidgetCommand.self, from: wire))
+        XCTAssertEqual(player.activeSavedQueueID, target.id)
+        XCTAssertEqual(player.currentTrack?.id, tracks[0].id)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertTrue(player.isPlaying)
+        player.pausePlayback()
+        try await db.deleteSavedQueue(id: other.id)
+        await router.executeWidgetCommand(PendingWidgetCommand(kind: .resumeSavedQueue, targetSavedQueueID: other.id))
+        XCTAssertEqual(player.activeSavedQueueID, target.id)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNotNil(router.lastCommandError)
+        XCTAssertEqual(router.queueResumeError, "This saved queue no longer exists.")
     }
 
     // MARK: - Wave M4 Tests (4-Tier Workstation, Live Activity Timer/Privacy, CarPlay & Intents)

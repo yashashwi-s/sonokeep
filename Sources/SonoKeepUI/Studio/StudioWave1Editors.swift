@@ -56,8 +56,7 @@ struct StudioTransportMetadataEditor: View {
                         }
                     }
                 ),
-                \.displayName,
-                isStudioPass: \.isStudioPass
+                \.displayName
             )
 
             // Live 2-line preview against current or representative track
@@ -270,7 +269,7 @@ struct StudioCustomFontsEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Custom Fonts · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                Text(state.hasStudioPassEntitlement ? "Custom Fonts" : "Custom Fonts · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
                 Spacer()
                 if fonts.isCustom {
                     Button("Reset Typography") {
@@ -474,6 +473,7 @@ struct StudioThemeInheritanceEditor: View {
                 "Parent Skin",
                 Binding(get: { look.skin }, set: { skin in state.editLook { $0.skin = skin } }),
                 \.displayName,
+                showPassBadge: !state.hasStudioPassEntitlement,
                 isStudioPass: \.isStudioPass
             )
 

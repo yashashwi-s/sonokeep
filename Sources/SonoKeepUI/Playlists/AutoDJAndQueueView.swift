@@ -603,8 +603,10 @@ public struct PlayQueueView: View {
     @State private var queueEntries: [QueueEntry] = []
     @State private var selectedEntryID: UUID?
     @State private var showSavePlaylistPopover: Bool = false
+    @State private var showSaveSessionPopover: Bool = false
     @State private var showClearQueueConfirmation: Bool = false
     @State private var newPlaylistName: String = ""
+    @State private var newSessionName: String = ""
 
     public init() {}
 
@@ -640,6 +642,7 @@ public struct PlayQueueView: View {
                 handledJournalNonce = appState.openListeningJournalNonce
                 activeTab = .history
             }
+            Task { await appState.refreshSavedListeningSessions() }
         }
         .onChange(of: appState.openListeningJournalNonce) { _, newValue in
             handledJournalNonce = newValue
@@ -724,6 +727,95 @@ public struct PlayQueueView: View {
                     .font(.caption)
 
                 Spacer()
+
+                if appState.canUndoQueueMutation || appState.canRedoQueueMutation {
+                    HStack(spacing: 4) {
+                        Button {
+                            Task { _ = await appState.undoQueueMutation() }
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(!appState.canUndoQueueMutation)
+                        .help(appState.lastQueueUndoActionName.map { "Undo \($0)" } ?? "Undo Queue Edit")
+                        .accessibilityLabel("Undo queue edit")
+
+                        Button {
+                            Task { _ = await appState.redoQueueMutation() }
+                        } label: {
+                            Image(systemName: "arrow.uturn.forward")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(!appState.canRedoQueueMutation)
+                        .help("Redo Queue Edit")
+                        .accessibilityLabel("Redo queue edit")
+                    }
+                }
+
+                Menu {
+                    Button("Save Current Session…") {
+                        newSessionName = "Session \(WorkbenchFormatters.shortDateTime(Date()))"
+                        showSaveSessionPopover = true
+                    }
+                    .disabled(appState.queueTrackIDs.isEmpty)
+
+                    if !appState.savedListeningSessions.isEmpty {
+                        Divider()
+                        ForEach(appState.savedListeningSessions) { session in
+                            Menu("\(session.name) (\(session.trackIDs.count))") {
+                                Button("Restore & Play") {
+                                    Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: true) }
+                                }
+                                Button("Restore Paused") {
+                                    Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: false) }
+                                }
+                                Divider()
+                                Button("Delete Session", role: .destructive) {
+                                    Task { await appState.deleteListeningSession(id: session.id) }
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(
+                        appState.savedListeningSessions.isEmpty
+                            ? "Sessions"
+                            : "Sessions (\(appState.savedListeningSessions.count))",
+                        systemImage: "rectangle.stack"
+                    )
+                }
+                .controlSize(.small)
+                .popover(isPresented: $showSaveSessionPopover, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Save Listening Session")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Preserves your exact queue order, active track, and playhead position.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Session Name", text: $newSessionName)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 230)
+                        HStack {
+                            Spacer()
+                            Button("Cancel") { showSaveSessionPopover = false }
+                                .controlSize(.small)
+                            Button("Save Session") {
+                                let trimmed = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !trimmed.isEmpty else { return }
+                                showSaveSessionPopover = false
+                                Task { _ = await appState.saveCurrentQueueAsSession(name: trimmed) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.buttonTint)
+                            .controlSize(.small)
+                            .disabled(newSessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .padding(12)
+                    .skThemedPresentation(appState: appState)
+                }
 
                 Button("Save as Playlist…") {
                     newPlaylistName = "Queue \(WorkbenchFormatters.shortDateTime(Date()))"

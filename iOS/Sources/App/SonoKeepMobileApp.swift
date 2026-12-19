@@ -145,6 +145,7 @@ final class MobileAppContainer: ObservableObject {
 
             Task { [weak self] in
                 guard let self else { return }
+                await self.playbackController.restoreLastSessionIfNeeded()
                 await self.importManager.ingestShareExtensionInbox()
                 await self.libraryStore.reload()
                 await self.playbackController.refreshSavedQueues()
@@ -195,6 +196,7 @@ final class MobileAppContainer: ObservableObject {
                 )
                 Task { [weak self] in
                     guard let self else { return }
+                    await self.playbackController.restoreLastSessionIfNeeded()
                     await self.importManager.ingestShareExtensionInbox()
                     await self.libraryStore.reload()
                     await self.playbackController.refreshSavedQueues()
@@ -247,7 +249,7 @@ final class MobileAppContainer: ObservableObject {
             var snapshot = WidgetNowPlayingSnapshot.load()
             snapshot.accentRawValue = activeRaw
             snapshot.updatedAt = Date()
-            snapshot.save()
+            snapshot.savePreservingQueueIdentity()
         }
         if reloadTimelines && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             WidgetCenter.shared.reloadAllTimelines()
@@ -388,9 +390,10 @@ struct SonoKeepMobileApp: App {
             case .active:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 container.handleForegroundActive()
-            case .background:
+            case .inactive, .background:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-                container.syncManager.handleAppDidEnterBackground()
+                container.playbackController.checkpointSession()
+                if newPhase == .background { container.syncManager.handleAppDidEnterBackground() }
             default:
                 break
             }
@@ -399,6 +402,21 @@ struct SonoKeepMobileApp: App {
         WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
             SonoKeepNowPlayingSceneRoot(container: container)
                 .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
+        }
+    }
+}
+
+private struct SavedQueueResumeFeedback: ViewModifier {
+    @ObservedObject private var router = MobileIntentRouter.shared
+
+    func body(content: Content) -> some View {
+        content.alert("Couldn’t Resume Queue", isPresented: Binding(
+            get: { router.queueResumeError != nil },
+            set: { if !$0 { router.queueResumeError = nil } }
+        )) {
+            Button("OK", role: .cancel) { router.queueResumeError = nil }
+        } message: {
+            Text(router.queueResumeError ?? "")
         }
     }
 }
@@ -467,7 +485,7 @@ private struct SonoKeepMainSceneRoot: View {
             )
             .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         } else {
-            mainShellContent
+            mainShellContent.modifier(SavedQueueResumeFeedback())
         }
     }
 

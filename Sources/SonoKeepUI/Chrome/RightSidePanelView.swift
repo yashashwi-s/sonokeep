@@ -83,6 +83,11 @@ public struct RightSidePanelView: View {
                 if slot.content != .inspector {
                     switch slot.content {
                     case .upNext: RightPanelQueueView(showSectionHeader: false)
+                    case .meters:
+                        ScrollView {
+                            AnalyticalMetersView(visible: true, compact: true)
+                                .padding(14)
+                        }
                     case .inspector: EmptyView()
                     case .artwork, .trackInfo, .liveLyrics:
                         if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
@@ -316,6 +321,7 @@ public struct RightSidePanelView: View {
         case .trackInfo: return "Info"
         case .liveLyrics: return "Lyrics"
         case .upNext: return "Up Next"
+        case .meters: return "Meters"
         case .inspector: return "Inspector"
         }
     }

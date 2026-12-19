@@ -32,16 +32,19 @@ public enum MobileWidgetCommandKind: String, Codable, Sendable, Hashable {
 /// JSON payload written atomically to `MobileAppGroup.pendingWidgetCommandURL`.
 public struct PendingWidgetCommand: Codable, Sendable, Equatable {
     public var id: UUID
+    public var targetSavedQueueID: UUID?
     public var kind: MobileWidgetCommandKind
     public var createdAt: Date
 
     public init(
         id: UUID = UUID(),
         kind: MobileWidgetCommandKind,
+        targetSavedQueueID: UUID? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
         self.kind = kind
+        self.targetSavedQueueID = targetSavedQueueID
         self.createdAt = createdAt
     }
 }
@@ -59,7 +62,7 @@ public enum MobileIntentCommand: Sendable, Equatable {
     case nextTrack
     case previousTrack
     case loveCurrentTrack
-    case resumeSavedQueue
+    case resumeSavedQueue(targetSavedQueueID: UUID?)
     case openDestination(MobileDeepLinkDestination)
 }
 
@@ -120,6 +123,7 @@ public final class MobileIntentRouter: ObservableObject {
 
     @Published public private(set) var pendingDestination: MobileDeepLinkDestination?
     @Published public private(set) var lastCommandError: String?
+    @Published public var queueResumeError: String?
 
     public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
 
@@ -218,18 +222,23 @@ public final class MobileIntentRouter: ObservableObject {
     // MARK: - Playback Routing
 
     @discardableResult
-    public func play(tracks: [Track], startingAt index: Int = 0) async -> Bool {
+    public func play(tracks: [Track], startingAt index: Int = 0, sourceLabel: String? = nil) async -> Bool {
         let playable = tracks.filter { !$0.isOffline }
         guard !playable.isEmpty else {
             lastCommandError = "No local songs available to play."
             return false
         }
 
-        let clampedIndex = max(0, min(index, playable.count - 1))
+        let preceding = tracks.prefix(max(0, index)).filter { !$0.isOffline }.count
+        let clampedIndex = min(preceding, playable.count - 1)
         lastCommandError = nil
 
         if let controller = playbackController {
-            await controller.play(tracks: playable, startingAt: clampedIndex)
+            if let concrete = controller as? MobilePlaybackController {
+                await concrete.play(tracks: playable, startingAt: clampedIndex, sourceLabel: sourceLabel)
+            } else {
+                await controller.play(tracks: playable, startingAt: clampedIndex)
+            }
             postPlaybackCommandNotification(
                 action: "playTracks",
                 extra: [
@@ -362,6 +371,11 @@ public final class MobileIntentRouter: ObservableObject {
     public func switchSavedQueue(id: UUID) async -> Bool {
         if let controller = playbackController {
             await controller.switchToSavedQueue(id)
+            guard controller.activeSavedQueueID == id else {
+                lastCommandError = (controller as? MobilePlaybackController)?.queueError ?? "Saved queue unavailable."
+                return false
+            }
+            lastCommandError = nil
             postPlaybackStateNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
             return true
         }
@@ -383,6 +397,7 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func togglePlayPause() async {
         if let controller = playbackController {
+            await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
             controller.togglePlayPause()
             postPlaybackStateNotification(action: "togglePlayPause")
             return
@@ -394,6 +409,7 @@ public final class MobileIntentRouter: ObservableObject {
     public func setPlaying(_ shouldPlay: Bool) async {
         if let controller = playbackController {
             if shouldPlay {
+                await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
                 if !controller.isPlaying && (controller.currentTrack != nil || !controller.queue.isEmpty) {
                     controller.togglePlayPause()
                 }
@@ -446,38 +462,43 @@ public final class MobileIntentRouter: ObservableObject {
 
     /// Resumes playback of the current queue, or loads and starts the most recently updated saved queue.
     @discardableResult
-    public func resumeLastOrFirstSavedQueue() async -> Bool {
-        if let controller = playbackController {
-            if controller.currentTrack != nil || !controller.queue.isEmpty {
-                if !controller.isPlaying {
-                    controller.togglePlayPause()
-                }
-                postPlaybackStateNotification(action: "resumeSavedQueue")
-                return true
-            }
-            if let preferred = controller.activeSavedQueueID
-                .flatMap({ id in controller.savedQueues.first(where: { $0.id == id }) })
-                ?? controller.savedQueues.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
-                await controller.switchToSavedQueue(preferred.id)
-                if !controller.isPlaying {
-                    controller.togglePlayPause()
-                }
-                postPlaybackStateNotification(action: "resumeSavedQueue", extra: ["queueID": preferred.id.uuidString])
-                return true
-            }
-            if let db = try? resolveDatabase(),
-               let saved = (try? await db.fetchSavedQueues())?.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
-                await controller.switchToSavedQueue(saved.id)
-                if !controller.isPlaying {
-                    controller.togglePlayPause()
-                }
-                postPlaybackStateNotification(action: "resumeSavedQueue", extra: ["queueID": saved.id.uuidString])
-                return true
-            }
+    public func resumeLastOrFirstSavedQueue(targetSavedQueueID: UUID? = nil) async -> Bool {
+        guard let controller = playbackController else {
+            enqueueColdCommand(.resumeSavedQueue(targetSavedQueueID: targetSavedQueueID))
+            return true
+        }
+        lastCommandError = nil
+        queueResumeError = nil
+        let concrete = controller as? MobilePlaybackController
+        await concrete?.restoreLastSessionIfNeeded()
+        if targetSavedQueueID == nil, controller.currentTrack != nil || !controller.queue.isEmpty {
+            if !controller.isPlaying { controller.togglePlayPause() }
+            postPlaybackStateNotification(action: "resumeSavedQueue")
+            return true
+        }
+        if controller.savedQueues.isEmpty { await concrete?.refreshSavedQueues() }
+        guard let id = targetSavedQueueID ?? controller.activeSavedQueueID
+                ?? controller.savedQueues.max(by: { $0.updatedAt < $1.updatedAt })?.id else {
+            lastCommandError = "No saved queues are available."
             return false
         }
-        enqueueColdCommand(.resumeSavedQueue)
-        postPlaybackStateNotification(action: "resumeSavedQueue")
+        if let concrete {
+            await concrete.resumeSavedQueue(id)
+            if let error = concrete.queueError ?? concrete.lastPlaybackError {
+                if targetSavedQueueID != nil { queueResumeError = error }
+                lastCommandError = error
+                return false
+            }
+        } else {
+            await controller.switchToSavedQueue(id)
+            if controller.activeSavedQueueID == id, !controller.isPlaying { controller.togglePlayPause() }
+        }
+        guard controller.activeSavedQueueID == id else {
+            lastCommandError = "This saved queue no longer exists."
+            queueResumeError = lastCommandError
+            return false
+        }
+        postPlaybackStateNotification(action: "resumeSavedQueue", extra: ["queueID": id.uuidString])
         return true
     }
 
@@ -582,12 +603,12 @@ public final class MobileIntentRouter: ObservableObject {
         lastProcessedWidgetCommandID = command.id
 
         Task { @MainActor in
-            await self.executeWidgetCommand(command.kind)
+            await self.executeWidgetCommand(command)
         }
     }
 
-    private func executeWidgetCommand(_ kind: MobileWidgetCommandKind) async {
-        switch kind {
+    func executeWidgetCommand(_ command: PendingWidgetCommand) async {
+        switch command.kind {
         case .togglePlayPause:
             await togglePlayPause()
         case .play:
@@ -601,7 +622,7 @@ public final class MobileIntentRouter: ObservableObject {
         case .loveCurrentTrack:
             _ = await toggleLoveCurrentTrack()
         case .resumeSavedQueue:
-            _ = await resumeLastOrFirstSavedQueue()
+            _ = await resumeLastOrFirstSavedQueue(targetSavedQueueID: command.targetSavedQueueID)
         case .openApp:
             openDestination(.nowPlaying)
         case .openLibrary:
@@ -739,8 +760,8 @@ public final class MobileIntentRouter: ObservableObject {
             await previousTrack()
         case .loveCurrentTrack:
             _ = await toggleLoveCurrentTrack()
-        case .resumeSavedQueue:
-            _ = await resumeLastOrFirstSavedQueue()
+        case .resumeSavedQueue(let id):
+            _ = await resumeLastOrFirstSavedQueue(targetSavedQueueID: id)
         case .openDestination(let dest):
             openDestination(dest)
         }

@@ -61,14 +61,14 @@ final class ShareViewController: UIViewController {
         iconView.contentMode = .scaleAspectFit
         iconView.isAccessibilityElement = false
 
-        titleLabel.text = "Adding to SonoKeep"
+        titleLabel.text = "Staging for SonoKeep"
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
-        detailLabel.text = "Copying supported audio files into your library inbox."
+        detailLabel.text = "SonoKeep will index these files when you open the app."
         detailLabel.font = .preferredFont(forTextStyle: .subheadline)
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.textColor = .secondaryLabel
@@ -134,7 +134,11 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let inboxDir = Self.resolveShareInboxDirectory()
+        guard let inboxDir = Self.resolveShareInboxDirectory() else {
+            presentOutcome(ShareBatchOutcome(failedCount: providers.count))
+            detailLabel.text = "0 staged · \(providers.count) failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files."
+            return
+        }
         var outcome = ShareBatchOutcome()
 
         for provider in providers {
@@ -348,18 +352,16 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private static func resolveShareInboxDirectory() -> URL {
-        let base: URL
-        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
-            base = groupURL
-        } else {
-            let docs = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? FileManager.default.temporaryDirectory
-            base = docs.appendingPathComponent("SonoKeepMobile", isDirectory: true)
-        }
+    private static func resolveShareInboxDirectory() -> URL? {
+        let fm = FileManager.default
+        guard let base = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else { return nil }
         let inbox = base.appendingPathComponent("ShareInbox", isDirectory: true)
-        try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        return inbox
+        do {
+            try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+            return inbox
+        } catch {
+            return nil
+        }
     }
 
     private static func sanitizeFilename(_ raw: String) -> String {
@@ -379,23 +381,18 @@ final class ShareViewController: UIViewController {
         doneButton.isEnabled = true
 
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 32, weight: .medium)
-        if outcome.stagedCount > 0 {
-            iconView.image = UIImage(systemName: "checkmark.circle.fill", withConfiguration: symbolConfig)
-            iconView.tintColor = .systemGreen
-            let noun = outcome.stagedCount == 1 ? "file" : "files"
-            titleLabel.text = "Ready in SonoKeep"
-            detailLabel.text = "Queued \(outcome.stagedCount) audio \(noun). Open SonoKeep to see your music in the library."
-        } else if outcome.refusedCount > 0 {
-            iconView.image = UIImage(systemName: "exclamationmark.triangle.fill", withConfiguration: symbolConfig)
-            iconView.tintColor = .systemOrange
-            titleLabel.text = "Unsupported Audio Format"
-            detailLabel.text = "No files were added."
-        } else {
-            iconView.image = UIImage(systemName: "xmark.circle.fill", withConfiguration: symbolConfig)
-            iconView.tintColor = .secondaryLabel
-            titleLabel.text = "No Audio Files Found"
-            detailLabel.text = "Share supported audio files to add them to SonoKeep."
-        }
+        let incomplete = outcome.failedCount > 0 || outcome.refusedCount > 0
+        let hasFiles = outcome.stagedCount > 0
+        let symbol = incomplete || !hasFiles ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+        iconView.image = UIImage(systemName: symbol, withConfiguration: symbolConfig)
+        iconView.tintColor = incomplete || !hasFiles ? .systemOrange : .systemGreen
+        titleLabel.text = hasFiles ? "Staged for SonoKeep" : "No Files Staged"
+        var counts = ["\(outcome.stagedCount) staged", "\(outcome.failedCount) failed"]
+        if outcome.refusedCount > 0 { counts.append("\(outcome.refusedCount) unsupported") }
+        let nextStep = hasFiles
+            ? "Open SonoKeep to index the staged files in your library."
+            : "Share supported audio files to try again."
+        detailLabel.text = counts.joined(separator: " · ") + "\n" + nextStep
 
         if let firstRefusal = outcome.refusalReasons.first {
             refusalLabel.text = firstRefusal

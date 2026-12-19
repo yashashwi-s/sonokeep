@@ -329,6 +329,8 @@ final class StudioDesignSystemTests: XCTestCase {
 
     func testWave1StudioPassEntitlementAndFallback() {
         var workspace = StudioWorkspaceExtensions(
+            viewMode: .albumTracks,
+            sidebarArtworkMode: .sleeve,
             browserPlacement: .left,
             browserFacetKeys: [
                 BrowserPaneField.genre.rawValue,
@@ -340,12 +342,13 @@ final class StudioDesignSystemTests: XCTestCase {
             rightPanelSlots: [
                 StudioRightPanelSlot(tabs: [
                     StudioRightPanelTab(content: .trackInfo, source: .selection),
-                    StudioRightPanelTab(content: .artwork, source: .playing)
+                    StudioRightPanelTab(content: .meters, source: .playing)
                 ]),
                 StudioRightPanelSlot(content: .upNext, source: .playing)
             ],
             transportPlacement: .top,
             transportMetadata: StudioTransportMetadataTemplate(preset: .audiophile),
+            seekbarStyle: .minimalLine,
             showStatusBar: true,
             browserPresentation: .thumbnails,
             thumbnailSize: .large,
@@ -353,34 +356,45 @@ final class StudioDesignSystemTests: XCTestCase {
             pinnedToolbarCommands: [.toggleEqualizer, .toggleAutoDJ]
         )
         let features = Set(workspace.usedStudioPassFeatures)
-        // Cosmetics & presentation options remain in Studio Pass
-        XCTAssertTrue(features.contains(.topTransport))
-        XCTAssertTrue(features.contains(.tabbedRightPanel))
-        XCTAssertTrue(features.contains(.stackedRightPanel))
-        XCTAssertTrue(features.contains(.transportMetadataTemplate))
-        XCTAssertTrue(features.contains(.thumbnailBrowser))
-        // Navigation, filtering, status bar, and toolbar workflow tools are 100% free
+        // Strictly decorative workspace cosmetics belong in Studio Pass
+        XCTAssertTrue(features.contains(.sidebarArtworkCard))
+        XCTAssertTrue(features.contains(.premiumSeekbarStyle))
+        // ALL functional layout, panel arrangement, hybrid view, thumbnail facets, metadata templates,
+        // transport placement/height, status bar, alphabet index, and analytical meters are 100% free (D1/D2)
+        XCTAssertFalse(features.contains(.albumAndTracksHybrid))
+        XCTAssertFalse(features.contains(.topTransport))
+        XCTAssertFalse(features.contains(.tabbedRightPanel))
+        XCTAssertFalse(features.contains(.stackedRightPanel))
+        XCTAssertFalse(features.contains(.transportMetadataTemplate))
+        XCTAssertFalse(features.contains(.thumbnailBrowser))
+        XCTAssertFalse(features.contains(.studioTransportHeight))
         XCTAssertFalse(features.contains(.statusBar))
         XCTAssertFalse(features.contains(.alphabetIndex))
         XCTAssertFalse(features.contains(.leftColumnBrowser))
         XCTAssertFalse(features.contains(.extendedBrowserFacets))
         XCTAssertFalse(features.contains(.customToolbarCommands))
+        XCTAssertFalse(StudioSeekbarStyle.miniSpectrum.isStudioPass)
 
         let freeResolved = workspace.resolvedForEntitlement(hasStudioPass: false)
-        XCTAssertEqual(freeResolved.transportPlacement, .bottom)
-        XCTAssertEqual(freeResolved.transportMetadata, .default)
-        XCTAssertEqual(freeResolved.browserPresentation, .text)
-        XCTAssertEqual(freeResolved.rightPanelSlots.count, 1)
-        XCTAssertFalse(freeResolved.rightPanelSlots[0].isTabbed)
-        // Free navigation basics survive without Studio Pass
+        // Only decorative ornaments fall back without Studio Pass
+        XCTAssertEqual(freeResolved.sidebarArtworkMode, .off)
+        XCTAssertEqual(freeResolved.seekbarStyle, .waveformBar)
+        // Functional workspace customizations survive 100% free!
+        XCTAssertEqual(freeResolved.viewMode, .albumTracks)
+        XCTAssertEqual(freeResolved.transportPlacement, .top)
+        XCTAssertEqual(freeResolved.transportMetadata.preset, .audiophile)
+        XCTAssertEqual(freeResolved.browserPresentation, .thumbnails)
+        XCTAssertEqual(freeResolved.rightPanelSlots.count, 2)
+        XCTAssertTrue(freeResolved.rightPanelSlots[0].isTabbed)
         XCTAssertEqual(freeResolved.browserPlacement, .left)
         XCTAssertEqual(freeResolved.browserFacetKeys.count, 5)
         XCTAssertTrue(freeResolved.showStatusBar)
         XCTAssertTrue(freeResolved.showAlphabetIndex)
         XCTAssertEqual(freeResolved.pinnedToolbarCommands, [.toggleEqualizer, .toggleAutoDJ])
 
-        // Original saved premium settings remain untouched
-        XCTAssertEqual(workspace.transportPlacement, .top)
+        // Original saved decorative settings remain untouched
+        XCTAssertEqual(workspace.sidebarArtworkMode, .sleeve)
+        XCTAssertEqual(workspace.seekbarStyle, .minimalLine)
         workspace.showStatusBar = true
         XCTAssertTrue(workspace.showStatusBar)
     }
@@ -712,6 +726,7 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(mergedLook.lastFreeAccent, .preset(.vermilion))
 
         let savedWorkspace = StudioWorkspaceExtensions(
+            sidebarArtworkMode: .sleeve,
             rightPanelSlots: [
                 StudioRightPanelSlot(tabs: [
                     StudioRightPanelTab(content: .trackInfo, source: .selection),
@@ -720,6 +735,7 @@ final class StudioDesignSystemTests: XCTestCase {
                 StudioRightPanelSlot(content: .upNext, source: .playing)
             ],
             transportPlacement: .top,
+            seekbarStyle: .minimalLine,
             showStatusBar: true,
             browserPresentation: .thumbnails,
             showAlphabetIndex: true
@@ -728,6 +744,8 @@ final class StudioDesignSystemTests: XCTestCase {
         var editedFreeWS = baseFreeWS
         editedFreeWS.hideEmptySidebarSections = true
         let mergedWS = savedWorkspace.mergingFreeChanges(from: editedFreeWS, baselineFree: baseFreeWS)
+        XCTAssertEqual(mergedWS.sidebarArtworkMode, .sleeve, "Dormant decorative sidebar sleeve must survive free edits")
+        XCTAssertEqual(mergedWS.seekbarStyle, .minimalLine, "Dormant decorative thin seekbar must survive free edits")
         XCTAssertEqual(mergedWS.transportPlacement, .top)
         XCTAssertEqual(mergedWS.rightPanelSlots.count, 2)
         XCTAssertTrue(mergedWS.showStatusBar)

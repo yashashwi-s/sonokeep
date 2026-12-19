@@ -501,6 +501,19 @@ public struct CommandPaletteView: View {
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
+                id: "cmd-open-analytical-meters",
+                title: "Analytical Meters (Spectrum & Stereo dBFS)",
+                subtitle: "Open live 48-band spectrum, stereo RMS & peak-hold meters in the Right Panel",
+                category: "Audio",
+                systemImage: "chart.bar.xaxis"
+            ),
+            score: 0
+        ) {
+            appState.openAnalyticalMeters()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
                 id: "cmd-open-abx-comparator",
                 title: "Double-Blind ABX Comparator",
                 subtitle: "Scientifically compare two audio files with ReplayGain loudness matching & p-value report",

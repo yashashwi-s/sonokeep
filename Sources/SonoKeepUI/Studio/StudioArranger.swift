@@ -50,6 +50,7 @@ struct StudioArranger: View {
         case .liveLyrics: base = "Lyrics"
         case .upNext: base = "Queue"
         case .artwork: base = "Art"
+        case .meters: base = "Meters"
         case .inspector: base = "Inspect"
         }
         let extra = slot.tabs.count - 1
@@ -112,18 +113,20 @@ struct StudioArranger: View {
             }
             switch state.studioZone {
             case .sidebar:
+                let showBadge = !state.hasStudioPassEntitlement
                 Toggle("Show Sidebar", isOn: Binding(get: { state.studioSidebar }, set: { value in state.editDetails { $0.sidebar = value } }))
-                studioPicker("Artwork Card", bind(\.sidebarArtworkMode), \.displayName, isStudioPass: \.isStudioPass)
+                studioPicker("Artwork Card", bind(\.sidebarArtworkMode), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                 Toggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
             case .filters: filters
             case .center:
-                studioPicker("View", bind(\.viewMode), \.displayName, isStudioPass: \.isStudioPass)
+                studioPicker("View", bind(\.viewMode), \.displayName)
                 Toggle("Show Alphabet Index", isOn: bind(\.showAlphabetIndex))
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
             case .player:
+                let showBadge = !state.hasStudioPassEntitlement
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Placement · Top is Studio Pass").font(.caption).foregroundStyle(p.secondaryInk)
+                    Text("Placement").font(.caption).foregroundStyle(p.secondaryInk)
                     HStack(spacing: 4) {
                         ForEach(StudioTransportPlacement.allCases) { place in
                             let selected = w.transportPlacement == place
@@ -146,8 +149,8 @@ struct StudioArranger: View {
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.hairline, lineWidth: 0.75))
                     .accessibilityLabel("Transport placement")
                 }
-                studioPicker("Height", bind(\.transportHeight), \.displayName, isStudioPass: \.isStudioPass)
-                studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, isStudioPass: \.isStudioPass)
+                studioPicker("Height", bind(\.transportHeight), \.displayName)
+                studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                 DisclosureGroup("Metadata", isExpanded: $metadataExpanded) {
                     StudioTransportMetadataEditor().padding(.top, 6)
                 }
@@ -186,7 +189,7 @@ struct StudioArranger: View {
             Toggle("Show Filters", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
             studioPicker("Placement", bind(\.browserPlacement), \.displayName)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Presentation · Thumbnails is Studio Pass").font(.caption).foregroundStyle(p.secondaryInk)
+                Text("Presentation").font(.caption).foregroundStyle(p.secondaryInk)
                 StudioSegmentedControl(
                     options: [(.text, "Text"), (.thumbnails, "Thumbnails")],
                     selection: bind(\.browserPresentation)
@@ -281,7 +284,7 @@ struct StudioArranger: View {
                                 }
                                 .buttonStyle(.plain)
                                 Spacer(minLength: 4)
-                                if tab.content != .inspector && tab.content != .upNext {
+                                if tab.content != .inspector && tab.content != .upNext && tab.content != .meters {
                                     Menu(tab.source.displayName) {
                                         ForEach(StudioPanelSource.allCases) { src in
                                             Button(src.displayName) {
@@ -397,10 +400,16 @@ struct StudioSlotControl: View {
                     Spacer(minLength: 4)
                 }
 
-                if slot.content == .inspector || slot.content == .upNext {
+                if slot.content == .inspector || slot.content == .upNext || slot.content == .meters {
                     Text(slot.source.displayName).font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 3)
                         .background(.primary.opacity(0.08), in: Capsule())
-                        .help(slot.content == .inspector ? "Inspector always follows your selection" : "Up Next always follows playback queue")
+                        .help(
+                            slot.content == .inspector
+                                ? "Inspector always follows your selection"
+                                : (slot.content == .meters
+                                   ? "Analytical Meters always follow live playback"
+                                   : "Up Next always follows playback queue")
+                        )
                 } else {
                     Menu {
                         ForEach(StudioPanelSource.allCases, id: \.self) { source in

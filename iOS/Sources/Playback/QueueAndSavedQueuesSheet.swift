@@ -29,6 +29,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var newPlaylistName = ""
     @State private var savedPlaylistConfirmation: String? = nil
     @State private var confirmingClear = false
+    @State private var queueSearch = ""
     @State private var newQueueName = ""
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
@@ -70,6 +71,7 @@ public struct QueueAndSavedQueuesSheet: View {
                 .padding(.vertical, 10)
                 .onChange(of: selectedTab) { _, _ in
                     editMode?.wrappedValue = .inactive
+                    queueSearch = ""
                 }
 
                 if controller.canUndoQueueMutation {
@@ -82,10 +84,18 @@ public struct QueueAndSavedQueuesSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .background(palette.surfaceBackground)
+                    .background(palette.accentColor.opacity(0.10))
+                    .disabled(transferring)
                 }
                 if selectedTab == .upNext {
                     if !controller.savedQueues.isEmpty { sessionStrip }
+                    if !controller.queue.isEmpty {
+                        TextField("Search upcoming songs", text: $queueSearch)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 4)
+                    }
                     upNextList
                 } else {
                     savedQueuesList
@@ -107,6 +117,12 @@ public struct QueueAndSavedQueuesSheet: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !controller.queue.isEmpty {
                         Menu {
+                            Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
+                                controller.clearUpcoming()
+                                queueSearch = ""
+                            }
+                            .disabled(controller.currentQueueIndex + 1 >= controller.queue.count)
+                            Divider()
                             Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
                                 newQueueName = defaultNewQueueName()
                                 isShowingSaveAlert = true
@@ -118,9 +134,9 @@ public struct QueueAndSavedQueuesSheet: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: "plus.rectangle.on.folder")
+                            Image(systemName: "ellipsis.circle")
                         }
-                        .accessibilityLabel("Save current queue or create playlist")
+                        .accessibilityLabel("Queue actions")
                     }
                     Button("Done") {
                         dismiss()
@@ -266,11 +282,17 @@ public struct QueueAndSavedQueuesSheet: View {
             } else {
                 let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
                 let tracks = controller.queue
-                let upcoming = (currentIdx + 1)..<tracks.count
+                let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+                let upcoming = ((currentIdx + 1)..<tracks.count).filter { index in
+                    let track = tracks[index]
+                    return query.isEmpty || track.displayTitle.localizedCaseInsensitiveContains(query)
+                        || track.artistDisplay.localizedCaseInsensitiveContains(query)
+                        || track.album.localizedCaseInsensitiveContains(query)
+                }
 
                 ScrollViewReader { scrollProxy in
                     List {
-                        if currentIdx > 0 {
+                        if currentIdx > 0 && query.isEmpty {
                             Section("Before This Song") {
                                 ForEach(0..<currentIdx, id: \.self) { index in
                                     upNextRow(index: index, track: tracks[index], isHistory: true)
@@ -299,8 +321,11 @@ public struct QueueAndSavedQueuesSheet: View {
                                         .font(.caption)
                                         .textCase(nil)
                                 }
-                                if let curAlbum = controller.currentTrack?.album, !curAlbum.isEmpty {
-                                    Text("Playing from: \(curAlbum)")
+                                QueueTimeRemaining(clock: controller.clock,
+                                                   total: controller.remainingQueueDurationSeconds + controller.currentTime)
+                                let source = controller.queueSourceLabel ?? tracks[currentIdx].album
+                                if !source.isEmpty {
+                                    Text("Playing from: \(source)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .textCase(nil)
@@ -315,12 +340,13 @@ public struct QueueAndSavedQueuesSheet: View {
                         }
                         Section {
                             if upcoming.isEmpty {
-                                Text("No more songs in the queue.")
+                                Text(query.isEmpty ? "No more songs in the queue." : "No matching upcoming songs.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(upcoming, id: \.self) { index in
                                 upNextRow(index: index, track: tracks[index])
+                                    .moveDisabled(!query.isEmpty)
                                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                         if index > currentIdx + 1 {
                                             Button {
@@ -334,11 +360,12 @@ public struct QueueAndSavedQueuesSheet: View {
                                     }
                             }
                             .onMove { source, destination in
-                                let indexes = IndexSet(source.map { $0 + upcoming.lowerBound })
-                                controller.moveQueueItem(from: indexes, to: destination + upcoming.lowerBound)
+                                guard query.isEmpty else { return }
+                                let indexes = IndexSet(source.map { upcoming[$0] })
+                                controller.moveQueueItem(from: indexes, to: destination + currentIdx + 1)
                             }
                             .onDelete { offsets in
-                                controller.removeQueueItem(at: IndexSet(offsets.map { $0 + upcoming.lowerBound }))
+                                controller.removeQueueItem(at: IndexSet(offsets.map { upcoming[$0] }))
                             }
                         } header: {
                             Text("Up Next (\(upcoming.count))")
@@ -565,6 +592,19 @@ public struct QueueAndSavedQueuesSheet: View {
         let mins = total / 60
         let secs = total % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+private struct QueueTimeRemaining: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let total: Double
+
+    var body: some View {
+        let seconds = max(0, total - clock.currentTime)
+        Text("\(Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond))) remaining")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .textCase(nil)
     }
 }
 

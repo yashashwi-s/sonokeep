@@ -4,11 +4,27 @@ import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepSync
 
+public struct MobileImportFailedItem: Codable, Sendable, Equatable {
+    public let filename: String
+    public let reason: String
+    public let stagedFilePath: String?
+}
+
+public struct MobileImportReceipt: Codable, Sendable, Equatable {
+    public let timestamp: Date
+    public let importedCount: Int
+    public let duplicateCount: Int
+    public let unsupportedCount: Int
+    public let failedItems: [MobileImportFailedItem]
+    public let importedTrackIDs: [UUID]
+}
+
 /// Structured summary produced by any import operation in `MobileImportManager`.
 public struct MobileImportReport: Sendable, Equatable {
     public var importedCount: Int
     public var duplicatesSkipped: Int
     public var refusedCount: Int
+    public var failedItems: [MobileImportFailedItem] = []
     public var failedCount: Int
     public var linkedFolderFallbackNotice: String?
     public var refusalMessages: [String]
@@ -49,7 +65,7 @@ public struct MobileImportReport: Sendable, Equatable {
         }
         if failedCount > 0 {
             let noun = failedCount == 1 ? "file" : "files"
-            parts.append("Could not read \(failedCount) \(noun).")
+            parts.append("Could not import \(failedCount) \(noun).")
         }
         if let notice = linkedFolderFallbackNotice, !notice.isEmpty {
             parts.append(notice)
@@ -81,6 +97,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var wifiTransfers: [WiFiTransferRecord] = []
     @Published public private(set) var linkedFolders: [LinkedFolderRecord] = []
     @Published public private(set) var lastImportReport: MobileImportReport? = nil
+
+    @Published public private(set) var latestReceipt: MobileImportReceipt?
+    @Published public private(set) var retryableFileCount = 0
+    private var processingStagedFiles = false
+    private var receiptURL: URL {
+        shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("LatestImport.json")
+    }
+    private var retryDirectory: URL {
+        shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("ImportRetry", isDirectory: true)
+    }
 
     public let database: LibraryDatabase?
     public let musicDirectoryURL: URL
@@ -124,6 +150,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         try? FileManager.default.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: artworkCacheDirectoryURL, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: shareInboxDirectoryURL, withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: receiptURL) {
+            latestReceipt = try? JSONDecoder().decode(MobileImportReceipt.self, from: data)
+        }
+        retryableFileCount = stagedFiles(in: retryDirectory).count
     }
 
     deinit {
@@ -136,7 +166,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// When `linkFolderIfPossible` is true, folders are linked in place via security-scoped bookmarks whenever
     /// the storage provider permits persistent access, falling back cleanly to copying into `musicDirectoryURL`.
     public func importFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
-        guard !urls.isEmpty, let database else { return }
+        guard !urls.isEmpty else { return }
+        guard let database else {
+            var report = MobileImportReport()
+            report.failedItems = urls.map {
+                MobileImportFailedItem(filename: $0.lastPathComponent, reason: "Library database is unavailable.", stagedFilePath: nil)
+            }
+            applyFinishedReport(report, imported: [])
+            return
+        }
 
         isImporting = true
         importProgressText = "Preparing import"
@@ -148,6 +186,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         var report = MobileImportReport()
         var newlyImportedTracks: [Track] = []
+        var managedCopies = Set<UUID>()
         var seenHashes = Set<String>()
 
         for rawURL in urls {
@@ -173,6 +212,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
                         report.failedCount += folderResult.report.failedCount
+                        report.failedItems.append(contentsOf: folderResult.report.failedItems)
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
 
@@ -201,7 +241,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
                         report.failedCount += folderResult.report.failedCount
+                        report.failedItems.append(contentsOf: folderResult.report.failedItems)
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+                        managedCopies.formUnion(folderResult.tracks.map(\.id))
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
                     }
                 } else {
@@ -217,7 +259,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                     report.refusedCount += folderResult.report.refusedCount
                     report.failedCount += folderResult.report.failedCount
+                    report.failedItems.append(contentsOf: folderResult.report.failedItems)
                     report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+                    managedCopies.formUnion(folderResult.tracks.map(\.id))
                     newlyImportedTracks.append(contentsOf: folderResult.tracks)
                 }
             } else {
@@ -232,12 +276,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     linkedRootURL: nil,
                     seenHashes: &seenHashes
                 )
-                applySingleOutcome(outcome, to: &report, newlyImported: &newlyImportedTracks)
+                if !alreadyInMusicDir, case .imported(let track) = outcome { managedCopies.insert(track.id) }
+                applySingleOutcome(outcome, filename: rawURL.lastPathComponent, to: &report, newlyImported: &newlyImportedTracks)
             }
         }
 
-        await finalizeImportedTracks(newlyImportedTracks, in: database)
-        applyFinishedReport(report, notifyLibrary: !newlyImportedTracks.isEmpty)
+        await finishBatch(newlyImportedTracks, report: report, database: database, managedCopies: managedCopies)
     }
 
     /// Re-scans every linked folder (on demand or on app foreground) to discover newly added files without copying.
@@ -296,6 +340,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.duplicatesSkipped += folderResult.report.duplicatesSkipped
             report.refusedCount += folderResult.report.refusedCount
             report.failedCount += folderResult.report.failedCount
+            report.failedItems.append(contentsOf: folderResult.report.failedItems)
             report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
             newlyImportedTracks.append(contentsOf: folderResult.tracks)
 
@@ -318,8 +363,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         linkedFolders = linkedFoldersStore.allRecords()
-        await finalizeImportedTracks(newlyImportedTracks, in: database)
-        applyFinishedReport(report, notifyLibrary: !newlyImportedTracks.isEmpty || removedAnyTracks)
+        if !newlyImportedTracks.isEmpty || report != MobileImportReport() || removedAnyTracks {
+            await finishBatch(newlyImportedTracks, report: report, database: database, removedTracks: removedAnyTracks)
+        }
     }
 
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
@@ -374,7 +420,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 linkedRootURL: musicDirectoryURL,
                 seenHashes: &seenHashes
             )
-            applySingleOutcome(outcome, to: &report, newlyImported: &newlyImported)
+            applySingleOutcome(outcome, filename: audioURL.lastPathComponent, to: &report, newlyImported: &newlyImported)
         }
 
         // Preserve explicit gapless & studio album classification on the sample album.
@@ -384,8 +430,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             newlyImported[i].albumReleaseType = .album
         }
 
-        await finalizeImportedTracks(newlyImported, in: database)
-        applyFinishedReport(report, notifyLibrary: !newlyImported.isEmpty)
+        await finishBatch(newlyImported, report: report, database: database)
     }
 
     // MARK: - Music.app Local Library Importer
@@ -408,6 +453,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         final class TrackCollector: @unchecked Sendable {
             private let lock = NSLock()
             private var items: [Track] = []
+            private var failures: [MobileImportFailedItem] = []
+            private var refusals: [String] = []
+            func fail(_ item: MobileImportFailedItem) { lock.withLock { failures.append(item) } }
+            func refuse(_ reason: String) { lock.withLock { refusals.append(reason) } }
+            func report() -> MobileImportReport {
+                lock.withLock {
+                    var report = MobileImportReport(refusedCount: refusals.count, refusalMessages: refusals)
+                    report.failedItems = failures
+                    return report
+                }
+            }
             func append(_ track: Track) { lock.withLock { items.append(track) } }
             func all() -> [Track] { lock.withLock { items } }
         }
@@ -428,26 +484,49 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 )
                 switch outcome {
                 case .imported(let track):
-                    collector.append(track)
-                    try? await database.upsertTrack(track)
-                    return .imported
+                    do {
+                        try await database.upsertTrack(track)
+                        collector.append(track)
+                        return .imported
+                    } catch {
+                        let failure = await self.retainForRetry(URL(fileURLWithPath: track.filePath),
+                                                                reason: "Couldn’t save this song to the library.",
+                                                                filename: suggestedFilename)
+                        collector.fail(failure)
+                        return .failed(failure.reason)
+                    }
                 case .duplicate:
                     return .duplicate
                 case .refused(let reason):
+                    collector.refuse(reason)
                     return .refused(reason)
                 case .failed(let reason):
+                    collector.fail(MobileImportFailedItem(filename: suggestedFilename, reason: reason, stagedFilePath: nil))
                     return .failed(reason)
                 }
             }
         )
 
         let importedTracks = collector.all()
-        if !importedTracks.isEmpty {
-            await finalizeImportedTracks(importedTracks, in: database)
-            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        var report = collector.report()
+        report.duplicatesSkipped = summary.duplicatesSkipped
+        let unidentified = summary.failed - report.failedItems.count - report.refusedCount
+        for _ in 0..<max(0, unidentified) {
+            report.failedItems.append(MobileImportFailedItem(
+                filename: "Music app song", reason: "Couldn’t export this song.", stagedFilePath: nil
+            ))
         }
-
-        lastImportSummary = summary.message
+        var classificationNotice: String?
+        if !importedTracks.isEmpty {
+            do {
+                try await finalizeImportedTracks(importedTracks, in: database)
+            } catch {
+                // Each song was already committed. Only album classification failed.
+                classificationNotice = "Songs were added, but album details couldn’t be updated."
+            }
+        }
+        applyFinishedReport(report, imported: importedTracks)
+        lastImportSummary = [summary.message, classificationNotice].compactMap { $0 }.joined(separator: " ")
         return (summary.imported, summary.skippedDRMOrCloud, summary.message)
     }
 
@@ -541,7 +620,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func handleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
         guard let database else {
-            return .failed(reason: "Library database is unavailable.")
+            let reason = "Library database is unavailable."
+            var report = MobileImportReport()
+            report.failedItems.append(retainForRetry(stagedURL, reason: reason, filename: originalFilename))
+            applyFinishedReport(report, imported: [])
+            return .failed(reason: reason)
         }
 
         var localSeen = Set<String>()
@@ -555,18 +638,32 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             seenHashes: &localSeen
         )
 
+        var report = MobileImportReport()
+        var tracks: [Track] = []
+        applySingleOutcome(outcome, filename: originalFilename, to: &report, newlyImported: &tracks)
         switch outcome {
         case .imported(let track):
-            await finalizeImportedTracks([track], in: database)
-            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+            do {
+                try await finalizeImportedTracks([track], in: database)
+            } catch {
+                let reason = "Couldn’t save this song to the library."
+                report.failedItems.append(retainForRetry(URL(fileURLWithPath: track.filePath),
+                                                         reason: reason, filename: originalFilename))
+                applyFinishedReport(report, imported: [])
+                return .failed(reason: reason)
+            }
+            applyFinishedReport(report, imported: tracks)
             lastImportSummary = "Added \(track.displayTitle) over Wi-Fi."
             return .imported(title: track.displayTitle, artist: track.artistDisplay)
         case .duplicate(let existing):
+            applyFinishedReport(report, imported: [])
             return .duplicate(existingTitle: existing.displayTitle)
         case .refused(let reason):
-            lastRefusalMessage = reason
+            applyFinishedReport(report, imported: [])
             return .refused(reason: reason)
         case .failed(let reason):
+            report.failedItems = [retainForRetry(stagedURL, reason: reason, filename: originalFilename)]
+            applyFinishedReport(report, imported: [])
             return .failed(reason: reason)
         }
     }
@@ -575,55 +672,100 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Ingests all audio files queued in `MobileAppGroup.shareInboxDirectoryURL` by `SonoKeepShareExtension`.
     public func ingestShareExtensionInbox() async {
-        guard let database else { return }
+        await processStagedFiles(stagedFiles(in: shareInboxDirectoryURL))
+    }
+
+    public func retryFailedImports() async {
+        await processStagedFiles(stagedFiles(in: retryDirectory))
+    }
+
+    // Enumerate only our private directories. A receipt is never authority to delete an arbitrary path.
+    private func stagedFiles(in directory: URL) -> [URL] {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+        )) ?? []
+        return entries.filter { url in
+            !["tmp", "skpart", "json"].contains(url.pathExtension.lowercased())
+                && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private func retainForRetry(_ url: URL, reason: String, filename: String? = nil) -> MobileImportFailedItem {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: shareInboxDirectoryURL.path),
-              let entries = try? fm.contentsOfDirectory(
-                at: shareInboxDirectoryURL,
-                includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles]
-              ) else {
-            return
-        }
-
-        let readyFiles = entries.filter { url in
-            let ext = url.pathExtension.lowercased()
-            if ext == "tmp" || ext == "skpart" || ext == "json" {
-                return false
+        let name = filename.map { WiFiBrowserTransferServer.sanitizeFilename($0) }
+            ?? Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
+        var retained = url
+        if url.deletingLastPathComponent().standardizedFileURL != retryDirectory.standardizedFileURL {
+            do {
+                try fm.createDirectory(at: retryDirectory, withIntermediateDirectories: true)
+                let destination = retryDirectory.appendingPathComponent("\(UUID().uuidString.prefix(8))__\(name)")
+                try fm.moveItem(at: url, to: destination)
+                retained = destination
+            } catch {
+                // Keep the source intact if the retry directory is temporarily unavailable.
             }
-            return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         }
-        guard !readyFiles.isEmpty else { return }
+        return MobileImportFailedItem(filename: name, reason: reason, stagedFilePath: retained.path)
+    }
 
+    private func processStagedFiles(_ files: [URL]) async {
+        guard !processingStagedFiles, !files.isEmpty else { return }
+        processingStagedFiles = true
         isImporting = true
-        importProgressText = "Importing shared audio"
         defer {
+            processingStagedFiles = false
             isImporting = false
             importProgressText = nil
         }
 
         var report = MobileImportReport()
-        var newlyImported: [Track] = []
+        var tracks: [Track] = []
+        var pending: [URL] = []
+        var pendingDuplicates = 0
         var seenHashes = Set<String>()
-
-        for (idx, inboxFileURL) in readyFiles.enumerated() {
-            importProgressText = "Importing shared file \(idx + 1) of \(readyFiles.count)"
-            let displayName = Self.stripInboxTimestampPrefix(from: inboxFileURL.lastPathComponent)
+        for (index, url) in files.enumerated() {
+            importProgressText = "Importing shared file \(index + 1) of \(files.count)"
+            guard let database else {
+                report.failedItems.append(retainForRetry(url, reason: "Library database is unavailable."))
+                continue
+            }
+            let name = Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
             let outcome = await importSingleFileWithSecurityScope(
-                sourceURL: inboxFileURL,
-                preferredFilename: displayName,
-                database: database,
-                inPlace: false,
-                sourceID: nil,
-                linkedRootURL: nil,
-                seenHashes: &seenHashes
+                sourceURL: url, preferredFilename: name, database: database, inPlace: false,
+                sourceID: nil, linkedRootURL: nil, seenHashes: &seenHashes
             )
-            applySingleOutcome(outcome, to: &report, newlyImported: &newlyImported)
-            try? fm.removeItem(at: inboxFileURL)
+            switch outcome {
+            case .failed(let reason):
+                report.failedItems.append(retainForRetry(url, reason: reason))
+            case .refused:
+                applySingleOutcome(outcome, filename: name, to: &report, newlyImported: &tracks)
+                try? FileManager.default.removeItem(at: url)
+            case .duplicate(let existing) where existing.contentSHA256 != nil:
+                // A previously committed row already owns this content.
+                report.duplicatesSkipped += 1
+                try? FileManager.default.removeItem(at: url)
+            case .imported, .duplicate:
+                // A duplicate may refer to another item in this still-uncommitted transaction.
+                pending.append(url)
+                if case .duplicate = outcome {
+                    pendingDuplicates += 1
+                } else if case .imported(let track) = outcome {
+                    tracks.append(track)
+                }
+            }
         }
-
-        await finalizeImportedTracks(newlyImported, in: database)
-        applyFinishedReport(report, notifyLibrary: !newlyImported.isEmpty)
+        if let database {
+            do {
+                try await finalizeImportedTracks(tracks, in: database)
+                report.duplicatesSkipped += pendingDuplicates
+                for url in pending { try? FileManager.default.removeItem(at: url) }
+            } catch {
+                for track in tracks { try? FileManager.default.removeItem(atPath: track.filePath) }
+                report.failedItems += pending.map { retainForRetry($0, reason: "Couldn’t save to the library.") }
+                tracks.removeAll()
+            }
+        }
+        applyFinishedReport(report, imported: tracks)
     }
 
     // MARK: - Core Pipeline Helpers
@@ -694,7 +836,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     seenHashes: &seenHashes
                 )
             }
-            applySingleOutcome(outcome, to: &report, newlyImported: &tracks)
+            applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
         }
 
         return DirectoryScanResult(
@@ -782,15 +924,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         // 3. Content-hash deduplication (by audio bytes, never by filename)
-        if seenHashes.contains(contentSHA256) {
-            if let existing = try? await database.fetchTrack(contentSHA256: contentSHA256) {
+        do {
+            if let existing = try await database.fetchTrack(contentSHA256: contentSHA256) {
+                seenHashes.insert(contentSHA256)
                 return .duplicate(existing: existing)
             }
-            return .duplicate(existing: Track(filePath: sourceURL.path, title: preferredFilename))
+        } catch {
+            return .failed(reason: "Couldn’t check the library for duplicates.")
         }
-        if let existing = try? await database.fetchTrack(contentSHA256: contentSHA256) {
-            seenHashes.insert(contentSHA256)
-            return .duplicate(existing: existing)
+        if seenHashes.contains(contentSHA256) {
+            return .duplicate(existing: Track(filePath: sourceURL.path, title: preferredFilename))
         }
 
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
@@ -906,7 +1049,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
-    private func finalizeImportedTracks(_ imported: [Track], in database: LibraryDatabase) async {
+    private func finalizeImportedTracks(_ imported: [Track], in database: LibraryDatabase) async throws {
         guard !imported.isEmpty else { return }
 
         // Group newly imported tracks with any existing tracks belonging to the same albums so
@@ -933,11 +1076,36 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        try? await database.upsertTracks(classified)
+        try await database.upsertTracks(classified)
+    }
+
+    private func finishBatch(
+        _ tracks: [Track], report: MobileImportReport, database: LibraryDatabase,
+        managedCopies: Set<UUID> = [], removedTracks: Bool = false
+    ) async {
+        var result = report
+        do {
+            try await finalizeImportedTracks(tracks, in: database)
+            applyFinishedReport(result, imported: tracks, removedTracks: removedTracks)
+        } catch {
+            for track in tracks {
+                let url = URL(fileURLWithPath: track.filePath)
+                let reason = "Couldn’t save to the library."
+                // Move only copies created by this operation, never a linked or user-owned original.
+                if managedCopies.contains(track.id) {
+                    result.failedItems.append(retainForRetry(url, reason: reason, filename: url.lastPathComponent))
+                } else {
+                    result.failedItems.append(MobileImportFailedItem(filename: url.lastPathComponent,
+                                                                    reason: reason, stagedFilePath: nil))
+                }
+            }
+            applyFinishedReport(result, imported: [], removedTracks: removedTracks)
+        }
     }
 
     private func applySingleOutcome(
         _ outcome: SingleFileImportOutcome,
+        filename: String,
         to report: inout MobileImportReport,
         newlyImported: inout [Track]
     ) {
@@ -952,16 +1120,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if !report.refusalMessages.contains(reason) {
                 report.refusalMessages.append(reason)
             }
-        case .failed:
+        case .failed(let reason):
             report.failedCount += 1
+            report.failedItems.append(MobileImportFailedItem(filename: filename, reason: reason, stagedFilePath: nil))
         }
     }
 
-    private func applyFinishedReport(_ report: MobileImportReport, notifyLibrary: Bool) {
+    private func applyFinishedReport(_ result: MobileImportReport, imported: [Track], removedTracks: Bool = false) {
+        var report = result
+        report.importedCount = imported.count
+        report.failedCount = report.failedItems.count
+        let receipt = MobileImportReceipt(
+            timestamp: Date(), importedCount: imported.count, duplicateCount: report.duplicatesSkipped,
+            unsupportedCount: report.refusedCount, failedItems: report.failedItems, importedTrackIDs: imported.map(\.id)
+        )
+        latestReceipt = receipt
+        retryableFileCount = stagedFiles(in: retryDirectory).count
         lastImportReport = report
         lastImportSummary = report.summaryText
         lastRefusalMessage = report.firstRefusalMessage
-        if notifyLibrary {
+        do {
+            try JSONEncoder().encode(receipt).write(to: receiptURL, options: .atomic)
+        } catch {
+            lastImportSummary = report.summaryText + " Couldn’t save the import receipt."
+        }
+        if !imported.isEmpty || removedTracks {
             NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
         }
     }

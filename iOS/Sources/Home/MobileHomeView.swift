@@ -263,7 +263,7 @@ public struct MobileHomeView: View {
                     footerLayout {
                         if !store.tracks.isEmpty {
                             Button {
-                                store.play(tracks: store.tracks.shuffled(), startingAt: 0)
+                                playMix(store.tracks.shuffled(), title: "Shuffle Library")
                             } label: {
                                 Label("Shuffle Library", systemImage: "shuffle")
                                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
@@ -381,30 +381,45 @@ public struct MobileHomeView: View {
                             Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
                         }
                     } else {
-                        sectionTrailingButton("Play All") { play(tracks, index: 0, kind: item.kind) }
+                        sectionTrailingButton("Play All") { play(tracks, index: 0, section: item) }
                     }
                 }
                 adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
                     let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
                     let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
-                    compactTrackRow(track: track, trailingText: item.kind == .mostPlayed ? count : duration) {
-                        play(tracks, index: index, kind: item.kind)
+                    let position = item.kind == .continueListening ? track.resumePositionSeconds : nil
+                    let trailing = position.map { "\(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds - $0)) left" }
+                    compactTrackRow(track: track, trailingText: trailing ?? (item.kind == .mostPlayed ? count : duration),
+                                    progress: position.map { $0 / max(1, track.effectiveDurationSeconds) }) {
+                        play(tracks, index: index, section: item)
                     }
                 }
             }
         }
     }
 
-    private func play(_ tracks: [Track], index: Int, kind: HomeSectionKind) {
+    private func playMix(_ tracks: [Track], title: String) {
+        guard let playback else {
+            store.play(tracks: tracks)
+            return
+        }
+        Task { await playback.play(tracks: tracks, startingAt: 0, sourceLabel: title) }
+    }
+
+    private func play(_ tracks: [Track], index: Int, section: HomeSectionItem) {
         guard tracks.indices.contains(index) else { return }
-        let track = tracks[index]
-        if kind == .continueListening, let position = track.resumePositionSeconds, position > 0, let playback {
-            Task {
-                await playback.play(tracks: tracks, startingAt: index)
-                if playback.currentTrack?.id == track.id { playback.seek(to: position) }
-            }
-        } else {
+        guard let playback else {
             store.play(tracks: tracks, startingAt: index)
+            return
+        }
+        let track = tracks[index]
+        Task {
+            if section.kind == .continueListening, track.id == playback.currentTrack?.id {
+                if !playback.isPlaying { playback.resumePlayback() }
+                return
+            }
+            let elapsed = section.kind == .continueListening ? track.resumePositionSeconds ?? 0 : 0
+            await playback.play(tracks: tracks, startingAt: index, sourceLabel: section.displayTitle, elapsedSeconds: elapsed)
         }
     }
 
@@ -850,6 +865,7 @@ public struct MobileHomeView: View {
     private func compactTrackRow(
         track: Track,
         trailingText: String,
+        progress: Double? = nil,
         onTap: @escaping () -> Void
     ) -> some View {
         let isPlayingThis = store.nowPlayingTrackID == track.id
@@ -887,6 +903,9 @@ public struct MobileHomeView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    if let progress {
+                        ProgressView(value: progress).controlSize(.mini).tint(palette.accentColor)
+                    }
                 }
 
                 Spacer(minLength: 8)
@@ -977,7 +996,7 @@ public struct MobileHomeView: View {
                         }
                     }()
                     let mix = SonicJourneyEngine.moodQuadrantTracks(in: store.tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
-                    if !mix.isEmpty { store.play(tracks: mix) }
+                    if !mix.isEmpty { playMix(mix, title: mobileTimeOfDayTitle) }
                 }
 
                 instantMixChip(title: "Rediscover", icon: "diamond") {
@@ -989,19 +1008,19 @@ public struct MobileHomeView: View {
                         picks = SonicJourneyEngine.deepCuts(in: store.tracks, limit: 30)
                     }
                     if picks.isEmpty { picks = Array(store.tracks.shuffled().prefix(25)) }
-                    if !picks.isEmpty { store.play(tracks: Array(picks.shuffled().prefix(30))) }
+                    if !picks.isEmpty { playMix(Array(picks.shuffled().prefix(30)), title: "Rediscover") }
                 }
 
                 instantMixChip(title: "Heavy Rotation", icon: "flame") {
                     let top = Array(store.tracks.filter { $0.playCount > 0 }.sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }.prefix(35))
                     let picks = top.isEmpty ? Array(store.tracks.prefix(25)) : top
-                    if !picks.isEmpty { store.play(tracks: picks) }
+                    if !picks.isEmpty { playMix(picks, title: "Heavy Rotation") }
                 }
 
                 if store.tracks.contains(where: { $0.computedIsHiRes || $0.format.isDSD }) {
                     instantMixChip(title: "Hi-Res Masters", icon: "hifispeaker") {
                         let hiRes = store.tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled()
-                        if !hiRes.isEmpty { store.play(tracks: Array(hiRes.prefix(35))) }
+                        if !hiRes.isEmpty { playMix(Array(hiRes.prefix(35)), title: "Hi-Res Masters") }
                     }
                 }
             }

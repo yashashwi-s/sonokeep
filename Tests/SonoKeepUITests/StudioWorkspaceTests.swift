@@ -57,14 +57,19 @@ final class StudioWorkspaceTests: XCTestCase {
         let original = state.studioAppearance
         state.editLook { $0.accentSource = .custom(hex: "#61D59B") }
         state.editLook { $0.zebraStyle = .strong }
-        state.editWorkspace { $0.transportHeight = .studio }
+        state.editWorkspace {
+            $0.transportHeight = .studio
+            $0.sidebarArtworkMode = .sleeve
+        }
         XCTAssertTrue(state.studioLocked)
         XCTAssertNil(state.preferences.studioAppearance)
         state.keepFreeStudioChanges()
         XCTAssertNil(state.studioPreviewPatch)
         XCTAssertEqual(state.studioAppearance.zebraStyle, .strong)
         XCTAssertEqual(state.studioAppearance.accentSource, original.accentSource)
-        XCTAssertEqual(state.studioWorkspace.transportHeight, .compact)
+        // Functional transportHeight is now 100% free and survives Keep Free Changes; decorative sidebarArtworkMode falls back!
+        XCTAssertEqual(state.studioWorkspace.transportHeight, .studio)
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .off)
         undo.undo()
         XCTAssertEqual(state.studioAppearance, original)
     }
@@ -268,6 +273,8 @@ final class StudioWorkspaceTests: XCTestCase {
         let origListening = state.studioListening
 
         state.editWorkspace {
+            $0.sidebarArtworkMode = .sleeve
+            $0.seekbarStyle = .minimalLine
             $0.transportPlacement = .top
             $0.showStatusBar = true
             $0.browserPresentation = .thumbnails
@@ -281,6 +288,7 @@ final class StudioWorkspaceTests: XCTestCase {
         state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
 
         XCTAssertTrue(state.studioLocked)
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .sleeve)
         XCTAssertEqual(state.studioWorkspace.transportPlacement, .top)
         XCTAssertTrue(state.studioWorkspace.showStatusBar)
 
@@ -354,6 +362,8 @@ final class StudioWorkspaceTests: XCTestCase {
             )
         }
         state.editWorkspace {
+            $0.sidebarArtworkMode = .sleeve
+            $0.seekbarStyle = .minimalLine
             $0.transportPlacement = .top
             $0.showStatusBar = true
             $0.showAlphabetIndex = true
@@ -368,11 +378,13 @@ final class StudioWorkspaceTests: XCTestCase {
         state.listeningBinding(\.theaterPresentation).wrappedValue = .workspaceTab
         state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
 
-        // Lose entitlement -> cosmetics fall back to free, while free navigation tools stay enabled!
+        // Lose entitlement -> decorative cosmetics fall back to free, while ALL functional workspace tools stay enabled!
         state.hasStudioPassEntitlement = false
         XCTAssertEqual(state.studioAppearance.skin, .studio)
-        XCTAssertEqual(state.studioWorkspace.transportPlacement, .bottom)
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1)
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .off)
+        XCTAssertEqual(state.studioWorkspace.seekbarStyle, .waveformBar)
+        XCTAssertEqual(state.studioWorkspace.transportPlacement, .top)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
         XCTAssertTrue(state.studioWorkspace.showStatusBar)
         XCTAssertTrue(state.studioWorkspace.showAlphabetIndex)
 
@@ -380,11 +392,13 @@ final class StudioWorkspaceTests: XCTestCase {
         state.editLook { $0.accentSource = .preset(.vermilion) }
         state.togglePin() // Free listening setting
 
-        // Restore entitlement -> ALL dormant premium settings MUST return intact alongside the free edits!
+        // Restore entitlement -> ALL dormant decorative Studio Pass settings MUST return intact alongside the free edits!
         state.hasStudioPassEntitlement = true
         XCTAssertEqual(state.studioAppearance.skin, .obsidian)
         XCTAssertEqual(state.studioAppearance.customFonts.headings.familyName, "Georgia")
         XCTAssertEqual(state.studioAppearance.themeOverrides.dark.canvasHex, "#101215")
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .sleeve)
+        XCTAssertEqual(state.studioWorkspace.seekbarStyle, .minimalLine)
         XCTAssertEqual(state.studioWorkspace.transportPlacement, .top)
         XCTAssertTrue(state.studioWorkspace.showStatusBar)
         XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
@@ -395,8 +409,8 @@ final class StudioWorkspaceTests: XCTestCase {
     }
 
     func testWave1EntitlementRevocationClearsHybridCenterAndPreservesDormantSlotsOnHideReopen() {
-        // H2: Entitlement revocation MUST enforce free fallback on studioCenterOverride (.albumTracks)
-        // AND hiding/reopening the right panel while unentitled MUST NOT overwrite dormant multi-slot/tabbed slots.
+        // Wave G1 D1/D2: Functional layout (.albumTracks, stacked/tabbed right panels, analytical meters)
+        // is 100% free and survives without Studio Pass, while dormant decorative ornaments survive hide/reopen.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let state = AppState(appDataDirectory: dir, inMemory: true)
@@ -404,6 +418,8 @@ final class StudioWorkspaceTests: XCTestCase {
 
         state.editWorkspace {
             $0.viewMode = .albumTracks
+            $0.sidebarArtworkMode = .sleeve
+            $0.seekbarStyle = .minimalLine
             $0.rightPanelSlots = [
                 StudioRightPanelSlot(tabs: [
                     StudioRightPanelTab(content: .trackInfo, source: .selection),
@@ -415,29 +431,32 @@ final class StudioWorkspaceTests: XCTestCase {
                 ])
             ]
         }
-        // Also simulate explicit studioCenterOverride = .albumTracks (as set via Layout picker)
         state.studioCenterOverride = .albumTracks
         XCTAssertEqual(state.studioCenterMode, .albumTracks)
 
-        // Revoke entitlement -> hybrid center override must immediately fall back to .tracks!
+        // Revoke entitlement -> decorative ornaments fall back, while functional layout stays 100% intact!
         state.hasStudioPassEntitlement = false
         state.reconcileEntitlementTheaterAccess()
-        XCTAssertEqual(state.studioCenterMode, .tracks, "Revoking entitlement must clear/fallback paid .albumTracks center override")
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1)
+        XCTAssertEqual(state.studioCenterMode, .albumTracks, "Functional Album & Tracks view is 100% free")
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2, "Functional split/tabbed right panels are 100% free")
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .off)
+        XCTAssertEqual(state.studioWorkspace.seekbarStyle, .waveformBar)
 
-        // Hide right panel, reopen it, and switch free mode while unentitled
+        // Analytical meters open 100% free via Command Palette / Signal Path helper
+        state.openAnalyticalMeters()
+        XCTAssertFalse(state.studioLocked)
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots[0].tabs.contains(where: { $0.content == .meters }))
+
+        // Hide right panel & reopen preserves free stacked/tabbed slots AND dormant decorative ornaments
         state.setRightPanelVisible(false)
-        XCTAssertTrue(state.studioWorkspace.rightPanelSlots.isEmpty, "Hiding right panel while unentitled must hide the panel")
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots.isEmpty)
         state.setRightPanelVisible(true)
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 1, "Reopening while unentitled must show 1 free panel")
-        state.setRightPanel(.queue)
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.first?.activeTab.content, .upNext)
+        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
 
-        // Restore entitlement -> dormant 2-slot tabbed arrangement MUST come back completely intact!
+        // Restore entitlement -> dormant decorative ornaments return cleanly
         state.hasStudioPassEntitlement = true
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2, "Hide/reopen while unentitled must never erase dormant 2-slot arrangement")
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[0].tabs.count, 2)
-        XCTAssertEqual(state.studioWorkspace.rightPanelSlots[1].tabs.count, 2)
+        XCTAssertEqual(state.studioWorkspace.sidebarArtworkMode, .sleeve)
+        XCTAssertEqual(state.studioWorkspace.seekbarStyle, .minimalLine)
     }
 
     func testWave1TabbedLayoutExportImportPreviewSaveAsCopyReloadRoundTrip() async throws {
@@ -1005,5 +1024,59 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue, [t1.id, t2.id])
         XCTAssertNil(state.lastReplacedQueueSnapshot)
         state.playbackEngine.stop()
+    }
+
+    func testWaveG2MacQueueMutationUndoRedoAndSavedListeningSessions() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("QueueSessions-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let t1 = Track(filePath: dir.appendingPathComponent("01.flac").path, format: .flac, durationSeconds: 210, title: "Opener", artists: ["Artist A"], album: "Record One")
+        let t2 = Track(filePath: dir.appendingPathComponent("02.flac").path, format: .flac, durationSeconds: 180, title: "Middle", artists: ["Artist A"], album: "Record One")
+        let t3 = Track(filePath: dir.appendingPathComponent("03.flac").path, format: .flac, durationSeconds: 240, title: "Closer", artists: ["Artist B"], album: "Record Two")
+        try await state.database.upsertTracks([t1, t2, t3])
+        await state.reloadTracksFromDatabase()
+
+        // 1. Multi-step queue mutation undo & redo
+        state.appendToQueue([t1, t2])
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t2.id])
+        XCTAssertTrue(state.canUndoQueueMutation)
+
+        state.appendToQueue([t3])
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t2.id, t3.id])
+
+        state.removeQueueItem(at: 1)
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t3.id])
+
+        let undidRemove = await state.undoQueueMutation()
+        XCTAssertTrue(undidRemove)
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t2.id, t3.id])
+        XCTAssertTrue(state.canRedoQueueMutation)
+
+        let redidRemove = await state.redoQueueMutation()
+        XCTAssertTrue(redidRemove)
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t3.id])
+
+        // 2. Named Listening Session save, clear, restore (paused at exact playhead), and delete
+        state.playbackProgress.currentTimeSeconds = 73.5
+        let savedOpt = await state.saveCurrentQueueAsSession(name: "Late Study")
+        let saved = try XCTUnwrap(savedOpt)
+        XCTAssertEqual(saved.name, "Late Study")
+        XCTAssertEqual(saved.trackIDs, [t1.id, t3.id])
+        XCTAssertEqual(state.savedListeningSessions.count, 1)
+
+        state.clearQueue()
+        XCTAssertTrue(state.queueTrackIDs.isEmpty)
+
+        let restored = await state.restoreListeningSession(id: saved.id, autoPlay: false)
+        XCTAssertTrue(restored)
+        XCTAssertEqual(state.queueTrackIDs, [t1.id, t3.id])
+        XCTAssertEqual(state.currentTrack?.id, t1.id)
+        XCTAssertEqual(state.playbackProgress.currentTimeSeconds, 73.5, accuracy: 0.1)
+
+        await state.deleteListeningSession(id: saved.id)
+        XCTAssertTrue(state.savedListeningSessions.isEmpty)
+        XCTAssertNil(state.activeListeningSessionID)
     }
 }

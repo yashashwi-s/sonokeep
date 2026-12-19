@@ -1353,7 +1353,7 @@ public enum StudioLibraryViewMode: String, Codable, CaseIterable, Sendable, Hash
 
     public var id: String { rawValue }
 
-    public var isStudioPass: Bool { self == .albumTracks }
+    public var isStudioPass: Bool { false }
 
     public var displayName: String {
         switch self {
@@ -1394,6 +1394,7 @@ public enum StudioRightPanelModule: String, Codable, CaseIterable, Sendable, Has
     case trackInfo
     case liveLyrics
     case upNext
+    case meters
     case inspector
 
     public var id: String { rawValue }
@@ -1404,6 +1405,7 @@ public enum StudioRightPanelModule: String, Codable, CaseIterable, Sendable, Has
         case .trackInfo: return "Track Info"
         case .liveLyrics: return "Live Lyrics"
         case .upNext: return "Up Next"
+        case .meters: return "Analytical Meters"
         case .inspector: return "Inspector"
         }
     }
@@ -1414,6 +1416,7 @@ public enum StudioRightPanelModule: String, Codable, CaseIterable, Sendable, Has
         case .trackInfo: return "music.note.list"
         case .liveLyrics: return "quote.bubble"
         case .upNext: return "list.bullet"
+        case .meters: return "waveform.path.ecg"
         case .inspector: return "info.circle"
         }
     }
@@ -1566,7 +1569,7 @@ public enum StudioTransportHeight: String, Codable, CaseIterable, Sendable, Hash
     case studio
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self == .studio }
+    public var isStudioPass: Bool { false }
     public var nominalPoints: Double { self == .compact ? 60.0 : 84.0 }
     public var displayName: String { self == .compact ? "Compact (60 pt)" : "Studio (84 pt)" }
 }
@@ -1579,10 +1582,11 @@ public enum StudioSeekbarStyle: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var id: String { rawValue }
 
+    /// Strictly decorative cosmetic styles belong to Studio Pass; functional waveform and analytical mini-spectrum are 100% free.
     public var isStudioPass: Bool {
         switch self {
-        case .classicBar, .waveformBar: return false
-        case .minimalLine, .miniSpectrum: return true
+        case .classicBar, .waveformBar, .miniSpectrum: return false
+        case .minimalLine: return true
         }
     }
 
@@ -2131,18 +2135,12 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         return result
     }
 
+    /// Strictly cosmetic workspace ornaments belong to Studio Pass; ALL functional layout, panel stacking/tabbing,
+    /// hybrid views, thumbnail browsers, cover sizing, captions, transport placement/height, metadata templates,
+    /// and analytical meters are 100% free.
     public var usedStudioPassFeatures: [StudioPassFeature] {
         var used: [StudioPassFeature] = []
-        if viewMode.isStudioPass { used.append(.albumAndTracksHybrid) }
         if sidebarArtworkMode.isStudioPass { used.append(.sidebarArtworkCard) }
-        if browserPresentation.isStudioPass { used.append(.thumbnailBrowser) }
-        if rightPanelSlots.count >= 2 { used.append(.stackedRightPanel) }
-        if rightPanelSlots.contains(where: \.isTabbed) { used.append(.tabbedRightPanel) }
-        if albumCoverZoomPoints < 128.0 || albumCoverZoomPoints > 224.0 { used.append(.extendedCoverZoom) }
-        if albumCaptionTemplate.detailTokens != StudioCaptionTemplate.standard.detailTokens { used.append(.customCaptionTemplate) }
-        if transportHeight.isStudioPass { used.append(.studioTransportHeight) }
-        if transportPlacement.isStudioPass { used.append(.topTransport) }
-        if transportMetadata.isStudioPass { used.append(.transportMetadataTemplate) }
         if seekbarStyle.isStudioPass { used.append(.premiumSeekbarStyle) }
         return used
     }
@@ -2150,47 +2148,53 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
     public func resolvedForEntitlement(hasStudioPass: Bool) -> StudioWorkspaceExtensions {
         guard !hasStudioPass else { return self }
         var copy = self
-        if copy.viewMode.isStudioPass { copy.viewMode = .tracks }
         copy.sidebarArtworkMode = .off
-        copy.browserPresentation = .text
-        if copy.rightPanelSlots.count > 1 {
-            copy.rightPanelSlots = Array(copy.rightPanelSlots.prefix(1))
-        }
-        copy.rightPanelSlots = copy.rightPanelSlots.map { slot in
-            StudioRightPanelSlot(id: slot.id, content: slot.content, source: slot.source)
-        }
-        copy.albumCoverZoomPoints = min(max(copy.albumCoverZoomPoints, 128.0), 224.0)
-        copy.albumCaptionTemplate.detailTokens = StudioCaptionTemplate.standard.detailTokens
-        copy.transportHeight = .compact
-        copy.transportPlacement = .bottom
-        copy.transportMetadata = .default
         if copy.seekbarStyle.isStudioPass { copy.seekbarStyle = .waveformBar }
         return copy
     }
 
     /// Merges only explicitly changed free fields from an unentitled edit into this persisted workspace,
-    /// preserving dormant Studio Pass cosmetics (top transport, stacked/tabbed slots, thumbnails, etc.).
+    /// preserving dormant Studio Pass decorative ornaments (`sidebarArtworkMode`, decorative `seekbarStyle`).
     public func mergingFreeChanges(
         from editedFree: StudioWorkspaceExtensions,
         baselineFree: StudioWorkspaceExtensions
     ) -> StudioWorkspaceExtensions {
         var merged = self
-        if editedFree.viewMode != baselineFree.viewMode, !editedFree.viewMode.isStudioPass, !merged.viewMode.isStudioPass {
+        if editedFree.viewMode != baselineFree.viewMode {
             merged.viewMode = editedFree.viewMode
         }
         if editedFree.browserPlacement != baselineFree.browserPlacement {
             merged.browserPlacement = editedFree.browserPlacement
         }
+        if editedFree.browserPresentation != baselineFree.browserPresentation {
+            merged.browserPresentation = editedFree.browserPresentation
+        }
+        if editedFree.thumbnailSize != baselineFree.thumbnailSize {
+            merged.thumbnailSize = editedFree.thumbnailSize
+        }
         if editedFree.browserFacetKeys != baselineFree.browserFacetKeys {
             merged.browserFacetKeys = Self.normalizedFacets(editedFree.browserFacetKeys)
         }
-        let hasDormantPanelArrangement = merged.rightPanelSlots.count >= 2 || merged.rightPanelSlots.contains(where: \.isTabbed)
-        if editedFree.rightPanelSlots != baselineFree.rightPanelSlots, !hasDormantPanelArrangement {
+        if editedFree.rightPanelSlots != baselineFree.rightPanelSlots {
             merged.rightPanelSlots = Self.validatedRightPanelSlots(editedFree.rightPanelSlots)
         }
-        let hasDormantZoom = merged.albumCoverZoomPoints < 128.0 || merged.albumCoverZoomPoints > 224.0
-        if abs(editedFree.albumCoverZoomPoints - baselineFree.albumCoverZoomPoints) >= 1, !hasDormantZoom {
+        if abs(editedFree.rightPanelSplitFraction - baselineFree.rightPanelSplitFraction) >= 0.005 {
+            merged.rightPanelSplitFraction = min(0.75, max(0.25, editedFree.rightPanelSplitFraction))
+        }
+        if abs(editedFree.albumCoverZoomPoints - baselineFree.albumCoverZoomPoints) >= 1 {
             merged.albumCoverZoomPoints = editedFree.albumCoverZoomPoints
+        }
+        if editedFree.albumCaptionTemplate != baselineFree.albumCaptionTemplate {
+            merged.albumCaptionTemplate = editedFree.albumCaptionTemplate
+        }
+        if editedFree.transportHeight != baselineFree.transportHeight {
+            merged.transportHeight = editedFree.transportHeight
+        }
+        if editedFree.transportPlacement != baselineFree.transportPlacement {
+            merged.transportPlacement = editedFree.transportPlacement
+        }
+        if editedFree.transportMetadata != baselineFree.transportMetadata {
+            merged.transportMetadata = editedFree.transportMetadata
         }
         if editedFree.seekbarStyle != baselineFree.seekbarStyle, !editedFree.seekbarStyle.isStudioPass, !merged.seekbarStyle.isStudioPass {
             merged.seekbarStyle = editedFree.seekbarStyle

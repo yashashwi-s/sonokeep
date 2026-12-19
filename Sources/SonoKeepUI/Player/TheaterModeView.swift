@@ -354,66 +354,10 @@ private struct CinemaLyrics: View {
 }
 
 private struct TheaterMeters: View {
-    @EnvironmentObject private var state: AppState
-    @Environment(\.skPalette) private var p
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    @State private var liveFrame = AudioTelemetryFrame.silent
     let visible: Bool
     let capturedFrame: AudioTelemetryFrame?
-    private var frame: AudioTelemetryFrame { capturedFrame ?? liveFrame }
-    private var running: Bool { visible && phase == .active && !reduceMotion && state.playbackStatus == .playing && !state.signalPath.isDoPActive }
-    private var secondary: Color { p.resolved?.meterSecondary.color ?? p.secondaryInk }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !frame.isAvailable || state.signalPath.isDoPActive {
-                Text("Meters unavailable for DoP DSD output")
-            } else {
-                Text("SPECTRUM   /   48 BANDS").font(.caption.monospaced().bold())
-                Canvas { context, size in
-                    let step = size.width / 48
-                    for i in 0..<5 {
-                        context.fill(Path(CGRect(x: 0, y: size.height * CGFloat(i) / 5, width: size.width, height: 1)), with: .color(p.hairline))
-                    }
-                    for (index, level) in frame.spectrum48.enumerated() {
-                        let h = max(1, CGFloat(level) * size.height)
-                        let rect = CGRect(x: CGFloat(index) * step, y: size.height - h, width: step * 0.72, height: h)
-                        context.fill(Path(rect), with: .linearGradient(Gradient(colors: [p.playerAccent, secondary]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
-                    }
-                }.frame(minHeight: 36, maxHeight: 280).accessibilityLabel("48 band spectrum")
-                meter("L", frame.leftRMSdBFS, frame.leftPeakHolddBFS, p.playerAccent)
-                meter("R", frame.rightRMSdBFS, frame.rightPeakHolddBFS, secondary)
-                Text("RMS · Peak hold in dBFS     0 VU = -18 dBFS").foregroundStyle(p.secondaryInk)
-                if reduceMotion { Text("Meters paused for Reduce Motion") }
-            }
-        }
-        .task(id: running) {
-            liveFrame = .silent
-            guard running else { return }
-            let tap = state.playbackEngine.telemetryTap
-            tap.registerObserver()
-            defer { tap.unregisterObserver() }
-            while !Task.isCancelled {
-                let next = await Task.detached(priority: .utility) { tap.pollFrame(isPlaying: true) }.value
-                guard !Task.isCancelled else { return }
-                liveFrame = next
-                do { try await Task.sleep(for: .milliseconds(34)) } catch { return }
-            }
-        }
-    }
-
-    private func meter(_ channel: String, _ rms: Float, _ peak: Float, _ color: Color) -> some View {
-        HStack {
-            Text(channel).bold()
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(p.hairline)
-                    Rectangle().fill(color).frame(width: g.size.width * CGFloat(AudioTelemetryFrame.vuNormalized(fromRMSdBFS: rms)))
-                    Rectangle().fill(p.ink).frame(width: 2).offset(x: (g.size.width - 2) * CGFloat(AudioTelemetryFrame.vuNormalized(fromRMSdBFS: peak)))
-                }
-            }.frame(height: 12)
-            Text(String(format: "%5.1f / %5.1f", rms, peak)).monospacedDigit()
-        }
+        AnalyticalMetersView(visible: visible, compact: false, capturedFrame: capturedFrame)
     }
 }
 

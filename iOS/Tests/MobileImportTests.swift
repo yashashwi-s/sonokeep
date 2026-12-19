@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 import AVFoundation
 import Network
 import SonoKeepCore
@@ -542,6 +543,74 @@ final class MobileImportTests: XCTestCase {
             }
             conn.start(queue: queue)
         }
+    }
+
+    @MainActor
+    func testSharedReceiptPersistsMixedOutcomesAndRetriesOnlyFailures() async throws {
+        let manager = makeManager()
+        let wave = shareInboxDirURL.appendingPathComponent("00000001__Shared.wav")
+        try writeTaggedWAV(to: wave, frequencyHz: 330, durationSeconds: 0.3,
+                           title: "Shared", artist: "Artist", album: "Test", trackNumber: 1, trackTotal: 1)
+        try FileManager.default.copyItem(at: wave, to: shareInboxDirURL.appendingPathComponent("00000002__Copy.wav"))
+        try Data().write(to: shareInboxDirURL.appendingPathComponent("00000003__Unsupported.wma"))
+        try Data("invalid".utf8).write(to: shareInboxDirURL.appendingPathComponent("00000004__Broken.wav"))
+
+        await manager.ingestShareExtensionInbox()
+        let receipt = try XCTUnwrap(manager.latestReceipt)
+        let rows = try await database.fetchAllTracks()
+        XCTAssertEqual(receipt.importedCount, 1)
+        XCTAssertEqual(receipt.importedTrackIDs, rows.map(\.id))
+        XCTAssertEqual(receipt.duplicateCount, 1)
+        XCTAssertEqual(receipt.unsupportedCount, 1)
+        XCTAssertEqual(receipt.failedItems.map(\.filename), ["Broken.wav"])
+        let relaunched = makeManager()
+        XCTAssertEqual(relaunched.latestReceipt, receipt)
+        XCTAssertEqual(relaunched.retryableFileCount, 1)
+        await relaunched.retryFailedImports()
+        XCTAssertEqual(relaunched.latestReceipt?.failedItems.count, 1)
+        XCTAssertEqual(relaunched.latestReceipt?.duplicateCount, 0)
+    }
+
+    @MainActor
+    func testFailedSQLiteInsertKeepsStagedAudioAndRetryDeduplicates() async throws {
+        // Fail only writes to tracks. Metadata extraction and database hash lookups still succeed.
+        let url = tempRootURL.appendingPathComponent("import.sqlite")
+        database = try LibraryDatabase(url: url)
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        let connection = try XCTUnwrap(handle)
+        defer { sqlite3_close(connection) }
+        let sql = "CREATE TRIGGER reject_track BEFORE INSERT ON tracks BEGIN SELECT RAISE(ABORT,'full'); END;"
+        XCTAssertEqual(sqlite3_exec(connection, sql, nil, nil, nil), SQLITE_OK)
+        let wave = shareInboxDirURL.appendingPathComponent("00000001__Recover.wav")
+        try writeTaggedWAV(to: wave, frequencyHz: 400, durationSeconds: 0.3,
+                           title: "Recover", artist: "Artist", album: "Test", trackNumber: 1, trackTotal: 1)
+        let original = try Data(contentsOf: wave)
+        let manager = makeManager()
+        await manager.ingestShareExtensionInbox()
+        let receipt = try XCTUnwrap(manager.latestReceipt)
+        XCTAssertEqual(receipt.importedCount, 0)
+        XCTAssertTrue(receipt.importedTrackIDs.isEmpty)
+        XCTAssertEqual(receipt.failedItems.count, 1)
+        let retained = try XCTUnwrap(receipt.failedItems.first?.stagedFilePath)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: retained)), original)
+        XCTAssertEqual(manager.retryableFileCount, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: musicDirURL.path), [])
+
+        XCTAssertEqual(sqlite3_exec(connection, "DROP TRIGGER reject_track", nil, nil, nil), SQLITE_OK)
+        let relaunched = makeManager()
+        // The same audio could have arrived independently while the failed copy awaited retry.
+        try original.write(to: wave)
+        await relaunched.ingestShareExtensionInbox()
+        XCTAssertEqual(relaunched.latestReceipt?.importedCount, 1)
+        XCTAssertEqual(relaunched.retryableFileCount, 1)
+        await relaunched.retryFailedImports()
+        XCTAssertEqual(relaunched.latestReceipt?.duplicateCount, 1)
+        XCTAssertEqual(relaunched.latestReceipt?.importedCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: retained))
+        XCTAssertEqual(relaunched.retryableFileCount, 0)
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 1)
     }
 
     // MARK: - Test 6: Share Sheet Inbox Ingestion & Apple Music Honest Item Filtering

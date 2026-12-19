@@ -13,6 +13,7 @@ public struct MacHomeView: View {
     public enum ShelfID: String, CaseIterable, Identifiable, Codable {
         case continueListening
         case instantMixes
+        case pinnedPlaylists
         case jumpBackIn
         case unfinishedAlbums
         case forgottenGems
@@ -27,6 +28,7 @@ public struct MacHomeView: View {
             switch self {
             case .continueListening: return "Continue Listening"
             case .instantMixes: return "Instant Local Mixes"
+            case .pinnedPlaylists: return "Playlists & Smart Mixes"
             case .jumpBackIn: return "Jump Back In"
             case .unfinishedAlbums: return "Albums You Haven’t Finished"
             case .forgottenGems: return "Forgotten Gems"
@@ -41,6 +43,7 @@ public struct MacHomeView: View {
             switch self {
             case .continueListening: return "play.circle.fill"
             case .instantMixes: return "sparkles"
+            case .pinnedPlaylists: return "music.note.list"
             case .jumpBackIn: return "clock.arrow.circlepath"
             case .unfinishedAlbums: return "bookmark.circle"
             case .forgottenGems: return "diamond"
@@ -111,8 +114,18 @@ public struct MacHomeView: View {
             VStack(alignment: .leading, spacing: 26) {
                 headerBanner
 
-                if appState.allTracks.isEmpty {
+                if appState.shouldShowEmptyLibrary {
                     emptyHint
+                } else if appState.allTracks.isEmpty {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.regular)
+                        Text("Preparing your local shelves…")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 64)
                 } else {
                     ForEach(visibleShelves) { shelf in
                         shelfView(for: shelf)
@@ -220,6 +233,8 @@ public struct MacHomeView: View {
             continueListeningHero
         case .instantMixes:
             instantMixesStrip
+        case .pinnedPlaylists:
+            pinnedPlaylistsShelf
         case .jumpBackIn:
             if !jumpBackInAlbums.isEmpty {
                 albumShelf(title: shelf.title, subtitle: "Pick up right where you left off", albums: jumpBackInAlbums)
@@ -501,16 +516,119 @@ public struct MacHomeView: View {
         .frame(width: 148, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
-            Task { await appState.playTracks(card.tracks) }
+            if let first = card.tracks.first, !first.album.isEmpty {
+                appState.goToAlbum(for: first)
+            } else {
+                Task { await appState.playTracks(card.tracks) }
+            }
         }
         .contextMenu {
+            if let first = card.tracks.first, !first.album.isEmpty {
+                Button("Open Album") { appState.goToAlbum(for: first) }
+            }
             Button("Play Album") { Task { await appState.playTracks(card.tracks) } }
             Button("Play Next") { appState.playNext(card.tracks) }
             Button("Add to Queue") { appState.appendToQueue(card.tracks) }
             Divider()
             Button("Go to Artist") {
-                appState.pendingArtistName = card.artist
-                appState.destination = .artists
+                appState.goToArtist(named: card.artist)
+            }
+        }
+    }
+
+    // MARK: - Pinned Playlists & Smart Mixes Shelf (D3)
+
+    @ViewBuilder
+    private var pinnedPlaylistsShelf: some View {
+        let manual = Array(appState.manualPlaylists.prefix(8))
+        let smart = Array(appState.smartPlaylists.prefix(8))
+        if !manual.isEmpty || !smart.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Playlists & Smart Mixes")
+                        .font(.headline)
+                        .foregroundStyle(palette.ink)
+                    Text("Jump straight into your manual collections and rule-based smart playlists")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(manual) { playlist in
+                            Button {
+                                appState.destination = .manualPlaylist(playlist.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "music.note.list")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(palette.accent)
+                                        .frame(width: 34, height: 34)
+                                        .background(palette.accentSoftFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(playlist.name)
+                                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                                            .foregroundStyle(palette.ink)
+                                            .lineLimit(1)
+                                        Text("\(playlist.trackIDs.count) tracks · Playlist")
+                                            .font(SKTokens.captionFont(textSize))
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(minWidth: 190, alignment: .leading)
+                                .background(palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Open Playlist") { appState.destination = .manualPlaylist(playlist.id) }
+                                Button("Play Now") {
+                                    let resolved = playlist.trackIDs.compactMap { appState.tracksByID[$0] }.filter { !$0.isOffline }
+                                    if !resolved.isEmpty { Task { await appState.playTracks(resolved) } }
+                                }
+                            }
+                        }
+
+                        ForEach(smart) { sp in
+                            Button {
+                                appState.destination = .smartPlaylist(sp.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "wand.and.stars")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(palette.accent)
+                                        .frame(width: 34, height: 34)
+                                        .background(palette.accentSoftFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(sp.name)
+                                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                                            .foregroundStyle(palette.ink)
+                                            .lineLimit(1)
+                                        Text("Smart Playlist")
+                                            .font(SKTokens.captionFont(textSize))
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(minWidth: 190, alignment: .leading)
+                                .background(palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
     }

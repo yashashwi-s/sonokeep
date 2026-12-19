@@ -393,6 +393,25 @@ extension AppState {
         }
     }
 
+    /// Opens or focuses the 100% free standalone Analytical Meters module inside the Right Side Panel.
+    public func openAnalyticalMeters() {
+        editWorkspace { w in
+            if let existingSlotIdx = w.rightPanelSlots.firstIndex(where: { slot in
+                slot.tabs.contains(where: { $0.content == .meters })
+            }) {
+                if let tab = w.rightPanelSlots[existingSlotIdx].tabs.first(where: { $0.content == .meters }) {
+                    w.rightPanelSlots[existingSlotIdx].activeTabID = tab.id
+                }
+                return
+            }
+            if w.rightPanelSlots.isEmpty {
+                w.rightPanelSlots = [StudioRightPanelSlot(content: .meters, source: .playing)]
+            } else {
+                w.rightPanelSlots[0].addTab(content: .meters, source: .playing)
+            }
+        }
+    }
+
     public func closeActiveRightPanelTab() {
         let slots = studioWorkspace.rightPanelSlots
         let idx = slots.indices.contains(focusedRightPanelSlotIndex) ? focusedRightPanelSlotIndex : 0
@@ -952,6 +971,9 @@ extension AppState {
             if w.browserPlacement != baseWork.browserPlacement {
                 items.append("Column Browser: \(w.browserPlacement.displayName)")
             }
+            if w.browserPresentation != baseWork.browserPresentation {
+                items.append("Browser style: \(w.browserPresentation.displayName)")
+            }
             if w.browserFacetKeys != baseWork.browserFacetKeys { items.append("Column Browser panes") }
             if w.showAlphabetIndex != baseWork.showAlphabetIndex {
                 items.append(w.showAlphabetIndex ? "Show Alphabet Index" : "Hide Alphabet Index")
@@ -964,6 +986,21 @@ extension AppState {
             }
             if abs(w.albumCoverZoomPoints - baseWork.albumCoverZoomPoints) >= 1 {
                 items.append("Cover size: \(Int(w.albumCoverZoomPoints)) pt")
+            }
+            if w.albumCaptionTemplate != baseWork.albumCaptionTemplate {
+                items.append("Album grid captions")
+            }
+            if w.transportPlacement != baseWork.transportPlacement {
+                items.append("Transport: \(w.transportPlacement.displayName)")
+            }
+            if w.transportHeight != baseWork.transportHeight {
+                items.append("Transport height: \(w.transportHeight.displayName)")
+            }
+            if w.transportMetadata != baseWork.transportMetadata {
+                items.append("Transport metadata: \(w.transportMetadata.preset.displayName)")
+            }
+            if w.seekbarStyle != baseWork.seekbarStyle {
+                items.append("Seekbar: \(w.seekbarStyle.displayName)")
             }
             if w.transportExtras != baseWork.transportExtras { items.append("Transport controls") }
             if w.hideEmptySidebarSections != baseWork.hideEmptySidebarSections {

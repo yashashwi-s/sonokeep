@@ -1363,9 +1363,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public let wasPlaying: Bool
     }
 
+    public struct QueueMutationUndoEntry: Sendable, Equatable {
+        public let actionName: String
+        public let queueSnapshot: PlayQueueSnapshot
+        public let playbackTimeSeconds: Double
+        public let wasPlaying: Bool
+    }
+
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
     @Published public private(set) var lastReplacedQueueSnapshot: QueueReplacementUndoSnapshot?
+    @Published public private(set) var canUndoQueueMutation: Bool = false
+    @Published public private(set) var canRedoQueueMutation: Bool = false
+    @Published public private(set) var lastQueueUndoActionName: String? = nil
+    @Published public private(set) var savedListeningSessions: [SavedQueue] = []
+    @Published public private(set) var activeListeningSessionID: UUID? = nil
+    private var queueUndoStack: [QueueMutationUndoEntry] = []
+    private var queueRedoStack: [QueueMutationUndoEntry] = []
 
     // MARK: - SonoKeep v2 State (Devices, Radio, Output Popover, Inbox Albums, Playback Purity)
     @Published public var pairedDevices: [PairedDeviceDescriptor] = []
@@ -3665,17 +3679,198 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return true
     }
 
+    private func pushQueueMutationUndo(actionName: String, previous: PlayQueueSnapshot) {
+        let current = queueManager.snapshot()
+        guard previous != current else { return }
+        let entry = QueueMutationUndoEntry(
+            actionName: actionName,
+            queueSnapshot: previous,
+            playbackTimeSeconds: playbackProgress.currentTimeSeconds,
+            wasPlaying: playbackStatus == .playing
+        )
+        queueUndoStack.append(entry)
+        if queueUndoStack.count > 20 {
+            queueUndoStack.removeFirst(queueUndoStack.count - 20)
+        }
+        queueRedoStack.removeAll()
+        syncQueueUndoFlags()
+        undoManager?.registerUndo(withTarget: self) { target in
+            Task { @MainActor in
+                _ = await target.undoQueueMutation()
+            }
+        }
+        undoManager?.setActionName(actionName)
+    }
+
+    private func syncQueueUndoFlags() {
+        canUndoQueueMutation = !queueUndoStack.isEmpty
+        canRedoQueueMutation = !queueRedoStack.isEmpty
+        lastQueueUndoActionName = queueUndoStack.last?.actionName
+    }
+
+    /// Undoes the most recent queue edit (Play Next, Append, Move, Remove, Clear Upcoming, Clear, or Replace).
+    @discardableResult
+    public func undoQueueMutation() async -> Bool {
+        if let primary = primaryState {
+            return await primary.undoQueueMutation()
+        }
+        guard let entry = queueUndoStack.popLast() else { return false }
+        let inverse = QueueMutationUndoEntry(
+            actionName: entry.actionName,
+            queueSnapshot: queueManager.snapshot(),
+            playbackTimeSeconds: playbackProgress.currentTimeSeconds,
+            wasPlaying: playbackStatus == .playing
+        )
+        queueRedoStack.append(inverse)
+        if queueRedoStack.count > 20 {
+            queueRedoStack.removeFirst(queueRedoStack.count - 20)
+        }
+        queueManager.restore(from: entry.queueSnapshot)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        syncQueueUndoFlags()
+        showToast("Undid \(entry.actionName)", detail: "\(entry.queueSnapshot.queue.count) tracks in queue")
+        return true
+    }
+
+    /// Re-applies the most recently undone queue edit.
+    @discardableResult
+    public func redoQueueMutation() async -> Bool {
+        if let primary = primaryState {
+            return await primary.redoQueueMutation()
+        }
+        guard let entry = queueRedoStack.popLast() else { return false }
+        let inverse = QueueMutationUndoEntry(
+            actionName: entry.actionName,
+            queueSnapshot: queueManager.snapshot(),
+            playbackTimeSeconds: playbackProgress.currentTimeSeconds,
+            wasPlaying: playbackStatus == .playing
+        )
+        queueUndoStack.append(inverse)
+        queueManager.restore(from: entry.queueSnapshot)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        syncQueueUndoFlags()
+        showToast("Redid \(entry.actionName)", detail: "\(entry.queueSnapshot.queue.count) tracks in queue")
+        return true
+    }
+
+    // MARK: - Mac Named Listening Sessions (Saved Queues · D4)
+
+    public func refreshSavedListeningSessions() async {
+        if let primary = primaryState {
+            await primary.refreshSavedListeningSessions()
+            return
+        }
+        let fetched = (try? await database.fetchSavedQueues()) ?? []
+        savedListeningSessions = fetched
+        if let activeID = activeListeningSessionID, !fetched.contains(where: { $0.id == activeID }) {
+            activeListeningSessionID = nil
+        }
+    }
+
+    @discardableResult
+    public func saveCurrentQueueAsSession(name rawName: String) async -> SavedQueue? {
+        if let primary = primaryState {
+            return await primary.saveCurrentQueueAsSession(name: rawName)
+        }
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !queueTrackIDs.isEmpty else { return nil }
+        let session = SavedQueue(
+            name: trimmed,
+            trackIDs: queueTrackIDs,
+            currentIndex: queueCurrentIndex ?? 0,
+            currentPositionSeconds: playbackProgress.currentTimeSeconds,
+            updatedAt: Date()
+        )
+        do {
+            try await database.upsertSavedQueue(session)
+            activeListeningSessionID = session.id
+            await refreshSavedListeningSessions()
+            showToast("Session Saved", detail: "“\(trimmed)” (\(session.trackIDs.count) tracks)")
+            return session
+        } catch {
+            showToast("Could Not Save Session", detail: error.localizedDescription)
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func restoreListeningSession(id: UUID, autoPlay: Bool = false) async -> Bool {
+        if let primary = primaryState {
+            return await primary.restoreListeningSession(id: id, autoPlay: autoPlay)
+        }
+        guard let session = try? await database.fetchSavedQueue(id: id), !session.trackIDs.isEmpty else {
+            return false
+        }
+        let previous = queueManager.snapshot()
+        let prevTime = playbackProgress.currentTimeSeconds
+        let wasPlaying = playbackStatus == .playing
+        let fetched = (try? await database.fetchTracks(ids: session.trackIDs)) ?? []
+        var byID: [UUID: Track] = [:]
+        for t in fetched { byID[t.id] = t }
+        let orderedTracks = session.trackIDs.compactMap { byID[$0] }.filter { !$0.isOffline }
+        guard !orderedTracks.isEmpty else {
+            showToast("Session Unavailable", detail: "Tracks in “\(session.name)” are currently offline or missing.")
+            return false
+        }
+        cacheResolvedTracks(orderedTracks)
+        let clampedIndex = min(max(0, session.currentIndex), orderedTracks.count - 1)
+        queueManager.replaceQueue(
+            orderedTracks.map(\.id),
+            startAt: clampedIndex,
+            tracksByID: byID,
+            preserveOrder: true
+        )
+        syncQueueSnapshot()
+        recordQueueReplacementUndoIfNeeded(previous: previous, previousTime: prevTime, wasPlaying: wasPlaying)
+        activeListeningSessionID = session.id
+
+        let targetTrack = orderedTracks[clampedIndex]
+        let resumePos = min(max(0, session.currentPositionSeconds), max(0, targetTrack.effectiveDurationSeconds - 1))
+        currentTrack = targetTrack
+        if autoPlay {
+            do {
+                try await playbackEngine.play(track: targetTrack, startAt: resumePos)
+            } catch {
+                playbackEngine.stop()
+            }
+        } else {
+            playbackEngine.stop()
+            playbackProgress.currentTimeSeconds = resumePos
+            playbackProgress.durationSeconds = targetTrack.effectiveDurationSeconds
+        }
+        preloadNextInEngine()
+        showToast("Session Restored", detail: "“\(session.name)” · \(orderedTracks.count) tracks")
+        return true
+    }
+
+    public func deleteListeningSession(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteListeningSession(id: id)
+            return
+        }
+        try? await database.deleteSavedQueue(id: id)
+        if activeListeningSessionID == id {
+            activeListeningSessionID = nil
+        }
+        await refreshSavedListeningSessions()
+    }
+
     public func playNext(_ tracks: [Track]) {
         if let primary = primaryState {
             primary.playNext(tracks)
             return
         }
         let online = tracks.filter { !$0.isOffline }
+        guard !online.isEmpty else { return }
+        let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.playNext(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
-        showToast("Queued Play Next", detail: "\(tracks.count) track(s)")
+        pushQueueMutationUndo(actionName: "Play Next", previous: previous)
+        showToast("Queued Play Next", detail: "\(online.count) track(s)")
     }
 
     public func appendToQueue(_ tracks: [Track]) {
@@ -3684,11 +3879,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
+        guard !online.isEmpty else { return }
+        let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.append(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
-        showToast("Added to Queue", detail: "\(tracks.count) track(s)")
+        pushQueueMutationUndo(actionName: "Add to Queue", previous: previous)
+        showToast("Added to Queue", detail: "\(online.count) track(s)")
     }
 
     public func moveQueueItems(from source: IndexSet, to destination: Int) {
@@ -3696,9 +3894,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.moveQueueItems(from: source, to: destination)
             return
         }
+        let previous = queueManager.snapshot()
         queueManager.move(fromOffsets: source, toOffset: destination)
         syncQueueSnapshot()
         preloadNextInEngine()
+        pushQueueMutationUndo(actionName: "Reorder Queue", previous: previous)
     }
 
     public func removeQueueItem(at index: Int) {
@@ -3706,9 +3906,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.removeQueueItem(at: index)
             return
         }
+        let previous = queueManager.snapshot()
         queueManager.remove(at: index)
         syncQueueSnapshot()
         preloadNextInEngine()
+        pushQueueMutationUndo(actionName: "Remove from Queue", previous: previous)
     }
 
     /// Count of queued tracks strictly after `queueCurrentIndex` (or all queued tracks when idle).
@@ -3730,6 +3932,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let total = queueManager.queue.count
         guard total > 0 else { return }
+        let previous = queueManager.snapshot()
         if let cur = queueManager.currentIndex {
             let start = cur + 1
             guard start < total else { return }
@@ -3742,6 +3945,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         bookmarkConfirmationDismissTask?.cancel()
         syncQueueSnapshot()
         preloadNextInEngine()
+        pushQueueMutationUndo(actionName: "Clear Upcoming", previous: previous)
     }
 
     public func clearQueue() {
@@ -3749,11 +3953,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.clearQueue()
             return
         }
+        let previous = queueManager.snapshot()
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
         queueManager.clear()
         syncQueueSnapshot()
+        pushQueueMutationUndo(actionName: "Clear Queue", previous: previous)
     }
 
     public func jumpToQueueIndex(_ index: Int) async {

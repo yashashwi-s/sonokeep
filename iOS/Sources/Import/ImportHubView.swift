@@ -102,12 +102,42 @@ public struct ImportHubView: View {
                 }
             }
 
-            if let summary = importManager.lastImportSummary, !summary.isEmpty, !importManager.isImporting {
+            if !importManager.isImporting, let receipt = importManager.latestReceipt {
                 Section("Latest Import") {
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(receipt.timestamp, format: .dateTime.month().day().hour().minute())
+                        .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("Imported", value: "\(receipt.importedCount)")
+                    LabeledContent("Duplicates", value: "\(receipt.duplicateCount)")
+                    LabeledContent("Unsupported", value: "\(receipt.unsupportedCount)")
+                    LabeledContent("Failed", value: "\(receipt.failedItems.count)")
+                    if !receipt.failedItems.isEmpty {
+                        DisclosureGroup("Failed Files") {
+                            ForEach(receipt.failedItems.indices, id: \.self) { index in
+                                let failure = receipt.failedItems[index]
+                                VStack(alignment: .leading) {
+                                    Text(failure.filename)
+                                    Text(failure.reason).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if receipt.importedCount > 0 {
+                        Button("View Recently Added", systemImage: "clock") {
+                            if showsDoneButton { dismiss() }
+                            MobileIntentRouter.shared.openDestination(.recentlyAdded)
+                        }
+                    }
                 }
+            }
+            if importManager.retryableFileCount > 0 {
+                Section("Staged Files (\(importManager.retryableFileCount))") {
+                    Button("Retry Failed", systemImage: "arrow.clockwise") {
+                        Task { await importManager.retryFailedImports() }
+                    }.disabled(importManager.isImporting)
+                }
+            }
+            if let summary = importManager.lastImportSummary, !summary.isEmpty, !importManager.isImporting {
+                Text(summary).font(.footnote).foregroundStyle(.secondary)
             }
 
             if let macSyncAction = resolvedMacSyncAction {

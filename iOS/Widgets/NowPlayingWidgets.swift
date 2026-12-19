@@ -50,6 +50,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     var elapsedSeconds: Double
     var durationSeconds: Double
     var playbackRate: Double
+    var activeSavedQueueID: UUID?
     var activeSavedQueueName: String?
     var hideTrackTitleOnLockScreen: Bool
     var updatedAt: Date
@@ -68,6 +69,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         elapsedSeconds: Double = 0,
         durationSeconds: Double = 0,
         playbackRate: Double = 1.0,
+        activeSavedQueueID: UUID? = nil,
         activeSavedQueueName: String? = nil,
         hideTrackTitleOnLockScreen: Bool = false,
         updatedAt: Date = Date()
@@ -85,6 +87,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.elapsedSeconds = max(0, elapsedSeconds)
         self.durationSeconds = max(0, durationSeconds)
         self.playbackRate = max(0.25, playbackRate)
+        self.activeSavedQueueID = activeSavedQueueID
         self.activeSavedQueueName = activeSavedQueueName
         self.hideTrackTitleOnLockScreen = hideTrackTitleOnLockScreen
         self.updatedAt = updatedAt
@@ -93,7 +96,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case trackID, title, artist, album, isPlaying, isLoved, formatSummary
         case artworkFilePath, accentRawValue, widgetSkinRawValue, elapsedSeconds, durationSeconds
-        case playbackRate, activeSavedQueueName, hideTrackTitleOnLockScreen, updatedAt
+        case playbackRate, activeSavedQueueID, activeSavedQueueName, hideTrackTitleOnLockScreen, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -111,6 +114,7 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.elapsedSeconds = try c.decodeIfPresent(Double.self, forKey: .elapsedSeconds) ?? 0
         self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
         self.playbackRate = try c.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1.0
+        self.activeSavedQueueID = try c.decodeIfPresent(UUID.self, forKey: .activeSavedQueueID)
         self.activeSavedQueueName = try c.decodeIfPresent(String.self, forKey: .activeSavedQueueName)
         self.hideTrackTitleOnLockScreen = try c.decodeIfPresent(Bool.self, forKey: .hideTrackTitleOnLockScreen) ?? false
         self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
@@ -253,19 +257,21 @@ enum WidgetCommandKind: String, Codable, Sendable {
 
 struct PendingWidgetCommand: Codable, Sendable {
     var id: UUID
+    var targetSavedQueueID: UUID?
     var kind: WidgetCommandKind
     var createdAt: Date
 
-    init(id: UUID = UUID(), kind: WidgetCommandKind, createdAt: Date = Date()) {
+    init(id: UUID = UUID(), kind: WidgetCommandKind, targetSavedQueueID: UUID? = nil, createdAt: Date = Date()) {
         self.id = id
         self.kind = kind
+        self.targetSavedQueueID = targetSavedQueueID
         self.createdAt = createdAt
     }
 }
 
 enum WidgetCommandDispatcher {
-    static func send(_ kind: WidgetCommandKind, optimisticIsPlaying: Bool? = nil, optimisticIsLoved: Bool? = nil) {
-        let command = PendingWidgetCommand(kind: kind)
+    static func send(_ kind: WidgetCommandKind, targetSavedQueueID: UUID? = nil, optimisticIsPlaying: Bool? = nil, optimisticIsLoved: Bool? = nil) {
+        let command = PendingWidgetCommand(kind: kind, targetSavedQueueID: targetSavedQueueID)
         if let data = try? JSONEncoder().encode(command) {
             try? data.write(to: MobileAppGroup.pendingWidgetCommandURL, options: .atomic)
         }
@@ -518,7 +524,7 @@ struct NowPlayingWidgetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("SonoKeep", systemImage: "waveform").font(.headline).widgetAccentable()
                     Spacer(minLength: 0)
-                    if entry.snapshot.activeSavedQueueName != nil {
+                    if entry.snapshot.activeSavedQueueID != nil {
                         resumeQueueButton
                     } else {
                         Label("Open Library", systemImage: "music.note.list")
@@ -739,13 +745,14 @@ struct NowPlayingWidgetView: View {
     }
 
     private var resumeQueueButton: some View {
-        Button(intent: ResumeSavedQueueWidgetIntent()) {
+        Button(intent: ResumeSavedQueueWidgetIntent(targetSavedQueueID: entry.snapshot.activeSavedQueueID)) {
             VStack(alignment: .leading, spacing: 2) {
                 Label("Resume Queue", systemImage: "play.fill")
                     .font(.subheadline.bold())
                     .foregroundStyle(accent)
                     .widgetAccentable()
-                if let name = entry.snapshot.activeSavedQueueName {
+                if !entry.snapshot.hideTrackTitleOnLockScreen, entry.snapshot.activeSavedQueueID != nil,
+                   let name = entry.snapshot.activeSavedQueueName {
                     Text(name).font(.caption).lineLimit(1)
                 }
             }

@@ -7,7 +7,7 @@ public enum StudioTransportPlacement: String, Codable, CaseIterable, Sendable, H
     case top
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self == .top }
+    public var isStudioPass: Bool { false }
     public var displayName: String { self == .bottom ? "Bottom" : "Top" }
     public var systemImage: String { self == .bottom ? "dock.arrow.down.rectangle" : "dock.arrow.up.rectangle" }
 }
@@ -26,7 +26,7 @@ public struct StudioRightPanelTab: Codable, Sendable, Hashable, Identifiable {
 
     public static func canonicalSource(for content: StudioRightPanelModule, requested: StudioPanelSource) -> StudioPanelSource {
         switch content {
-        case .upNext: return .playing
+        case .upNext, .meters: return .playing
         case .inspector: return .selection
         case .artwork, .trackInfo, .liveLyrics: return requested
         }
@@ -38,7 +38,7 @@ public enum StudioBrowserPresentation: String, Codable, CaseIterable, Sendable, 
     case thumbnails
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self == .thumbnails }
+    public var isStudioPass: Bool { false }
     public var displayName: String { self == .text ? "Text" : "Thumbnails" }
 }
 
@@ -73,7 +73,7 @@ public enum StudioTransportTemplatePreset: String, Codable, CaseIterable, Sendab
     case custom
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self != .standard }
+    public var isStudioPass: Bool { false }
 
     public var displayName: String {
         switch self {
