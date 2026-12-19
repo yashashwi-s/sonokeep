@@ -100,7 +100,64 @@ public struct TransportBarView: View {
         showInlineRating: Bool,
         compactFormatBadge: Bool
     ) -> some View {
-        HStack(spacing: compactFormatBadge ? 10 : 12) {
+        let radio = appState.internetRadioPlayer
+        let isRadioLive = !appState.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+        return HStack(spacing: compactFormatBadge ? 10 : 12) {
+            if appState.isABXBlindSessionActive {
+                RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
+                    .fill(palette.surface)
+                    .frame(width: height > 60 ? 60 : 44, height: height > 60 ? 60 : 44)
+                    .overlay(
+                        Image(systemName: "ear.and.waveform")
+                            .font(.title3)
+                            .foregroundStyle(palette.accent)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Double-Blind ABX Session")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Text("Track title and format hidden during blind trials")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                }
+            } else if isRadioLive, let station = radio.activeStation {
+                Button {
+                    appState.openLiveInternetRadio()
+                } label: {
+                    RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
+                        .fill(palette.accent.opacity(0.14))
+                        .frame(width: height > 60 ? 60 : 44, height: height > 60 ? 60 : 44)
+                        .overlay(
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.title3)
+                                .foregroundStyle(palette.accent)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Open Live Internet Radio")
+                .accessibilityLabel("Open Live Internet Radio for \(station.name)")
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(radio.liveTitle.isEmpty ? station.name : radio.liveTitle)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                        Text(radio.isBuffering ? "BUFFERING" : "LIVE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(palette.accent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(palette.accent.opacity(0.12), in: Capsule())
+                    }
+                    Text(radio.liveArtist.isEmpty ? station.name : "\(radio.liveArtist) · \(station.name)")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                }
+            } else {
             if shows(.albumArt) {
                 Button {
                     toggleNowPlaying()
@@ -240,6 +297,7 @@ public struct TransportBarView: View {
                     .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             }
+            }
         }
     }
 
@@ -316,14 +374,23 @@ public struct TransportBarView: View {
             .help("Previous Track")
             .accessibilityLabel("Previous track")
 
-            let isEmptyUnplayable = appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
+            let isRadioPlaying = !appState.isABXBlindSessionActive && appState.internetRadioPlayer.activeStation != nil && (appState.internetRadioPlayer.isPlaying || appState.internetRadioPlayer.isBuffering)
+            let isEmptyUnplayable = !isRadioPlaying && appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
             Button {
-                appState.togglePlayPause()
+                if isRadioPlaying {
+                    appState.stopInternetRadio()
+                } else {
+                    appState.togglePlayPause()
+                }
             } label: {
                 Group {
-                    if appState.playbackStatus == .loading {
+                    if appState.playbackStatus == .loading || (isRadioPlaying && appState.internetRadioPlayer.isBuffering) {
                         ProgressView()
                             .controlSize(.small)
+                    } else if isRadioPlaying {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(palette.accent)
                     } else {
                         Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 20, weight: .semibold))
@@ -335,8 +402,8 @@ public struct TransportBarView: View {
             }
             .buttonStyle(TransportIconButtonStyle())
             .disabled(isEmptyUnplayable)
-            .help(isEmptyUnplayable ? "Add music to play" : playPauseHelpText)
-            .accessibilityLabel(isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel)
+            .help(isRadioPlaying ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseHelpText))
+            .accessibilityLabel(isRadioPlaying ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
             .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)

@@ -650,13 +650,16 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>OSAScriptingDefinition</key>
     <string>SonoKeep.sdef</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>SonoKeep discovers AirPlay, UPnP/DLNA, and Cast audio devices on your local network when you open the output picker.</string>
+    <string>SonoKeep uses your local network only when you explicitly discover AirPlay, UPnP/DLNA, or Cast speakers, pair and sync with SonoKeep on iPhone or iPad, or enable SonoKeep Remote Control.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_airplay._tcp</string>
         <string>_raop._tcp</string>
         <string>_ohmedia._tcp</string>
         <string>_googlecast._tcp</string>
+        <string>_sonokeep-sync._tcp</string>
+        <string>_sonokeep-pair._tcp</string>
+        <string>_sonokeep-remote._tcp</string>
     </array>
     <key>UTExportedTypeDeclarations</key>
     <array>

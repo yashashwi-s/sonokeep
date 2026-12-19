@@ -75,6 +75,10 @@ public struct EQAndDSPView: View {
                 syncLocalStateFromEngine()
             }
         }
+        .onChange(of: appState.eqConsoleTab) { _, _ in
+            flushPendingEQPersist()
+            syncLocalStateFromEngine()
+        }
         .sheet(isPresented: $showSavePresetSheet) {
             savePresetSheet
                 .skThemedPresentation(appState: appState)
@@ -170,15 +174,29 @@ public struct EQAndDSPView: View {
 
                 Spacer(minLength: 8)
 
-                let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(badgeStyle.dotColor)
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                    Text(badgeStyle.label)
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                if appState.isABXBlindSessionActive {
+                    HStack(spacing: 5) {
+                        Image(systemName: "eye.slash")
+                            .font(.caption2)
+                            .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
+                        Text("Blind ABX Active")
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Signal path hidden while Double-Blind ABX session is active")
+                } else {
+                    let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(badgeStyle.dotColor)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(badgeStyle.label)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                 }
             }
             .padding(.horizontal, 18)

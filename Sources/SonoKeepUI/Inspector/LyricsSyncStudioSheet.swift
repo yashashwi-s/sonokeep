@@ -20,11 +20,19 @@ public struct LyricsSyncStudioSheet: View {
     @State private var draftInputText: String = ""
     @State private var isEditingSourceText: Bool = false
     @State private var statusMessage: String? = nil
+    @State private var hasUnsavedChanges: Bool = false
+    @State private var showDiscardConfirmation: Bool = false
+    @State private var showOverwriteConfirmation: Bool = false
+    @State private var pendingOverwriteFilename: String = ""
 
     public init(track: Track, initialText: String, onSavedLRC: ((String) -> Void)? = nil) {
         self.track = track
         self.initialText = initialText
         self.onSavedLRC = onSavedLRC
+    }
+
+    private var isTargetTrackPlaying: Bool {
+        appState.currentTrack?.id == track.id && appState.playbackStatus == .playing
     }
 
     private var currentPlaybackSeconds: Double {
@@ -78,7 +86,8 @@ public struct LyricsSyncStudioSheet: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .keyboardShortcut("t", modifiers: [])
-                .disabled(lines.isEmpty || isEditingSourceText)
+                .disabled(lines.isEmpty || isEditingSourceText || !isTargetTrackPlaying)
+                .help(isTargetTrackPlaying ? "Stamp current playback timestamp onto highlighted line (T)" : "Play this track first before stamping timestamps")
 
                 Divider().frame(height: 16)
 
@@ -97,6 +106,7 @@ public struct LyricsSyncStudioSheet: View {
                     if isEditingSourceText {
                         lines = LRCBuilderEngine.parseLines(from: draftInputText)
                         cursorIndex = min(cursorIndex, max(0, lines.count - 1))
+                        hasUnsavedChanges = true
                     } else {
                         draftInputText = lines.map { line in
                             if let ts = line.timestampSeconds {
@@ -157,27 +167,33 @@ public struct LyricsSyncStudioSheet: View {
                                 if line.timestampSeconds != nil {
                                     Button {
                                         LRCBuilderEngine.nudgeLine(lines: &lines, index: idx, by: -0.1)
+                                        hasUnsavedChanges = true
                                     } label: {
                                         Image(systemName: "minus.circle")
                                     }
                                     .buttonStyle(.borderless)
                                     .help("Nudge -100ms")
+                                    .accessibilityLabel("Nudge line \(idx + 1) earlier by 100 milliseconds")
 
                                     Button {
                                         LRCBuilderEngine.nudgeLine(lines: &lines, index: idx, by: 0.1)
+                                        hasUnsavedChanges = true
                                     } label: {
                                         Image(systemName: "plus.circle")
                                     }
                                     .buttonStyle(.borderless)
                                     .help("Nudge +100ms")
+                                    .accessibilityLabel("Nudge line \(idx + 1) later by 100 milliseconds")
 
                                     Button {
                                         lines[idx].timestampSeconds = nil
+                                        hasUnsavedChanges = true
                                     } label: {
                                         Image(systemName: "xmark.circle")
                                     }
                                     .buttonStyle(.borderless)
                                     .help("Clear timestamp")
+                                    .accessibilityLabel("Clear timestamp for line \(idx + 1)")
                                 }
                             }
                             .padding(.vertical, 2)
@@ -208,16 +224,26 @@ public struct LyricsSyncStudioSheet: View {
                     Text(statusMessage)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
+                } else if !isTargetTrackPlaying {
+                    Text("Click Play Track above, then press T in rhythm to stamp each highlighted line.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 } else {
-                    Text("Tip: Press T while playing to stamp each highlighted line. Saves sidecar .lrc without modifying audio bytes.")
+                    Text("Press T while playing to stamp each highlighted line. Saves sidecar .lrc without modifying audio bytes.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                 }
                 Spacer()
-                Button("Close") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button("Close") {
+                    if hasUnsavedChanges {
+                        showDiscardConfirmation = true
+                    } else {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Save Sidecar .lrc") {
-                    saveSidecar()
+                    requestSaveSidecar()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(lines.allSatisfy { $0.timestampSeconds == nil })
@@ -230,12 +256,39 @@ public struct LyricsSyncStudioSheet: View {
             lines = LRCBuilderEngine.parseLines(from: initialText)
             draftInputText = initialText
             cursorIndex = 0
+            hasUnsavedChanges = false
+        }
+        .confirmationDialog(
+            "Discard unsaved lyric timestamps?",
+            isPresented: $showDiscardConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) {
+                hasUnsavedChanges = false
+                dismiss()
+            }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("You have unsaved timestamp edits for \"\(track.displayTitle)\". Closing now will discard them.")
+        }
+        .confirmationDialog(
+            "Overwrite existing \(pendingOverwriteFilename)?",
+            isPresented: $showOverwriteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Overwrite .lrc File", role: .destructive) {
+                performSaveSidecar()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A sidecar lyrics file already exists alongside this audio file. Overwriting replaces its timestamps without modifying audio bytes.")
         }
     }
 
     private func stampCurrentLineAndAdvance() {
-        guard cursorIndex < lines.count else { return }
+        guard isTargetTrackPlaying, cursorIndex < lines.count else { return }
         LRCBuilderEngine.stamp(lines: &lines, index: cursorIndex, atSeconds: currentPlaybackSeconds)
+        hasUnsavedChanges = true
         if cursorIndex + 1 < lines.count {
             cursorIndex += 1
         }
@@ -243,10 +296,21 @@ public struct LyricsSyncStudioSheet: View {
 
     private func shiftAll(_ delta: Double) {
         LRCBuilderEngine.shiftAll(lines: &lines, by: delta)
+        hasUnsavedChanges = true
         statusMessage = String(format: "Shifted all timestamps by %+.1fs", delta)
     }
 
-    private func saveSidecar() {
+    private func requestSaveSidecar() {
+        let dest = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension("lrc")
+        if FileManager.default.fileExists(atPath: dest.path) {
+            pendingOverwriteFilename = dest.lastPathComponent
+            showOverwriteConfirmation = true
+        } else {
+            performSaveSidecar()
+        }
+    }
+
+    private func performSaveSidecar() {
         let audioURL = URL(fileURLWithPath: track.filePath)
         do {
             let dest = try LRCBuilderEngine.saveSidecarLRC(
@@ -262,6 +326,7 @@ public struct LyricsSyncStudioSheet: View {
                 artist: track.artistDisplay,
                 album: track.album
             )
+            hasUnsavedChanges = false
             onSavedLRC?(rendered)
             statusMessage = "Saved \(dest.lastPathComponent)"
             appState.showToast("Saved Synced Lyrics", detail: dest.lastPathComponent)

@@ -24,9 +24,17 @@ public struct RemoteControlSettingsCard: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Circle()
-                        .fill(coordinator.isRunning ? Color.green : Color.secondary.opacity(0.4))
-                        .frame(width: 8, height: 8)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(coordinator.isRunning ? Color.green : Color.secondary.opacity(0.45))
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Text(coordinator.isRunning ? "Running" : "Off")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(coordinator.isRunning ? Color.primary : Color.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("SonoKeep Remote Server status: \(coordinator.isRunning ? "Running on port \(coordinator.activePort)" : "Off")")
                 }
 
                 HStack(spacing: 10) {
@@ -37,6 +45,7 @@ public struct RemoteControlSettingsCard: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 84)
                         .disabled(coordinator.isRunning)
+                        .accessibilityLabel("Remote Control TCP port")
 
                     Text("Pairing Token:")
                         .font(.caption)
@@ -70,8 +79,14 @@ public struct RemoteControlSettingsCard: View {
                         .controlSize(.small)
                     } else {
                         Button("Enable Remote Control") {
-                            let port = UInt16(portText.trimmingCharacters(in: .whitespaces)) ?? RemoteControlConstants.defaultPort
+                            let trimmed = portText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard let port = UInt16(trimmed), port >= 1024 else {
+                                errorMessage = "Enter a valid TCP port between 1024 and 65535."
+                                return
+                            }
                             errorMessage = nil
+                            appState.preferences.remoteControlPort = port
+                            appState.savePreferences()
                             Task {
                                 do {
                                     _ = try await coordinator.start(appState: appState, port: port)
@@ -85,6 +100,18 @@ public struct RemoteControlSettingsCard: View {
                     }
                 }
 
+                Toggle("Start Remote Control automatically when SonoKeep launches", isOn: Binding(
+                    get: { appState.preferences.remoteControlAutoStartEnabled },
+                    set: { enabled in
+                        appState.preferences.remoteControlAutoStartEnabled = enabled
+                        if let parsed = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)), parsed >= 1024 {
+                            appState.preferences.remoteControlPort = parsed
+                        }
+                        appState.savePreferences()
+                    }
+                ))
+                .font(.caption)
+
                 if let status = coordinator.lastStatusMessage {
                     Text("\(status) · Host: \(Host.current().localizedName ?? "This Mac")")
                         .font(.caption)
@@ -97,6 +124,13 @@ public struct RemoteControlSettingsCard: View {
                 }
             }
             .padding(6)
+            .onAppear {
+                if !coordinator.isRunning {
+                    portText = "\(appState.preferences.remoteControlPort)"
+                } else if coordinator.activePort > 0 {
+                    portText = "\(coordinator.activePort)"
+                }
+            }
         }
     }
 }

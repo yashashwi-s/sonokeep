@@ -259,6 +259,7 @@ public enum InternetRadioParser {
 
 /// Native live-stream player powered by `AVPlayer` + timed ICY metadata observation.
 /// Strictly zero network requests until `play(station:)` is explicitly invoked by the user.
+/// Plays through standard macOS system output (bypasses SonoKeep's local HAL/EQ chain).
 @MainActor
 public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItemMetadataOutputPushDelegate {
     @Published public private(set) var activeStation: InternetRadioStation? = nil
@@ -273,9 +274,26 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
 
     private var player: AVPlayer?
     private var metadataOutput: AVPlayerItemMetadataOutput?
+    private var itemStatusObservation: NSKeyValueObservation?
+    private var timeControlObservation: NSKeyValueObservation?
+    private var failedToEndObserver: NSObjectProtocol?
+    private var playbackGeneration: UInt64 = 0
 
     public override init() {
         super.init()
+    }
+
+    deinit {
+        itemStatusObservation?.invalidate()
+        timeControlObservation?.invalidate()
+        if let failedToEndObserver {
+            NotificationCenter.default.removeObserver(failedToEndObserver)
+        }
+        player?.pause()
+    }
+
+    public func clearError() {
+        lastError = nil
     }
 
     public func play(station: InternetRadioStation) {
@@ -285,9 +303,12 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             return
         }
         stop()
+        playbackGeneration &+= 1
+        let gen = playbackGeneration
         lastError = nil
         activeStation = station
         isBuffering = true
+        isPlaying = false
         liveArtist = ""
         liveTitle = station.name
 
@@ -300,16 +321,97 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.volume = max(0, min(1, volume))
         self.player = avPlayer
+
+        itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
+            let status = observedItem.status
+            let errMsg = observedItem.error?.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self, self.playbackGeneration == gen else { return }
+                switch status {
+                case .failed:
+                    self.handleStreamFailure(errMsg ?? "Unable to connect to stream.")
+                case .readyToPlay:
+                    if self.player?.timeControlStatus == .playing {
+                        self.isBuffering = false
+                        self.isPlaying = true
+                    }
+                case .unknown:
+                    break
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        timeControlObservation = avPlayer.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] observedPlayer, _ in
+            let controlStatus = observedPlayer.timeControlStatus
+            let itemStatus = observedPlayer.currentItem?.status
+            let itemErr = observedPlayer.currentItem?.error?.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self, self.playbackGeneration == gen else { return }
+                if itemStatus == .failed {
+                    self.handleStreamFailure(itemErr ?? "Stream failed to load.")
+                    return
+                }
+                switch controlStatus {
+                case .playing:
+                    self.isBuffering = false
+                    self.isPlaying = true
+                case .waitingToPlayAtSpecifiedRate:
+                    self.isBuffering = true
+                    self.isPlaying = false
+                case .paused:
+                    self.isBuffering = false
+                    self.isPlaying = false
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        failedToEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] note in
+            let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self, self.playbackGeneration == gen else { return }
+                self.handleStreamFailure(err ?? "Stream disconnected unexpectedly.")
+            }
+        }
+
         avPlayer.play()
-        isPlaying = true
-        isBuffering = false
     }
 
-    public func stop() {
+    private func handleStreamFailure(_ message: String) {
+        tearDownPlayerOnly()
+        isPlaying = false
+        isBuffering = false
+        activeStation = nil
+        liveArtist = ""
+        liveTitle = ""
+        lastError = message
+    }
+
+    private func tearDownPlayerOnly() {
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+        timeControlObservation?.invalidate()
+        timeControlObservation = nil
+        if let failedToEndObserver {
+            NotificationCenter.default.removeObserver(failedToEndObserver)
+            self.failedToEndObserver = nil
+        }
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
         metadataOutput = nil
+    }
+
+    public func stop() {
+        playbackGeneration &+= 1
+        tearDownPlayerOnly()
         isPlaying = false
         isBuffering = false
         activeStation = nil

@@ -2718,6 +2718,7 @@ internal struct InspectorLyricsTab: View {
     @State private var pendingSidecarFilename: String = ""
     @State private var showEraseLyricsConfirmation: Bool = false
     @State private var showLyricsSyncStudio: Bool = false
+    @State private var handledLyricsSyncStudioNonce: UInt64 = 0
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
@@ -2897,6 +2898,16 @@ internal struct InspectorLyricsTab: View {
         }
         .task(id: track.id) {
             await loadLyricsForTrack()
+            if appState.openLyricsSyncStudioNonce != handledLyricsSyncStudioNonce {
+                handledLyricsSyncStudioNonce = appState.openLyricsSyncStudioNonce
+                showLyricsSyncStudio = true
+            }
+        }
+        .onChange(of: appState.openLyricsSyncStudioNonce) { _, newValue in
+            if newValue != handledLyricsSyncStudioNonce {
+                handledLyricsSyncStudioNonce = newValue
+                showLyricsSyncStudio = true
+            }
         }
         .onChange(of: syncedLRCText) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines

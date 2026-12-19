@@ -11,6 +11,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
     @ObservedObject private var bridge = OpenSubsonicBridgeCoordinator.shared
 
     @State private var serverPortText: String = "\(MacOpenSubsonicServer.defaultPort)"
+    @State private var serverPortError: String? = nil
     @State private var serverUsername: String = "sonokeep"
     @State private var serverPassword: String = ""
     @State private var remoteURL: String = ""
@@ -35,7 +36,12 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .controlSize(.small)
                     } else {
                         Button("Start LAN Server") {
-                            let port = UInt16(serverPortText.trimmingCharacters(in: .whitespaces)) ?? MacOpenSubsonicServer.defaultPort
+                            let trimmed = serverPortText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard let port = UInt16(trimmed), port >= 1024 else {
+                                serverPortError = "Enter a valid TCP port between 1024 and 65535."
+                                return
+                            }
+                            serverPortError = nil
                             Task {
                                 await appState.startOpenSubsonicLANServer(
                                     port: port,
@@ -67,6 +73,21 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         .frame(width: 110)
                         .disabled(bridge.isServerRunning)
                 }
+            }
+
+            if let serverPortError {
+                SettingsCardDivider()
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(palette.criticalTextColor)
+                    Text(serverPortError)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.criticalTextColor)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
             }
 
             SettingsCardDivider()

@@ -13,6 +13,10 @@ public struct Wave6DiscoveryLabView: View {
 
     @State private var startTrackID: UUID? = nil
     @State private var endTrackID: UUID? = nil
+    @State private var showStartPicker: Bool = false
+    @State private var showEndPicker: Bool = false
+    @State private var startPickerQuery: String = ""
+    @State private var endPickerQuery: String = ""
     @State private var journeySteps: [SonicJourneyStep] = []
 
     @State private var padEnergy: Double = 0.55
@@ -25,8 +29,33 @@ public struct Wave6DiscoveryLabView: View {
 
     public init() {}
 
-    private var candidateTracks: [Track] {
-        Array(appState.allTracks.prefix(350))
+    private var startTrack: Track? {
+        guard let id = startTrackID else { return nil }
+        return appState.allTracks.first(where: { $0.id == id })
+    }
+
+    private var endTrack: Track? {
+        guard let id = endTrackID else { return nil }
+        return appState.allTracks.first(where: { $0.id == id })
+    }
+
+    private func filteredJourneyTracks(query: String) -> [Track] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let pool = appState.allTracks
+        if q.isEmpty {
+            return Array(pool.prefix(120))
+        }
+        var results: [Track] = []
+        results.reserveCapacity(120)
+        for t in pool {
+            if t.displayTitle.lowercased().contains(q)
+                || t.artistDisplay.lowercased().contains(q)
+                || t.album.lowercased().contains(q) {
+                results.append(t)
+                if results.count >= 120 { break }
+            }
+        }
+        return results
     }
 
     private var focalTrack: Track? {
@@ -183,21 +212,21 @@ public struct Wave6DiscoveryLabView: View {
 
                     VStack {
                         Text("ENERGETIC")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.tertiaryInk)
                         Spacer()
                         HStack {
                             Text("WARM / ACOUSTIC")
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
                                 .foregroundStyle(palette.tertiaryInk)
                             Spacer()
                             Text("BRIGHT / ELECTRONIC")
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
                                 .foregroundStyle(palette.tertiaryInk)
                         }
                         Spacer()
                         Text("CALM")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .font(SKTokens.monoCaption(textSize, weight: .semibold))
                             .foregroundStyle(palette.tertiaryInk)
                     }
                     .padding(6)
@@ -221,8 +250,45 @@ public struct Wave6DiscoveryLabView: View {
                             refreshMoodMatches()
                         }
                 )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Mood and Energy Quadrant Pad")
+                .accessibilityValue("Energy \(Int((padEnergy * 100).rounded())) percent, Tone \(Int((padWarmth * 100).rounded())) percent, \(padMatches.count) matching tracks")
+                .accessibilityHint("Drag or use the Energy and Tone sliders below")
             }
             .frame(height: 138)
+
+            HStack(spacing: 12) {
+                HStack(spacing: 4) {
+                    Text("Energy")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Slider(
+                        value: Binding(
+                            get: { padEnergy },
+                            set: { v in padEnergy = v; refreshMoodMatches() }
+                        ),
+                        in: 0...1
+                    )
+                    .controlSize(.mini)
+                    .accessibilityLabel("Mood Energy")
+                    .accessibilityValue("\(Int((padEnergy * 100).rounded())) percent")
+                }
+                HStack(spacing: 4) {
+                    Text("Tone")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Slider(
+                        value: Binding(
+                            get: { padWarmth },
+                            set: { v in padWarmth = v; refreshMoodMatches() }
+                        ),
+                        in: 0...1
+                    )
+                    .controlSize(.mini)
+                    .accessibilityLabel("Mood Warmth to Brightness")
+                    .accessibilityValue("\(Int((padWarmth * 100).rounded())) percent")
+                }
+            }
 
             if !padMatches.isEmpty {
                 Text("Top matches: \(padMatches.prefix(3).map(\.displayTitle).joined(separator: " · "))")
@@ -258,24 +324,71 @@ public struct Wave6DiscoveryLabView: View {
             }
 
             HStack(spacing: 10) {
-                Picker("Start", selection: $startTrackID) {
-                    Text("Start Track…").tag(UUID?.none)
-                    ForEach(candidateTracks) { t in
-                        Text("\(t.displayTitle) — \(t.artistDisplay)").tag(UUID?.some(t.id))
+                Button {
+                    showStartPicker = true
+                } label: {
+                    HStack {
+                        Text(startTrack.map { "\($0.displayTitle) — \($0.artistDisplay)" } ?? "Start Track…")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(startTrack == nil ? palette.tertiaryInk : palette.ink)
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(palette.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
+                .accessibilityLabel("Choose Sonic Journey Start Track")
+                .accessibilityValue(startTrack?.displayTitle ?? "None selected")
+                .popover(isPresented: $showStartPicker, arrowEdge: .bottom) {
+                    journeyTrackPickerPopover(
+                        title: "Start Track",
+                        query: $startPickerQuery,
+                        selectedID: $startTrackID,
+                        isPresented: $showStartPicker
+                    )
+                }
 
                 Image(systemName: "arrow.right")
                     .foregroundStyle(palette.secondaryInk)
+                    .accessibilityHidden(true)
 
-                Picker("Destination", selection: $endTrackID) {
-                    Text("Destination Track…").tag(UUID?.none)
-                    ForEach(candidateTracks) { t in
-                        Text("\(t.displayTitle) — \(t.artistDisplay)").tag(UUID?.some(t.id))
+                Button {
+                    showEndPicker = true
+                } label: {
+                    HStack {
+                        Text(endTrack.map { "\($0.displayTitle) — \($0.artistDisplay)" } ?? "Destination Track…")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(endTrack == nil ? palette.tertiaryInk : palette.ink)
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(palette.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
+                .accessibilityLabel("Choose Sonic Journey Destination Track")
+                .accessibilityValue(endTrack?.displayTitle ?? "None selected")
+                .popover(isPresented: $showEndPicker, arrowEdge: .bottom) {
+                    journeyTrackPickerPopover(
+                        title: "Destination Track",
+                        query: $endPickerQuery,
+                        selectedID: $endTrackID,
+                        isPresented: $showEndPicker
+                    )
+                }
 
                 Button("Build Bridge") {
                     buildJourney()
@@ -431,12 +544,73 @@ public struct Wave6DiscoveryLabView: View {
         }
     }
 
+    private func journeyTrackPickerPopover(
+        title: String,
+        query: Binding<String>,
+        selectedID: Binding<UUID?>,
+        isPresented: Binding<Bool>
+    ) -> some View {
+        let matches = filteredJourneyTracks(query: query.wrappedValue)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+            TextField("Search all \(appState.allTracks.count.formatted()) tracks…", text: query)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .accessibilityLabel("\(title) search")
+            if matches.isEmpty {
+                Text("No matching tracks.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(maxWidth: .infinity, minHeight: 150)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(matches) { track in
+                            let isChosen = selectedID.wrappedValue == track.id
+                            Button {
+                                selectedID.wrappedValue = track.id
+                                isPresented.wrappedValue = false
+                            } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(track.displayTitle)
+                                        .font(SKTokens.captionFont(textSize, weight: isChosen ? .semibold : .medium))
+                                        .foregroundStyle(isChosen ? palette.accent : palette.ink)
+                                        .lineLimit(1)
+                                    Text("\(track.artistDisplay) · \(track.album)")
+                                        .font(.caption2)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(isChosen ? palette.selectionBackground : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: 220)
+            }
+            if query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && appState.allTracks.count > matches.count {
+                Text("Showing first \(matches.count) of \(appState.allTracks.count.formatted()) tracks — search to narrow.")
+                    .font(.caption2)
+                    .foregroundStyle(palette.tertiaryInk)
+            }
+        }
+        .padding(12)
+        .frame(width: 360)
+    }
+
     private func bootstrapIfNeeded() {
         if startTrackID == nil {
             startTrackID = focalTrack?.id
         }
         if endTrackID == nil {
-            endTrackID = candidateTracks.last(where: { $0.id != startTrackID })?.id
+            endTrackID = appState.allTracks.last(where: { $0.id != startTrackID })?.id
         }
         dailySpotlight = SonicJourneyEngine.albumOfTheDay(in: appState.allTracks)
         refreshMoodMatches()

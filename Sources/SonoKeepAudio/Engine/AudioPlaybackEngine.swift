@@ -784,6 +784,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var nextTrack: Track?
     private var nextDecoder: (any PCMStreamDecoder)?
     private var nextResampler: StreamingStereoResampler?
+    private var nextTransitionPlan: SweetFadePlan?
+    private var nextStartFrame: Int64 = 0
 
     private var outputSampleRate: Double
     private var isCurrentlyCrossfading: Bool = false
@@ -896,10 +898,15 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         return nextDecoder != nil
     }
 
-    /// Preloads the next track decoder for 0-sample gapless or crossfaded transition.
+    /// Preloads the next track decoder for 0-sample gapless, Sweet Fade, or Silence-Trimmed transition.
     /// Refuses gapless handoff when sample rate or DoP status differs from the active stream so the
     /// primary track reaches EOF cleanly and `play()` switches hardware sample rate / DoP mode safely.
-    public func setNext(track: Track?, decoder: (any PCMStreamDecoder)?) {
+    public func setNext(
+        track: Track?,
+        decoder: (any PCMStreamDecoder)?,
+        sweetFadePlan: SweetFadePlan? = nil,
+        startFrame: Int64 = 0
+    ) {
         lock.lock()
         let oldNext = nextDecoder
 
@@ -910,6 +917,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
+                nextTransitionPlan = nil
+                nextStartFrame = 0
                 isCurrentlyCrossfading = false
                 atomicIsCrossfading.store(false, ordering: .releasing)
                 crossfadeFramesElapsed = 0
@@ -921,6 +930,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             }
             nextTrack = track
             nextDecoder = dec
+            nextTransitionPlan = sweetFadePlan
+            nextStartFrame = max(0, startFrame)
             nextResampler = StreamingStereoResampler(
                 inputRate: dec.format.sampleRate,
                 outputRate: outputSampleRate
@@ -929,6 +940,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             nextTrack = nil
             nextDecoder = nil
             nextResampler = nil
+            nextTransitionPlan = nil
+            nextStartFrame = 0
         }
 
         isCurrentlyCrossfading = false
@@ -945,9 +958,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         defer { lock.unlock() }
         try primaryDecoder.seek(toSeconds: seconds)
         primaryResampler.reset()
-        // Reset preloaded next decoder/resampler back to frame 0 so partial crossfades never resume mid-track later
+        // Reset preloaded next decoder/resampler back to its intended start frame so partial crossfades never resume mid-track later
         if let nDec = nextDecoder {
-            try? nDec.seek(toFrame: 0)
+            try? nDec.seek(toFrame: nextStartFrame)
         }
         nextResampler?.reset()
         isCurrentlyCrossfading = false
@@ -963,6 +976,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         nextDecoder = nil
         nextTrack = nil
         nextResampler = nil
+        nextTransitionPlan = nil
+        nextStartFrame = 0
         isCurrentlyCrossfading = false
         atomicIsCrossfading.store(false, ordering: .releasing)
         lock.unlock()
@@ -1101,28 +1116,54 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             let xfadeSec = Double(bitPattern: atomicCrossfadeSecondsBits.load(ordering: .acquiring))
             let skipAlbumXfade = atomicSkipAlbumCrossfade.load(ordering: .acquiring)
             let protectedXfadeBypass = atomicCrossfadeProtectedBypass.load(ordering: .acquiring)
+            let anyDoP = primaryDecoder.format.isDoP || (nextDecoder?.format.isDoP ?? false)
+            let activePlan = (!anyDoP && !protectedXfadeBypass) ? nextTransitionPlan : nil
+            let trimOutFrames: Int64 = {
+                guard allowTransitionNow,
+                      nextDecoder != nil,
+                      let plan = activePlan,
+                      plan.trimOutgoingTrailingSeconds > 0.05,
+                      primaryDecoder.format.totalFrames > 0 else { return 0 }
+                let raw = Int64((plan.trimOutgoingTrailingSeconds * max(1.0, primaryDecoder.format.sampleRate)).rounded())
+                return min(raw, max(0, primaryDecoder.format.totalFrames - 1))
+            }()
+            let effectivePrimaryTotalFrames = max(0, primaryDecoder.format.totalFrames - trimOutFrames)
 
-            // Check whether we should enter smart crossfade window
+            // Check whether we should enter Sweet Fade or manual crossfade window
             if allowTransitionNow,
                !isCurrentlyCrossfading,
                let queuedTrack = nextTrack,
                nextDecoder != nil,
-               Self.shouldCrossfade(
-                   from: primaryTrack,
-                   to: queuedTrack,
-                   crossfadeSeconds: xfadeSec,
-                   isDoP: primaryDecoder.format.isDoP || (nextDecoder?.format.isDoP ?? false),
-                   skipConsecutiveAlbumTracks: skipAlbumXfade,
-                   isBitPerfectBypassed: protectedXfadeBypass
-               ),
-               primaryDecoder.format.totalFrames > 0 {
-                let remainingPrimarySec = Double(max(0, primaryDecoder.format.totalFrames - primaryDecoder.currentFrame))
-                    / max(1.0, primaryDecoder.format.sampleRate)
-                if remainingPrimarySec <= xfadeSec && remainingPrimarySec > 0.01 {
-                    isCurrentlyCrossfading = true
-                    atomicIsCrossfading.store(true, ordering: .releasing)
-                    crossfadeFramesTotal = max(1, Int64((min(xfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
-                    crossfadeFramesElapsed = 0
+               effectivePrimaryTotalFrames > 0 {
+                let effectiveXfadeSec: Double
+                let shouldFade: Bool
+                if let plan = activePlan, plan.shouldCrossfade, plan.overlapSeconds > 0.05 {
+                    effectiveXfadeSec = plan.overlapSeconds
+                    shouldFade = true
+                } else if activePlan == nil || (activePlan?.shouldCrossfade == false && activePlan?.trimOutgoingTrailingSeconds == 0 && activePlan?.trimIncomingLeadingSeconds == 0) {
+                    effectiveXfadeSec = xfadeSec
+                    shouldFade = Self.shouldCrossfade(
+                        from: primaryTrack,
+                        to: queuedTrack,
+                        crossfadeSeconds: xfadeSec,
+                        isDoP: anyDoP,
+                        skipConsecutiveAlbumTracks: skipAlbumXfade,
+                        isBitPerfectBypassed: protectedXfadeBypass
+                    )
+                } else {
+                    effectiveXfadeSec = 0
+                    shouldFade = false
+                }
+
+                if shouldFade {
+                    let remainingPrimarySec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame))
+                        / max(1.0, primaryDecoder.format.sampleRate)
+                    if remainingPrimarySec <= effectiveXfadeSec && remainingPrimarySec > 0.01 {
+                        isCurrentlyCrossfading = true
+                        atomicIsCrossfading.store(true, ordering: .releasing)
+                        crossfadeFramesTotal = max(1, Int64((min(effectiveXfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
+                        crossfadeFramesElapsed = 0
+                    }
                 }
             }
 
@@ -1203,18 +1244,50 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 continue
             }
 
-            // Standard gapless read from primary decoder
+            // Standard gapless read from primary decoder (honoring trailing silence trim if planned)
+            if trimOutFrames > 0,
+               allowTransitionNow,
+               let queuedTrack = nextTrack,
+               nextDecoder != nil,
+               primaryDecoder.currentFrame >= effectivePrimaryTotalFrames {
+                let finished = primaryTrack
+                promoteNextLocked()
+                transitions.append(
+                    GaplessTransitionEvent(
+                        frameOffsetInBlock: totalProduced,
+                        finishedTrack: finished,
+                        nextTrack: queuedTrack,
+                        nextFormat: primaryDecoder.format,
+                        wasCrossfaded: false
+                    )
+                )
+                continue
+            }
+
+            let cappedRequest: Int = {
+                guard trimOutFrames > 0, effectivePrimaryTotalFrames > primaryDecoder.currentFrame else {
+                    return remainingInRequest
+                }
+                let inputRemaining = effectivePrimaryTotalFrames - primaryDecoder.currentFrame
+                if primaryResampler.isIdentity || primaryDecoder.format.isDoP {
+                    return Int(min(Int64(remainingInRequest), inputRemaining))
+                }
+                let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
+                return min(remainingInRequest, max(1, Int(floor(Double(inputRemaining) * ratio))))
+            }()
+
             let framesRead = try primaryResampler.readStereoFrames(
                 from: primaryDecoder,
                 left: dstL,
                 right: dstR,
-                maxOutputFrames: remainingInRequest
+                maxOutputFrames: cappedRequest
             )
 
             totalProduced += framesRead
 
-            if framesRead < remainingInRequest {
-                // Primary hit EOF! Seamlessly transition to preloaded nextDecoder with 0 samples dropped.
+            let hitTrimBoundary = trimOutFrames > 0 && primaryDecoder.currentFrame >= effectivePrimaryTotalFrames
+            if framesRead < cappedRequest || hitTrimBoundary {
+                // Primary hit EOF or trimmed trailing silence boundary! Seamlessly transition to preloaded nextDecoder.
                 if allowTransitionNow, let queuedTrack = nextTrack, nextDecoder != nil {
                     let finished = primaryTrack
                     promoteNextLocked()
@@ -1254,6 +1327,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         nextTrack = nil
         nextDecoder = nil
         nextResampler = nil
+        nextTransitionPlan = nil
+        nextStartFrame = 0
         loopStartFrame = nil
         loopEndFrame = nil
         loopStartSeconds = 0.0
@@ -1317,6 +1392,7 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicMuted = CompatAtomicBool(false)
     private let atomicFadeGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicABXGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicIsDoP = CompatAtomicBool(false)
     private let atomicBitPerfect = CompatAtomicBool(false)
     private let atomicAudioUnitsActive = CompatAtomicBool(false)
@@ -1397,6 +1473,17 @@ internal final class AudioRenderState: @unchecked Sendable {
     /// Current sleep fade multiplier for diagnostics and testing.
     internal var currentSleepFadeGain: Float {
         Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
+    }
+
+    /// Wait-free linear gain applied for ABX loudness matching (1.0 when inactive).
+    internal var currentABXLinearGain: Float {
+        Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
+    }
+
+    func setABXGainTrimDb(_ db: Double) {
+        let clamped = max(-24.0, min(12.0, db))
+        let linear: Float = abs(clamped) < 0.005 ? 1.0 : Float(pow(10.0, clamped / 20.0))
+        atomicABXGainBits.store(linear.bitPattern, ordering: .releasing)
     }
 
     func resetForNewStream(
@@ -1678,10 +1765,11 @@ internal final class AudioRenderState: @unchecked Sendable {
         let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
         let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
         let sleep = Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
+        let abx = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
         let bp = atomicBitPerfect.load(ordering: .acquiring)
-        let totalGain: Float = muted ? 0.0 : (vol * fade * sleep)
+        let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx)
 
-        if bp && !muted && totalGain >= 0.9999 {
+        if bp && !muted && abs(abx - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return
         }
 
@@ -1821,9 +1909,11 @@ internal final class AudioRenderState: @unchecked Sendable {
                 }
             } else {
                 let effectiveTargetVol: Float = localMuted ? 0.0 : localTargetVol
+                let abxGain = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
                 let isUnitySteady = (
                     localBitPerfect &&
                     !localMuted &&
+                    abs(abxGain - 1.0) < 0.0001 &&
                     effectiveTargetVol >= 0.9999 &&
                     currentVolume >= 0.9999 &&
                     currentFadeGain >= 0.9999 &&
@@ -1905,7 +1995,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                                     cSleep = tSleep
                                 }
 
-                                let totalGain = cVol * cFade * cSleep
+                                let totalGain = cVol * cFade * cSleep * abxGain
                                 lPtr[i] *= totalGain
                                 rPtr[i] *= totalGain
                             }
@@ -2232,6 +2322,28 @@ public final class AudioPlaybackEngine: ObservableObject {
 
     /// Pause playback when the active headphones or USB DAC disconnect instead of resuming on built-in speakers.
     @Published public var pauseOnOutputDeviceDisconnect: Bool = true
+
+    /// Wave 4: Plexamp-inspired Sweet Fades & Silence Trimmer settings wired directly into `GaplessStreamFeeder`.
+    @Published public var transitionIntelligence: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
+
+    /// Wave 5 (H1): Real-time loudness-matching gain trim (in dB) applied during Double-Blind ABX auditions.
+    @Published public private(set) var abxGainTrimDb: Double = 0.0
+
+    /// Wave 5 (H1): True while playing a private blind ABX audition so queue/history/Now Playing callbacks stay isolated.
+    @Published public private(set) var isPrivateABXAuditionActive: Bool = false
+
+    /// Wait-free linear ABX gain currently active on the render thread (for diagnostics & unit tests).
+    public var currentABXLinearGain: Float {
+        renderState.currentABXLinearGain
+    }
+
+    /// Sets the wait-free ABX loudness-matching gain trim in dB (`0` restores unity).
+    public func setABXGainTrimDb(_ db: Double) {
+        let clamped = abs(db) < 0.005 ? 0.0 : max(-24.0, min(12.0, db))
+        abxGainTrimDb = clamped
+        renderState.setABXGainTrimDb(clamped)
+        refreshBitPerfectAndSignalPath()
+    }
 
     /// Invoked on the main actor when playback pauses automatically because the active output device disconnected.
     public var onOutputDeviceDisconnectedPause: ((_ disconnectedDeviceName: String?) -> Void)?
@@ -2816,6 +2928,20 @@ public final class AudioPlaybackEngine: ObservableObject {
     /// Opens and plays `track` starting at `seconds` with sample-rate matching, optional Exclusive/Hog Mode,
     /// DoP DSD routing, and click-free fade-in.
     public func play(track: Track, startAt seconds: Double = 0.0) async throws {
+        isPrivateABXAuditionActive = false
+        setABXGainTrimDb(0.0)
+        try await playInternal(track: track, startAt: seconds, isPrivateAudition: false)
+    }
+
+    /// Plays a double-blind ABX audition track privately with exact dB loudness matching and zero
+    /// `onTrackChanged` / `onTrackFinished` queue or play-history leaks.
+    public func playABXAudition(track: Track, startAt seconds: Double = 0.0, gainTrimDb: Double = 0.0) async throws {
+        isPrivateABXAuditionActive = true
+        setABXGainTrimDb(gainTrimDb)
+        try await playInternal(track: track, startAt: seconds, isPrivateAudition: true)
+    }
+
+    private func playInternal(track: Track, startAt seconds: Double, isPrivateAudition: Bool) async throws {
         playbackGeneration &+= 1
         let generation = playbackGeneration
         setStatus(.loading)
@@ -2829,19 +2955,39 @@ public final class AudioPlaybackEngine: ObservableObject {
             activeOutputDevice = outputDev
             activeOutputDeviceUID = outputDev?.uid
             let devSettings = outputDev.flatMap { perDeviceSettings[$0.uid] }
-            let wantDoP = Self.canRequestDoP(track: track, device: outputDev, deviceSettings: devSettings)
+            let wantDoP = !isPrivateAudition && Self.canRequestDoP(track: track, device: outputDev, deviceSettings: devSettings)
+            let tiSettings = transitionIntelligence
+            let shouldCheckLeadingSilence = !isPrivateAudition
+                && tiSettings.skipSilenceEnabled
+                && !wantDoP
+                && !isProtectedOutputBypassingDSP
+                && seconds < 0.001
+                && (track.cueSheetPath == nil || track.cueSheetPath?.isEmpty == true)
+                && (track.durationSeconds <= 0 || track.durationSeconds >= 15.0)
 
             // Open decoder off the main thread
-            var openedDecoder: any PCMStreamDecoder = try await Task.detached(priority: .userInitiated) {
+            var (openedDecoder, effectiveStartSeconds): (any PCMStreamDecoder, Double) = try await Task.detached(priority: .userInitiated) {
                 let dec = try AudioDecoderFactory.open(
                     track: track,
                     preferDoP: wantDoP,
                     decimationFactor: .factor16
                 )
-                if seconds > 0.001 {
-                    try dec.seek(toSeconds: seconds)
+                var startPos = seconds
+                if shouldCheckLeadingSilence && !dec.format.isDoP {
+                    if let env = try? TransitionIntelligence.analyzeEnvelope(
+                        at: URL(fileURLWithPath: track.filePath),
+                        silenceThresholdDb: tiSettings.silenceThresholdDb
+                    ), env.leadingSilenceSeconds > 0.25 {
+                        let trim = max(0.0, env.leadingSilenceSeconds - 0.15)
+                        if trim > 0.05 && (dec.format.durationSeconds <= 0 || trim + 2.0 < dec.format.durationSeconds) {
+                            startPos = trim
+                        }
+                    }
                 }
-                return dec
+                if startPos > 0.001 {
+                    try dec.seek(toSeconds: startPos)
+                }
+                return (dec, startPos)
             }.value
 
             guard generation == playbackGeneration else {
@@ -2931,7 +3077,7 @@ public final class AudioPlaybackEngine: ObservableObject {
             try await configureAndStartPipeline(
                 track: track,
                 decoder: openedDecoder,
-                startSeconds: seconds,
+                startSeconds: effectiveStartSeconds,
                 generation: generation
             )
 
@@ -3031,7 +3177,9 @@ public final class AudioPlaybackEngine: ObservableObject {
 
             refreshBitPerfectAndSignalPath()
             setStatus(.playing)
-            notifyTrackChanged(track)
+            if !isPrivateAudition {
+                notifyTrackChanged(track)
+            }
             startRenderEventTimer()
             startPositionTimer()
         } catch {
@@ -3184,6 +3332,10 @@ public final class AudioPlaybackEngine: ObservableObject {
 
         guard let feeder = capturedFeeder else { return }
 
+        let capturedCurrentTrack = currentTrack
+        let tiSettings = transitionIntelligence
+        let protectedBypass = isProtectedOutputBypassingDSP
+
         Task.detached(priority: .utility) { [weak self] in
             do {
                 let nextDec = try AudioDecoderFactory.open(
@@ -3191,6 +3343,38 @@ public final class AudioPlaybackEngine: ObservableObject {
                     preferDoP: preferDoP,
                     decimationFactor: .factor16
                 )
+                var computedPlan: SweetFadePlan? = nil
+                var nextStartFrame: Int64 = 0
+                if (tiSettings.sweetFadesEnabled || tiSettings.skipSilenceEnabled),
+                   !nextDec.format.isDoP,
+                   !protectedBypass,
+                   let fromTrack = capturedCurrentTrack {
+                    let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
+                        at: URL(fileURLWithPath: fromTrack.filePath),
+                        silenceThresholdDb: tiSettings.silenceThresholdDb
+                    )
+                    let toEnv = try? TransitionIntelligence.analyzeEnvelope(
+                        at: URL(fileURLWithPath: track.filePath),
+                        silenceThresholdDb: tiSettings.silenceThresholdDb
+                    )
+                    let plan = TransitionIntelligence.planTransition(
+                        fromTrack: fromTrack,
+                        toTrack: track,
+                        fromEnvelope: fromEnv,
+                        toEnvelope: toEnv,
+                        settings: tiSettings
+                    )
+                    computedPlan = plan
+                    if plan.trimIncomingLeadingSeconds > 0.05,
+                       (nextDec.format.durationSeconds <= 0 || plan.trimIncomingLeadingSeconds + 2.0 < nextDec.format.durationSeconds) {
+                        let targetFrame = max(0, Int64((plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
+                        if (try? nextDec.seek(toFrame: targetFrame)) != nil {
+                            nextStartFrame = targetFrame
+                        }
+                    }
+                }
+                let finalPlan = computedPlan
+                let finalStartFrame = nextStartFrame
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.playbackGeneration == generation,
@@ -3211,7 +3395,7 @@ public final class AudioPlaybackEngine: ObservableObject {
                         return
                     }
 
-                    feeder.setNext(track: track, decoder: nextDec)
+                    feeder.setNext(track: track, decoder: nextDec, sweetFadePlan: finalPlan, startFrame: finalStartFrame)
                     self.updateFeederTransitionAllowance()
                 }
             } catch {
@@ -3335,6 +3519,9 @@ public final class AudioPlaybackEngine: ObservableObject {
         currentOutputLatencySeconds = 0.0
         isCurrentlyCrossfading = false
         isDoPActive = false
+        isPrivateABXAuditionActive = false
+        abxGainTrimDb = 0.0
+        renderState.setABXGainTrimDb(0.0)
         if wasActive {
             setStatus(.stopped)
             refreshBitPerfectAndSignalPath()
@@ -4087,8 +4274,9 @@ public final class AudioPlaybackEngine: ObservableObject {
                 return false
             }
         }()
+        let wasPrivateAudition = isPrivateABXAuditionActive
         stop()
-        if let finished = finishedTrack {
+        if !wasPrivateAudition, let finished = finishedTrack {
             onTrackFinished?(finished)
         }
         if shouldExpireSleep {
@@ -4402,6 +4590,7 @@ public final class AudioPlaybackEngine: ObservableObject {
             !isMuted &&
             linearVol >= 0.9999 &&
             !isCurrentlyCrossfading &&
+            abs(abxGainTrimDb) < 0.005 &&
             abs(effectivePlaybackSpeedRate - 1.0) < 0.001 &&
             (!(currentTrack?.format.isDSD ?? false) || isDoPActive)
         )

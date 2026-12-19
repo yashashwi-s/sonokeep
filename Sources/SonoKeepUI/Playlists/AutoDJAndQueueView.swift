@@ -599,6 +599,7 @@ public struct PlayQueueView: View {
     }
 
     @State private var activeTab: QueueTab = .upNext
+    @State private var handledJournalNonce: UInt64 = 0
     @State private var queueEntries: [QueueEntry] = []
     @State private var selectedEntryID: UUID?
     @State private var showSavePlaylistPopover: Bool = false
@@ -635,6 +636,14 @@ public struct PlayQueueView: View {
         .background(palette.background)
         .onAppear {
             syncQueueEntries(from: appState.queueTrackIDs)
+            if appState.openListeningJournalNonce != handledJournalNonce {
+                handledJournalNonce = appState.openListeningJournalNonce
+                activeTab = .history
+            }
+        }
+        .onChange(of: appState.openListeningJournalNonce) { _, newValue in
+            handledJournalNonce = newValue
+            activeTab = .history
         }
         .onChange(of: appState.queueTrackIDs) { newIDs in
             syncQueueEntries(from: newIDs)

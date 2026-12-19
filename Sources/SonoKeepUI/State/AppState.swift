@@ -145,6 +145,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal let activeDatabaseBox: ActiveDatabaseBox
     public internal(set) var virtualizedTrackStore: VirtualizedTrackStore
     public let playbackEngine: AudioPlaybackEngine
+    public let internetRadioPlayer: InternetRadioPlayer
     public let nowPlayingController: NowPlayingController
     public let folderWatcher: FolderWatcher
     public let networkRendererDiscovery: NetworkRendererDiscovery
@@ -340,6 +341,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     @Published public var eqConsoleTab: EQConsoleTab = .equalizer
+    @Published public var isABXBlindSessionActive: Bool = false
+    @Published public var openIntegrityVerifierNonce: UInt64 = 0
+    @Published public var openListeningJournalNonce: UInt64 = 0
+    @Published public var openLyricsSyncStudioNonce: UInt64 = 0
     @Published public var availableAudioUnits: [AudioUnitComponentDescriptor] = []
     @Published public var isDiscoveringAudioUnits: Bool = false
     @Published public var audioUnitSlots: [AudioUnitChainSlot] = []
@@ -1633,6 +1638,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self._librarySwitchRecoveryError = Published(initialValue: initialRecoveryErr)
 
         self.playbackEngine = AudioPlaybackEngine()
+        self.internetRadioPlayer = InternetRadioPlayer()
         self.nowPlayingController = NowPlayingController()
         self.folderWatcher = FolderWatcher()
         self.networkRendererDiscovery = NetworkRendererDiscovery()
@@ -1714,6 +1720,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self._activeAutoEQRoute = Published(initialValue: primary.activeAutoEQRoute)
         self.virtualizationThreshold = primary.virtualizationThreshold
         self.playbackEngine = primary.playbackEngine
+        self.internetRadioPlayer = primary.internetRadioPlayer
         self.nowPlayingController = primary.nowPlayingController
         self.folderWatcher = primary.folderWatcher
         self.networkRendererDiscovery = primary.networkRendererDiscovery
@@ -1762,6 +1769,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.scrobbleQueue = primary.scrobbleQueue
         self.currentTrack = primary.currentTrack
         self.playbackStatus = primary.playbackStatus
+        self.isABXBlindSessionActive = primary.isABXBlindSessionActive
         self.signalPath = primary.signalPath
         self.outputDevices = primary.outputDevices
         self.networkRenderers = primary.networkRenderers
@@ -1817,6 +1825,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] tracks in
                 self?.allTracks = tracks
+            }
+            .store(in: &cancellables)
+
+        primary.$isABXBlindSessionActive
+            .dropFirst()
+            .sink { [weak self] active in
+                self?.isABXBlindSessionActive = active
+            }
+            .store(in: &cancellables)
+
+        primary.internetRadioPlayer.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
             }
             .store(in: &cancellables)
 
@@ -2421,12 +2442,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     func wireSubsystems() {
+        internetRadioPlayer.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
         // Mirror AudioPlaybackEngine published properties cleanly
         playbackEngine.$status
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
                 guard let self else { return }
                 self.playbackStatus = status
+                guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.updateExternalNowPlaying()
                 self.updateDockProgressBadgeIfNeeded()
                 #if !MAC_APP_STORE
@@ -2442,6 +2470,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] t in
                 guard let self else { return }
                 self.playbackProgress.currentTimeSeconds = t
+                guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.checkScrobbleThresholdIfNeeded(elapsed: t)
                 self.updateDockProgressBadgeIfNeeded()
             }
@@ -3757,8 +3786,77 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         scheduleWave2AutoDJTopUpIfNeeded()
     }
 
+    /// Starts a live Internet Radio stream, pausing local playback so both never play simultaneously.
+    public func playInternetRadioStation(_ station: InternetRadioStation) {
+        if let primary = primaryState {
+            primary.playInternetRadioStation(station)
+            return
+        }
+        if isABXBlindSessionActive {
+            endABXBlindSession()
+        }
+        if playbackStatus == .playing {
+            playbackEngine.pause()
+        }
+        internetRadioPlayer.play(station: station)
+    }
+
+    public func stopInternetRadio() {
+        if let primary = primaryState {
+            primary.stopInternetRadio()
+            return
+        }
+        internetRadioPlayer.stop()
+    }
+
+    /// Deep-link navigation helpers for Command Palette and Menu Bar commands.
+    public func openDSPLab() {
+        destination = .eqAndDSP
+        eqConsoleTab = .dspLab
+    }
+
+    public func openABXComparator() {
+        destination = .eqAndDSP
+        eqConsoleTab = .abxComparator
+    }
+
+    public func openLiveInternetRadio() {
+        destination = .radio
+        radioWorkspaceMode = .liveRadio
+    }
+
+    public func openDiscoveryLab() {
+        destination = .radio
+        radioWorkspaceMode = .discover
+    }
+
+    public func openAudioIntegrityVerifier() {
+        destination = .libraryHealth
+        openIntegrityVerifierNonce &+= 1
+    }
+
+    public func openListeningJournal() {
+        destination = .playQueue
+        openListeningJournalNonce &+= 1
+    }
+
+    public func openLyricsSyncStudio() {
+        guard !selectedTracks.isEmpty || currentTrack != nil else {
+            showToast("Select or Play a Track", detail: "Choose a track to sync lyrics in Lyrics Studio.")
+            return
+        }
+        inspectorTab = .lyrics
+        setRightPanel(.artworkInspector)
+        openLyricsSyncStudioNonce &+= 1
+    }
+
     public func togglePlayPause() {
         if let primary = primaryState {
+            if primary.internetRadioPlayer.activeStation != nil,
+               primary.playbackStatus != .playing {
+                primary.stopInternetRadio()
+                return
+            }
             if primary.playbackStatus == .stopped,
                let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
                 Task { await primary.playTrack(first, inContext: displayedTracks) }
@@ -3766,6 +3864,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             primary.togglePlayPause()
             return
+        }
+        if internetRadioPlayer.activeStation != nil && playbackStatus != .playing {
+            internetRadioPlayer.stop()
+            return
+        }
+        if playbackStatus == .paused {
+            internetRadioPlayer.stop()
         }
         if playbackStatus == .stopped {
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
@@ -3871,6 +3976,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @discardableResult
     internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async -> Bool {
+        if internetRadioPlayer.activeStation != nil {
+            internetRadioPlayer.stop()
+        }
+        if isABXBlindSessionActive {
+            isABXBlindSessionActive = false
+            playbackEngine.setABXGainTrimDb(0.0)
+        }
         if let previousTrack = currentTrack,
            playbackStatus == .playing || playbackStatus == .paused {
             await flushCurrentPlayDurationIfRecorded(for: previousTrack)
@@ -6936,6 +7048,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         recomputeAutoEQRouting()
         applyWave4DSPPreferences()
+
+        if preferences.remoteControlAutoStartEnabled,
+           !isUsingInMemoryDatabase,
+           !isSecondaryWindow,
+           !MacRemoteControlCoordinator.shared.isRunning {
+            let port = preferences.remoteControlPort
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = try? await MacRemoteControlCoordinator.shared.start(appState: self, port: port)
+            }
+        }
 
         await discogsClient.setPersonalToken(preferences.discogsPersonalToken.isEmpty ? nil : preferences.discogsPersonalToken)
         await scrobbleManager.updateConfiguration(ScrobbleConfiguration(from: preferences))

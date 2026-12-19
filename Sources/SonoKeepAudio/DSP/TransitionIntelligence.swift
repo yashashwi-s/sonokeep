@@ -129,7 +129,7 @@ public enum TransitionIntelligence {
         )
     }
 
-    /// Computes a Plexamp-style Sweet Fade plan between two consecutive tracks.
+    /// Computes a Plexamp-style Sweet Fade and/or Silence Trimmer plan between two consecutive tracks.
     public static func planTransition(
         fromTrack: Track,
         toTrack: Track,
@@ -137,11 +137,19 @@ public enum TransitionIntelligence {
         toEnvelope: TrackEnvelopeProfile?,
         settings: TransitionIntelligenceSettings
     ) -> SweetFadePlan {
-        guard settings.sweetFadesEnabled else {
+        guard settings.sweetFadesEnabled || settings.skipSilenceEnabled else {
             return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Sweet Fades disabled")
         }
 
-        // Strict gapless album preservation: never crossfade consecutive tracks on the same album
+        // Shared file or CUE sheet boundaries remain strictly gapless and untrimmed.
+        if fromTrack.filePath == toTrack.filePath {
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Shared-file boundary preserved")
+        }
+        if let c1 = fromTrack.cueSheetPath, let c2 = toTrack.cueSheetPath, !c1.isEmpty, c1 == c2 {
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "CUE sheet boundary preserved")
+        }
+
+        // Strict gapless album preservation: never crossfade or trim consecutive tracks on the same album
         if settings.preserveGaplessAlbums && isConsecutiveSameAlbum(fromTrack, toTrack) {
             return SweetFadePlan(
                 shouldCrossfade: false,
@@ -150,7 +158,7 @@ public enum TransitionIntelligence {
             )
         }
 
-        // Short tracks (< 15s, e.g. interludes/skits) should not be swallowed by long fades
+        // Short tracks (< 15s, e.g. interludes/skits) should not be swallowed by long fades or trimming
         if fromTrack.durationSeconds > 0 && fromTrack.durationSeconds < 15.0 {
             return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Short interlude preserved")
         }
@@ -159,6 +167,22 @@ public enum TransitionIntelligence {
         let inSilence = toEnvelope?.leadingSilenceSeconds ?? 0.0
         let outTail = fromEnvelope?.trailingFadeTailSeconds ?? 2.5
 
+        let trimIn: Double = (settings.skipSilenceEnabled && inSilence > 0.25) ? max(0, inSilence - 0.15) : 0
+        let trimOut: Double = (settings.skipSilenceEnabled && outSilence > 0.25) ? max(0, outSilence - 0.15) : 0
+
+        if !settings.sweetFadesEnabled {
+            let reason = (trimIn > 0.05 || trimOut > 0.05)
+                ? String(format: "Silence Trimmer (out %.1fs, in %.1fs)", trimOut, trimIn)
+                : "Silence Trimmer (no excess silence)"
+            return SweetFadePlan(
+                shouldCrossfade: false,
+                overlapSeconds: 0,
+                trimIncomingLeadingSeconds: trimIn,
+                trimOutgoingTrailingSeconds: trimOut,
+                reason: reason
+            )
+        }
+
         // Adaptive Sweet Fade length: hug the natural fade-out tail, clamped to user min/max bounds
         let rawOverlap = max(outTail, 2.0) + min(1.5, inSilence * 0.5)
         let overlap = min(settings.maxSweetFadeSeconds, max(settings.minSweetFadeSeconds, rawOverlap))
@@ -166,8 +190,8 @@ public enum TransitionIntelligence {
         return SweetFadePlan(
             shouldCrossfade: true,
             overlapSeconds: (overlap * 10.0).rounded() / 10.0,
-            trimIncomingLeadingSeconds: settings.skipSilenceEnabled ? max(0, inSilence - 0.15) : 0,
-            trimOutgoingTrailingSeconds: settings.skipSilenceEnabled ? max(0, outSilence - 0.15) : 0,
+            trimIncomingLeadingSeconds: trimIn,
+            trimOutgoingTrailingSeconds: trimOut,
             reason: String(format: "Sweet Fade %.1fs (tail %.1fs)", overlap, outTail)
         )
     }

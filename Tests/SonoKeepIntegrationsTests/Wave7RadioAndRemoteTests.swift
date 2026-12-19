@@ -138,4 +138,18 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         let updated = try decoder.decode(RemoteNowPlayingSnapshot.self, from: cmdData)
         XCTAssertEqual(updated.elapsedSeconds, 42.5, accuracy: 0.01)
     }
+
+    @MainActor
+    func testWaveF2InternetRadioPlayerRejectsInvalidURLAndResetsStateCleanly() {
+        let player = InternetRadioPlayer()
+        let badStation = InternetRadioStation(name: "Broken", streamURL: "ftp://invalid.local/stream")
+        player.play(station: badStation)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertFalse(player.isBuffering)
+        XCTAssertNil(player.activeStation)
+        XCTAssertEqual(player.lastError, "Invalid stream URL.")
+
+        player.clearError()
+        XCTAssertNil(player.lastError)
+    }
 }

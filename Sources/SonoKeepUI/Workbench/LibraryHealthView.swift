@@ -19,6 +19,7 @@ public struct LibraryHealthView: View {
     }
 
     @State private var selection: HealthSelection = .category(.missingArtwork)
+    @State private var handledIntegrityNonce: UInt64 = 0
 
     // Preview & Fix state
     @State private var activeFixIssue: LibraryHealthIssue?
@@ -70,7 +71,10 @@ public struct LibraryHealthView: View {
         }
         .background(palette.background)
         .onAppear {
-            if appState.latestHealthReport == nil && !appState.allTracks.isEmpty {
+            if appState.openIntegrityVerifierNonce != handledIntegrityNonce {
+                handledIntegrityNonce = appState.openIntegrityVerifierNonce
+                selection = .integrityVerifier
+            } else if appState.latestHealthReport == nil && !appState.allTracks.isEmpty {
                 appState.runHealthScan()
             } else if let firstKindWithIssues = LibraryHealthIssueKind.allCases.first(where: { kind in
                 allIssues.contains(where: { $0.kind == kind })
@@ -80,6 +84,10 @@ public struct LibraryHealthView: View {
             if relinkSearchFolders.isEmpty, let firstRoot = appState.sources.first?.rootPath {
                 relinkSearchFolders = [URL(fileURLWithPath: firstRoot)]
             }
+        }
+        .onChange(of: appState.openIntegrityVerifierNonce) { _, newValue in
+            handledIntegrityNonce = newValue
+            selection = .integrityVerifier
         }
         .onDisappear {
             relinkScanTask?.cancel()

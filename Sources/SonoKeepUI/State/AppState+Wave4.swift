@@ -20,9 +20,7 @@ public extension AppState {
             _ = try? playbackEngine.convolutionEngine.loadImpulseFile(at: URL(fileURLWithPath: path))
         }
         playbackEngine.stereoMatrixDSP.configure(preferences.stereoMatrixSettings)
-        if preferences.transitionIntelligence.sweetFadesEnabled {
-            playbackEngine.skipCrossfadeOnConsecutiveAlbumTracks = preferences.transitionIntelligence.preserveGaplessAlbums
-        }
+        playbackEngine.transitionIntelligence = preferences.transitionIntelligence
         playbackEngine.refreshSignalPathForDSPLab()
     }
 
@@ -89,10 +87,84 @@ public extension AppState {
 
     func updateTransitionIntelligence(_ settings: TransitionIntelligenceSettings) {
         preferences.transitionIntelligence = settings
-        if settings.sweetFadesEnabled {
-            playbackEngine.skipCrossfadeOnConsecutiveAlbumTracks = settings.preserveGaplessAlbums
-        }
+        playbackEngine.transitionIntelligence = settings
         savePreferences()
+    }
+
+    /// Persists live Equalizer changes made from DSP Lab (or any EQ surface) into the active/custom preset
+    /// so switching tabs or relaunching never loses parametric bands.
+    func persistLiveEqualizerSettings(enableEQ: Bool = false) {
+        if let primary = primaryState {
+            primary.persistLiveEqualizerSettings(enableEQ: enableEQ)
+            return
+        }
+        let eq = playbackEngine.equalizer
+        if enableEQ && !preferences.eqEnabled {
+            preferences.eqEnabled = true
+            preferences.autoEQRouting.manualFallbackEQEnabled = true
+            eq.isEnabled = true
+        }
+        let liveID = activeEQPreset.isBuiltIn ? "custom-live" : activeEQPreset.id
+        let liveName = activeEQPreset.isBuiltIn ? "Custom" : activeEQPreset.name
+        let gains = eq.graphicGainsDb.count == 10 ? eq.graphicGainsDb : Array(repeating: 0.0, count: 10)
+        let updated = EQPreset(
+            id: liveID,
+            name: liveName,
+            preampDb: eq.preampDb,
+            graphicGainsDb: gains,
+            parametricBands: eq.parametricBands,
+            isBuiltIn: false
+        )
+        saveEQPreset(updated)
+    }
+
+    // MARK: - Wave 5 (H1): Isolated Double-Blind ABX Auditioning
+
+    func startABXBlindSession() {
+        if let primary = primaryState {
+            primary.startABXBlindSession()
+            return
+        }
+        if internetRadioPlayer.activeStation != nil {
+            internetRadioPlayer.stop()
+        }
+        if playbackStatus == .playing {
+            playbackEngine.pause()
+        }
+        isABXBlindSessionActive = true
+    }
+
+    func endABXBlindSession() {
+        if let primary = primaryState {
+            primary.endABXBlindSession()
+            return
+        }
+        let wasActive = isABXBlindSessionActive
+        isABXBlindSessionActive = false
+        if playbackEngine.isPrivateABXAuditionActive {
+            playbackEngine.stop()
+        } else {
+            playbackEngine.setABXGainTrimDb(0.0)
+        }
+        if wasActive {
+            updateExternalNowPlaying()
+        }
+    }
+
+    func auditionABXTrack(_ track: Track, startAt seconds: Double = 0.0, gainTrimDb: Double = 0.0) async {
+        if let primary = primaryState {
+            await primary.auditionABXTrack(track, startAt: seconds, gainTrimDb: gainTrimDb)
+            return
+        }
+        if internetRadioPlayer.activeStation != nil {
+            internetRadioPlayer.stop()
+        }
+        isABXBlindSessionActive = true
+        do {
+            try await playbackEngine.playABXAudition(track: track, startAt: seconds, gainTrimDb: gainTrimDb)
+        } catch {
+            showToast("ABX Playback Failed", detail: error.localizedDescription, isError: true)
+        }
     }
 
     /// Computes a loudness-aware Sweet Fade plan between two tracks off the main thread.

@@ -14,6 +14,10 @@ public struct ABXComparatorView: View {
 
     @State private var trackAID: UUID? = nil
     @State private var trackBID: UUID? = nil
+    @State private var showPickerA: Bool = false
+    @State private var showPickerB: Bool = false
+    @State private var searchQueryA: String = ""
+    @State private var searchQueryB: String = ""
     @State private var trialCount: Int = 16
     @State private var loudnessMatchEnabled: Bool = true
     @State private var engine = ABXComparatorEngine()
@@ -21,8 +25,24 @@ public struct ABXComparatorView: View {
 
     public init() {}
 
-    private var candidateTracks: [Track] {
-        Array(appState.allTracks.prefix(400))
+    private func filteredTracks(query: String) -> [Track] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let pool = appState.allTracks
+        if q.isEmpty {
+            return Array(pool.prefix(120))
+        }
+        var results: [Track] = []
+        results.reserveCapacity(120)
+        for track in pool {
+            if track.displayTitle.lowercased().contains(q)
+                || track.artistDisplay.lowercased().contains(q)
+                || track.album.lowercased().contains(q)
+                || track.format.displayName.lowercased().contains(q) {
+                results.append(track)
+                if results.count >= 120 { break }
+            }
+        }
+        return results
     }
 
     private var trackA: Track? {
@@ -58,15 +78,20 @@ public struct ABXComparatorView: View {
         }
         .onAppear {
             if trackAID == nil {
-                trackAID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? candidateTracks.first?.id
+                trackAID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? appState.allTracks.first?.id
             }
             if trackBID == nil {
                 let selected = appState.selectedTracks
                 if selected.count >= 2 {
                     trackBID = selected[1].id
                 } else {
-                    trackBID = candidateTracks.first(where: { $0.id != trackAID })?.id
+                    trackBID = appState.allTracks.first(where: { $0.id != trackAID })?.id
                 }
+            }
+        }
+        .onDisappear {
+            if appState.isABXBlindSessionActive {
+                appState.endABXBlindSession()
             }
         }
     }
@@ -80,13 +105,35 @@ public struct ABXComparatorView: View {
                     Text("Reference A")
                         .font(SKTokens.captionFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.secondaryInk)
-                    Picker("Track A", selection: $trackAID) {
-                        Text("Select Track A…").tag(UUID?.none)
-                        ForEach(candidateTracks) { track in
-                            Text(trackOptionLabel(track)).tag(UUID?.some(track.id))
+                    Button {
+                        showPickerA = true
+                    } label: {
+                        HStack {
+                            Text(trackA.map(trackOptionLabel) ?? "Select Track A…")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(trackA == nil ? palette.tertiaryInk : palette.ink)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "magnifyingglass")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(palette.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
                     }
-                    .labelsHidden()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Choose Reference Track A")
+                    .accessibilityValue(trackA.map(trackOptionLabel) ?? "None selected")
+                    .popover(isPresented: $showPickerA, arrowEdge: .bottom) {
+                        searchableTrackPickerPopover(
+                            title: "Choose Reference A",
+                            query: $searchQueryA,
+                            selectedID: $trackAID,
+                            isPresented: $showPickerA
+                        )
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -94,13 +141,35 @@ public struct ABXComparatorView: View {
                     Text("Reference B")
                         .font(SKTokens.captionFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.secondaryInk)
-                    Picker("Track B", selection: $trackBID) {
-                        Text("Select Track B…").tag(UUID?.none)
-                        ForEach(candidateTracks) { track in
-                            Text(trackOptionLabel(track)).tag(UUID?.some(track.id))
+                    Button {
+                        showPickerB = true
+                    } label: {
+                        HStack {
+                            Text(trackB.map(trackOptionLabel) ?? "Select Track B…")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(trackB == nil ? palette.tertiaryInk : palette.ink)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "magnifyingglass")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(palette.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
                     }
-                    .labelsHidden()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Choose Reference Track B")
+                    .accessibilityValue(trackB.map(trackOptionLabel) ?? "None selected")
+                    .popover(isPresented: $showPickerB, arrowEdge: .bottom) {
+                        searchableTrackPickerPopover(
+                            title: "Choose Reference B",
+                            query: $searchQueryB,
+                            selectedID: $trackBID,
+                            isPresented: $showPickerB
+                        )
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -127,6 +196,7 @@ public struct ABXComparatorView: View {
 
                 Button("Start Blind ABX Session") {
                     guard let a = trackA, let b = trackB else { return }
+                    appState.startABXBlindSession()
                     engine.startSession(config: ABXSessionConfig(
                         trackA: a,
                         trackB: b,
@@ -163,6 +233,7 @@ public struct ABXComparatorView: View {
                 }
                 Button("Finish Early") {
                     engine.finishEarly()
+                    appState.endABXBlindSession()
                     tick &+= 1
                 }
                 .controlSize(.small)
@@ -207,17 +278,25 @@ public struct ABXComparatorView: View {
 
                 Button("X is A") {
                     engine.submitGuess(.a)
+                    if engine.phase == .completed {
+                        appState.endABXBlindSession()
+                    }
                     tick &+= 1
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .accessibilityLabel("Submit guess: X is Reference A")
 
                 Button("X is B") {
                     engine.submitGuess(.b)
+                    if engine.phase == .completed {
+                        appState.endABXBlindSession()
+                    }
                     tick &+= 1
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .accessibilityLabel("Submit guess: X is Reference B")
 
                 Spacer()
 
@@ -257,6 +336,7 @@ public struct ABXComparatorView: View {
                 }
                 .controlSize(.small)
                 Button("New ABX Session") {
+                    appState.endABXBlindSession()
                     engine.reset()
                     tick &+= 1
                 }
@@ -294,16 +374,81 @@ public struct ABXComparatorView: View {
         )
     }
 
+    private func searchableTrackPickerPopover(
+        title: String,
+        query: Binding<String>,
+        selectedID: Binding<UUID?>,
+        isPresented: Binding<Bool>
+    ) -> some View {
+        let matches = filteredTracks(query: query.wrappedValue)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+            TextField("Search all \(appState.allTracks.count.formatted()) tracks by title, artist, album, or format…", text: query)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .accessibilityLabel("\(title) search")
+            if matches.isEmpty {
+                Text("No matching tracks.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(matches) { track in
+                            let isChosen = selectedID.wrappedValue == track.id
+                            Button {
+                                selectedID.wrappedValue = track.id
+                                isPresented.wrappedValue = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.displayTitle)
+                                            .font(SKTokens.captionFont(textSize, weight: isChosen ? .semibold : .medium))
+                                            .foregroundStyle(isChosen ? palette.accent : palette.ink)
+                                            .lineLimit(1)
+                                        Text("\(track.artistDisplay) · \(track.album)")
+                                            .font(.caption2)
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Text("\(track.format.displayName) \(String(format: "%.1fk", Double(track.sampleRate) / 1000.0))/\(track.bitDepth)b")
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.tertiaryInk)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(isChosen ? palette.selectionBackground : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: 240)
+            }
+            if query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && appState.allTracks.count > matches.count {
+                Text("Showing first \(matches.count) of \(appState.allTracks.count.formatted()) tracks — type to search your entire library.")
+                    .font(.caption2)
+                    .foregroundStyle(palette.tertiaryInk)
+            }
+        }
+        .padding(12)
+        .frame(width: 400)
+    }
+
     private func audition(_ slot: ABXAuditionSlot) {
-        guard let target = engine.trackForAuditionSlot(slot) else { return }
+        guard let config = engine.config,
+              let target = engine.trackForAuditionSlot(slot) else { return }
         let currentPos = appState.playbackProgress.currentTimeSeconds
         let preserveOffset = currentPos > 0.25 && currentPos + 2.0 < target.durationSeconds ? currentPos : 0.0
+        let gainTrimDb: Double = (target.id == config.trackB.id) ? engine.loudnessMatchGainDbForB : 0.0
         tick &+= 1
         Task {
-            await appState.playTrack(target)
-            if preserveOffset > 0.25 {
-                appState.seek(to: preserveOffset)
-            }
+            await appState.auditionABXTrack(target, startAt: preserveOffset, gainTrimDb: gainTrimDb)
         }
     }
 

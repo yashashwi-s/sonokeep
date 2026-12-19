@@ -18,6 +18,7 @@ public struct AudioIntegrityVerifierView: View {
     @State private var progressTotal: Int = 0
     @State private var filterProblemsOnly: Bool = false
     @State private var scanTask: Task<Void, Never>? = nil
+    @State private var activeRunID: UUID = UUID()
 
     public init() {}
 
@@ -44,7 +45,9 @@ public struct AudioIntegrityVerifierView: View {
 
                 if isRunning {
                     Button("Stop") {
+                        activeRunID = UUID()
                         scanTask?.cancel()
+                        scanTask = nil
                         isRunning = false
                     }
                     .controlSize(.small)
@@ -55,8 +58,8 @@ public struct AudioIntegrityVerifierView: View {
                         }
                         .controlSize(.small)
                     }
-                    Button("Verify Library (\(min(appState.allTracks.count, 500)))") {
-                        startVerification(tracks: Array(appState.allTracks.prefix(500)))
+                    Button("Verify Library (\(appState.allTracks.count.formatted()))") {
+                        startVerification(tracks: appState.allTracks)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -128,50 +131,69 @@ public struct AudioIntegrityVerifierView: View {
         }
         .padding(14)
         .onDisappear {
+            activeRunID = UUID()
             scanTask?.cancel()
+            scanTask = nil
+            isRunning = false
         }
     }
 
     private func summaryBadge(_ label: String, count: Int, color: Color) -> some View {
         HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 7, height: 7)
+            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
             Text("\(label): \(count)")
                 .font(SKTokens.monoCaption(textSize))
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(count) tracks")
     }
 
     @ViewBuilder
     private func statusIcon(_ status: IntegrityCheckStatus) -> some View {
         switch status {
         case .verified:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .accessibilityLabel("Verified")
         case .warning:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityLabel("Warning")
         case .corrupt:
-            Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+            Image(systemName: "xmark.octagon.fill")
+                .foregroundStyle(.red)
+                .accessibilityLabel("Corrupt")
         case .missing:
-            Image(systemName: "questionmark.circle.fill").foregroundStyle(.secondary)
+            Image(systemName: "questionmark.circle.fill")
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Missing file")
         }
     }
 
     private func startVerification(tracks: [Track]) {
         scanTask?.cancel()
+        let runID = UUID()
+        activeRunID = runID
         isRunning = true
         progressCompleted = 0
         progressTotal = tracks.count
         scanTask = Task.detached(priority: .utility) {
             let result = await AudioIntegrityVerifier.verifyBatch(tracks: tracks) { done, total in
                 Task { @MainActor in
+                    guard self.activeRunID == runID else { return }
                     self.progressCompleted = done
                     self.progressTotal = total
                 }
             }
+            guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard self.activeRunID == runID else { return }
                 self.report = result
                 self.isRunning = false
+                self.scanTask = nil
             }
         }
     }

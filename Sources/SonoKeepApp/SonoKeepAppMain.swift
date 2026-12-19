@@ -1484,11 +1484,38 @@ struct SonoKeepCommands: Commands {
             }
             .commandShortcut(.openEqualizer, appState: appState)
 
+            Button("Audiophile DSP Lab…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openDSPLab()
+            }
+
+            Button("Double-Blind ABX Comparator…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openABXComparator()
+            }
+
+            Divider()
+
             Button("Start Radio from Selection") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.startRadio()
             }
             .keyboardShortcut("r", modifiers: [.command, .option])
+
+            Button("Live Internet Radio Tuner") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openLiveInternetRadio()
+            }
+
+            Button("Discovery Lab (Journeys & Credits)") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openDiscoveryLab()
+            }
+
+            Button("Listening Journal & Streaks") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openListeningJournal()
+            }
         }
 
         CommandMenu("Workbench") {
@@ -1503,6 +1530,17 @@ struct SonoKeepCommands: Commands {
                 targetState.destination = .libraryHealth
             }
             .commandShortcut(.openLibraryHealth, appState: appState)
+
+            Button("Batch Audio Integrity Verifier") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openAudioIntegrityVerifier()
+            }
+
+            Button("Synchronized Lyrics Studio (.lrc)") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openLyricsSyncStudio()
+            }
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button("Duplicate Finder") {
                 appDelegate.openOrFrontBrowserWindow()

@@ -15,6 +15,7 @@ public struct Wave4DSPLabView: View {
 
     @State private var selectedBandID: UUID? = nil
     @State private var curveTick: Int = 0
+    @State private var pendingPersistTask: Task<Void, Never>? = nil
 
     public init() {}
 
@@ -36,6 +37,9 @@ public struct Wave4DSPLabView: View {
             }
             hairline
             sweetFadesCard
+        }
+        .onDisappear {
+            flushPendingPersist()
         }
     }
 
@@ -59,7 +63,7 @@ public struct Wave4DSPLabView: View {
                     let newBand = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.4, filterType: .peaking, isEnabled: true)
                     updated.append(newBand)
                     appState.playbackEngine.equalizer.parametricBands = updated
-                    appState.playbackEngine.equalizer.isEnabled = true
+                    appState.persistLiveEqualizerSettings(enableEQ: true)
                     selectedBandID = newBand.id
                     curveTick &+= 1
                 }
@@ -104,8 +108,26 @@ public struct Wave4DSPLabView: View {
                                         selectedBandID = band.id
                                         updateBandFromDrag(index: index, location: value.location, size: geo.size)
                                     }
+                                    .onEnded { _ in
+                                        flushPendingPersist()
+                                    }
                             )
                             .help("\(Int(band.frequencyHz)) Hz · \(String(format: "%+.1f dB", band.gainDb)) · Q \(String(format: "%.2f", band.q))")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Parametric band \(index + 1), \(band.filterType.rawValue)")
+                            .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz, \(String(format: "%+.1f decibels", band.gainDb)), Q \(String(format: "%.2f", band.q))")
+                            .accessibilityHint("Select to edit frequency, gain, and Q below, or adjust gain with arrow keys")
+                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction {
+                                selectedBandID = band.id
+                            }
+                            .accessibilityAdjustableAction { direction in
+                                selectedBandID = band.id
+                                let delta = direction == .increment ? 0.5 : -0.5
+                                mutateBand(index: index, immediatePersist: true) { b in
+                                    b.gainDb = max(-18.0, min(18.0, ((b.gainDb + delta) * 2.0).rounded() / 2.0))
+                                }
+                            }
                     }
                 }
             }
@@ -119,15 +141,15 @@ public struct Wave4DSPLabView: View {
     }
 
     private func selectedBandEditorBar(index: Int, band: EQBand) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Text("Band \(index + 1)")
                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            Picker("Type", selection: Binding(
+            Picker("Filter Type", selection: Binding(
                 get: { band.filterType },
                 set: { newType in
-                    mutateBand(index: index) { $0.filterType = newType }
+                    mutateBand(index: index, immediatePersist: true) { $0.filterType = newType }
                 }
             )) {
                 ForEach(EQFilterType.allCases, id: \.self) { t in
@@ -135,18 +157,60 @@ public struct Wave4DSPLabView: View {
                 }
             }
             .labelsHidden()
-            .frame(width: 110)
+            .frame(width: 104)
             .controlSize(.small)
+            .accessibilityLabel("Band \(index + 1) filter type")
 
-            Text("\(Int(band.frequencyHz.rounded())) Hz")
-                .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .frame(width: 68, alignment: .trailing)
+            HStack(spacing: 4) {
+                Text("Hz")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                Slider(
+                    value: Binding(
+                        get: { log10(max(20.0, min(20_000.0, band.frequencyHz))) },
+                        set: { logVal in
+                            let hz = min(20_000.0, max(20.0, pow(10.0, logVal).rounded()))
+                            mutateBand(index: index) { $0.frequencyHz = hz }
+                        }
+                    ),
+                    in: log10(20.0)...log10(20_000.0),
+                    onEditingChanged: { editing in if !editing { flushPendingPersist() } }
+                )
+                .frame(width: 82)
+                .controlSize(.small)
+                .accessibilityLabel("Band \(index + 1) frequency")
+                .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz")
+                Text("\(Int(band.frequencyHz.rounded())) Hz")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 58, alignment: .trailing)
+            }
 
-            Text(String(format: "%+.1f dB", band.gainDb))
-                .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .frame(width: 58, alignment: .trailing)
+            HStack(spacing: 4) {
+                Text("dB")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                Slider(
+                    value: Binding(
+                        get: { band.gainDb },
+                        set: { g in
+                            let snapped = (g * 2.0).rounded() / 2.0
+                            mutateBand(index: index) { $0.gainDb = snapped }
+                        }
+                    ),
+                    in: -18.0...18.0,
+                    step: 0.5,
+                    onEditingChanged: { editing in if !editing { flushPendingPersist() } }
+                )
+                .frame(width: 78)
+                .controlSize(.small)
+                .accessibilityLabel("Band \(index + 1) gain")
+                .accessibilityValue(String(format: "%+.1f decibels", band.gainDb))
+                Text(String(format: "%+.1f dB", band.gainDb))
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 52, alignment: .trailing)
+            }
 
             HStack(spacing: 4) {
                 Text("Q")
@@ -157,23 +221,27 @@ public struct Wave4DSPLabView: View {
                         get: { band.q },
                         set: { newQ in mutateBand(index: index) { $0.q = newQ } }
                     ),
-                    in: 0.3...10.0
+                    in: 0.3...10.0,
+                    onEditingChanged: { editing in if !editing { flushPendingPersist() } }
                 )
-                .frame(width: 90)
+                .frame(width: 72)
                 .controlSize(.small)
+                .accessibilityLabel("Band \(index + 1) Q factor")
+                .accessibilityValue(String(format: "%.2f", band.q))
                 Text(String(format: "%.2f", band.q))
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 34, alignment: .trailing)
+                    .frame(width: 32, alignment: .trailing)
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Button(role: .destructive) {
                 var updated = appState.playbackEngine.equalizer.parametricBands
                 guard index < updated.count else { return }
                 updated.remove(at: index)
                 appState.playbackEngine.equalizer.parametricBands = updated
+                appState.persistLiveEqualizerSettings()
                 selectedBandID = nil
                 curveTick &+= 1
             } label: {
@@ -181,18 +249,42 @@ public struct Wave4DSPLabView: View {
             }
             .buttonStyle(.borderless)
             .help("Remove selected parametric band")
+            .accessibilityLabel("Remove band \(index + 1)")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
-    private func mutateBand(index: Int, _ transform: (inout EQBand) -> Void) {
+    private func mutateBand(index: Int, immediatePersist: Bool = false, _ transform: (inout EQBand) -> Void) {
         var updated = appState.playbackEngine.equalizer.parametricBands
         guard index < updated.count else { return }
         transform(&updated[index])
         appState.playbackEngine.equalizer.parametricBands = updated
         curveTick &+= 1
+        if immediatePersist {
+            pendingPersistTask?.cancel()
+            pendingPersistTask = nil
+            appState.persistLiveEqualizerSettings(enableEQ: true)
+        } else {
+            schedulePersist()
+        }
+    }
+
+    private func schedulePersist() {
+        pendingPersistTask?.cancel()
+        pendingPersistTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            appState.persistLiveEqualizerSettings(enableEQ: true)
+        }
+    }
+
+    private func flushPendingPersist() {
+        guard pendingPersistTask != nil else { return }
+        pendingPersistTask?.cancel()
+        pendingPersistTask = nil
+        appState.persistLiveEqualizerSettings(enableEQ: true)
     }
 
     private func updateBandFromDrag(index: Int, location: CGPoint, size: CGSize) {
@@ -286,7 +378,7 @@ public struct Wave4DSPLabView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 Spacer()
-                Toggle("", isOn: Binding(
+                Toggle("Enable Convolution IR Engine", isOn: Binding(
                     get: { conv.isEnabled },
                     set: { newValue in
                         var updated = conv
@@ -298,6 +390,7 @@ public struct Wave4DSPLabView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .disabled(conv.impulseFilePath == nil)
+                .accessibilityLabel("Enable Convolution IR Engine")
             }
 
             Text("Partitioned FFT FIR convolution for REW room correction, AutoEQ convolution WAVs, and headphone binaural impulse responses.")
@@ -420,7 +513,7 @@ public struct Wave4DSPLabView: View {
                 .controlSize(.mini)
                 .disabled(!m.isEffectivelyActive)
 
-                Toggle("", isOn: Binding(
+                Toggle("Enable Stereo Matrix and Headroom", isOn: Binding(
                     get: { m.isEnabled },
                     set: { v in
                         var updated = m
@@ -431,6 +524,7 @@ public struct Wave4DSPLabView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .accessibilityLabel("Enable Stereo Matrix and Headroom")
             }
 
             VStack(alignment: .leading, spacing: 6) {

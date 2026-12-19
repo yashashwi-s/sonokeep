@@ -1342,6 +1342,10 @@ public struct AppPreferences: Codable, Sendable, Hashable {
     public var stereoMatrixSettings: StereoMatrixSettings
     /// Wave 4: Plexamp-inspired loudness-aware Sweet Fades and Silence Trimmer configuration.
     public var transitionIntelligence: TransitionIntelligenceSettings
+    /// Opt-in: automatically start SonoKeep Remote Control LAN server on app launch (strictly off by default).
+    public var remoteControlAutoStartEnabled: Bool
+    /// Preferred TCP port for SonoKeep Remote Control LAN server.
+    public var remoteControlPort: UInt16
 
     /// Resolves unified Studio appearance preferences, migrating legacy `themePreset` / `accentColor` on demand.
     public var effectiveStudioAppearance: StudioAppearancePreferences {
@@ -1435,7 +1439,9 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         quickPeekHUDEnabled: Bool = true,
         convolutionSettings: ConvolutionSettings = ConvolutionSettings(),
         stereoMatrixSettings: StereoMatrixSettings = StereoMatrixSettings(),
-        transitionIntelligence: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
+        transitionIntelligence: TransitionIntelligenceSettings = TransitionIntelligenceSettings(),
+        remoteControlAutoStartEnabled: Bool = false,
+        remoteControlPort: UInt16 = 45340
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hasChosenStartingView = hasChosenStartingView
@@ -1511,6 +1517,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.convolutionSettings = convolutionSettings
         self.stereoMatrixSettings = stereoMatrixSettings
         self.transitionIntelligence = transitionIntelligence
+        self.remoteControlAutoStartEnabled = remoteControlAutoStartEnabled
+        self.remoteControlPort = remoteControlPort
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1586,6 +1594,8 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         case convolutionSettings
         case stereoMatrixSettings
         case transitionIntelligence
+        case remoteControlAutoStartEnabled
+        case remoteControlPort
     }
 
     public init(from decoder: Decoder) throws {
@@ -1686,5 +1696,7 @@ public struct AppPreferences: Codable, Sendable, Hashable {
         self.convolutionSettings = try c.decodeIfPresent(ConvolutionSettings.self, forKey: .convolutionSettings) ?? ConvolutionSettings()
         self.stereoMatrixSettings = try c.decodeIfPresent(StereoMatrixSettings.self, forKey: .stereoMatrixSettings) ?? StereoMatrixSettings()
         self.transitionIntelligence = try c.decodeIfPresent(TransitionIntelligenceSettings.self, forKey: .transitionIntelligence) ?? TransitionIntelligenceSettings()
+        self.remoteControlAutoStartEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteControlAutoStartEnabled) ?? false
+        self.remoteControlPort = try c.decodeIfPresent(UInt16.self, forKey: .remoteControlPort) ?? 45340
     }
 }

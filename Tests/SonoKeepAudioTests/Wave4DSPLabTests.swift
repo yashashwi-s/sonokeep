@@ -210,4 +210,49 @@ final class Wave4DSPLabTests: XCTestCase {
         XCTAssertTrue(info.nodes.contains(where: { $0.title == "Stereo Matrix & Headroom" && $0.detail.contains("-3.0 dB") }))
         XCTAssertNotEqual(info.badge, .bitPerfect)
     }
+
+    func testWaveF2StandaloneSilenceTrimmerWorksWhenSweetFadesDisabled() {
+        let profile = TrackEnvelopeProfile(
+            durationSeconds: 180,
+            leadingSilenceSeconds: 2.4,
+            trailingSilenceSeconds: 3.1,
+            trailingFadeTailSeconds: 1.5,
+            measuredRMSDb: -16,
+            measuredPeakDb: -1
+        )
+        let tA = Track(filePath: "/music/a.flac", format: .flac, durationSeconds: 180, title: "A", album: "Album One", albumArtists: ["Artist A"], trackNumber: 1, discNumber: 1)
+        let tB = Track(filePath: "/music/b.flac", format: .flac, durationSeconds: 180, title: "B", album: "Album Two", albumArtists: ["Artist B"], trackNumber: 1, discNumber: 1)
+        let tA2 = Track(filePath: "/music/a2.flac", format: .flac, durationSeconds: 180, title: "A2", album: "Album One", albumArtists: ["Artist A"], trackNumber: 2, discNumber: 1)
+
+        // Standalone silence trimmer without Sweet Fades
+        let trimOnly = TransitionIntelligenceSettings(
+            sweetFadesEnabled: false,
+            preserveGaplessAlbums: true,
+            skipSilenceEnabled: true,
+            minSilenceGapSeconds: 1.5
+        )
+        let plan = TransitionIntelligence.planTransition(fromTrack: tA, toTrack: tB, fromEnvelope: profile, toEnvelope: profile, settings: trimOnly)
+        XCTAssertFalse(plan.shouldCrossfade)
+        XCTAssertEqual(plan.overlapSeconds, 0)
+        XCTAssertEqual(plan.trimIncomingLeadingSeconds, 2.25, accuracy: 0.01)
+        XCTAssertEqual(plan.trimOutgoingTrailingSeconds, 2.95, accuracy: 0.01)
+
+        // Gapless same-album consecutive boundary still strictly preserved
+        let sameAlbum = TransitionIntelligence.planTransition(fromTrack: tA, toTrack: tA2, fromEnvelope: profile, toEnvelope: profile, settings: trimOnly)
+        XCTAssertEqual(sameAlbum.trimIncomingLeadingSeconds, 0)
+        XCTAssertEqual(sameAlbum.trimOutgoingTrailingSeconds, 0)
+
+        // Short natural room-tone (< 0.25s) is left untouched
+        let briefSilenceProfile = TrackEnvelopeProfile(
+            durationSeconds: 180,
+            leadingSilenceSeconds: 0.15,
+            trailingSilenceSeconds: 0.20,
+            trailingFadeTailSeconds: 0.5,
+            measuredRMSDb: -16,
+            measuredPeakDb: -1
+        )
+        let skippedPlan = TransitionIntelligence.planTransition(fromTrack: tA, toTrack: tB, fromEnvelope: briefSilenceProfile, toEnvelope: briefSilenceProfile, settings: trimOnly)
+        XCTAssertEqual(skippedPlan.trimIncomingLeadingSeconds, 0)
+        XCTAssertEqual(skippedPlan.trimOutgoingTrailingSeconds, 0)
+    }
 }

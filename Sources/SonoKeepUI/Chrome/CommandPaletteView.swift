@@ -485,6 +485,97 @@ public struct CommandPaletteView: View {
             }
         })
 
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-dsp-lab",
+                title: "Audiophile DSP Lab",
+                subtitle: "Interactive EQ curve, Convolution IR, Stereo Matrix, Sweet Fades & Silence Trimmer",
+                category: "Audio",
+                systemImage: "waveform.path.ecg"
+            ),
+            score: 0
+        ) {
+            appState.openDSPLab()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-abx-comparator",
+                title: "Double-Blind ABX Comparator",
+                subtitle: "Scientifically compare two audio files with ReplayGain loudness matching & p-value report",
+                category: "Audio",
+                systemImage: "ear.and.waveform"
+            ),
+            score: 0
+        ) {
+            appState.openABXComparator()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-live-radio",
+                title: "Live Internet Radio Tuner",
+                subtitle: "Stream lossless FLAC and curated independent stations on demand",
+                category: "Listen",
+                systemImage: "antenna.radiowaves.left.and.right"
+            ),
+            score: 0
+        ) {
+            appState.openLiveInternetRadio()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-discovery-lab",
+                title: "Discovery Lab (Sonic Journeys & Credits)",
+                subtitle: "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph",
+                category: "Listen",
+                systemImage: "sparkles.rectangle.stack"
+            ),
+            score: 0
+        ) {
+            appState.openDiscoveryLab()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-integrity-verifier",
+                title: "Batch Audio Integrity Verifier",
+                subtitle: "Stream-decode lossless files read-only to detect truncated or corrupt tracks",
+                category: "Tools",
+                systemImage: "checkmark.shield"
+            ),
+            score: 0
+        ) {
+            appState.openAudioIntegrityVerifier()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-listening-journal",
+                title: "Listening Journal & Streaks",
+                subtitle: "Browse full play history, listening streaks, and export or import CSV/JSON",
+                category: "Insights",
+                systemImage: "calendar.badge.clock"
+            ),
+            score: 0
+        ) {
+            appState.openListeningJournal()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-open-lyrics-sync-studio",
+                title: "Synchronized Lyrics Studio (.lrc)",
+                subtitle: "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
+                category: "Inspect",
+                systemImage: "text.quote"
+            ),
+            score: 0
+        ) {
+            appState.openLyricsSyncStudio()
+        })
+
         // P1-29: context-scoped v2 shortcuts in Command Palette with shortcutHint (Opus §10)
         list.append(ResolvedEntry(
             item: CommandPaletteItem(

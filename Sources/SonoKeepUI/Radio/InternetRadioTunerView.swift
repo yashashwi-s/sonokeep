@@ -11,16 +11,20 @@ public struct InternetRadioTunerView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
-    @StateObject private var player = InternetRadioPlayer()
     @State private var stations: [InternetRadioStation] = InternetRadioStation.curatedDefaults
     @State private var bookmarks: [RadioDiscoveryBookmark] = []
     @State private var filterMode: StationFilter = .all
     @State private var searchQuery: String = ""
     @State private var showAddSheet: Bool = false
+    @State private var editingStationID: UUID? = nil
     @State private var newName: String = ""
     @State private var newURL: String = ""
     @State private var newGenre: String = "Eclectic"
     @State private var newLossless: Bool = false
+
+    private var player: InternetRadioPlayer {
+        appState.internetRadioPlayer
+    }
 
     private enum StationFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -74,32 +78,59 @@ public struct InternetRadioTunerView: View {
                 .controlSize(.small)
 
                 Button("Add Station…") {
+                    editingStationID = nil
+                    newName = ""
+                    newURL = ""
+                    newGenre = "Eclectic"
+                    newLossless = false
                     showAddSheet = true
                 }
                 .controlSize(.small)
             }
 
+            if let errorText = player.lastError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(palette.criticalTextColor)
+                        .accessibilityHidden(true)
+                    Text("Stream error: \(errorText)")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.criticalTextColor)
+                    Spacer()
+                    Button("Dismiss") {
+                        player.clearError()
+                    }
+                    .controlSize(.mini)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(palette.criticalTextColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+
             HStack(alignment: .top, spacing: 16) {
                 List {
                     ForEach(filteredStations) { station in
-                        let isActive = player.activeStation?.id == station.id && player.isPlaying
+                        let isActive = player.activeStation?.id == station.id && (player.isPlaying || player.isBuffering)
                         HStack(spacing: 10) {
                             Button {
                                 if isActive {
-                                    player.stop()
+                                    appState.stopInternetRadio()
                                 } else {
-                                    // Pause local file playback cleanly so streams don't overlap
-                                    if appState.playbackStatus == .playing {
-                                        appState.togglePlayPause()
-                                    }
-                                    player.play(station: station)
+                                    appState.playInternetRadioStation(station)
                                 }
                             } label: {
-                                Image(systemName: isActive ? "stop.circle.fill" : "play.circle.fill")
-                                    .font(.title3)
-                                    .foregroundStyle(isActive ? palette.accent : palette.ink)
+                                if isActive && player.isBuffering {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .frame(width: 20, height: 20)
+                                } else {
+                                    Image(systemName: isActive ? "stop.circle.fill" : "play.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(isActive ? palette.accent : palette.ink)
+                                }
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(isActive ? "Stop \(station.name)" : "Play \(station.name)")
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(station.name)
@@ -126,8 +157,37 @@ public struct InternetRadioTunerView: View {
                                     .foregroundStyle(station.isFavorite ? Color.yellow : palette.tertiaryInk)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(station.isFavorite ? "Remove \(station.name) from Favorites" : "Add \(station.name) to Favorites")
                         }
                         .padding(.vertical, 3)
+                        .contextMenu {
+                            Button(isActive ? "Stop Stream" : "Play Stream") {
+                                if isActive {
+                                    appState.stopInternetRadio()
+                                } else {
+                                    appState.playInternetRadioStation(station)
+                                }
+                            }
+                            Button(station.isFavorite ? "Remove Favorite" : "Add to Favorites") {
+                                toggleFavorite(station.id)
+                            }
+                            Divider()
+                            Button("Edit Station…") {
+                                editingStationID = station.id
+                                newName = station.name
+                                newURL = station.streamURL
+                                newGenre = station.genre
+                                newLossless = station.isLossless
+                                showAddSheet = true
+                            }
+                            Button("Delete Station", role: .destructive) {
+                                if player.activeStation?.id == station.id {
+                                    appState.stopInternetRadio()
+                                }
+                                stations.removeAll { $0.id == station.id }
+                                persistStations()
+                            }
+                        }
                     }
                 }
                 .listStyle(.inset)
@@ -142,27 +202,39 @@ public struct InternetRadioTunerView: View {
         .onAppear {
             loadPersistedState()
         }
-        .onDisappear {
-            player.stop()
-        }
         .sheet(isPresented: $showAddSheet) {
             addStationSheet
         }
     }
 
     private var liveNowPlayingBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: player.isPlaying ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
-                .font(.title2)
-                .foregroundStyle(player.isPlaying ? palette.accent : palette.tertiaryInk)
+        let isStreamActive = player.activeStation != nil && (player.isPlaying || player.isBuffering)
+        return HStack(spacing: 12) {
+            if player.isBuffering {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 24, height: 24)
+            } else {
+                Image(systemName: isStreamActive ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
+                    .font(.title2)
+                    .foregroundStyle(isStreamActive ? palette.accent : palette.tertiaryInk)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
-                if let active = player.activeStation, player.isPlaying {
-                    Text(player.liveTitle.isEmpty ? active.name : player.liveTitle)
-                        .font(.headline)
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(1)
-                    Text(player.liveArtist.isEmpty ? active.name : "\(player.liveArtist) · \(active.name)")
+                if let active = player.activeStation, isStreamActive {
+                    HStack(spacing: 6) {
+                        Text(player.liveTitle.isEmpty ? active.name : player.liveTitle)
+                            .font(.headline)
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                        Text(player.isBuffering ? "CONNECTING" : "LIVE")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(player.isBuffering ? palette.secondaryInk : palette.accent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(palette.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                    Text("\(player.liveArtist.isEmpty ? active.name : "\(player.liveArtist) · \(active.name)") · System Audio Output (bypasses local EQ/HAL)")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -170,7 +242,7 @@ public struct InternetRadioTunerView: View {
                     Text("Live Internet Radio Tuner (Zero Background Network)")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Select any lossless FLAC or independent stream below to begin listening.")
+                    Text("Select a station below to stream via macOS system audio (keeps playing while you browse; local EQ & HAL apply to local files).")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -178,11 +250,18 @@ public struct InternetRadioTunerView: View {
 
             Spacer()
 
-            if player.isPlaying, let active = player.activeStation {
+            if isStreamActive, let active = player.activeStation {
                 HStack(spacing: 8) {
-                    Slider(value: $player.volume, in: 0...1)
-                        .frame(width: 88)
-                        .controlSize(.small)
+                    Slider(
+                        value: Binding(
+                            get: { player.volume },
+                            set: { player.volume = $0 }
+                        ),
+                        in: 0...1
+                    )
+                    .frame(width: 88)
+                    .controlSize(.small)
+                    .accessibilityLabel("Internet radio stream volume")
 
                     Button("Bookmark Song") {
                         let bm = RadioDiscoveryBookmark(
@@ -197,7 +276,7 @@ public struct InternetRadioTunerView: View {
                     .controlSize(.small)
 
                     Button("Stop") {
-                        player.stop()
+                        appState.stopInternetRadio()
                     }
                     .controlSize(.small)
                 }
@@ -271,8 +350,9 @@ public struct InternetRadioTunerView: View {
     }
 
     private var addStationSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add Internet Radio Station")
+        let isEditing = editingStationID != nil
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(isEditing ? "Edit Internet Radio Station" : "Add Internet Radio Station")
                 .font(.headline)
             TextField("Station Name", text: $newName)
             TextField("Stream URL (https://…)", text: $newURL)
@@ -280,20 +360,33 @@ public struct InternetRadioTunerView: View {
             Toggle("Lossless FLAC Stream", isOn: $newLossless)
             HStack {
                 Spacer()
-                Button("Cancel") { showAddSheet = false }
-                Button("Add") {
+                Button("Cancel") {
+                    editingStationID = nil
+                    showAddSheet = false
+                }
+                Button(isEditing ? "Save" : "Add") {
                     let trimmedURL = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard InternetRadioParser.isValidStreamURL(trimmedURL) else { return }
-                    let s = InternetRadioStation(
-                        name: newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmedURL : newName,
-                        streamURL: trimmedURL,
-                        genre: newGenre,
-                        codecBadge: newLossless ? "FLAC" : "STREAM",
-                        bitrateKbps: newLossless ? 900 : 128,
-                        isLossless: newLossless
-                    )
-                    stations.append(s)
+                    let resolvedName = newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmedURL : newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let editID = editingStationID, let idx = stations.firstIndex(where: { $0.id == editID }) {
+                        stations[idx].name = resolvedName
+                        stations[idx].streamURL = trimmedURL
+                        stations[idx].genre = newGenre
+                        stations[idx].isLossless = newLossless
+                        stations[idx].codecBadge = newLossless ? "FLAC" : stations[idx].codecBadge
+                    } else {
+                        let s = InternetRadioStation(
+                            name: resolvedName,
+                            streamURL: trimmedURL,
+                            genre: newGenre,
+                            codecBadge: newLossless ? "FLAC" : "STREAM",
+                            bitrateKbps: newLossless ? 900 : 128,
+                            isLossless: newLossless
+                        )
+                        stations.append(s)
+                    }
                     persistStations()
+                    editingStationID = nil
                     newName = ""; newURL = ""; newLossless = false
                     showAddSheet = false
                 }

@@ -148,4 +148,25 @@ final class Wave5CriticalListeningTests: XCTestCase {
         XCTAssertEqual(reparsed[0].text, "First line of verse")
         XCTAssertEqual(reparsed[0].timestampSeconds ?? -1, 11.84, accuracy: 0.02)
     }
+
+    @MainActor
+    func testWaveF2AudioPlaybackEngineAppliesWaitFreeABXLoudnessGainAndClearsOnStop() {
+        let playback = AudioPlaybackEngine()
+        XCTAssertEqual(playback.currentABXLinearGain, 1.0, accuracy: 1e-5)
+
+        // -6.0 dB trim => ~0.501187 linear gain
+        playback.setABXGainTrimDb(-6.0)
+        XCTAssertEqual(playback.abxGainTrimDb, -6.0, accuracy: 1e-4)
+        XCTAssertEqual(playback.currentABXLinearGain, powf(10.0, -6.0 / 20.0), accuracy: 1e-4)
+
+        // +3.0 dB trim => ~1.412538 linear gain
+        playback.setABXGainTrimDb(3.0)
+        XCTAssertEqual(playback.currentABXLinearGain, powf(10.0, 3.0 / 20.0), accuracy: 1e-4)
+
+        // stop() must always reset ABX gain trim back to exact unity (1.0)
+        playback.stop()
+        XCTAssertEqual(playback.abxGainTrimDb, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(playback.currentABXLinearGain, 1.0, accuracy: 1e-5)
+        XCTAssertFalse(playback.isPrivateABXAuditionActive)
+    }
 }
