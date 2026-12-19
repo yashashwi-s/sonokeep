@@ -167,6 +167,9 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "audio.sonokeep.mobile.wifi-transfer", qos: .userInitiated, attributes: .concurrent)
     private let lock = NSLock()
     private var listener: NWListener?
+    private var pendingListener: NWListener?
+    private var pendingReadyGate: ReadyGate?
+    private var startEpoch: UInt64 = 0
     private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
     private var recentRecords: [WiFiTransferRecord] = []
     private var _port: UInt16?
@@ -174,6 +177,9 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private var _sessionTokens: Set<String> = []
     private var _ipFailures: [String: IPFailureState] = [:]
     private var _isRunning = false
+
+    /// Test-only hook invoked after registering an in-flight `NWListener` and before readiness arrives.
+    internal var onBeforeListenerStartForTesting: (@Sendable () -> Void)?
 
     public var isRunning: Bool {
         lock.withLock { _isRunning }
@@ -217,6 +223,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     /// Starts the local HTTP transfer server on `preferredPort` (falling back to an OS-assigned ephemeral port if busy).
     public func start(preferredPort: UInt16 = WiFiBrowserTransferServer.defaultPort) async throws -> StartInfo {
         stop()
+        let epoch = lock.withLock { () -> UInt64 in
+            startEpoch &+= 1
+            return startEpoch
+        }
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
         let startedListener: NWListener
@@ -224,26 +234,45 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
         if preferredPort > 0 {
             do {
-                let (preferred, port) = try await startListener(onPort: preferredPort)
+                let (preferred, port) = try await startListener(onPort: preferredPort, epoch: epoch)
                 startedListener = preferred
                 boundPort = port
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
-                let (ephemeral, port) = try await startListener(onPort: nil)
+                // Never retry on an ephemeral port if stop() or Task cancellation superseded startup.
+                let stillCurrent = !Task.isCancelled && lock.withLock { self.startEpoch == epoch }
+                guard stillCurrent else {
+                    throw CancellationError()
+                }
+                let (ephemeral, port) = try await startListener(onPort: nil, epoch: epoch)
                 startedListener = ephemeral
                 boundPort = port
             }
         } else {
-            let (ephemeral, port) = try await startListener(onPort: nil)
+            let (ephemeral, port) = try await startListener(onPort: nil, epoch: epoch)
             startedListener = ephemeral
             boundPort = port
         }
 
         let generatedPIN = Self.generateSessionPIN()
-        lock.withLock {
+        let committed = lock.withLock { () -> Bool in
+            guard self.startEpoch == epoch, !Task.isCancelled else { return false }
+            if self.pendingListener === startedListener {
+                self.pendingListener = nil
+            }
+            self.pendingReadyGate = nil
             self.listener = startedListener
             self._port = boundPort
             self._sessionPIN = generatedPIN
             self._isRunning = true
+            return true
+        }
+        guard committed else {
+            startedListener.stateUpdateHandler = nil
+            startedListener.newConnectionHandler = nil
+            startedListener.cancel()
+            throw CancellationError()
         }
 
         let resolved = WiFiAddressResolver.currentIPv4Address()
@@ -361,11 +390,17 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
     }
 
-    /// Stops the listener and cancels all active client sockets immediately.
+    /// Stops any active or in-flight listener, resumes pending startup with `CancellationError`,
+    /// and cancels all active client sockets immediately.
     public func stop() {
-        let (oldListener, conns) = lock.withLock { () -> (NWListener?, [NWConnection]) in
+        let (oldListener, pendingL, pendingGate, conns) = lock.withLock { () -> (NWListener?, NWListener?, ReadyGate?, [NWConnection]) in
+            startEpoch &+= 1
             let l = listener
             listener = nil
+            let pl = pendingListener
+            pendingListener = nil
+            let pg = pendingReadyGate
+            pendingReadyGate = nil
             let c = Array(activeConnections.values)
             activeConnections.removeAll()
             _port = nil
@@ -373,11 +408,15 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             _sessionTokens.removeAll()
             _ipFailures.removeAll()
             _isRunning = false
-            return (l, c)
+            return (l, pl, pg, c)
         }
         oldListener?.stateUpdateHandler = nil
         oldListener?.newConnectionHandler = nil
         oldListener?.cancel()
+        pendingL?.stateUpdateHandler = nil
+        pendingL?.newConnectionHandler = nil
+        pendingL?.cancel()
+        pendingGate?.finish(.failure(CancellationError()))
         for conn in conns {
             conn.cancel()
         }
@@ -406,7 +445,12 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
     }
 
-    private func startListener(onPort port: UInt16?) async throws -> (NWListener, UInt16) {
+    private func startListener(onPort port: UInt16?, epoch: UInt64) async throws -> (NWListener, UInt16) {
+        let stillValidBeforeCreate = !Task.isCancelled && lock.withLock { self.startEpoch == epoch }
+        guard stillValidBeforeCreate else {
+            throw CancellationError()
+        }
+
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         let newListener: NWListener
@@ -420,26 +464,80 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             self?.accept(connection)
         }
 
-        let boundPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            let gate = ReadyGate(continuation: continuation)
-            newListener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    if let assigned = newListener.port?.rawValue, assigned > 0 {
-                        gate.finish(.success(assigned))
-                    } else {
-                        gate.finish(.failure(SonoKeepError.corruptFile("Wi-Fi server bound without a valid port")))
-                    }
-                case .failed(let error):
-                    newListener.cancel()
-                    gate.finish(.failure(error))
-                case .cancelled:
-                    gate.finish(.failure(CancellationError()))
-                default:
-                    break
+        let boundPort: UInt16 = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let gate = ReadyGate(continuation: continuation)
+                let shouldStart = lock.withLock { () -> Bool in
+                    guard self.startEpoch == epoch, !Task.isCancelled else { return false }
+                    self.pendingListener = newListener
+                    self.pendingReadyGate = gate
+                    return true
                 }
+                guard shouldStart else {
+                    newListener.stateUpdateHandler = nil
+                    newListener.newConnectionHandler = nil
+                    newListener.cancel()
+                    gate.finish(.failure(CancellationError()))
+                    return
+                }
+
+                newListener.stateUpdateHandler = { [weak self] state in
+                    switch state {
+                    case .ready:
+                        if let self {
+                            self.lock.withLock {
+                                if self.pendingReadyGate === gate { self.pendingReadyGate = nil }
+                            }
+                        }
+                        if let assigned = newListener.port?.rawValue, assigned > 0 {
+                            gate.finish(.success(assigned))
+                        } else {
+                            gate.finish(.failure(SonoKeepError.corruptFile("Wi-Fi server bound without a valid port")))
+                        }
+                    case .failed(let error):
+                        if let self {
+                            self.lock.withLock {
+                                if self.pendingListener === newListener { self.pendingListener = nil }
+                                if self.pendingReadyGate === gate { self.pendingReadyGate = nil }
+                            }
+                        }
+                        newListener.cancel()
+                        gate.finish(.failure(error))
+                    case .cancelled:
+                        if let self {
+                            self.lock.withLock {
+                                if self.pendingListener === newListener { self.pendingListener = nil }
+                                if self.pendingReadyGate === gate { self.pendingReadyGate = nil }
+                            }
+                        }
+                        gate.finish(.failure(CancellationError()))
+                    default:
+                        break
+                    }
+                }
+
+                if let hook = onBeforeListenerStartForTesting {
+                    hook()
+                    let stillRegistered = lock.withLock {
+                        self.startEpoch == epoch && self.pendingListener === newListener
+                    }
+                    guard stillRegistered else { return }
+                }
+
+                newListener.start(queue: queue)
             }
-            newListener.start(queue: queue)
+        } onCancel: { [weak self] in
+            let gateToCancel = self?.lock.withLock { () -> ReadyGate? in
+                guard let self, self.pendingListener === newListener else { return nil }
+                self.pendingListener = nil
+                let g = self.pendingReadyGate
+                self.pendingReadyGate = nil
+                return g
+            }
+            newListener.stateUpdateHandler = nil
+            newListener.newConnectionHandler = nil
+            newListener.cancel()
+            gateToCancel?.finish(.failure(CancellationError()))
         }
 
         return (newListener, boundPort)

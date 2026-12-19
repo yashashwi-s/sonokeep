@@ -848,5 +848,32 @@ final class MobileImportTests: XCTestCase {
         XCTAssertTrue(coordinator.isKeepingAwake, "Releasing Sync token must keep screen awake while Kiosk still holds its token")
         coordinator.release(token: kioskToken)
         XCTAssertFalse(coordinator.isKeepingAwake, "Releasing the final token restores idle timer state")
+
+        // Round 4 regression: Calling stop() while NWListener is pending pre-readiness cancels the in-flight listener,
+        // resumes the continuation with CancellationError, and bypasses ephemeral-port retry completely.
+        let preReadyServer = WiFiBrowserTransferServer(
+            stagingDirectory: tempDir.appendingPathComponent("PreReadyStaging", isDirectory: true),
+            onFileReceived: { _, _ in .imported(title: "Unused", artist: "Unused") }
+        )
+        final class AttemptCounter: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = 0
+            func increment() -> Int { lock.withLock { value += 1; return value } }
+            var current: Int { lock.withLock { value } }
+        }
+        let attempts = AttemptCounter()
+        preReadyServer.onBeforeListenerStartForTesting = { [weak preReadyServer] in
+            _ = attempts.increment()
+            preReadyServer?.stop()
+        }
+        do {
+            _ = try await preReadyServer.start(preferredPort: WiFiBrowserTransferServer.defaultPort)
+            XCTFail("Pre-readiness stop() must cancel start(preferredPort:) with CancellationError")
+        } catch is CancellationError {
+            // Expected cancellation without hanging or retrying ephemeral port
+        }
+        XCTAssertEqual(attempts.current, 1, "Pre-readiness cancellation must bypass ephemeral-port fallback retry")
+        XCTAssertFalse(preReadyServer.isRunning)
+        XCTAssertNil(preReadyServer.listeningPort)
     }
 }
