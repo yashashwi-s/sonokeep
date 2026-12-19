@@ -34,7 +34,7 @@ public struct SupporterView: View {
             }
 
             Section {
-                Text("One-time purchase. No subscription. Previous Supporter purchases include Studio Pass.")
+                Text("One-time purchase. No subscription. Unlocks Studio Pass cosmetics across Mac, iPhone, and iPad.")
                 if supporterManager.isSupporter {
                     Label("Studio Pass active", systemImage: "checkmark.circle")
                 } else if let price = supporterManager.loadedDisplayPrice {

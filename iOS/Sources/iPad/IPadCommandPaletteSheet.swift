@@ -62,19 +62,24 @@ struct IPadCommandPaletteSheet: View {
             Result(.navigate(item), item.title, item.systemImage,
                    keywords: item == .openSubsonic ? "OpenSubsonic Navidrome" : item == .importMusic ? "Import" : "")
         }
+        let hasTrack = state.currentTrack != nil
         let loved = state.currentTrack?.isLoved == true
         var commands: [Result] = [
-            Result(.togglePlayback, state.isPlaying ? "Pause" : "Play", state.isPlaying ? "pause.fill" : "play.fill", keywords: "Play Pause"),
-            Result(.next, "Next Song", "forward.fill", keywords: "track"),
-            Result(.previous, "Previous Song", "backward.fill", keywords: "track"),
-            Result(.love, loved ? "Remove from Loved" : "Love Current Song", loved ? "heart.fill" : "heart", keywords: "love current song"),
+            Result(.togglePlayback, state.isPlaying ? "Pause" : "Play", state.isPlaying ? "pause.fill" : "play.fill", keywords: "Play Pause")
+        ]
+        if hasTrack {
+            commands.append(Result(.next, "Next Song", "forward.fill", keywords: "track"))
+            commands.append(Result(.previous, "Previous Song", "backward.fill", keywords: "track"))
+            commands.append(Result(.love, loved ? "Remove from Loved" : "Love Current Song", loved ? "heart.fill" : "heart", keywords: "love current song"))
+        }
+        commands.append(contentsOf: [
             Result(.shuffle, "Toggle Shuffle", "shuffle"),
             Result(.repeatMode, "Cycle Repeat", "repeat"),
             Result(.inspector, "Toggle Listening Inspector", "sidebar.right"),
             Result(.audioLab, "Open Sound & EQ", "slider.horizontal.3", keywords: "Audio Lab Equalizer"),
             Result(.signalPath, "Open Signal Path", "waveform.path"),
             Result(.nowPlaying, "Open Full Now Playing", "play.rectangle")
-        ]
+        ])
         if supportsWindows {
             commands.append(Result(.newWindow, "New Window", "macwindow.badge.plus"))
             commands.append(Result(.playerWindow, "New Player Window", "rectangle.split.2x1"))

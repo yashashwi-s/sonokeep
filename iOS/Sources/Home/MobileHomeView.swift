@@ -242,8 +242,16 @@ public struct MobileHomeView: View {
                     }
                     .padding(.top, 36)
                 } else {
+                    mobileInstantMixesHeader
+                        .padding(.horizontal, horizontalMargin)
+
                     ForEach(visible) { item in
                         sectionView(for: item)
+                            .contextMenu {
+                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                    showingSectionEditor = true
+                                }
+                            }
                     }
 
                     if showSmart { defaultSmartPlaylistsShelf }
@@ -933,5 +941,88 @@ public struct MobileHomeView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.horizontal, horizontalMargin)
+    }
+
+    private var mobileTimeOfDayTitle: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11: return "Morning Focus"
+        case 11..<17: return "Afternoon Energy"
+        case 17..<22: return "Evening Unwind"
+        default: return "Late-Night Chill"
+        }
+    }
+
+    private var mobileTimeOfDayIcon: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11: return "sunrise"
+        case 11..<17: return "sun.max"
+        case 17..<22: return "sunset"
+        default: return "moon.stars"
+        }
+    }
+
+    private var mobileInstantMixesHeader: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                instantMixChip(title: mobileTimeOfDayTitle, icon: mobileTimeOfDayIcon) {
+                    let hour = Calendar.current.component(.hour, from: Date())
+                    let (energy, warmth): (Double, Double) = {
+                        switch hour {
+                        case 5..<11: return (0.55, 0.35)
+                        case 11..<17: return (0.78, 0.60)
+                        case 17..<22: return (0.42, 0.30)
+                        default: return (0.22, 0.25)
+                        }
+                    }()
+                    let mix = SonicJourneyEngine.moodQuadrantTracks(in: store.tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
+                    if !mix.isEmpty { store.play(tracks: mix) }
+                }
+
+                instantMixChip(title: "Rediscover", icon: "diamond") {
+                    let cutoff = Date().addingTimeInterval(-30 * 86_400)
+                    var picks = store.tracks.filter {
+                        ($0.lastPlayed == nil || $0.lastPlayed! < cutoff) && ($0.isLoved || $0.rating >= 60 || $0.playCount >= 2)
+                    }
+                    if picks.count < 8 {
+                        picks = SonicJourneyEngine.deepCuts(in: store.tracks, limit: 30)
+                    }
+                    if picks.isEmpty { picks = Array(store.tracks.shuffled().prefix(25)) }
+                    if !picks.isEmpty { store.play(tracks: Array(picks.shuffled().prefix(30))) }
+                }
+
+                instantMixChip(title: "Heavy Rotation", icon: "flame") {
+                    let top = Array(store.tracks.filter { $0.playCount > 0 }.sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }.prefix(35))
+                    let picks = top.isEmpty ? Array(store.tracks.prefix(25)) : top
+                    if !picks.isEmpty { store.play(tracks: picks) }
+                }
+
+                if store.tracks.contains(where: { $0.computedIsHiRes || $0.format.isDSD }) {
+                    instantMixChip(title: "Hi-Res Masters", icon: "hifispeaker") {
+                        let hiRes = store.tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled()
+                        if !hiRes.isEmpty { store.play(tracks: Array(hiRes.prefix(35))) }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func instantMixChip(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            action()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(palette.primaryInk)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(palette.surfaceBackground, in: Capsule())
+                .overlay(Capsule().strokeBorder(palette.separator.opacity(0.6), lineWidth: 0.75))
+        }
+        .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
     }
 }

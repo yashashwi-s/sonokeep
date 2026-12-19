@@ -1,0 +1,810 @@
+import SwiftUI
+import SonoKeepCore
+
+/// Customizable "Home / Listen Now" hub for SonoKeep on macOS.
+/// 100% local, zero-network editorial listening front page with time-of-day greeting,
+/// Continue Listening hero, Instant Local Mixes, and reorderable/toggleable local shelves.
+public struct MacHomeView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public enum ShelfID: String, CaseIterable, Identifiable, Codable {
+        case continueListening
+        case instantMixes
+        case jumpBackIn
+        case unfinishedAlbums
+        case forgottenGems
+        case recentlyAdded
+        case heavyRotation
+        case onThisDay
+        case hiResShowcase
+
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .continueListening: return "Continue Listening"
+            case .instantMixes: return "Instant Local Mixes"
+            case .jumpBackIn: return "Jump Back In"
+            case .unfinishedAlbums: return "Albums You Haven’t Finished"
+            case .forgottenGems: return "Forgotten Gems"
+            case .recentlyAdded: return "Recently Added"
+            case .heavyRotation: return "Heavy Rotation"
+            case .onThisDay: return "On This Day"
+            case .hiResShowcase: return "Hi-Res & Lossless Masters"
+            }
+        }
+
+        public var systemImage: String {
+            switch self {
+            case .continueListening: return "play.circle.fill"
+            case .instantMixes: return "sparkles"
+            case .jumpBackIn: return "clock.arrow.circlepath"
+            case .unfinishedAlbums: return "bookmark.circle"
+            case .forgottenGems: return "diamond"
+            case .recentlyAdded: return "plus.circle"
+            case .heavyRotation: return "flame"
+            case .onThisDay: return "calendar"
+            case .hiResShowcase: return "hifispeaker"
+            }
+        }
+    }
+
+    private struct AlbumCardModel: Identifiable {
+        let id: String
+        let title: String
+        let artist: String
+        let subtitle: String
+        let tracks: [Track]
+        let artworkHash: String?
+        let fallbackPath: String?
+        let isHiRes: Bool
+    }
+
+    @AppStorage("sonokeep.macHome.shelfOrder.v1") private var storedShelfOrder: String = ShelfID.allCases.map(\.rawValue).joined(separator: ",")
+    @AppStorage("sonokeep.macHome.hiddenShelves.v1") private var storedHiddenShelves: String = ""
+
+    @State private var showCustomizePopover: Bool = false
+    @State private var jumpBackInAlbums: [AlbumCardModel] = []
+    @State private var unfinishedAlbums: [AlbumCardModel] = []
+    @State private var forgottenGemAlbums: [AlbumCardModel] = []
+    @State private var recentlyAddedAlbums: [AlbumCardModel] = []
+    @State private var heavyRotationAlbums: [AlbumCardModel] = []
+    @State private var onThisDayAlbums: [AlbumCardModel] = []
+    @State private var hiResAlbums: [AlbumCardModel] = []
+    @State private var recomputeTask: Task<Void, Never>?
+
+    public init() {}
+
+    private var orderedShelves: [ShelfID] {
+        let parsed = storedShelfOrder.split(separator: ",").compactMap { ShelfID(rawValue: String($0)) }
+        var seen = Set<ShelfID>()
+        var result: [ShelfID] = []
+        for s in parsed where seen.insert(s).inserted { result.append(s) }
+        for s in ShelfID.allCases where seen.insert(s).inserted { result.append(s) }
+        return result
+    }
+
+    private var hiddenShelfSet: Set<ShelfID> {
+        Set(storedHiddenShelves.split(separator: ",").compactMap { ShelfID(rawValue: String($0)) })
+    }
+
+    private var visibleShelves: [ShelfID] {
+        let hidden = hiddenShelfSet
+        return orderedShelves.filter { !hidden.contains($0) }
+    }
+
+    private var timeOfDayGreeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default: return "Late-night listening"
+        }
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                headerBanner
+
+                if appState.allTracks.isEmpty {
+                    emptyHint
+                } else {
+                    ForEach(visibleShelves) { shelf in
+                        shelfView(for: shelf)
+                    }
+                }
+            }
+            .padding(.horizontal, 26)
+            .padding(.vertical, 22)
+        }
+        .background(palette.background)
+        .onAppear { recomputeShelves() }
+        .onChange(of: appState.libraryDataRevision) { _, _ in recomputeShelves() }
+        .onChange(of: appState.allTracks.count) { _, _ in recomputeShelves() }
+        .onChange(of: appState.currentTrack?.id) { _, _ in recomputeShelves() }
+        .onDisappear {
+            recomputeTask?.cancel()
+            recomputeTask = nil
+        }
+    }
+
+    // MARK: - Editorial Header
+
+    private var headerBanner: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(timeOfDayGreeting)
+                    .font(.system(size: max(22, textSize.bodyFontSize + 10), weight: .bold))
+                    .foregroundStyle(palette.ink)
+                Text(headerSubtitle)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
+                Button {
+                    appState.toggleWorkspaceComplexityMode()
+                } label: {
+                    Label(
+                        appState.preferences.workspaceComplexityMode == .standard ? "Calm Mode" : "Studio Mode",
+                        systemImage: appState.preferences.workspaceComplexityMode == .standard ? "sparkles" : "slider.horizontal.3"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Switch between distraction-free Calm Mode and full Studio & Power Mode")
+
+                Button {
+                    showCustomizePopover.toggle()
+                } label: {
+                    Label("Customize Home", systemImage: "rectangle.stack")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
+                    customizeShelvesPopover
+                }
+            }
+        }
+    }
+
+    private var headerSubtitle: String {
+        let count = max(appState.libraryStats.totalTracks, appState.allTracks.count)
+        let albums = appState.libraryStats.totalAlbums
+        if count == 0 {
+            return "Add your local music folder to build a private, offline listening sanctuary."
+        }
+        return "\(count.formatted()) local tracks across \(albums.formatted()) albums · 100% offline & private"
+    }
+
+    private var emptyHint: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "music.note.house")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(palette.tertiaryInk)
+            Text("Ready for your local collection")
+                .font(.headline)
+                .foregroundStyle(palette.ink)
+            Text("Import a music folder or load the sample library to populate your personalized shelves.")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            HStack(spacing: 10) {
+                Button("Add Music Folder…") {
+                    appState.activeSheet = .addSource
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Load Sample Library") {
+                    Task { await appState.loadDemoLibrary() }
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+
+    // MARK: - Shelf Router
+
+    @ViewBuilder
+    private func shelfView(for shelf: ShelfID) -> some View {
+        switch shelf {
+        case .continueListening:
+            continueListeningHero
+        case .instantMixes:
+            instantMixesStrip
+        case .jumpBackIn:
+            if !jumpBackInAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Pick up right where you left off", albums: jumpBackInAlbums)
+            }
+        case .unfinishedAlbums:
+            if !unfinishedAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Albums with tracks waiting for you", albums: unfinishedAlbums)
+            }
+        case .forgottenGems:
+            if !forgottenGemAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Loved records you haven’t spun lately", albums: forgottenGemAlbums)
+            }
+        case .recentlyAdded:
+            if !recentlyAddedAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Fresh additions to your collection", albums: recentlyAddedAlbums)
+            }
+        case .heavyRotation:
+            if !heavyRotationAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Your most-played albums", albums: heavyRotationAlbums)
+            }
+        case .onThisDay:
+            if !onThisDayAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "Anniversaries & memories from this date", albums: onThisDayAlbums)
+            }
+        case .hiResShowcase:
+            if !hiResAlbums.isEmpty {
+                albumShelf(title: shelf.title, subtitle: "24-bit Hi-Res PCM & DSD masters ready for bit-perfect playback", albums: hiResAlbums)
+            }
+        }
+    }
+
+    // MARK: - Continue Listening Hero
+
+    private func resolveContinueListeningHeroTrack() -> Track? {
+        if let current = appState.currentTrack {
+            return current
+        }
+        let resumable = appState.allTracks.filter { !$0.isOffline && ($0.resumePositionSeconds ?? 0) > 15 }
+        if let mostRecentResumable = resumable.max(by: { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) }) {
+            return mostRecentResumable
+        }
+        let played = appState.allTracks.filter { !$0.isOffline && $0.lastPlayed != nil }
+        return played.max(by: { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) })
+    }
+
+    @ViewBuilder
+    private var continueListeningHero: some View {
+        if let track = resolveContinueListeningHeroTrack() {
+            let isCurrent = appState.currentTrack?.id == track.id
+            let isPlayingNow = isCurrent && appState.playbackStatus == .playing
+            let albumTracks = albumTracksFor(track)
+            HStack(spacing: 18) {
+                CachedArtworkView(
+                    hash: track.artworkHash,
+                    fallbackPath: track.filePath,
+                    size: 112,
+                    cornerRadius: max(8, palette.coverRadius)
+                )
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(isCurrent ? (isPlayingNow ? "NOW PLAYING" : "PAUSED") : "CONTINUE LISTENING")
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                    Text(track.displayTitle)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Text("\(track.artistDisplay)\(track.album.isEmpty ? "" : " · \(track.album)")")
+                        .font(SKTokens.bodyFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            if isCurrent {
+                                appState.togglePlayPause()
+                            } else {
+                                Task { await appState.playTrack(track, inContext: albumTracks) }
+                            }
+                        } label: {
+                            Label(isPlayingNow ? "Pause" : (isCurrent ? "Resume" : "Play"), systemImage: isPlayingNow ? "pause.fill" : "play.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
+                        .controlSize(.small)
+
+                        if albumTracks.count > 1 {
+                            Button {
+                                Task { await appState.playTracks(albumTracks) }
+                            } label: {
+                                Label("Play Album", systemImage: "square.stack")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Button {
+                            appState.startRadio(from: track)
+                        } label: {
+                            Label("Sonic Radio", systemImage: "dot.radiowaves.left.and.right")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    .padding(.top, 4)
+                }
+
+                Spacer()
+            }
+            .padding(16)
+            .background(palette.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            )
+        }
+    }
+
+    // MARK: - Instant Local Mixes Strip
+
+    private var instantMixesStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Instant Local Mixes")
+                .font(.headline)
+                .foregroundStyle(palette.ink)
+
+            HStack(spacing: 12) {
+                mixTile(
+                    title: timeOfDayMixTitle,
+                    subtitle: "Tuned to the hour · local mood & tempo",
+                    icon: timeOfDayMixIcon
+                ) {
+                    startTimeOfDayMix()
+                }
+                mixTile(
+                    title: "Rediscover",
+                    subtitle: "Loved & high-rated deep cuts",
+                    icon: "diamond"
+                ) {
+                    startRediscoverMix()
+                }
+                mixTile(
+                    title: "Heavy Rotation",
+                    subtitle: "Your top-played local favorites",
+                    icon: "flame"
+                ) {
+                    startHeavyRotationMix()
+                }
+                mixTile(
+                    title: "Hi-Res Showcase",
+                    subtitle: "24-bit lossless & DSD tracks",
+                    icon: "hifispeaker"
+                ) {
+                    startHiResMix()
+                }
+            }
+        }
+    }
+
+    private var timeOfDayMixTitle: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11: return "Morning Focus"
+        case 11..<17: return "Afternoon Energy"
+        case 17..<22: return "Evening Unwind"
+        default: return "Late-Night Chill"
+        }
+    }
+
+    private var timeOfDayMixIcon: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11: return "sunrise"
+        case 11..<17: return "sun.max"
+        case 17..<22: return "sunset"
+        default: return "moon.stars"
+        }
+    }
+
+    private func mixTile(title: String, subtitle: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.title3)
+                        .foregroundStyle(palette.accent)
+                    Spacer()
+                    Image(systemName: "play.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                Text(title)
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(2)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title). \(subtitle)")
+    }
+
+    // MARK: - Horizontal Album Shelf
+
+    private func albumShelf(title: String, subtitle: String, albums: [AlbumCardModel]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(palette.ink)
+                Text(subtitle)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(albums) { card in
+                        albumCard(card)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func albumCard(_ card: AlbumCardModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .bottomTrailing) {
+                CachedArtworkView(
+                    hash: card.artworkHash,
+                    fallbackPath: card.fallbackPath,
+                    size: 148,
+                    cornerRadius: max(6, palette.coverRadius)
+                )
+
+                Button {
+                    Task { await appState.playTracks(card.tracks) }
+                } label: {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 28))
+                        .foregroundStyle(Color.white)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                }
+                .buttonStyle(.plain)
+                .padding(8)
+                .accessibilityLabel("Play \(card.title)")
+            }
+
+            Text(card.title)
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+
+            Text(card.artist)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .lineLimit(1)
+
+            if !card.subtitle.isEmpty {
+                Text(card.subtitle)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(card.isHiRes ? palette.accent : palette.tertiaryInk)
+                    .lineLimit(1)
+            }
+        }
+        .frame(width: 148, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Task { await appState.playTracks(card.tracks) }
+        }
+        .contextMenu {
+            Button("Play Album") { Task { await appState.playTracks(card.tracks) } }
+            Button("Play Next") { appState.playNext(card.tracks) }
+            Button("Add to Queue") { appState.appendToQueue(card.tracks) }
+            Divider()
+            Button("Go to Artist") {
+                appState.pendingArtistName = card.artist
+                appState.destination = .artists
+            }
+        }
+    }
+
+    // MARK: - Customize Shelves Popover
+
+    private var customizeShelvesPopover: some View {
+        let shelves = orderedShelves
+        let hidden = hiddenShelfSet
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Customize Home Shelves")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                Spacer()
+                Button("Reset") {
+                    storedShelfOrder = ShelfID.allCases.map(\.rawValue).joined(separator: ",")
+                    storedHiddenShelves = ""
+                }
+                .controlSize(.mini)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(shelves.enumerated()), id: \.element.id) { idx, shelf in
+                    HStack(spacing: 8) {
+                        Toggle(isOn: Binding(
+                            get: { !hidden.contains(shelf) },
+                            set: { show in
+                                var next = hidden
+                                if show { next.remove(shelf) } else { next.insert(shelf) }
+                                storedHiddenShelves = next.map(\.rawValue).sorted().joined(separator: ",")
+                            }
+                        )) {
+                            Label(shelf.title, systemImage: shelf.systemImage)
+                                .font(SKTokens.captionFont(textSize))
+                        }
+                        .toggleStyle(.checkbox)
+
+                        Spacer()
+
+                        Button {
+                            moveShelf(from: idx, delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == 0)
+                        .accessibilityLabel("Move \(shelf.title) up")
+
+                        Button {
+                            moveShelf(from: idx, delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(idx == shelves.count - 1)
+                        .accessibilityLabel("Move \(shelf.title) down")
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 310)
+    }
+
+    private func moveShelf(from idx: Int, delta: Int) {
+        var order = orderedShelves
+        let target = idx + delta
+        guard order.indices.contains(idx), order.indices.contains(target) else { return }
+        order.swapAt(idx, target)
+        storedShelfOrder = order.map(\.rawValue).joined(separator: ",")
+    }
+
+    // MARK: - Mix Actions
+
+    private func startTimeOfDayMix() {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let (targetEnergy, targetWarmth): (Double, Double) = {
+            switch hour {
+            case 5..<11: return (0.55, 0.35)
+            case 11..<17: return (0.78, 0.60)
+            case 17..<22: return (0.42, 0.30)
+            default: return (0.22, 0.25)
+            }
+        }()
+        let tracks = SonicJourneyEngine.moodQuadrantTracks(
+            in: appState.allTracks.filter { !$0.isOffline },
+            targetEnergy: targetEnergy,
+            targetWarmth: targetWarmth,
+            limit: 35
+        )
+        guard !tracks.isEmpty else {
+            appState.showToast(timeOfDayMixTitle, detail: "Add tracks to your library first.")
+            return
+        }
+        Task { await appState.playTracks(tracks) }
+        appState.showToast("\(timeOfDayMixTitle) Started", detail: "\(tracks.count) tracks queued")
+    }
+
+    private func startRediscoverMix() {
+        let online = appState.allTracks.filter { !$0.isOffline }
+        let cutoff = Date().addingTimeInterval(-30 * 86_400)
+        var candidates = online.filter { t in
+            let stale = (t.lastPlayed == nil || t.lastPlayed! < cutoff)
+            return stale && (t.isLoved || t.rating >= 60 || t.playCount >= 2)
+        }
+        if candidates.count < 10 {
+            candidates = SonicJourneyEngine.deepCuts(in: online, limit: 35)
+        }
+        if candidates.isEmpty {
+            candidates = Array(online.shuffled().prefix(30))
+        }
+        let picks = Array(candidates.shuffled().prefix(35))
+        guard !picks.isEmpty else { return }
+        Task { await appState.playTracks(picks) }
+        appState.showToast("Rediscover Mix Started", detail: "\(picks.count) local gems")
+    }
+
+    private func startHeavyRotationMix() {
+        let tracks = Array(
+            appState.allTracks
+                .filter { !$0.isOffline && $0.playCount > 0 }
+                .sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }
+                .prefix(40)
+        )
+        let picks = tracks.isEmpty ? Array(appState.allTracks.filter { !$0.isOffline }.prefix(30)) : tracks
+        guard !picks.isEmpty else { return }
+        Task { await appState.playTracks(picks) }
+        appState.showToast("Heavy Rotation Started", detail: "\(picks.count) favorites queued")
+    }
+
+    private func startHiResMix() {
+        let hiRes = appState.allTracks.filter { !$0.isOffline && ($0.computedIsHiRes || $0.format.isDSD) }
+        let pool = hiRes.isEmpty ? appState.allTracks.filter { !$0.isOffline && $0.isLossless } : hiRes
+        guard !pool.isEmpty else {
+            appState.showToast("Hi-Res Showcase", detail: "No lossless or Hi-Res tracks found in this library.")
+            return
+        }
+        let picks = Array(pool.shuffled().prefix(35))
+        Task { await appState.playTracks(picks) }
+        appState.showToast("Hi-Res Showcase Started", detail: "\(picks.count) lossless masters")
+    }
+
+    private func albumTracksFor(_ track: Track) -> [Track] {
+        let key = track.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return [track] }
+        let matched = appState.allTracks.filter {
+            !$0.isOffline && $0.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
+        return matched.sorted {
+            ($0.discNumber ?? 1, $0.trackNumber ?? Int.max, $0.displayTitle)
+                < ($1.discNumber ?? 1, $1.trackNumber ?? Int.max, $1.displayTitle)
+        }
+    }
+
+    // MARK: - Off-Main-Thread Shelf Aggregation
+
+    private func recomputeShelves() {
+        recomputeTask?.cancel()
+        let snapshot = appState.allTracks.filter { !$0.isOffline }
+        guard !snapshot.isEmpty else {
+            jumpBackInAlbums = []
+            unfinishedAlbums = []
+            forgottenGemAlbums = []
+            recentlyAddedAlbums = []
+            heavyRotationAlbums = []
+            onThisDayAlbums = []
+            hiResAlbums = []
+            return
+        }
+
+        recomputeTask = Task.detached(priority: .userInitiated) {
+            let now = Date()
+            let cal = Calendar.current
+            let todayMonth = cal.component(.month, from: now)
+            let todayDay = cal.component(.day, from: now)
+
+            var grouped: [String: [Track]] = [:]
+            grouped.reserveCapacity(min(2048, snapshot.count / 6 + 1))
+            for track in snapshot {
+                let alb = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+                let art = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = "\(art.lowercased())|\(alb.isEmpty ? track.displayTitle.lowercased() : alb.lowercased())"
+                grouped[key, default: []].append(track)
+            }
+
+            func sortAlbumTracks(_ tracks: [Track]) -> [Track] {
+                tracks.sorted {
+                    ($0.discNumber ?? 1, $0.trackNumber ?? Int.max, $0.displayTitle)
+                        < ($1.discNumber ?? 1, $1.trackNumber ?? Int.max, $1.displayTitle)
+                }
+            }
+
+            func makeCard(key: String, tracks: [Track], subtitle: String) -> AlbumCardModel {
+                let sorted = sortAlbumTracks(tracks)
+                let rep = sorted[0]
+                let art = rep.albumArtistDisplay.isEmpty ? "Unknown Artist" : rep.albumArtistDisplay
+                let title = rep.album.isEmpty ? rep.displayTitle : rep.album
+                let hiRes = sorted.contains { $0.computedIsHiRes || $0.format.isDSD }
+                return AlbumCardModel(
+                    id: key,
+                    title: title,
+                    artist: art,
+                    subtitle: subtitle,
+                    tracks: sorted,
+                    artworkHash: sorted.first(where: { $0.artworkHash != nil })?.artworkHash,
+                    fallbackPath: rep.filePath,
+                    isHiRes: hiRes
+                )
+            }
+
+            let relFormatter = RelativeDateTimeFormatter()
+            relFormatter.unitsStyle = .short
+
+            // 1. Jump Back In (recently played)
+            let recentPlayed = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
+                guard let latest = tracks.compactMap(\.lastPlayed).max() else { return nil }
+                let label = "Played \(relFormatter.localizedString(for: latest, relativeTo: now))"
+                return (latest, makeCard(key: key, tracks: tracks, subtitle: label))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            // 2. Unfinished Albums (has resume position OR 1..<count tracks played)
+            let unfinished = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
+                guard tracks.count >= 2 else { return nil }
+                let playedTracks = tracks.filter { $0.playCount > 0 }.count
+                let hasResume = tracks.contains { ($0.resumePositionSeconds ?? 0) > 15 }
+                guard hasResume || (playedTracks > 0 && playedTracks < tracks.count) else { return nil }
+                let latest = tracks.compactMap(\.lastPlayed).max() ?? tracks.map(\.dateAdded).max() ?? .distantPast
+                let sub = hasResume ? "Resume in progress" : "\(playedTracks) of \(tracks.count) tracks played"
+                return (latest, makeCard(key: key, tracks: tracks, subtitle: sub))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            // 3. Forgotten Gems (loved or rated >= 3★ or played >= 2x, not played in 30+ days)
+            let thirtyDaysAgo = now.addingTimeInterval(-30 * 86_400)
+            let forgotten = grouped.compactMap { key, tracks -> (Double, AlbumCardModel)? in
+                let maxRating = tracks.map(\.rating).max() ?? 0
+                let anyLoved = tracks.contains(where: \.isLoved)
+                let totalPlays = tracks.reduce(0) { $0 + $1.playCount }
+                let latestPlayed = tracks.compactMap(\.lastPlayed).max()
+                let isStale = (latestPlayed == nil) || (latestPlayed! < thirtyDaysAgo)
+                guard isStale, (anyLoved || maxRating >= 60 || totalPlays >= 2) else { return nil }
+                let reason: String
+                if let lp = latestPlayed {
+                    reason = "Last played \(relFormatter.localizedString(for: lp, relativeTo: now))"
+                } else if anyLoved {
+                    reason = "Loved · ready to spin"
+                } else {
+                    reason = "Rated \(maxRating / 20)★ · unplayed"
+                }
+                let score = Double(maxRating) + (anyLoved ? 40 : 0) + Double(min(totalPlays, 20))
+                return (score, makeCard(key: key, tracks: tracks, subtitle: reason))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            // 4. Recently Added
+            let recentAdded = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
+                guard let added = tracks.map(\.dateAdded).max() else { return nil }
+                return (added, makeCard(key: key, tracks: tracks, subtitle: "Added \(relFormatter.localizedString(for: added, relativeTo: now))"))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            // 5. Heavy Rotation
+            let heavy = grouped.compactMap { key, tracks -> (Int, AlbumCardModel)? in
+                let total = tracks.reduce(0) { $0 + $1.playCount }
+                guard total > 0 else { return nil }
+                return (total, makeCard(key: key, tracks: tracks, subtitle: "\(total) play\(total == 1 ? "" : "s")"))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            // 6. On This Day
+            let onThisDay = grouped.compactMap { key, tracks -> AlbumCardModel? in
+                let matchedDate = tracks.compactMap(\.lastPlayed).first { d in
+                    cal.component(.month, from: d) == todayMonth && cal.component(.day, from: d) == todayDay && !cal.isDateInToday(d)
+                }
+                guard let d = matchedDate else { return nil }
+                let yr = cal.component(.year, from: d)
+                return makeCard(key: key, tracks: tracks, subtitle: "Played on this day in \(yr)")
+            }.prefix(12)
+
+            // 7. Hi-Res Showcase
+            let hiRes = grouped.compactMap { key, tracks -> (Int, AlbumCardModel)? in
+                guard let best = tracks.first(where: { $0.computedIsHiRes || $0.format.isDSD }) else { return nil }
+                let badge = best.format.isDSD
+                    ? best.format.displayName
+                    : "\(best.bitDepth)-bit / \(String(format: "%.1f", Double(best.sampleRate) / 1000.0)) kHz"
+                return (best.sampleRate, makeCard(key: key, tracks: tracks, subtitle: badge))
+            }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                jumpBackInAlbums = Array(recentPlayed)
+                unfinishedAlbums = Array(unfinished)
+                forgottenGemAlbums = Array(forgotten)
+                recentlyAddedAlbums = Array(recentAdded)
+                heavyRotationAlbums = Array(heavy)
+                onThisDayAlbums = Array(onThisDay)
+                hiResAlbums = Array(hiRes)
+            }
+        }
+    }
+}

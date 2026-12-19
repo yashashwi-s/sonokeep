@@ -397,7 +397,14 @@ public struct MobileAdaptiveShellView<
                 nowPlayingActions.onSwitchSavedQueue(id)
             }
         case .song(let id):
-            if let library, let track = library.track(by: id) { library.play(tracks: [track]) }
+            if let library, let track = library.track(by: id) {
+                if let album = library.album(containing: id),
+                   let idx = album.tracks.firstIndex(where: { $0.id == id }) {
+                    library.play(tracks: album.tracks, startingAt: idx)
+                } else {
+                    library.play(tracks: [track])
+                }
+            }
         case .album(let id):
             navigate(.library(.albums), tier: tier)
             let route = IPadAlbumRoute(id: id)

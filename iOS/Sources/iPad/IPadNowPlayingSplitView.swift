@@ -627,6 +627,10 @@ public struct IPadNowPlayingSplitView<
                 MobileLinerNotes(track: track)
             } else {
                 styledArtwork(edge: artworkEdge, metrics: metrics)
+                    .modifier(ArtworkGestures(
+                        preferences: (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences(),
+                        perform: performIPadArtworkAction
+                    ))
             }
 
             trackMetadataHeader
@@ -675,6 +679,31 @@ public struct IPadNowPlayingSplitView<
             transportControls
 
             utilityActionsRow
+        }
+    }
+
+    private func performIPadArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
+        switch action {
+        case .none:
+            break
+        case .nextPreviousTrack:
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            if previous { actions.onPreviousTrack() } else { actions.onNextTrack() }
+        case .playPause:
+            actions.onTogglePlayPause()
+        case .toggleLyrics:
+            selectedPanel = (selectedPanel == .lyrics) ? .upNext : .lyrics
+        case .showSignalPath:
+            showingSignalPath = true
+        case .loveTrack:
+            if let track = state.currentTrack {
+                actions.onToggleLove(track)
+            }
+        case .addBookmark:
+            if let ctrl = playback ?? studio.playback {
+                let pos = ctrl.currentTime
+                Task { _ = await ctrl.addBookmark(at: pos) }
+            }
         }
     }
 
@@ -1541,7 +1570,14 @@ public struct IPadDefaultLyricsPanel: View {
     }
 
     public var body: some View {
-        LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek)
+        LyricsView(
+            lyrics: lyrics,
+            syncedLines: syncedLines,
+            currentTime: currentTime,
+            onSeek: onSeek,
+            trackTitle: track?.displayTitle,
+            trackArtist: track?.artistDisplay
+        )
             .id(track?.id)
     }
 }

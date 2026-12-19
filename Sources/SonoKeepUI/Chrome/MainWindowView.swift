@@ -839,6 +839,8 @@ public struct MainWindowView: View {
             }
         } else {
             switch appState.destination {
+            case .home:
+                MacHomeView()
             case .allTracks, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
                 libraryCenter
             case .inbox:

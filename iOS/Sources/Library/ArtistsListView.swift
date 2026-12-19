@@ -299,6 +299,26 @@ public struct ArtistDetailView: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
 
+                let topSongs = topSongsFor(artist)
+                if !topSongs.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Top Songs")
+                            .font(.title3.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        VStack(spacing: 0) {
+                            ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
+                                artistTrackRow(index: idx, track: track, tracks: topSongs)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 6)
+                                if idx < topSongs.count - 1 {
+                                    Divider().padding(.leading, 14)
+                                }
+                            }
+                        }
+                        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+
                 ForEach(AlbumReleaseType.allCases) { releaseType in
                     let matching = artist.albums.filter { $0.releaseType == releaseType }
                     if !matching.isEmpty {
@@ -379,6 +399,15 @@ public struct ArtistDetailView: View {
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             }
 
+            let topSongs = topSongsFor(artist)
+            if !topSongs.isEmpty {
+                Section("Top Songs") {
+                    ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
+                        artistTrackRow(index: idx, track: track, tracks: topSongs)
+                    }
+                }
+            }
+
             ForEach(AlbumReleaseType.allCases) { releaseType in
                 let matching = artist.albums.filter { $0.releaseType == releaseType }
                 if !matching.isEmpty {
@@ -425,6 +454,14 @@ public struct ArtistDetailView: View {
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
         .navigationTitle(artist.name)
+    }
+
+    private func topSongsFor(_ artist: MobileArtistGroup) -> [Track] {
+        guard artist.tracks.count > 1 else { return [] }
+        let ranked = artist.tracks
+            .filter { $0.playCount > 0 || $0.isLoved || $0.rating >= 60 }
+            .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
+        return Array(ranked.prefix(5))
     }
 
     private func artistTrackRow(index: Int, track: Track, tracks: [Track]) -> some View {

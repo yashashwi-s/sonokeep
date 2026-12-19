@@ -959,7 +959,7 @@ public enum SidebarSectionID: String, Codable, Sendable, CaseIterable, Hashable,
     public var defaultItems: [SidebarItemID] {
         switch self {
         case .library:
-            return [.allTracks, .recentlyAdded, .albums, .artists, .genres, .classical]
+            return [.home, .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical]
         case .listen:
             return [.radio, .insights]
         case .browse:
@@ -974,6 +974,7 @@ public enum SidebarSectionID: String, Codable, Sendable, CaseIterable, Hashable,
 
 public enum SidebarItemID: String, Codable, Sendable, CaseIterable, Hashable, Identifiable {
     // Library
+    case home
     case allTracks
     case recentlyAdded
     case albums
@@ -1000,6 +1001,7 @@ public enum SidebarItemID: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var displayName: String {
         switch self {
+        case .home: return "Home"
         case .allTracks: return "All Tracks"
         case .recentlyAdded: return "Recently Added"
         case .albums: return "Albums"
@@ -1023,6 +1025,7 @@ public enum SidebarItemID: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var systemImage: String {
         switch self {
+        case .home: return "house"
         case .allTracks: return "music.note.list"
         case .recentlyAdded: return "clock"
         case .albums: return "square.stack"
@@ -1046,7 +1049,7 @@ public enum SidebarItemID: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var section: SidebarSectionID {
         switch self {
-        case .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical:
+        case .home, .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical:
             return .library
         case .radio, .insights:
             return .listen

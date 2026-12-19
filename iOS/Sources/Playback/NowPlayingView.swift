@@ -1016,7 +1016,9 @@ private struct NowPlayingLiveLyricsView: View {
             lyricsOffsetSeconds: controller.lyricsOffsetSeconds,
             onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
             onResetOffset: { controller.resetLyricsOffset() },
-            onOpenTapSync: onOpenTapSync
+            onOpenTapSync: onOpenTapSync,
+            trackTitle: controller.currentTrack?.displayTitle,
+            trackArtist: controller.currentTrack?.artistDisplay
         )
     }
 }
@@ -1027,7 +1029,7 @@ private struct ArtworkFeedback: Identifiable {
     let symbol: String
 }
 
-private struct ArtworkGestures: ViewModifier {
+struct ArtworkGestures: ViewModifier {
     let preferences: MobileGesturePreferences
     let perform: (MobileArtworkGestureAction, Bool) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

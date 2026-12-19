@@ -387,9 +387,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         self.engine.transitionIntelligenceSettings = self.transitionSettings
         self.engine.applyStereoMatrixSettings(self.stereoMatrixSettings)
         self.engine.applyConvolutionSettings(self.convolutionSettings)
-        if let irPath = self.convolutionSettings.impulseFilePath,
-           FileManager.default.fileExists(atPath: irPath) {
-            self.loadedImpulseInfo = try? self.engine.loadImpulseResponse(at: URL(fileURLWithPath: irPath))
+        if let storedIRPath = self.convolutionSettings.impulseFilePath,
+           let resolvedURL = Self.resolveImpulseURL(for: storedIRPath),
+           FileManager.default.fileExists(atPath: resolvedURL.path) {
+            self.loadedImpulseInfo = try? self.engine.loadImpulseResponse(at: resolvedURL)
         }
         self.engine.setPlaybackRate(self.playbackRate, preservePitch: self.preservePitch)
         self.telemetry = MobilePlaybackTelemetry(
@@ -1063,12 +1064,30 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         loadedImpulseInfo = info
         var updated = convolutionSettings
         updated.isEnabled = true
-        updated.impulseFilePath = destURL.path
+        // Store container-relative path so iOS sandbox container UUID changes never break saved IRs.
+        updated.impulseFilePath = "ImpulseResponses/\(safeName)"
         updated.impulseDisplayName = info.displayName
         updated.sourceSampleRateHz = Int(info.originalSampleRate.rounded())
         updated.sourceChannelCount = info.channelCount
         updated.sourceFrameCount = info.frameCount
         convolutionSettings = updated
+    }
+
+    /// Resolves either a container-relative IR path (`ImpulseResponses/foo.wav`) or a legacy absolute path.
+    public static func resolveImpulseURL(for storedPath: String) -> URL? {
+        let trimmed = storedPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if !trimmed.hasPrefix("/") {
+            return MobileAppGroup.containerURL.appendingPathComponent(trimmed)
+        }
+        if FileManager.default.fileExists(atPath: trimmed) {
+            return URL(fileURLWithPath: trimmed)
+        }
+        let filename = URL(fileURLWithPath: trimmed).lastPathComponent
+        guard !filename.isEmpty else { return nil }
+        return MobileAppGroup.containerURL
+            .appendingPathComponent("ImpulseResponses", isDirectory: true)
+            .appendingPathComponent(filename)
     }
 
     public func clearImpulseResponse() {

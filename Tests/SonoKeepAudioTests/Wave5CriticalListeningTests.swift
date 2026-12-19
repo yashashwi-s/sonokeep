@@ -169,4 +169,30 @@ final class Wave5CriticalListeningTests: XCTestCase {
         XCTAssertEqual(playback.currentABXLinearGain, 1.0, accuracy: 1e-5)
         XCTAssertFalse(playback.isPrivateABXAuditionActive)
     }
+
+    func testWaveF3EnhancedLRCWordTimestampsParseCleanTextAndHonorOffset() {
+        let enhanced = """
+        [offset:500]
+        [00:10.00]<00:10.00>Hello <00:10.60>world <00:11.20>today
+        [00:14.00]Plain line without word tags
+        """
+        let (lines, meta) = LyricsManager.parseLRC(enhanced)
+        XCTAssertEqual(meta["offset"], "500")
+        XCTAssertEqual(lines.count, 2)
+
+        // [offset:500] shifts timestamps 0.5s earlier
+        XCTAssertEqual(lines[0].timestampSeconds, 9.50, accuracy: 0.01)
+        XCTAssertEqual(lines[0].text, "Hello world today")
+        XCTAssertEqual(lines[0].words.count, 3)
+        XCTAssertEqual(lines[0].words[0].text, "Hello ")
+        XCTAssertEqual(lines[0].words[0].timestampSeconds, 9.50, accuracy: 0.01)
+        XCTAssertEqual(lines[0].words[1].text, "world ")
+        XCTAssertEqual(lines[0].words[1].timestampSeconds, 10.10, accuracy: 0.01)
+        XCTAssertEqual(lines[0].words[2].text, "today")
+        XCTAssertEqual(lines[0].words[2].timestampSeconds, 10.70, accuracy: 0.01)
+
+        // Plain line keeps empty words array
+        XCTAssertEqual(lines[1].text, "Plain line without word tags")
+        XCTAssertTrue(lines[1].words.isEmpty)
+    }
 }

@@ -1190,6 +1190,10 @@ struct SonoKeepCommands: Commands {
             Divider()
 
             Menu("Go To") {
+                Button("Home / Listen Now") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.destination = .home
+                }
                 Button("All Tracks") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.destination = .allTracks

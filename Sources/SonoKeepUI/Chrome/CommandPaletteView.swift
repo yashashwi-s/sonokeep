@@ -434,6 +434,7 @@ public struct CommandPaletteView: View {
         var list: [ResolvedEntry] = []
 
         let destinations: [(SidebarDestination, String, String, String, String?)] = [
+            (.home, "Home / Listen Now", "Customizable local listening hub, instant mixes & forgotten gems", "house", nil),
             (.allTracks, "All Tracks", "Main track library", "music.note.list", "⌥⌘1"),
             (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock", "⌥⌘2"),
             (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack", "⌥⌘3"),

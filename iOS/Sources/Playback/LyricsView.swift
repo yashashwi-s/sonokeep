@@ -13,11 +13,15 @@ public struct LyricsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var userIsScrollingManually = false
+    @State private var autoResumeFollowTask: Task<Void, Never>?
+    @State private var lyricCardImageToShare: UIImage?
     @Environment(\.colorSchemeContrast) private var contrast
     private let lyricsOffsetSeconds: Double
     private let onNudgeOffset: ((Double) -> Void)?
     private let onResetOffset: (() -> Void)?
     private let onOpenTapSync: (() -> Void)?
+    private let trackTitle: String?
+    private let trackArtist: String?
 
     public init(
         lyrics: LyricsData,
@@ -27,7 +31,9 @@ public struct LyricsView: View {
         lyricsOffsetSeconds: Double = 0.0,
         onNudgeOffset: ((Double) -> Void)? = nil,
         onResetOffset: (() -> Void)? = nil,
-        onOpenTapSync: (() -> Void)? = nil
+        onOpenTapSync: (() -> Void)? = nil,
+        trackTitle: String? = nil,
+        trackArtist: String? = nil
     ) {
         self.lyrics = lyrics
         self.syncedLines = syncedLines
@@ -37,6 +43,8 @@ public struct LyricsView: View {
         self.onNudgeOffset = onNudgeOffset
         self.onResetOffset = onResetOffset
         self.onOpenTapSync = onOpenTapSync
+        self.trackTitle = trackTitle
+        self.trackArtist = trackArtist
     }
 
     /// Computes the active synced line index for `time` (latest line whose timestamp <= time + 0.05s).
@@ -76,7 +84,24 @@ public struct LyricsView: View {
                 emptyLyricsView
             }
         }
-        .onDisappear { userIsScrollingManually = false }
+        .onChange(of: syncedLines) { _, _ in
+            autoResumeFollowTask?.cancel()
+            autoResumeFollowTask = nil
+            userIsScrollingManually = false
+        }
+        .onDisappear {
+            autoResumeFollowTask?.cancel()
+            autoResumeFollowTask = nil
+            userIsScrollingManually = false
+        }
+        .sheet(isPresented: Binding(
+            get: { lyricCardImageToShare != nil },
+            set: { if !$0 { lyricCardImageToShare = nil } }
+        )) {
+            if let image = lyricCardImageToShare {
+                LyricShareCardSheet(image: image)
+            }
+        }
     }
 
     private var timingControls: some View {
@@ -121,13 +146,12 @@ public struct LyricsView: View {
                         let displayText = line.text.isEmpty ? "..." : line.text
 
                         Button {
+                            autoResumeFollowTask?.cancel()
                             userIsScrollingManually = false
                             onSeek(max(0, line.timestampSeconds - lyricsOffsetSeconds))
                         } label: {
-                            Text(displayText)
-                                .font(isRegular ? .title2.weight(.medium) : .title3.weight(.medium))
+                            lyricLineText(line: line, displayText: displayText, isActive: isActive, isRegular: isRegular)
                                 .lineSpacing(4)
-                                .foregroundStyle(isActive || contrast == .increased ? Color.primary : Color.secondary)
                                 // A fractional stroke adds emphasis without changing glyph advances.
                                 .shadow(color: .primary.opacity(isActive ? 0.65 : 0), radius: 0, x: 0.4)
                                 .scaleEffect(isActive && !reduceMotion ? 1.03 : 1, anchor: .leading)
@@ -138,6 +162,17 @@ public struct LyricsView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            if !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button("Share Lyric Card", systemImage: "square.and.arrow.up") {
+                                    let excerpt = buildLyricExcerpt(around: idx)
+                                    lyricCardImageToShare = renderLyricCard(lines: excerpt)
+                                }
+                                Button("Copy Line", systemImage: "doc.on.doc") {
+                                    UIPasteboard.general.string = line.text
+                                }
+                            }
+                        }
                         .id(idx)
                         .accessibilityLabel(line.text.isEmpty ? "Instrumental break" : line.text)
                         .accessibilityValue(isActive ? "Current line" : formatTimestampForVoiceOver(line.timestampSeconds))
@@ -150,10 +185,17 @@ public struct LyricsView: View {
             }
             .simultaneousGesture(DragGesture().onChanged { _ in
                 if !userIsScrollingManually { userIsScrollingManually = true }
+                autoResumeFollowTask?.cancel()
+                autoResumeFollowTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    guard !Task.isCancelled else { return }
+                    userIsScrollingManually = false
+                }
             })
             .overlay(alignment: .bottom) {
                 if userIsScrollingManually {
                     Button {
+                        autoResumeFollowTask?.cancel()
                         userIsScrollingManually = false
                         proxy.scrollTo(active ?? 0, anchor: .center)
                     } label: {
@@ -209,6 +251,69 @@ public struct LyricsView: View {
         }
     }
 
+    private func lyricLineText(line: SyncedLyricLine, displayText: String, isActive: Bool, isRegular: Bool) -> Text {
+        let baseFont: Font = isRegular ? .title2.weight(.medium) : .title3.weight(.medium)
+        guard isActive, !line.words.isEmpty else {
+            return Text(displayText)
+                .font(baseFont)
+                .foregroundStyle(isActive || contrast == .increased ? Color.primary : Color.secondary)
+        }
+        let now = currentTime + lyricsOffsetSeconds + 0.04
+        return line.words.reduce(Text("")) { acc, word in
+            let sung = word.timestampSeconds <= now
+            return acc + Text(word.text)
+                .font(isRegular ? (sung ? .title2.weight(.semibold) : .title2.weight(.regular)) : (sung ? .title3.weight(.semibold) : .title3.weight(.regular)))
+                .foregroundStyle(sung || contrast == .increased ? Color.primary : Color.secondary.opacity(0.65))
+        }
+    }
+
+    private func buildLyricExcerpt(around index: Int) -> [String] {
+        let end = min(syncedLines.count - 1, index + 2)
+        return (index...end)
+            .map { syncedLines[$0].text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    @MainActor
+    private func renderLyricCard(lines excerpt: [String]) -> UIImage? {
+        let card = VStack(alignment: .leading, spacing: 18) {
+            Spacer(minLength: 0)
+            ForEach(Array(excerpt.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let title = trackTitle, !title.isEmpty {
+                        Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                    }
+                    if let artist = trackArtist, !artist.isEmpty {
+                        Text(artist).font(.system(size: 15)).foregroundStyle(.white.opacity(0.72))
+                    }
+                }
+                Spacer()
+                Text("SONOKEEP")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+        .padding(36)
+        .frame(width: 540, height: 540, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.11, green: 0.13, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.10)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 2.0
+        return renderer.uiImage
+    }
+
     private func formatTimestampForVoiceOver(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded(.down)))
         let mins = total / 60
@@ -231,6 +336,41 @@ private struct LyricTimingButtonStyle: ButtonStyle {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private struct LyricShareCardSheet: View {
+    let image: UIImage
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(radius: 12)
+                    .padding()
+
+                ShareLink(
+                    item: Image(uiImage: image),
+                    preview: SharePreview("SonoKeep Lyric Card", image: Image(uiImage: image))
+                ) {
+                    Label("Share Lyric Card", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.horizontal)
+            }
+            .navigationTitle("Lyric Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
     }
 }
 

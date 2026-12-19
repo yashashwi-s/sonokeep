@@ -20,10 +20,14 @@ public struct QueueAndSavedQueuesSheet: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.nowPlayingLibrary) private var library
     @State private var previewQueue: SavedQueue?
     @State private var transferring = false
     @State private var selectedTab: Tab = .upNext
     @State private var isShowingSaveAlert = false
+    @State private var isShowingSaveAsPlaylistAlert = false
+    @State private var newPlaylistName = ""
+    @State private var savedPlaylistConfirmation: String? = nil
     @State private var confirmingClear = false
     @State private var newQueueName = ""
     @State private var renamingQueue: SavedQueue?
@@ -102,13 +106,21 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !controller.queue.isEmpty {
-                        Button {
-                            newQueueName = defaultNewQueueName()
-                            isShowingSaveAlert = true
+                        Menu {
+                            Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
+                                newQueueName = defaultNewQueueName()
+                                isShowingSaveAlert = true
+                            }
+                            if library != nil {
+                                Button("Save Queue as Playlist…", systemImage: "music.note.list") {
+                                    newPlaylistName = defaultNewQueueName()
+                                    isShowingSaveAsPlaylistAlert = true
+                                }
+                            }
                         } label: {
                             Image(systemName: "plus.rectangle.on.folder")
                         }
-                        .accessibilityLabel("Save current queue")
+                        .accessibilityLabel("Save current queue or create playlist")
                     }
                     Button("Done") {
                         dismiss()
@@ -120,6 +132,24 @@ public struct QueueAndSavedQueuesSheet: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Your saved queues and library will stay intact.")
+            }
+            .alert("Save Queue as Playlist", isPresented: $isShowingSaveAsPlaylistAlert) {
+                TextField("Playlist name", text: $newPlaylistName)
+                Button("Cancel", role: .cancel) {}
+                Button("Create Playlist") {
+                    let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let ids = controller.queue.map(\.id)
+                    if let library, !ids.isEmpty {
+                        Task {
+                            if let created = try? await library.createManualPlaylist(name: name, trackIDs: ids) {
+                                savedPlaylistConfirmation = "Saved \"\(created.name)\" (\(ids.count) songs)"
+                            }
+                        }
+                    }
+                }
+                .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } message: {
+                Text("Creates a new library playlist with all \(controller.queue.count) songs in your current queue.")
             }
             .alert("Save Queue", isPresented: $isShowingSaveAlert) {
                 TextField("Queue name", text: $newQueueName)
@@ -261,12 +291,26 @@ public struct QueueAndSavedQueuesSheet: View {
                                     }
                                 }
                         } header: {
-                            HStack {
-                                Text(controller.isPlaying ? "Now Playing" : "Current Song")
-                                Spacer()
-                                Button("Clear Queue", role: .destructive) { confirmingClear = true }
-                                    .font(.caption)
-                                    .textCase(nil)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(controller.isPlaying ? "Now Playing" : "Current Song")
+                                    Spacer()
+                                    Button("Clear Queue", role: .destructive) { confirmingClear = true }
+                                        .font(.caption)
+                                        .textCase(nil)
+                                }
+                                if let curAlbum = controller.currentTrack?.album, !curAlbum.isEmpty {
+                                    Text("Playing from: \(curAlbum)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textCase(nil)
+                                }
+                                if let savedPlaylistConfirmation {
+                                    Text(savedPlaylistConfirmation)
+                                        .font(.caption)
+                                        .foregroundStyle(palette.accentColor)
+                                        .textCase(nil)
+                                }
                             }
                         }
                         Section {
@@ -277,6 +321,17 @@ public struct QueueAndSavedQueuesSheet: View {
                             }
                             ForEach(upcoming, id: \.self) { index in
                                 upNextRow(index: index, track: tracks[index])
+                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                        if index > currentIdx + 1 {
+                                            Button {
+                                                controller.moveQueueItem(from: IndexSet(integer: index), to: currentIdx + 1)
+                                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                            } label: {
+                                                Label("Play Next", systemImage: "text.insert")
+                                            }
+                                            .tint(palette.accentColor)
+                                        }
+                                    }
                             }
                             .onMove { source, destination in
                                 let indexes = IndexSet(source.map { $0 + upcoming.lowerBound })

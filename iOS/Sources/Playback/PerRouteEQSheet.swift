@@ -411,6 +411,7 @@ public struct MobileAutoEQBrowserView: View {
     @State private var searchText: String = ""
     @State private var formFactor: AutoEQFormFactor? = nil
     @State private var entries: [AutoEQCatalogEntry] = []
+    @State private var totalMatchingCount: Int = 0
     @State private var suggested: AutoEQCatalogEntry? = nil
 
     public init(
@@ -479,7 +480,7 @@ public struct MobileAutoEQBrowserView: View {
                 .pickerStyle(.segmented)
             }
 
-            Section("\(AutoEQCatalog.shared.count.formatted()) Offline AutoEQ Profiles") {
+            Section {
                 ForEach(entries) { entry in
                     Button {
                         onSelect(entry.id)
@@ -501,6 +502,12 @@ public struct MobileAutoEQBrowserView: View {
                         }
                     }
                 }
+            } header: {
+                Text("\(AutoEQCatalog.shared.count.formatted()) Offline AutoEQ Profiles")
+            } footer: {
+                if totalMatchingCount > entries.count {
+                    Text("Showing \(entries.count.formatted()) of \(totalMatchingCount.formatted()) — search to narrow.")
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -518,7 +525,9 @@ public struct MobileAutoEQBrowserView: View {
     }
 
     private func refresh() {
-        entries = AutoEQCatalog.shared.search(query: searchText, formFactor: formFactor, limit: 100)
+        let allMatches = AutoEQCatalog.shared.search(query: searchText, formFactor: formFactor, limit: AutoEQCatalog.shared.count)
+        totalMatchingCount = allMatches.count
+        entries = Array(allMatches.prefix(100))
     }
 }
 

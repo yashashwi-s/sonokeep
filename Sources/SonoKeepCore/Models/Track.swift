@@ -203,7 +203,7 @@ public struct EmbeddedArtwork: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-public struct SyncedLyricLine: Codable, Sendable, Hashable, Identifiable {
+public struct SyncedLyricWord: Codable, Sendable, Hashable, Identifiable {
     public var id: Double { timestampSeconds }
     public var timestampSeconds: Double
     public var text: String
@@ -211,6 +211,81 @@ public struct SyncedLyricLine: Codable, Sendable, Hashable, Identifiable {
     public init(timestampSeconds: Double, text: String) {
         self.timestampSeconds = timestampSeconds
         self.text = text
+    }
+}
+
+public struct SyncedLyricLine: Codable, Sendable, Hashable, Identifiable {
+    public var id: Double { timestampSeconds }
+    public var timestampSeconds: Double
+    public var text: String
+    /// Optional Enhanced LRC word-level timestamps (`<mm:ss.xx>word`), empty for standard line-level LRC.
+    public var words: [SyncedLyricWord]
+
+    public init(timestampSeconds: Double, text: String, words: [SyncedLyricWord] = []) {
+        self.timestampSeconds = timestampSeconds
+        self.text = text
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case timestampSeconds
+        case text
+        case words
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.timestampSeconds = try c.decode(Double.self, forKey: .timestampSeconds)
+        self.text = try c.decode(String.self, forKey: .text)
+        self.words = try c.decodeIfPresent([SyncedLyricWord].self, forKey: .words) ?? []
+    }
+
+    /// Parses Enhanced LRC inline word timestamps (`<mm:ss.xx>word`) into plain readable text and timed words.
+    public static func parseEnhancedWords(
+        from rawText: String,
+        lineTimestamp: Double,
+        offsetSeconds: Double = 0.0
+    ) -> (plainText: String, words: [SyncedLyricWord]) {
+        guard rawText.contains("<"),
+              let regex = try? NSRegularExpression(pattern: #"<(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?>"#) else {
+            return (rawText, [])
+        }
+        let ns = rawText as NSString
+        let matches = regex.matches(in: rawText, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return (rawText, []) }
+
+        var words: [SyncedLyricWord] = []
+        var plainParts: [String] = []
+
+        // Any prefix text before the first inline `<...>` tag inherits the line's timestamp.
+        let firstLoc = matches[0].range.location
+        if firstLoc > 0 {
+            let leading = ns.substring(to: firstLoc)
+            if !leading.trimmingCharacters(in: .whitespaces).isEmpty {
+                words.append(SyncedLyricWord(timestampSeconds: max(0.0, lineTimestamp), text: leading))
+                plainParts.append(leading)
+            }
+        }
+
+        for (i, match) in matches.enumerated() {
+            let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
+            let secs = Double(ns.substring(with: match.range(at: 2))) ?? 0
+            var frac: Double = 0
+            if match.range(at: 3).location != NSNotFound {
+                let fStr = ns.substring(with: match.range(at: 3))
+                frac = (Double(fStr) ?? 0) / pow(10.0, Double(fStr.count))
+            }
+            let ts = max(0.0, mins * 60.0 + secs + frac + offsetSeconds)
+            let segStart = match.range.location + match.range.length
+            let segEnd = (i + 1 < matches.count) ? matches[i + 1].range.location : ns.length
+            let chunk = segEnd > segStart ? ns.substring(with: NSRange(location: segStart, length: segEnd - segStart)) : ""
+            if !chunk.isEmpty {
+                words.append(SyncedLyricWord(timestampSeconds: ts, text: chunk))
+                plainParts.append(chunk)
+            }
+        }
+        let plain = plainParts.joined().trimmingCharacters(in: .whitespaces)
+        return (plain, words)
     }
 }
 
@@ -247,7 +322,7 @@ public struct LyricsData: Codable, Sendable, Hashable {
             let matches = regex.matches(in: rawLine, range: NSRange(location: 0, length: nsLine.length))
             guard !matches.isEmpty else { continue }
             let lastEnd = matches.last!.range.location + matches.last!.range.length
-            let text = nsLine.substring(from: lastEnd).trimmingCharacters(in: .whitespaces)
+            let rawText = nsLine.substring(from: lastEnd).trimmingCharacters(in: .whitespaces)
             for match in matches {
                 let min = Double(nsLine.substring(with: match.range(at: 1))) ?? 0
                 let sec = Double(nsLine.substring(with: match.range(at: 2))) ?? 0
@@ -257,7 +332,9 @@ public struct LyricsData: Codable, Sendable, Hashable {
                     let divisor = pow(10.0, Double(fracStr.count))
                     frac = (Double(fracStr) ?? 0) / divisor
                 }
-                lines.append(SyncedLyricLine(timestampSeconds: min * 60 + sec + frac, text: text))
+                let lineTS = min * 60 + sec + frac
+                let parsed = SyncedLyricLine.parseEnhancedWords(from: rawText, lineTimestamp: lineTS)
+                lines.append(SyncedLyricLine(timestampSeconds: lineTS, text: parsed.plainText, words: parsed.words))
             }
         }
         return lines.sorted { $0.timestampSeconds < $1.timestampSeconds }

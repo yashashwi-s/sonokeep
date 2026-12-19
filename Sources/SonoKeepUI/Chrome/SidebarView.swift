@@ -695,6 +695,8 @@ public struct SidebarView: View {
     @ViewBuilder
     private func configuredItemRow(_ item: SidebarItemID) -> some View {
         switch item {
+        case .home:
+            sidebarRow(.home, title: item.displayName, icon: item.systemImage, itemID: item)
         case .allTracks:
             sidebarRow(.allTracks, title: item.displayName, icon: item.systemImage, itemID: item)
         case .recentlyAdded:

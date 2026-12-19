@@ -272,6 +272,24 @@ private struct CinemaLyrics: View {
     @ObservedObject var progress: PlaybackProgressState
     @Binding var paused: Bool
     @State private var lines: [SyncedLyricLine] = []
+    @State private var autoResumeTask: Task<Void, Never>?
+
+    private func renderedLineText(_ line: SyncedLyricLine, isActive: Bool) -> Text {
+        let baseWeight: Font.Weight = isActive ? .bold : .regular
+        guard isActive, !line.words.isEmpty else {
+            return Text(line.text.isEmpty ? "…" : line.text)
+                .font(.system(size: 26, weight: baseWeight))
+                .foregroundStyle(isActive ? p.ink : p.secondaryInk)
+        }
+        let now = progress.currentTimeSeconds + 0.04
+        return line.words.reduce(Text("")) { acc, word in
+            let sung = word.timestampSeconds <= now
+            return acc + Text(word.text)
+                .font(.system(size: 26, weight: sung ? .bold : .medium))
+                .foregroundStyle(sung ? p.ink : p.secondaryInk.opacity(0.65))
+        }
+    }
+
     var body: some View {
         let active = NowPlayingLyricsEngine.activeLineIndex(in: lines, at: progress.currentTimeSeconds)
         ScrollViewReader { proxy in
@@ -287,23 +305,50 @@ private struct CinemaLyrics: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 22) {
                             ForEach(lines.indices, id: \.self) { i in
-                                Button { state.seek(to: lines[i].timestampSeconds) } label: {
-                                    Text(lines[i].text).font(.system(size: 26, weight: i == active ? .bold : .regular))
-                                        .foregroundStyle(i == active ? p.ink : p.secondaryInk)
+                                Button {
+                                    paused = false
+                                    autoResumeTask?.cancel()
+                                    state.seek(to: lines[i].timestampSeconds)
+                                } label: {
+                                    renderedLineText(lines[i], isActive: i == active)
                                         .multilineTextAlignment(.leading).padding(.leading, 16)
                                         .overlay(alignment: .leading) { if i == active { Capsule().fill(p.playerAccent).frame(width: 4) } }
                                 }.buttonStyle(.plain).id(i)
                             }
                         }.padding(.vertical, 24)
-                    }.simultaneousGesture(DragGesture().onChanged { _ in paused = true })
+                    }.simultaneousGesture(DragGesture().onChanged { _ in
+                        paused = true
+                        autoResumeTask?.cancel()
+                        autoResumeTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 3_500_000_000)
+                            guard !Task.isCancelled else { return }
+                            paused = false
+                        }
+                    })
                     .onChange(of: active, initial: true) { _, index in
                         if !paused, let index { withAnimation(reduceMotion ? nil : .easeOut) { proxy.scrollTo(index, anchor: .center) } }
                     }
-                    if paused { Button("Resume Sync") { paused = false; if let active { proxy.scrollTo(active, anchor: .center) } } }
+                    if paused {
+                        Button("Resume Sync") {
+                            paused = false
+                            autoResumeTask?.cancel()
+                            if let active { proxy.scrollTo(active, anchor: .center) }
+                        }
+                    }
                 }
             }.frame(maxWidth: 770, alignment: .leading)
-        }.task(id: state.currentTrack?.lyricsSyncedLRC) {
+        }
+        .task(id: state.currentTrack?.id) {
+            paused = false
+            autoResumeTask?.cancel()
             lines = NowPlayingLyricsEngine.parseSyncedLRC(state.currentTrack?.lyricsSyncedLRC ?? "")
+        }
+        .onChange(of: state.currentTrack?.lyricsSyncedLRC) { _, newValue in
+            lines = NowPlayingLyricsEngine.parseSyncedLRC(newValue ?? "")
+        }
+        .onDisappear {
+            autoResumeTask?.cancel()
+            autoResumeTask = nil
         }
     }
 }

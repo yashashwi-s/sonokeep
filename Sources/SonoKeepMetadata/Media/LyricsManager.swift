@@ -59,7 +59,8 @@ public enum LyricsManager {
                     frac = (Double(fStr) ?? 0) / divisor
                 }
                 let ts = max(0.0, mins * 60.0 + secs + frac + offsetSec)
-                indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: ts, text: lyricText)))
+                let enhanced = SyncedLyricLine.parseEnhancedWords(from: lyricText, lineTimestamp: ts, offsetSeconds: offsetSec)
+                indexedLines.append((indexedLines.count, SyncedLyricLine(timestampSeconds: ts, text: enhanced.plainText, words: enhanced.words)))
             }
         }
 

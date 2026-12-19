@@ -25,10 +25,21 @@ public struct ArtistsView: View {
         let useAlbumArtistsOnly: Bool
     }
 
+    private enum ReleaseFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case albums = "Albums"
+        case epsAndSingles = "EPs & Singles"
+        case compilations = "Compilations"
+        var id: String { rawValue }
+    }
+
     @State private var useAlbumArtistsOnly: Bool = true
     @State private var artistSearch: String = ""
     @State private var selectedArtist: String?
     @State private var selectedAlbumFilterID: String?
+    @State private var selectedReleaseFilter: ReleaseFilter = .all
+    @State private var activeArtistTopSongs: [Track] = []
+    @State private var activeArtistCollaborators: [String] = []
     @State private var activeArtistAlphabetLetter: String?
     @State private var cachedArtistAlphabetAnchors: [AlphabetIndexAnchor] = []
     @State private var artistAnchorsTask: Task<Void, Never>?
@@ -254,21 +265,19 @@ public struct ArtistsView: View {
                 VStack(spacing: 0) {
                     artistDetailHeader(entry: entry, tracks: activeArtistTracks)
 
+                    if !activeArtistTopSongs.isEmpty && selectedAlbumFilterID == nil {
+                        Divider()
+                        artistTopSongsStrip
+                    }
+
+                    if !activeArtistCollaborators.isEmpty && selectedAlbumFilterID == nil {
+                        Divider()
+                        artistCollaboratorsStrip
+                    }
+
                     if !activeArtistAlbums.isEmpty {
                         Divider()
-                        MiniAlbumStripView(
-                            albums: activeArtistAlbums,
-                            selectedAlbumID: $selectedAlbumFilterID,
-                            onPlayAlbum: { album in
-                                playMiniStripAlbum(album)
-                            },
-                            onPlayNextAlbum: { album in
-                                queueMiniStripAlbum(album, playNext: true)
-                            },
-                            onQueueAlbum: { album in
-                                queueMiniStripAlbum(album, playNext: false)
-                            }
-                        )
+                        discographySection
                     }
 
                     Divider()
@@ -408,9 +417,21 @@ public struct ArtistsView: View {
                 .controlSize(.small)
 
                 Button {
-                    Task { await appState.startAutoDJ(seed: .artist(entry.name)) }
+                    Task { await appState.playTracks(tracks.shuffled()) }
                 } label: {
-                    Label("Auto-DJ", systemImage: "waveform.path")
+                    Label("Shuffle", systemImage: "shuffle")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button {
+                    if let seed = tracks.first {
+                        appState.startRadio(from: seed)
+                    } else {
+                        Task { await appState.startAutoDJ(seed: .artist(entry.name)) }
+                    }
+                } label: {
+                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -427,6 +448,158 @@ public struct ArtistsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(palette.background)
+    }
+
+    private var filteredArtistAlbums: [AlbumSummary] {
+        guard selectedReleaseFilter != .all else { return activeArtistAlbums }
+        let tracksByIDLocal = Dictionary(uniqueKeysWithValues: activeArtistTracks.map { ($0.id, $0) })
+        return activeArtistAlbums.filter { album in
+            let releaseTypes = album.trackIDs.compactMap { tracksByIDLocal[$0]?.albumReleaseType }
+            let primary = releaseTypes.first ?? .album
+            switch selectedReleaseFilter {
+            case .all:
+                return true
+            case .albums:
+                return primary == .album
+            case .epsAndSingles:
+                return primary == .ep || primary == .single
+            case .compilations:
+                return primary == .compilation
+            }
+        }
+    }
+
+    private var artistTopSongsStrip: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("TOP SONGS")
+                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                .foregroundStyle(palette.tertiaryInk)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(activeArtistTopSongs.enumerated()), id: \.element.id) { idx, track in
+                        Button {
+                            Task { await appState.playTrack(track, inContext: activeArtistTopSongs) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text("\(idx + 1)")
+                                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                    .foregroundStyle(palette.accent)
+                                    .frame(width: 14)
+                                CachedArtworkView(
+                                    hash: track.artworkHash,
+                                    fallbackPath: track.filePath,
+                                    size: 28,
+                                    cornerRadius: 4
+                                )
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(track.displayTitle)
+                                        .font(SKTokens.captionFont(textSize, weight: .semibold))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Text(track.playCount > 0 ? "\(track.playCount) play\(track.playCount == 1 ? "" : "s") · \(track.album)" : track.album)
+                                        .font(.caption2)
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .frame(width: 210, alignment: .leading)
+                            .background(palette.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Play top song \(idx + 1): \(track.displayTitle)")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(palette.background)
+    }
+
+    private var artistCollaboratorsStrip: some View {
+        HStack(spacing: 8) {
+            Text("CREDITS & COLLABORATORS")
+                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                .foregroundStyle(palette.tertiaryInk)
+                .fixedSize()
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(activeArtistCollaborators, id: \.self) { person in
+                        Button {
+                            selectedArtist = person
+                            pendingFallbackArtistLookup = person
+                            selectedAlbumFilterID = nil
+                            refreshSelection()
+                        } label: {
+                            Text(person)
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.ink)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(palette.surface, in: Capsule())
+                                .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Jump to collaborator \(person)")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(palette.background)
+    }
+
+    private var discographySection: some View {
+        let albums = filteredArtistAlbums
+        let hasMultipleReleaseTypes = Set(activeArtistTracks.map(\.albumReleaseType)).count > 1
+        return VStack(alignment: .leading, spacing: 0) {
+            if hasMultipleReleaseTypes {
+                HStack(spacing: 6) {
+                    Text("DISCOGRAPHY")
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .foregroundStyle(palette.tertiaryInk)
+                    ForEach(ReleaseFilter.allCases) { mode in
+                        let isOn = selectedReleaseFilter == mode
+                        Button {
+                            selectedReleaseFilter = mode
+                            selectedAlbumFilterID = nil
+                        } label: {
+                            Text(mode.rawValue)
+                                .font(SKTokens.captionFont(textSize, weight: isOn ? .semibold : .regular))
+                                .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(isOn ? palette.accentSoftFill : Color.clear, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .background(palette.background)
+            }
+
+            MiniAlbumStripView(
+                albums: albums.isEmpty ? activeArtistAlbums : albums,
+                selectedAlbumID: $selectedAlbumFilterID,
+                onPlayAlbum: { album in
+                    playMiniStripAlbum(album)
+                },
+                onPlayNextAlbum: { album in
+                    queueMiniStripAlbum(album, playNext: true)
+                },
+                onQueueAlbum: { album in
+                    queueMiniStripAlbum(album, playNext: false)
+                }
+            )
+        }
     }
 
     // MARK: - Cached Single-Pass Grouping
@@ -564,9 +737,33 @@ public struct ArtistsView: View {
             resolved = filteredEntries.first
         }
         activeEntry = resolved
+        selectedReleaseFilter = .all
         if let resolved {
             let tracks = tracksByArtist[resolved.name] ?? []
             activeArtistTracks = tracks
+            activeArtistTopSongs = Array(
+                tracks
+                    .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
+                    .prefix(5)
+            )
+            let normalizedSelf = resolved.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            var collabCounts: [String: Int] = [:]
+            var collabDisplay: [String: String] = [:]
+            for t in tracks {
+                let people = t.artists + t.performers + t.composers + t.conductors
+                for raw in people {
+                    let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let key = clean.lowercased()
+                    guard !clean.isEmpty, key != normalizedSelf else { continue }
+                    if collabDisplay[key] == nil { collabDisplay[key] = clean }
+                    collabCounts[key, default: 0] += 1
+                }
+            }
+            activeArtistCollaborators = collabCounts
+                .sorted { $0.value > $1.value }
+                .prefix(12)
+                .compactMap { collabDisplay[$0.key] }
+
             if tracks.count <= 4_000 {
                 activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
                 refreshActiveTableTracks()
@@ -587,6 +784,8 @@ public struct ArtistsView: View {
         } else {
             activeArtistTracks = []
             activeArtistAlbums = []
+            activeArtistTopSongs = []
+            activeArtistCollaborators = []
             refreshActiveTableTracks()
         }
     }

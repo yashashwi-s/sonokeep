@@ -3,6 +3,7 @@ import SonoKeepCore
 
 public enum SidebarDestination: Hashable, Sendable {
     // Library browsing
+    case home
     case allTracks
     case inbox
     case albums
@@ -41,6 +42,7 @@ public enum SidebarDestination: Hashable, Sendable {
 
     public var title: String {
         switch self {
+        case .home: return "Home"
         case .allTracks: return "All Tracks"
         case .inbox: return "Inbox"
         case .albums: return "Albums"
@@ -81,7 +83,7 @@ public enum SidebarDestination: Hashable, Sendable {
 
     public var isLibraryOrBrowseDestination: Bool {
         switch self {
-        case .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical,
+        case .home, .allTracks, .recentlyAdded, .albums, .artists, .genres, .classical,
              .folders, .yearsAndDecades, .hiResAndFormats:
             return true
         default:
@@ -91,6 +93,7 @@ public enum SidebarDestination: Hashable, Sendable {
 
     public var persistenceKey: String {
         switch self {
+        case .home: return "home"
         case .allTracks: return "allTracks"
         case .inbox: return "inbox"
         case .albums: return "albums"
@@ -124,6 +127,7 @@ public enum SidebarDestination: Hashable, Sendable {
 
     public init?(persistenceKey: String) {
         switch persistenceKey {
+        case "home": self = .home
         case "allTracks": self = .allTracks
         case "inbox": self = .inbox
         case "albums": self = .albums
