@@ -107,7 +107,7 @@ struct MobileReferenceMeterFaces: View {
                                     MobileWaterfallSpectrogramPanel(
                                         history: spectrogramHistory,
                                         palette: studio.value.spectrogramPalette,
-                                        hasStudioPass: studio.owned,
+                                        hasStudioPass: studio.owned || studio.isLockedPreview,
                                         compact: false
                                     )
                                 }

@@ -324,6 +324,7 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
                 || next.widgetSkin != previous.widgetSkin
                 || next.timeline != previous.timeline
                 || next.shelf != previous.shelf
+                || next.spectrogramPalette != previous.spectrogramPalette
             if cosmeticsDiverged {
                 next.activeProfileID = nil
             }

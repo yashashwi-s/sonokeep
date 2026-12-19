@@ -1007,7 +1007,7 @@ private struct NowPlayingStage: View {
             controller: controller,
             face: studio.value.look.meterFace,
             palette: studio.value.spectrogramPalette,
-            hasStudioPass: studio.owned,
+            hasStudioPass: studio.owned || studio.isLockedPreview,
             onOpenReferenceLab: { showingInstruments = true }
         )
     }
