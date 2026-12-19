@@ -860,6 +860,10 @@ public final class MobileLibraryStore: ObservableObject {
         (try? await database.fetchPlayHistory(from: nil, to: nil, limit: limit)) ?? []
     }
 
+    public func fetchAllPlayHistory() async -> [PlayHistoryEntry] {
+        (try? await database.fetchAllPlayHistory()) ?? []
+    }
+
     public func creditsReport(for track: Track, maxPerSection: Int = 12) -> CreditsConnectionReport {
         CreditsGraphEngine.explore(for: track, in: tracks, maxPerSection: maxPerSection)
     }

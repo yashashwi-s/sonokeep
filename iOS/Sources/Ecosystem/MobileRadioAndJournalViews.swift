@@ -301,7 +301,7 @@ public struct MobileListeningJournalView: View {
                                 .frame(minHeight: 44)
                         }
                     } footer: {
-                        Text("Statistics and export include up to the latest 400 plays on this device.")
+                        Text("Statistics and export include your complete local listening history on this device.")
                     }
                     ForEach(days) { day in
                         Section {
@@ -333,7 +333,7 @@ public struct MobileListeningJournalView: View {
     }
 
     private func loadHistory() async {
-        let history = await store.fetchRecentPlayHistory(limit: 400)
+        let history = await store.fetchAllPlayHistory()
         guard !Task.isCancelled else { return }
         entries = history
         days = ListeningJournalService.groupByDay(history)
@@ -345,7 +345,10 @@ public struct MobileListeningJournalView: View {
             ? [GridItem(.flexible())]
             : [GridItem(.adaptive(minimum: 132), spacing: 10)]
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-            stat("Total Plays", value: summary.totalPlays.formatted())
+            stat("Completed Plays", value: summary.completedPlays.formatted())
+            if summary.skippedPlays > 0 {
+                stat("Skipped", value: summary.skippedPlays.formatted())
+            }
             stat("Listening Time", value: duration(summary.totalListeningSeconds))
             stat("Current Streak", value: dayCount(summary.currentStreakDays))
             stat("Longest Streak", value: dayCount(summary.longestStreakDays))
@@ -368,7 +371,17 @@ public struct MobileListeningJournalView: View {
 
     private func journalRow(_ entry: PlayHistoryEntry, available: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(entry.trackTitle.isEmpty ? "Untitled" : entry.trackTitle).font(.body.weight(.medium))
+            HStack(spacing: 6) {
+                Text(entry.trackTitle.isEmpty ? "Untitled" : entry.trackTitle).font(.body.weight(.medium))
+                if !entry.completed {
+                    Text("Skipped")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+            }
             if !entry.artistDisplay.isEmpty { Text(entry.artistDisplay).font(.subheadline) }
             Text("\(entry.playedAt.formatted(date: .omitted, time: .shortened)) · \(duration(entry.durationPlayedSeconds))")
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)

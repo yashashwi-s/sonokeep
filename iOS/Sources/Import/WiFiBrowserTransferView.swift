@@ -167,7 +167,7 @@ public struct WiFiBrowserTransferView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, and APE. Identical files are automatically skipped. DSD and WMA files are refused.")
+                Text("Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device). Identical files are automatically skipped. WMA files are refused.")
             }
         }
         .listStyle(.insetGrouped)

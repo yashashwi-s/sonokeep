@@ -564,7 +564,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: resolved.tracks)
 
         if var updatedPeer = peer {
-            updatedPeer.lastOutSeq = latestSeq
+            updatedPeer.lastOutSeq = hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq
             updatedPeer.lastSyncAt = Date()
             try? await database.upsertSyncPeer(updatedPeer)
         }
@@ -689,7 +689,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
 
         if var updatedPeer = peer {
-            updatedPeer.lastOutSeq = latestSeq
+            updatedPeer.lastOutSeq = hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq
             updatedPeer.lastSyncAt = Date()
             try? await database.upsertSyncPeer(updatedPeer)
         }
@@ -825,10 +825,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         // Persist stats/ratings/loved changes cleanly before evaluating tag edits
         if !statsDirtyIDs.isEmpty {
             let toPersist = statsDirtyIDs.compactMap { workingTracks[$0] }
-            try await database.upsertTracks(toPersist)
+            try await database.upsertTracks(toPersist, originDeviceID: peerID)
         }
 
-        // 4. Operation/entry-level playlist merge (with tombstones)
+        // 4. Operation/entry-level manual playlist merges, deletions, and smart playlist sync
         var playlistsMerged = 0
         if !req.playlistSnapshots.isEmpty {
             for remoteSnap in req.playlistSnapshots {
@@ -844,11 +844,47 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                     dateCreated: existingManual?.dateCreated ?? mergedSnap.metadataUpdatedAt
                 )
                 mergedManual.folderID = existingManual?.folderID
-                try await database.upsertManualPlaylist(mergedManual)
+                try await database.upsertManualPlaylist(mergedManual, originDeviceID: peerID)
                 playlistsMerged += 1
                 appliedCount += 1
             }
             persistPlaylistSnapshots()
+        }
+
+        if !req.deletedManualPlaylistIDs.isEmpty {
+            let mutatedIDs = Set(req.playlistSnapshots.map(\.playlistID))
+            for deletedID in req.deletedManualPlaylistIDs where !mutatedIDs.contains(deletedID) {
+                try await database.deleteManualPlaylist(id: deletedID, originDeviceID: peerID)
+                playlistSnapshotsByID.removeValue(forKey: deletedID)
+                playlistsMerged += 1
+                appliedCount += 1
+            }
+            persistPlaylistSnapshots()
+        }
+
+        if !req.smartPlaylists.isEmpty {
+            for remoteSmart in req.smartPlaylists {
+                if let existing = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
+                    if remoteSmart.dateModified >= existing.dateModified {
+                        try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peerID)
+                        playlistsMerged += 1
+                        appliedCount += 1
+                    }
+                } else {
+                    try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peerID)
+                    playlistsMerged += 1
+                    appliedCount += 1
+                }
+            }
+        }
+
+        if !req.deletedSmartPlaylistIDs.isEmpty {
+            let mutatedSmartIDs = Set(req.smartPlaylists.map(\.id))
+            for deletedSmartID in req.deletedSmartPlaylistIDs where !mutatedSmartIDs.contains(deletedSmartID) {
+                try await database.deleteSmartPlaylist(id: deletedSmartID, originDeviceID: peerID)
+                playlistsMerged += 1
+                appliedCount += 1
+            }
         }
 
         // 5. Tag edits respecting Mac's active TagWritePolicy (Read-Only vs Safe Tag Writing)
@@ -858,6 +894,19 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             let writePolicy = await tagWritePolicyProvider()
             for tagEdit in req.tagEdits {
                 guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
+                // Persist mobile-edited cover art bytes into Mac's artwork cache before merging the track row.
+                if tagEdit.artworkRemoved != true,
+                   let hash = tagEdit.artworkHash, !hash.isEmpty,
+                   let artBytes = tagEdit.artworkData, !artBytes.isEmpty,
+                   artBytes.count <= 2_500_000 {
+                    try? await database.saveArtwork(
+                        hash: hash,
+                        mimeType: tagEdit.artworkMimeType ?? "image/jpeg",
+                        width: max(0, tagEdit.artworkWidth ?? 0),
+                        height: max(0, tagEdit.artworkHeight ?? 0),
+                        data: artBytes
+                    )
+                }
                 let outcome = SyncMergeEngine.mergeTagEdit(
                     local: currentTrack,
                     localOriginDeviceID: serverPeerID,
@@ -908,7 +957,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                             }
                         }
                     }
-                    try await database.upsertTracks(finalMergedTracks)
+                    try await database.upsertTracks(finalMergedTracks, originDeviceID: peerID)
                 }
             }
         }

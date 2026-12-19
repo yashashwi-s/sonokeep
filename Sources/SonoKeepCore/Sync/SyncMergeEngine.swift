@@ -216,6 +216,10 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
     public var customFields: [String: [String]]?
     public var artworkHash: String?
     public var artworkRemoved: Bool?
+    public var artworkData: Data?
+    public var artworkMimeType: String?
+    public var artworkWidth: Int?
+    public var artworkHeight: Int?
 
     public init(
         trackID: UUID,
@@ -240,7 +244,11 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         isCompilation: Bool? = nil,
         customFields: [String: [String]]? = nil,
         artworkHash: String? = nil,
-        artworkRemoved: Bool? = nil
+        artworkRemoved: Bool? = nil,
+        artworkData: Data? = nil,
+        artworkMimeType: String? = nil,
+        artworkWidth: Int? = nil,
+        artworkHeight: Int? = nil
     ) {
         self.trackID = trackID
         self.userEditedFields = userEditedFields
@@ -265,6 +273,10 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         self.customFields = customFields
         self.artworkHash = artworkHash
         self.artworkRemoved = artworkRemoved
+        self.artworkData = artworkData
+        self.artworkMimeType = artworkMimeType
+        self.artworkWidth = artworkWidth
+        self.artworkHeight = artworkHeight
     }
 }
 
@@ -828,6 +840,8 @@ public enum SyncMergeEngine {
                     if merged.artworkHash != hash || !merged.hasFrontCover {
                         merged.artworkHash = hash
                         merged.hasFrontCover = true
+                        if let w = incoming.artworkWidth, w > 0 { merged.artworkWidth = w }
+                        if let h = incoming.artworkHeight, h > 0 { merged.artworkHeight = h }
                         applied.insert(rawField)
                     } else {
                         merged.userEditedFields.insert(rawField)

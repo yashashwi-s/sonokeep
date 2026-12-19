@@ -184,6 +184,18 @@ public struct MacSyncDetailView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                    if let receipt = syncManager.lastSyncReceipt {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Sent to \(receipt.peerName): \(receipt.sentSummary)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("Received: \(receipt.receivedSummary)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 2)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
 
                 if let unsupportedNotice = syncManager.skippedUnsupportedSummary {

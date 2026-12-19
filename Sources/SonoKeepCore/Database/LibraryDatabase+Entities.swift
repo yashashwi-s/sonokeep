@@ -293,7 +293,7 @@ extension LibraryDatabase {
 
     // MARK: - Manual Playlists
 
-    public func upsertManualPlaylist(_ playlist: ManualPlaylist) throws {
+    public func upsertManualPlaylist(_ playlist: ManualPlaylist, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         try withTransaction {
             let stmt = try prepare("""
@@ -346,13 +346,13 @@ extension LibraryDatabase {
                 entityID: idStr,
                 op: .playlistMutation,
                 payloadJSON: "{\"trackCount\":\(playlist.trackIDs.count)}",
-                originDeviceID: "local",
+                originDeviceID: originDeviceID,
                 updatedAt: playlist.dateModified
             )
         }
     }
 
-    public func deleteManualPlaylist(id: UUID) throws {
+    public func deleteManualPlaylist(id: UUID, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         try withTransaction {
             let stmt = try prepare("DELETE FROM manual_playlists WHERE id = ?;")
@@ -367,7 +367,7 @@ extension LibraryDatabase {
                 entityID: id.uuidString,
                 op: .delete,
                 payloadJSON: "{}",
-                originDeviceID: "local",
+                originDeviceID: originDeviceID,
                 updatedAt: Date()
             )
         }
@@ -448,7 +448,7 @@ extension LibraryDatabase {
 
     // MARK: - Smart Playlists
 
-    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) throws {
+    public func upsertSmartPlaylist(_ playlist: SmartPlaylist, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
@@ -480,12 +480,12 @@ extension LibraryDatabase {
             entityID: playlist.id.uuidString,
             op: .playlistMutation,
             payloadJSON: "{}",
-            originDeviceID: "local",
+            originDeviceID: originDeviceID,
             updatedAt: playlist.dateModified
         )
     }
 
-    public func deleteSmartPlaylist(id: UUID) throws {
+    public func deleteSmartPlaylist(id: UUID, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
         try withTransaction {
             let stmt = try prepare("DELETE FROM smart_playlists WHERE id = ?;")
@@ -500,7 +500,7 @@ extension LibraryDatabase {
                 entityID: id.uuidString,
                 op: .delete,
                 payloadJSON: "{}",
-                originDeviceID: "local",
+                originDeviceID: originDeviceID,
                 updatedAt: Date()
             )
         }
@@ -899,6 +899,31 @@ extension LibraryDatabase {
         """)
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int(stmt, 1, Int32(max(1, limit)))
+
+        var entries: [PlayHistoryEntry] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            entries.append(PlayHistoryEntry(
+                id: UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID(),
+                trackID: UUID(uuidString: Self.columnString(stmt, 1)) ?? UUID(),
+                trackTitle: Self.columnString(stmt, 2),
+                artistDisplay: Self.columnString(stmt, 3),
+                album: Self.columnString(stmt, 4),
+                playedAt: Self.columnDate(stmt, 5),
+                durationPlayedSeconds: Self.columnDouble(stmt, 6),
+                completed: Self.columnBool(stmt, 7)
+            ))
+        }
+        return entries
+    }
+
+    /// Fetches the complete play history ordered newest first without an artificial row cap.
+    public func fetchAllPlayHistory() throws -> [PlayHistoryEntry] {
+        let stmt = try prepare("""
+        SELECT id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed
+        FROM play_history
+        ORDER BY played_at DESC;
+        """)
+        defer { sqlite3_finalize(stmt) }
 
         var entries: [PlayHistoryEntry] = []
         while sqlite3_step(stmt) == SQLITE_ROW {

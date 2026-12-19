@@ -123,7 +123,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
 
         if !password.isEmpty {
-            try? KeychainCredentialStore.save(key: profile.keychainPasswordKey, value: password)
+            do {
+                try KeychainCredentialStore.save(key: profile.keychainPasswordKey, value: password)
+            } catch {
+                lastError = "Could not save server password to Keychain: \(error.localizedDescription)"
+                throw error
+            }
         }
         activeProfileID = profile.id
         persistProfiles()

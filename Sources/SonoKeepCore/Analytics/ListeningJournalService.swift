@@ -21,6 +21,8 @@ public struct ListeningJournalDaySection: Sendable, Hashable, Identifiable {
 /// High-level listening streaks & habits summary derived purely from local `PlayHistoryEntry` history.
 public struct ListeningJournalSummary: Sendable, Equatable {
     public let totalPlays: Int
+    public let completedPlays: Int
+    public let skippedPlays: Int
     public let totalListeningSeconds: Double
     public let currentStreakDays: Int
     public let longestStreakDays: Int
@@ -31,6 +33,8 @@ public struct ListeningJournalSummary: Sendable, Equatable {
 
     public init(
         totalPlays: Int,
+        completedPlays: Int? = nil,
+        skippedPlays: Int = 0,
         totalListeningSeconds: Double,
         currentStreakDays: Int,
         longestStreakDays: Int,
@@ -40,6 +44,8 @@ public struct ListeningJournalSummary: Sendable, Equatable {
         activeDaysCount: Int
     ) {
         self.totalPlays = totalPlays
+        self.completedPlays = completedPlays ?? max(0, totalPlays - skippedPlays)
+        self.skippedPlays = skippedPlays
         self.totalListeningSeconds = totalListeningSeconds
         self.currentStreakDays = currentStreakDays
         self.longestStreakDays = longestStreakDays
@@ -169,8 +175,13 @@ public enum ListeningJournalService {
         let topArtist = artistCounts.max { a, b in a.value < b.value }?.key
         let topAlbum = albumCounts.max { a, b in a.value < b.value }?.key
 
+        let completedCount = entries.reduce(0) { $0 + ($1.completed ? 1 : 0) }
+        let skippedCount = entries.count - completedCount
+
         return ListeningJournalSummary(
             totalPlays: entries.count,
+            completedPlays: completedCount,
+            skippedPlays: skippedCount,
             totalListeningSeconds: totalSec,
             currentStreakDays: currentStreak,
             longestStreakDays: longest,
@@ -201,26 +212,29 @@ public enum ListeningJournalService {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// Parses an exported SonoKeep / Last.fm CSV listening archive back into `PlayHistoryEntry` records.
+    /// Parses an exported SonoKeep / Last.fm RFC 4180 CSV listening archive back into `PlayHistoryEntry` records,
+    /// preserving quoted embedded newlines, commas, and escaped double quotes.
     public static func importCSV(_ csvText: String) -> [PlayHistoryEntry] {
         let iso = ISO8601DateFormatter()
-        let lines = csvText.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n")
+        let rows = parseCSVRecords(csvText)
 
         var results: [PlayHistoryEntry] = []
-        for (idx, rawLine) in lines.enumerated() {
-            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { continue }
-            if idx == 0 && trimmed.lowercased().hasPrefix("artist,") { continue }
-            let cols = parseCSVRow(trimmed)
+        for (idx, cols) in rows.enumerated() {
+            if cols.allSatisfy({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { continue }
+            if idx == 0,
+               let first = cols.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               first == "artist" {
+                continue
+            }
             guard cols.count >= 4 else { continue }
             let artist = cols[0]
             let album = cols[1]
             let title = cols[2]
-            let playedAt = iso.date(from: cols[3]) ?? Date()
-            let dur = cols.count >= 5 ? (Double(cols[4]) ?? 0) : 0
-            let completed = cols.count >= 6 ? (cols[5].lowercased() != "false") : true
+            let playedAt = iso.date(from: cols[3].trimmingCharacters(in: .whitespacesAndNewlines)) ?? Date()
+            let dur = cols.count >= 5 ? (Double(cols[4].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) : 0
+            let completed = cols.count >= 6
+                ? (cols[5].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != "false")
+                : true
             results.append(PlayHistoryEntry(
                 trackID: UUID(),
                 trackTitle: title,
@@ -242,44 +256,58 @@ public enum ListeningJournalService {
     }
 
     private static func csvEscape(_ s: String) -> String {
-        if s.contains(",") || s.contains("\"") || s.contains("\n") {
+        if s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") {
             return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
         }
         return s
     }
 
-    private static func parseCSVRow(_ line: String) -> [String] {
-        var cols: [String] = []
-        var cur = ""
+    /// Stateful RFC 4180 CSV parser supporting quoted multiline fields and `""` quote escaping.
+    private static func parseCSVRecords(_ text: String) -> [[String]] {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        var rows: [[String]] = []
+        var currentRow: [String] = []
+        var currentField = ""
         var inQuotes = false
-        let chars = Array(line)
+        let chars = Array(normalized)
         var i = 0
+
         while i < chars.count {
             let ch = chars[i]
             if inQuotes {
                 if ch == "\"" {
                     if i + 1 < chars.count && chars[i + 1] == "\"" {
-                        cur.append("\"")
+                        currentField.append("\"")
                         i += 1
                     } else {
                         inQuotes = false
                     }
                 } else {
-                    cur.append(ch)
+                    currentField.append(ch)
                 }
             } else {
-                if ch == "\"" {
+                if ch == "\"" && currentField.isEmpty {
                     inQuotes = true
                 } else if ch == "," {
-                    cols.append(cur)
-                    cur = ""
+                    currentRow.append(currentField)
+                    currentField = ""
+                } else if ch == "\n" {
+                    currentRow.append(currentField)
+                    rows.append(currentRow)
+                    currentRow = []
+                    currentField = ""
                 } else {
-                    cur.append(ch)
+                    currentField.append(ch)
                 }
             }
             i += 1
         }
-        cols.append(cur)
-        return cols
+        if !currentField.isEmpty || !currentRow.isEmpty {
+            currentRow.append(currentField)
+            rows.append(currentRow)
+        }
+        return rows
     }
 }

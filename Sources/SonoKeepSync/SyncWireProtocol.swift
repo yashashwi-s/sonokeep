@@ -562,6 +562,9 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
     public let playlistSnapshots: [SyncPlaylistSnapshot]
     public let tagEdits: [SyncTrackTagEdit]
     public let studioCustomisation: SyncedStudioCustomisation?
+    public let deletedManualPlaylistIDs: [UUID]
+    public let smartPlaylists: [SmartPlaylist]
+    public let deletedSmartPlaylistIDs: [UUID]
 
     public init(
         batchID: UUID = UUID(),
@@ -571,7 +574,10 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
         lovedUpdates: [SyncLovedUpdate] = [],
         playlistSnapshots: [SyncPlaylistSnapshot] = [],
         tagEdits: [SyncTrackTagEdit] = [],
-        studioCustomisation: SyncedStudioCustomisation? = nil
+        studioCustomisation: SyncedStudioCustomisation? = nil,
+        deletedManualPlaylistIDs: [UUID] = [],
+        smartPlaylists: [SmartPlaylist] = [],
+        deletedSmartPlaylistIDs: [UUID] = []
     ) {
         self.batchID = batchID
         self.originDeviceID = originDeviceID
@@ -581,10 +587,14 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
         self.playlistSnapshots = playlistSnapshots
         self.tagEdits = tagEdits
         self.studioCustomisation = studioCustomisation
+        self.deletedManualPlaylistIDs = deletedManualPlaylistIDs
+        self.smartPlaylists = smartPlaylists
+        self.deletedSmartPlaylistIDs = deletedSmartPlaylistIDs
     }
 
     private enum CodingKeys: String, CodingKey {
         case batchID, originDeviceID, playDeltas, ratingUpdates, lovedUpdates, playlistSnapshots, tagEdits, studioCustomisation
+        case deletedManualPlaylistIDs, smartPlaylists, deletedSmartPlaylistIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -597,6 +607,9 @@ public struct SyncMutationPushMessage: Codable, Sendable, Hashable {
         self.playlistSnapshots = try c.decode([SyncPlaylistSnapshot].self, forKey: .playlistSnapshots)
         self.tagEdits = try c.decode([SyncTrackTagEdit].self, forKey: .tagEdits)
         self.studioCustomisation = try c.decodeIfPresent(SyncedStudioCustomisation.self, forKey: .studioCustomisation)
+        self.deletedManualPlaylistIDs = try c.decodeIfPresent([UUID].self, forKey: .deletedManualPlaylistIDs) ?? []
+        self.smartPlaylists = try c.decodeIfPresent([SmartPlaylist].self, forKey: .smartPlaylists) ?? []
+        self.deletedSmartPlaylistIDs = try c.decodeIfPresent([UUID].self, forKey: .deletedSmartPlaylistIDs) ?? []
     }
 }
 

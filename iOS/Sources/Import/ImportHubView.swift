@@ -279,7 +279,7 @@ public struct ImportHubView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Supported formats: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, and APE. DSD (.dsf, .dff) and WMA (.wma) are not supported on iPhone and iPad.")
+                Text("Supported formats: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device). WMA (.wma) is not supported on iPhone and iPad.")
             }
         }
         .listStyle(.insetGrouped)

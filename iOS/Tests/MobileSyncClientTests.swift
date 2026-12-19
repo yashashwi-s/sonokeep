@@ -1236,5 +1236,133 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(freeCoord.saved.widgetSkin, .standard)
         XCTAssertTrue(freeCoord.saved.savedProfiles.isEmpty, "Free-tier undo must not resurrect deleted profiles")
         XCTAssertNotNil(freeCoord.saved.deletedProfileTombstones[freeProfile.id], "Free-tier undo must preserve deletion tombstone")
+        XCTAssertNil(freeCoord.saved.activeProfileID, "Free-tier undo must not re-select a deleted profile")
+    }
+
+    // MARK: - 10. Wave F1: Lyrics & Artwork Hydrated Push, Watermark Isolation, Smart Playlists & Playlist Deletes
+
+    func testWaveF1SyncIntegrityLyricsArtworkWatermarksAndPlaylists() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let phoneStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        let fixture = try writeFixtureAudio(name: "WaveF1.flac", byteCount: 32 * 1024, seed: 21)
+        var initialTrack = makeTrack(title: "Blue in Green", fileSize: Int64(fixture.data.count), contentSHA256: fixture.sha256)
+        initialTrack.lyricsPlain = "Original Mac lyrics"
+        initialTrack.lyricsSyncedLRC = "[00:05.00]Original Mac"
+
+        let macPlaylistToDelete = ManualPlaylist(name: "Mac Old Mix", trackIDs: [initialTrack.id])
+        let macSmartToDelete = SmartPlaylist(name: "Mac Old Smart")
+
+        await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: initialTrack.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .manualPlaylist, entityID: macPlaylistToDelete.id.uuidString, op: .playlistMutation),
+                ChangeLogEntry(seq: 3, entityType: .smartPlaylist, entityID: macSmartToDelete.id.uuidString, op: .playlistMutation)
+            ],
+            tracks: [initialTrack],
+            manualPlaylists: [macPlaylistToDelete],
+            smartPlaylists: [macSmartToDelete]
+        )
+
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: phoneStore)
+
+        let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
+        try await manager.pair(
+            with: SyncDiscoveredMac(peerID: handler.serverPeerID, displayName: handler.serverDisplayName, endpoint: pairingEndpoint, txtRecords: ["pair": "1"]),
+            sixDigitCode: pairSession.code
+        )
+        let rawSyncPort = await server.syncPort
+        let syncPort = try XCTUnwrap(rawSyncPort)
+        let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
+
+        // Initial pull brings track + both Mac playlists onto phone (tagged with remote origin, NOT "local")
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        let pulledManualBefore = try await db.fetchManualPlaylist(id: macPlaylistToDelete.id)
+        let pulledSmartBefore = try await db.fetchSmartPlaylist(id: macSmartToDelete.id)
+        XCTAssertNotNil(pulledManualBefore)
+        XCTAssertNotNil(pulledSmartBefore)
+
+        // Phone edits lyrics & cover art locally, creates a phone smart playlist, and deletes a local playlist
+        let fetchedEditedTrack = try await db.fetchTrack(id: initialTrack.id)
+        var editedTrack = try XCTUnwrap(fetchedEditedTrack)
+        let newArtBytes = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01])
+        let newArtHash = SyncSHA256.hashData(newArtBytes)
+        try await db.saveArtwork(hash: newArtHash, mimeType: "image/jpeg", width: 320, height: 320, data: newArtBytes)
+        editedTrack.lyricsPlain = "Phone edited plain lyrics"
+        editedTrack.lyricsSyncedLRC = "[00:02.50]Phone edited synced"
+        editedTrack.artworkHash = newArtHash
+        editedTrack.hasFrontCover = true
+        editedTrack.tagsUpdatedAt = Date().addingTimeInterval(30)
+        editedTrack.userEditedFields = [TrackMetadataField.lyrics.rawValue, TrackMetadataField.artwork.rawValue]
+        try await db.upsertTrack(editedTrack)
+        _ = try await db.appendChangeLog(entityType: .track, entityID: editedTrack.id.uuidString, op: .tagEdit)
+
+        let phoneSmart = SmartPlaylist(name: "Phone Jazz Favorites")
+        try await db.upsertSmartPlaylist(phoneSmart)
+
+        // Mac deletes both old playlists
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 4, entityType: .manualPlaylist, entityID: macPlaylistToDelete.id.uuidString, op: .delete),
+                ChangeLogEntry(seq: 5, entityType: .smartPlaylist, entityID: macSmartToDelete.id.uuidString, op: .delete)
+            ],
+            tracks: [],
+            manualPlaylists: [],
+            smartPlaylists: []
+        )
+
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+
+        let pushed = await handler.receivedMutations
+        let lastPush = try XCTUnwrap(pushed.last)
+        let pushedEdit = try XCTUnwrap(lastPush.tagEdits.first(where: { $0.trackID == initialTrack.id }))
+        XCTAssertEqual(pushedEdit.lyricsPlain, "Phone edited plain lyrics", "Lightweight track rows must be hydrated before pushing lyrics edits")
+        XCTAssertEqual(pushedEdit.lyricsSyncedLRC, "[00:02.50]Phone edited synced")
+        XCTAssertEqual(pushedEdit.artworkHash, newArtHash, "Artwork hash edit must reach Mac")
+        XCTAssertEqual(pushedEdit.artworkData, newArtBytes, "Artwork bytes must reach Mac")
+        XCTAssertEqual(lastPush.smartPlaylists.map(\.id), [phoneSmart.id], "iPhone smart playlist must push to Mac")
+
+        // Remote Mac playlist deletes were honored on iPhone
+        let pulledManualAfter = try await db.fetchManualPlaylist(id: macPlaylistToDelete.id)
+        let pulledSmartAfter = try await db.fetchSmartPlaylist(id: macSmartToDelete.id)
+        XCTAssertNil(pulledManualAfter)
+        XCTAssertNil(pulledSmartAfter)
+
+        // Last sync receipt populated cleanly
+        let receipt = try XCTUnwrap(manager.lastSyncReceipt)
+        XCTAssertEqual(receipt.pushedTagEdits, 1)
+        XCTAssertEqual(receipt.pushedPlaylists, 1)
+        XCTAssertGreaterThanOrEqual(receipt.pulledPlaylists, 2)
+
+        // M6 Regression: Mac file-rescan `dateModified` bump (without `tagsUpdatedAt`) must NOT clobber unsynced local tag edits
+        let fetchedDraft = try await db.fetchTrack(id: initialTrack.id)
+        var localDraft = try XCTUnwrap(fetchedDraft)
+        localDraft.title = "Unsynced Phone Title"
+        localDraft.tagsUpdatedAt = Date().addingTimeInterval(60)
+        localDraft.userEditedFields = [TrackMetadataField.title.rawValue]
+        try await db.upsertTrack(localDraft)
+
+        var rescannedMacTrack = initialTrack
+        rescannedMacTrack.title = "Old Rescanned Mac Title"
+        rescannedMacTrack.tagsUpdatedAt = nil
+        rescannedMacTrack.dateModified = Date().addingTimeInterval(3600)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 6, entityType: .track, entityID: rescannedMacTrack.id.uuidString, op: .upsert)],
+            tracks: [rescannedMacTrack],
+            manualPlaylists: [],
+            smartPlaylists: []
+        )
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        let fetchedAfterRescan = try await db.fetchTrack(id: initialTrack.id)
+        let afterRescan = try XCTUnwrap(fetchedAfterRescan)
+        XCTAssertEqual(afterRescan.title, "Unsynced Phone Title", "Mac rescan without tagsUpdatedAt must never overwrite pending phone tag edits")
     }
 }

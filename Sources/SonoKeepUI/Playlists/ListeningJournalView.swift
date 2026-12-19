@@ -10,13 +10,19 @@ public struct ListeningJournalView: View {
     @Environment(\.skTextSize) private var textSize
 
     @State private var searchQuery: String = ""
+    @State private var fullHistory: [PlayHistoryEntry] = []
+    @State private var hasLoadedFullHistory: Bool = false
 
     public init() {}
 
+    private var activeHistory: [PlayHistoryEntry] {
+        hasLoadedFullHistory ? fullHistory : appState.playHistory
+    }
+
     private var filteredEntries: [PlayHistoryEntry] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return appState.playHistory }
-        return appState.playHistory.filter { e in
+        guard !q.isEmpty else { return activeHistory }
+        return activeHistory.filter { e in
             e.trackTitle.lowercased().contains(q)
                 || e.artistDisplay.lowercased().contains(q)
                 || e.album.lowercased().contains(q)
@@ -24,16 +30,19 @@ public struct ListeningJournalView: View {
     }
 
     public var body: some View {
-        let summary = ListeningJournalService.summarize(appState.playHistory)
+        let summary = ListeningJournalService.summarize(activeHistory)
         let sections = ListeningJournalService.groupByDay(filteredEntries)
 
         VStack(alignment: .leading, spacing: 8) {
-            if !appState.playHistory.isEmpty {
+            if !activeHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         streakChip("Streak", "\(summary.currentStreakDays)d")
                         streakChip("Best", "\(summary.longestStreakDays)d")
-                        streakChip("Plays", "\(summary.totalPlays)")
+                        streakChip("Plays", "\(summary.completedPlays)")
+                        if summary.skippedPlays > 0 {
+                            streakChip("Skips", "\(summary.skippedPlays)")
+                        }
                         if let peak = summary.peakHourOfDay {
                             streakChip("Peak", String(format: "%02d:00", peak))
                         }
@@ -43,11 +52,13 @@ public struct ListeningJournalView: View {
                             Button("Export JSON Archive…") { exportJSON() }
                         }
                         .controlSize(.mini)
+                        .accessibilityLabel("Export listening journal")
                     }
 
                     TextField("Search listening journal…", text: $searchQuery)
                         .textFieldStyle(.roundedBorder)
                         .controlSize(.small)
+                        .accessibilityLabel("Search listening journal")
                 }
                 .padding(.horizontal, 10)
                 .padding(.top, 8)
@@ -55,7 +66,7 @@ public struct ListeningJournalView: View {
 
             if sections.isEmpty {
                 VStack(spacing: 6) {
-                    Text(appState.playHistory.isEmpty ? "No Listening History" : "No Matching History")
+                    Text(activeHistory.isEmpty ? "No Listening History" : "No Matching History")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text("Played tracks appear here grouped by calendar day with streaks and CSV/JSON archive export.")
@@ -80,10 +91,20 @@ public struct ListeningJournalView: View {
                                     )
 
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(entry.trackTitle)
-                                            .font(SKTokens.captionFont(textSize, weight: .medium))
-                                            .foregroundStyle(palette.ink)
-                                            .lineLimit(1)
+                                        HStack(spacing: 4) {
+                                            Text(entry.trackTitle)
+                                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                                .foregroundStyle(palette.ink)
+                                                .lineLimit(1)
+                                            if !entry.completed {
+                                                Text("Skipped")
+                                                    .font(.system(size: 9, weight: .medium))
+                                                    .foregroundStyle(palette.secondaryInk)
+                                                    .padding(.horizontal, 4)
+                                                    .padding(.vertical, 1)
+                                                    .background(palette.surface, in: Capsule())
+                                            }
+                                        }
                                         Text(entry.album.isEmpty ? entry.artistDisplay : "\(entry.artistDisplay) — \(entry.album)")
                                             .font(.caption2)
                                             .foregroundStyle(palette.secondaryInk)
@@ -97,6 +118,8 @@ public struct ListeningJournalView: View {
                                         .foregroundStyle(palette.tertiaryInk)
                                 }
                                 .contentShape(Rectangle())
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel("\(entry.trackTitle) by \(entry.artistDisplay)\(entry.completed ? "" : ", skipped")")
                                 .onTapGesture(count: 2) {
                                     if let track {
                                         Task { await appState.playTrack(track) }
@@ -108,7 +131,7 @@ public struct ListeningJournalView: View {
                                 Text(section.displayTitle)
                                     .font(.caption.weight(.semibold))
                                 Spacer()
-                                Text("\(section.entries.count) plays")
+                                Text("\(section.entries.count) \(section.entries.count == 1 ? "entry" : "entries")")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
@@ -117,6 +140,12 @@ public struct ListeningJournalView: View {
                 }
                 .listStyle(.inset)
             }
+        }
+        .task(id: appState.playHistory.first?.id) {
+            let dbHistory = (try? await appState.database.fetchAllPlayHistory()) ?? appState.playHistory
+            guard !Task.isCancelled else { return }
+            fullHistory = dbHistory
+            hasLoadedFullHistory = true
         }
     }
 
@@ -140,12 +169,15 @@ public struct ListeningJournalView: View {
         panel.nameFieldStringValue = "SonoKeep-Listening-Journal.csv"
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let csv = ListeningJournalService.exportCSV(appState.playHistory)
-        do {
-            try Data(csv.utf8).write(to: url, options: .atomic)
-            appState.showToast("Listening Journal Exported", detail: url.lastPathComponent)
-        } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        Task {
+            let all = (try? await appState.database.fetchAllPlayHistory()) ?? activeHistory
+            let csv = ListeningJournalService.exportCSV(all)
+            do {
+                try Data(csv.utf8).write(to: url, options: .atomic)
+                appState.showToast("Listening Journal Exported", detail: "\(all.count) entries saved to \(url.lastPathComponent)")
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -155,12 +187,15 @@ public struct ListeningJournalView: View {
         panel.nameFieldStringValue = "SonoKeep-Listening-Journal.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let data = try ListeningJournalService.exportJSON(appState.playHistory)
-            try data.write(to: url, options: .atomic)
-            appState.showToast("Listening Journal Exported", detail: url.lastPathComponent)
-        } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        Task {
+            let all = (try? await appState.database.fetchAllPlayHistory()) ?? activeHistory
+            do {
+                let data = try ListeningJournalService.exportJSON(all)
+                try data.write(to: url, options: .atomic)
+                appState.showToast("Listening Journal Exported", detail: "\(all.count) entries saved to \(url.lastPathComponent)")
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import Network
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepSync
@@ -311,7 +312,7 @@ final class MobileImportTests: XCTestCase {
         XCTAssertTrue(manager.isWiFiTransferRunning)
         let port = try XCTUnwrap(manager.wifiListeningPort)
         let sessionPIN = try XCTUnwrap(manager.wifiTransferPIN)
-        XCTAssertEqual(sessionPIN.count, 4)
+        XCTAssertEqual(sessionPIN.count, 6)
         XCTAssertGreaterThan(port, 0)
 
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -357,6 +358,13 @@ final class MobileImportTests: XCTestCase {
         let countAfterUnauth = try await database.fetchTrackCount()
         XCTAssertEqual(countAfterUnauth, 0)
 
+        // 1c. Query-string `?pin=...` MUST be rejected (header or HttpOnly session cookie only)
+        var queryPinReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=QueryPin.wav&pin=\(sessionPIN)")!)
+        queryPinReq.httpMethod = "POST"
+        queryPinReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (_, queryPinResp) = try await session.upload(for: queryPinReq, from: wav1Bytes)
+        XCTAssertEqual((queryPinResp as? HTTPURLResponse)?.statusCode, 401)
+
         var uploadReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Loopback%20Song.wav")!)
         uploadReq.httpMethod = "POST"
         uploadReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
@@ -364,6 +372,9 @@ final class MobileImportTests: XCTestCase {
         let (resp1Data, resp1) = try await session.upload(for: uploadReq, from: wav1Bytes)
         let httpResp1 = try XCTUnwrap(resp1 as? HTTPURLResponse)
         XCTAssertEqual(httpResp1.statusCode, 200)
+        let setCookie = httpResp1.value(forHTTPHeaderField: "Set-Cookie") ?? ""
+        XCTAssertTrue(setCookie.contains("sk_wifi_session="), "Valid PIN must issue HttpOnly session cookie")
+        XCTAssertTrue(setCookie.contains("HttpOnly"))
         let json1 = try XCTUnwrap(try JSONSerialization.jsonObject(with: resp1Data) as? [String: Any])
         XCTAssertEqual(json1["status"] as? String, "imported")
 
@@ -432,10 +443,94 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(wmaJSON["status"] as? String, "refused")
         XCTAssertEqual(wmaJSON["reason"] as? String, SupportedMobileFormats.wmaRefusalReason)
 
+        // 6. Verify 5 wrong PIN attempts trigger HTTP 429 lockout and truncated raw uploads are rejected without importing
+        let lockoutServer = WiFiBrowserTransferServer(
+            stagingDirectory: tempDir.appendingPathComponent("LockoutStaging", isDirectory: true),
+            availableBytesProvider: { 2 * 1_073_741_824 },
+            onFileReceived: { _, _ in .imported(title: "ShouldNotImport", artist: "None") }
+        )
+        let lockoutInfo = try await lockoutServer.start(preferredPort: 0)
+        defer { lockoutServer.stop() }
+        XCTAssertEqual(lockoutInfo.sessionPIN.count, 6)
+
+        // Truncated raw HTTP upload over raw TCP socket (Content-Length: 4096, only 32 bytes sent before EOF)
+        let truncatedImported = await sendTruncatedRawUpload(
+            port: lockoutInfo.port,
+            pin: lockoutInfo.sessionPIN,
+            declaredLength: 4096,
+            actualPayload: Data(repeating: 0x41, count: 32)
+        )
+        XCTAssertEqual(truncatedImported, 400, "Truncated upload must fail cleanly with HTTP 400 and never import")
+
+        // 5 consecutive wrong PINs from same IP trigger 429 Too Many Requests with Retry-After
+        let noCookieConfig = URLSessionConfiguration.ephemeral
+        noCookieConfig.httpCookieAcceptPolicy = .never
+        noCookieConfig.httpShouldSetCookies = false
+        let rawSession = URLSession(configuration: noCookieConfig)
+        var lastStatus = 0
+        for attempt in 1...5 {
+            var badReq = URLRequest(url: URL(string: "http://127.0.0.1:\(lockoutInfo.port)/upload?filename=bad\(attempt).wav")!)
+            badReq.httpMethod = "POST"
+            badReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            badReq.setValue("999999", forHTTPHeaderField: "X-SonoKeep-PIN")
+            let (_, badResp) = try await rawSession.upload(for: badReq, from: Data([0, 1, 2, 3]))
+            lastStatus = (badResp as? HTTPURLResponse)?.statusCode ?? 0
+            if attempt < 5 {
+                XCTAssertEqual(lastStatus, 401)
+            } else {
+                XCTAssertEqual(lastStatus, 429, "5th failed PIN attempt must lock out with HTTP 429")
+                XCTAssertNotNil((badResp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"))
+            }
+        }
+
         // 7. Stop server cleanly
         manager.stopWiFiTransferServer()
         XCTAssertFalse(manager.isWiFiTransferRunning)
         XCTAssertNil(manager.wifiTransferURL)
+    }
+
+    private func sendTruncatedRawUpload(port: UInt16, pin: String, declaredLength: Int, actualPayload: Data) async -> Int {
+        await withCheckedContinuation { continuation in
+            let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+            let conn = NWConnection(to: endpoint, using: .tcp)
+            let queue = DispatchQueue(label: "test.truncated.upload")
+            final class ResumeOnce: @unchecked Sendable {
+                private let lock = NSLock()
+                private var done = false
+                let cont: CheckedContinuation<Int, Never>
+                init(_ cont: CheckedContinuation<Int, Never>) { self.cont = cont }
+                func finish(_ code: Int) {
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !done else { return }
+                    done = true
+                    cont.resume(returning: code)
+                }
+            }
+            let once = ResumeOnce(continuation)
+            conn.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    let head = "POST /upload?filename=CutOff.flac HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/octet-stream\r\nX-SonoKeep-PIN: \(pin)\r\nContent-Length: \(declaredLength)\r\nConnection: close\r\n\r\n"
+                    var data = Data(head.utf8)
+                    data.append(actualPayload)
+                    conn.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+                        conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { respData, _, _, _ in
+                            let text = respData.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                            let firstLine = text.components(separatedBy: "\r\n").first ?? ""
+                            let code = firstLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+                            conn.cancel()
+                            once.finish(code)
+                        }
+                    })
+                case .failed, .cancelled:
+                    once.finish(0)
+                default:
+                    break
+                }
+            }
+            conn.start(queue: queue)
+        }
     }
 
     // MARK: - Test 6: Share Sheet Inbox Ingestion & Apple Music Honest Item Filtering

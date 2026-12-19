@@ -537,7 +537,7 @@ public final class MobileSyncScheduler: Sendable {
                     localFileURL: URL(fileURLWithPath: existingPath),
                     isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
                 )
-                try await database.upsertTrack(committedTrack)
+                try await database.upsertTrack(committedTrack, originDeviceID: peerID)
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -636,7 +636,7 @@ public final class MobileSyncScheduler: Sendable {
                 )
 
                 // Commit immediately to SQLite and post library change notification so playback works right away.
-                try await database.upsertTrack(committedTrack)
+                try await database.upsertTrack(committedTrack, originDeviceID: peerID)
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
 

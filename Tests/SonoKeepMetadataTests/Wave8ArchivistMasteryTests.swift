@@ -93,7 +93,7 @@ final class Wave8ArchivistMasteryTests: XCTestCase {
 
     // MARK: - 8C: Listening Journal Streaks, Day Grouping & CSV/JSON Round-Trip
 
-    func testListeningJournalStreaksDayGroupingAndCSVRoundTrip() throws {
+    func testListeningJournalStreaksDayGroupingAndCSVRoundTrip() async throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         let day3 = cal.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 21, minute: 15))!
@@ -128,5 +128,39 @@ final class Wave8ArchivistMasteryTests: XCTestCase {
 
         let jsonData = try ListeningJournalService.exportJSON(entries)
         XCTAssertFalse(jsonData.isEmpty)
+
+        // Wave F1 Regression: RFC 4180 multiline quoted CSV titles, skipped play counts, and uncapped DB history (>400 rows).
+        let multilineEntries = [
+            PlayHistoryEntry(trackID: UUID(), trackTitle: "Two\nLines, \"Quoted\"", artistDisplay: "Artist, Jr.", album: "Line 1\nLine 2", playedAt: day3, durationPlayedSeconds: 185.5, completed: true),
+            PlayHistoryEntry(trackID: UUID(), trackTitle: "Skipped Song", artistDisplay: "Artist", album: "Album", playedAt: day2, durationPlayedSeconds: 12.0, completed: false)
+        ]
+        let multiSummary = ListeningJournalService.summarize(multilineEntries, referenceDate: day3, calendar: cal)
+        XCTAssertEqual(multiSummary.totalPlays, 2)
+        XCTAssertEqual(multiSummary.completedPlays, 1)
+        XCTAssertEqual(multiSummary.skippedPlays, 1)
+
+        let multiCSV = ListeningJournalService.exportCSV(multilineEntries)
+        let roundTripped = ListeningJournalService.importCSV(multiCSV)
+        XCTAssertEqual(roundTripped.count, 2)
+        XCTAssertEqual(roundTripped[0].trackTitle, "Two\nLines, \"Quoted\"")
+        XCTAssertEqual(roundTripped[0].artistDisplay, "Artist, Jr.")
+        XCTAssertEqual(roundTripped[0].album, "Line 1\nLine 2")
+        XCTAssertTrue(roundTripped[0].completed)
+        XCTAssertFalse(roundTripped[1].completed)
+
+        let db = try LibraryDatabase.inMemory()
+        for idx in 0..<425 {
+            try await db.insertPlayHistoryEntry(PlayHistoryEntry(
+                trackID: UUID(),
+                trackTitle: "History Track \(idx)",
+                artistDisplay: "Archivist",
+                album: "Complete Archive",
+                playedAt: day1.addingTimeInterval(Double(idx)),
+                durationPlayedSeconds: 60,
+                completed: idx.isMultiple(of: 2)
+            ))
+        }
+        let allHistory = try await db.fetchAllPlayHistory()
+        XCTAssertEqual(allHistory.count, 425, "fetchAllPlayHistory must not silently truncate at 200 or 400 rows")
     }
 }

@@ -928,6 +928,85 @@ final class MacSyncServerTests: XCTestCase {
         return readBack
     }
 
+    func testWaveF1ArtworkLyricsSmartPlaylistsAndPlaylistDeletePushOverSKS2() async throws {
+        var macTrack = Track(
+            filePath: tempDir.appendingPathComponent("WaveF1.flac").path,
+            format: .flac,
+            durationSeconds: 210,
+            title: "Original Mac Title",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue"
+        )
+        macTrack.lyricsPlain = "Original plain lyrics"
+        macTrack.lyricsSyncedLRC = "[00:05.00]Original synced"
+        try await database.upsertTrack(macTrack)
+
+        let doomedManual = ManualPlaylist(name: "Delete From Phone", trackIDs: [macTrack.id])
+        try await database.upsertManualPlaylist(doomedManual)
+        let doomedSmart = SmartPlaylist(name: "Delete Smart From Phone")
+        try await database.upsertSmartPlaylist(doomedSmart)
+        let newSmartFromPhone = SmartPlaylist(name: "Phone Late Night")
+
+        let server = MacCompanionSyncServer(
+            database: database,
+            pskStore: serverPSKStore,
+            stateDirectory: tempDir.appendingPathComponent("sync-wave-f1-state", isDirectory: true),
+            serverPeerID: "mac-wave-f1-01",
+            serverDisplayName: "Wave F1 Mac",
+            tagWritePolicyProvider: { .neverModifyFiles }
+        )
+
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-wave-f1-01")
+        let jpegBytes = try Self.makeTestJPEG(width: 64, height: 64)
+        let artHash = SyncSHA256.hashData(jpegBytes)
+
+        let tagEdit = SyncTrackTagEdit(
+            trackID: macTrack.id,
+            userEditedFields: [TrackMetadataField.lyrics.rawValue, TrackMetadataField.artwork.rawValue],
+            updatedAt: Date().addingTimeInterval(10),
+            originDeviceID: "iphone-wave-f1-01",
+            lyricsPlain: "Updated phone lyrics",
+            lyricsSyncedLRC: "[00:02.00]Updated synced",
+            artworkHash: artHash,
+            artworkRemoved: false,
+            artworkData: jpegBytes,
+            artworkMimeType: "image/jpeg",
+            artworkWidth: 64,
+            artworkHeight: 64
+        )
+
+        let push = SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-wave-f1-01",
+            tagEdits: [tagEdit],
+            deletedManualPlaylistIDs: [doomedManual.id],
+            smartPlaylists: [newSmartFromPhone],
+            deletedSmartPlaylistIDs: [doomedSmart.id]
+        )
+        let ack = try await session.pushMutations(push)
+        XCTAssertFalse(ack.alreadyApplied)
+        XCTAssertGreaterThanOrEqual(ack.appliedCount, 4)
+
+        let fetchedTracks = try await database.fetchTracks(ids: [macTrack.id], includeBlobs: true)
+        let updatedTrack = try XCTUnwrap(fetchedTracks.first)
+        XCTAssertEqual(updatedTrack.lyricsPlain, "Updated phone lyrics")
+        XCTAssertEqual(updatedTrack.lyricsSyncedLRC, "[00:02.00]Updated synced")
+        XCTAssertEqual(updatedTrack.artworkHash, artHash)
+        XCTAssertTrue(updatedTrack.hasFrontCover)
+        let storedArt = try await database.fetchArtwork(hash: artHash)
+        XCTAssertEqual(storedArt?.data, jpegBytes)
+
+        let remainingManual = try await database.fetchManualPlaylist(id: doomedManual.id)
+        let remainingSmart = try await database.fetchSmartPlaylist(id: doomedSmart.id)
+        let syncedPhoneSmart = try await database.fetchSmartPlaylist(id: newSmartFromPhone.id)
+        XCTAssertNil(remainingManual)
+        XCTAssertNil(remainingSmart)
+        XCTAssertEqual(syncedPhoneSmart?.name, "Phone Late Night")
+
+        await session.disconnect()
+        await server.stop()
+    }
+
     private static func makeTestJPEG(width: Int, height: Int) throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(

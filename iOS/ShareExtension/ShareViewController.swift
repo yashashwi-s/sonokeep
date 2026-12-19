@@ -311,7 +311,7 @@ final class ShareViewController: UIViewController {
             }
         }
 
-        // 2. Lightweight header magic-byte check for disguised DSD/WMA
+        // 2. Lightweight header magic-byte check for disguised WMA/ASF (DSD .dsf/.dff is supported via PCM decode)
         if let refusedMagicReason = detectRefusedMagicReason(at: sourceURL) {
             return .refused(refusedMagicReason)
         }
@@ -342,13 +342,6 @@ final class ShareViewController: UIViewController {
         defer { try? handle.close() }
         guard let head = try? handle.read(upToCount: 32), head.count >= 16 else { return nil }
 
-        let head4 = String(decoding: head[0..<4], as: UTF8.self)
-        if head4 == "DSD " && head.count >= 28 {
-            return SupportedMobileFormats.dsdRefusalReason
-        }
-        if head4 == "FRM8" && String(decoding: head[12..<16], as: UTF8.self) == "DSD " {
-            return SupportedMobileFormats.dsdRefusalReason
-        }
         if head[0..<16] == asfHeaderGUID {
             return SupportedMobileFormats.wmaRefusalReason
         }

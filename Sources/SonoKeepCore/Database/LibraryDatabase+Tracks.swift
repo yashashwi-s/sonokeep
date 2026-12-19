@@ -119,13 +119,13 @@ extension LibraryDatabase {
 
     // MARK: - Batch Upsert & Delete
 
-    public func upsertTrack(_ track: Track) throws {
-        try upsertTracks([track])
+    public func upsertTrack(_ track: Track, originDeviceID: String = "local") throws {
+        try upsertTracks([track], originDeviceID: originDeviceID)
     }
 
     /// Batch upserts tracks in a single SQLite transaction using prepared statements,
     /// keeping `track_multi_values`, `track_custom_fields`, `tracks_fts`, and materialized stats synchronized.
-    public func upsertTracks(_ tracks: [Track]) throws {
+    public func upsertTracks(_ tracks: [Track], originDeviceID: String = "local") throws {
         guard !tracks.isEmpty else { return }
         let handle = try requireHandle()
 
@@ -299,7 +299,7 @@ extension LibraryDatabase {
                 Self.bindText(insChangeLogStmt, 2, idStr)
                 Self.bindText(insChangeLogStmt, 3, ChangeLogOperation.upsert.rawValue)
                 Self.bindText(insChangeLogStmt, 4, "{}")
-                Self.bindText(insChangeLogStmt, 5, "local")
+                Self.bindText(insChangeLogStmt, 5, originDeviceID)
                 sqlite3_bind_double(insChangeLogStmt, 6, nowEpoch)
                 guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -360,11 +360,11 @@ extension LibraryDatabase {
         }
     }
 
-    public func deleteTrack(id: UUID) throws {
-        try deleteTracks(ids: [id])
+    public func deleteTrack(id: UUID, originDeviceID: String = "local") throws {
+        try deleteTracks(ids: [id], originDeviceID: originDeviceID)
     }
 
-    public func deleteTracks(ids: [UUID]) throws {
+    public func deleteTracks(ids: [UUID], originDeviceID: String = "local") throws {
         guard !ids.isEmpty else { return }
         let handle = try requireHandle()
         try withTransaction {
@@ -434,7 +434,7 @@ extension LibraryDatabase {
                 Self.bindText(insChangeLogStmt, 2, idStr)
                 Self.bindText(insChangeLogStmt, 3, ChangeLogOperation.delete.rawValue)
                 Self.bindText(insChangeLogStmt, 4, "{}")
-                Self.bindText(insChangeLogStmt, 5, "local")
+                Self.bindText(insChangeLogStmt, 5, originDeviceID)
                 sqlite3_bind_double(insChangeLogStmt, 6, nowEpoch)
                 guard sqlite3_step(insChangeLogStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
