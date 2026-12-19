@@ -327,7 +327,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 body: LivingRoomDisplayPage.renderStaticHTMLData(),
                 extraHeaders: [
                     ("Cache-Control", "no-store"),
-                    ("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'"),
+                    ("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"),
                     ("X-Content-Type-Options", "nosniff"),
                     ("X-Frame-Options", "DENY"),
                     ("Referrer-Policy", "no-referrer")
@@ -472,7 +472,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         }
         var headerLines: [String] = ["HTTP/1.1 \(res.status) \(statusText)"]
         if let contentType = res.contentType {
-            headerLines.append("Content-Type: \(contentType)")
+            headerLines.append("Content-Type: \(Self.sanitizeHeaderValue(contentType))")
         }
         if res.status != 304 {
             headerLines.append("Content-Length: \(res.body.count)")

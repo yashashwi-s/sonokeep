@@ -210,5 +210,14 @@ final class LivingRoomDisplayTests: XCTestCase {
         let (_, postResp) = try await session.data(for: postReq)
         let postStatus = try XCTUnwrap((postResp as? HTTPURLResponse)?.statusCode)
         XCTAssertTrue(postStatus == 405 || postStatus == 404)
+
+        // 8. Display cookie MUST NEVER authenticate /api/v1/command playback mutation routes
+        var apiCmdReq = URLRequest(url: base.appendingPathComponent("api/v1/command"))
+        apiCmdReq.httpMethod = "POST"
+        apiCmdReq.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        apiCmdReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        apiCmdReq.httpBody = Data(#"{"action":"togglePlayPause"}"#.utf8)
+        let (_, apiCmdResp) = try await session.data(for: apiCmdReq)
+        XCTAssertEqual((apiCmdResp as? HTTPURLResponse)?.statusCode, 401, "Display cookie must never grant playback control on /api/*")
     }
 }
