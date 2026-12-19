@@ -972,7 +972,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loudness broadcast"
+            "value": "Sonie broadcast"
           }
         },
         "ja": {
@@ -6192,7 +6192,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser l’intégré"
+            "value": "Réinitialiser la sonie intégrée"
           }
         },
         "ja": {

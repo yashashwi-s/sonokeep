@@ -107,7 +107,7 @@ private struct JogDiscDeckView: View, Equatable {
     @Environment(\.displayScale) private var scale
     @State private var isDragging = false
     @State private var dragStartSeconds: Double = 0
-    @State private var previousDragAngle: Double = 0
+    @State private var previousDragAngle: Double? = nil
     @State private var accumulatedDeltaRadians: Double = 0
     @State private var scrubPreviewSeconds: Double = 0
 
@@ -214,7 +214,11 @@ private struct JogDiscDeckView: View, Equatable {
                         guard onSeek != nil, duration > 0 else { return }
                         let dx = Double(value.location.x - platterCenter.x)
                         let dy = Double(value.location.y - platterCenter.y)
-                        guard hypot(dx, dy) >= 18.0 * Double(unit) else { return }
+                        guard hypot(dx, dy) >= 18.0 * Double(unit) else {
+                            // Clear anchor inside spindle deadzone so exiting on the opposite side re-anchors smoothly.
+                            previousDragAngle = nil
+                            return
+                        }
                         let angle = atan2(dy, dx)
 
                         if !isDragging {
@@ -226,7 +230,12 @@ private struct JogDiscDeckView: View, Equatable {
                             return
                         }
 
-                        var delta = angle - previousDragAngle
+                        guard let prev = previousDragAngle else {
+                            previousDragAngle = angle
+                            return
+                        }
+
+                        var delta = angle - prev
                         if delta > .pi { delta -= 2.0 * .pi }
                         if delta < -.pi { delta += 2.0 * .pi }
                         previousDragAngle = angle
@@ -242,6 +251,7 @@ private struct JogDiscDeckView: View, Equatable {
                         guard isDragging else { return }
                         let target = scrubPreviewSeconds
                         isDragging = false
+                        previousDragAngle = nil
                         accumulatedDeltaRadians = 0
                         onSeek?(target)
                     }

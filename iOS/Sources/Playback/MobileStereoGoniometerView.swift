@@ -310,8 +310,9 @@ public struct MobileStereoGoniometerPanel: View {
                 let alpha = 0.20 + 0.80 * ageFraction * ageFraction
                 var tracePath = Path()
                 for (i, pt) in pts.enumerated() {
+                    // Core StereoVectorPoint defines x = (L - R)/√2, so left-only input has x > 0 and plots toward L (-X).
                     let cg = CGPoint(
-                        x: center.x + CGFloat(pt.x) * radius,
+                        x: center.x - CGFloat(pt.x) * radius,
                         y: center.y - CGFloat(pt.y) * radius
                     )
                     if i == 0 {
@@ -477,25 +478,33 @@ public struct MobileWaterfallSpectrogramPanel: View {
             }
 
             HStack(spacing: 6) {
-                // Frequency axis labels (high at top, low at bottom)
-                VStack(alignment: .trailing) {
-                    Text("20k")
-                    Spacer()
-                    if !compact {
-                        Text("5k")
-                        Spacer()
+                // Logarithmic frequency axis labels aligned to AudioTelemetryTap's exact 28 Hz ... 20 kHz 48-band scale
+                GeometryReader { axisGeo in
+                    let markers: [(String, Double)] = compact
+                        ? [
+                            ("20k", 1.0),
+                            ("1k", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
+                            ("28 Hz", 0.0)
+                        ]
+                        : [
+                            ("20k", 1.0),
+                            ("5k", log(5_000.0 / 28.0) / log(20_000.0 / 28.0)),
+                            ("1k", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
+                            ("100", log(100.0 / 28.0) / log(20_000.0 / 28.0)),
+                            ("28 Hz", 0.0)
+                        ]
+                    let usableH = max(1, axisGeo.size.height - 10)
+                    ZStack(alignment: .topTrailing) {
+                        ForEach(markers, id: \.0) { label, frac in
+                            let y = 5 + CGFloat(1.0 - frac) * usableH
+                            Text(verbatim: label)
+                                .position(x: axisGeo.size.width / 2, y: y)
+                        }
                     }
-                    Text("1k")
-                    Spacer()
-                    if !compact {
-                        Text("100")
-                        Spacer()
-                    }
-                    Text("20 Hz")
                 }
                 .font(.system(size: 9, design: .monospaced))
                 .foregroundStyle(secondaryInk)
-                .frame(width: 32)
+                .frame(width: 34)
 
                 Canvas { ctx, size in
                     let plotRect = CGRect(origin: .zero, size: size)

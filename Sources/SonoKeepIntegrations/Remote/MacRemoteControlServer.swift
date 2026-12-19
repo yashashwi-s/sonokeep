@@ -9,17 +9,20 @@ public struct MacRemoteControlHandlers: Sendable {
     public var searchLibrary: @Sendable (_ query: String) async -> [RemoteQueueItem]
     public var executeCommand: @Sendable (_ command: RemoteControlCommandPayload) async -> RemoteNowPlayingSnapshot
     public var fetchCurrentArtwork: (@Sendable () async -> (data: Data, mimeType: String, etag: String)?)?
+    public var onDisplayActivity: (@Sendable () async -> Void)?
 
     public init(
         fetchStatus: @escaping @Sendable () async -> RemoteNowPlayingSnapshot,
         searchLibrary: @escaping @Sendable (_ query: String) async -> [RemoteQueueItem],
         executeCommand: @escaping @Sendable (_ command: RemoteControlCommandPayload) async -> RemoteNowPlayingSnapshot,
-        fetchCurrentArtwork: (@Sendable () async -> (data: Data, mimeType: String, etag: String)?)? = nil
+        fetchCurrentArtwork: (@Sendable () async -> (data: Data, mimeType: String, etag: String)?)? = nil,
+        onDisplayActivity: (@Sendable () async -> Void)? = nil
     ) {
         self.fetchStatus = fetchStatus
         self.searchLibrary = searchLibrary
         self.executeCommand = executeCommand
         self.fetchCurrentArtwork = fetchCurrentArtwork
+        self.onDisplayActivity = onDisplayActivity
     }
 }
 
@@ -33,17 +36,22 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     public struct Configuration: Sendable, Equatable {
         public var port: UInt16
         public var sharedToken: String
+        /// Independent read-only credential strictly scoped to `/display*` routes.
+        /// Must be non-empty and distinct from `sharedToken`; if empty or equal to `sharedToken`, `/display*` rejects all requests.
+        public var displayToken: String
         public var advertiseBonjour: Bool
         public var serviceName: String
 
         public init(
             port: UInt16 = RemoteControlConstants.defaultPort,
             sharedToken: String,
+            displayToken: String = "",
             advertiseBonjour: Bool = true,
             serviceName: String = Host.current().localizedName ?? "SonoKeep Mac"
         ) {
             self.port = port
             self.sharedToken = sharedToken
+            self.displayToken = displayToken
             self.advertiseBonjour = advertiseBonjour
             self.serviceName = serviceName
         }
@@ -220,23 +228,30 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             headers[k] = v
         }
 
-        let expectedToken = lock.withLock { activeConfig?.sharedToken ?? "" }
+        let (expectedControlToken, expectedDisplayToken) = lock.withLock {
+            (activeConfig?.sharedToken ?? "", activeConfig?.displayToken ?? "")
+        }
         let comps = URLComponents(string: "http://localhost" + rawTarget)
         let path = comps?.path ?? rawTarget
 
         if path == "/display" || path == "/display/state" || path == "/display/artwork" {
+            // Strictly enforce separation: display routes require a non-empty displayToken distinct from sharedToken.
+            guard !expectedDisplayToken.isEmpty,
+                  !RemoteTokenVerifier.matches(expectedDisplayToken, expected: expectedControlToken) else {
+                return Self.displayUnauthorizedResponse()
+            }
             return await routeDisplayRequest(
                 method: method,
                 path: path,
                 comps: comps,
                 headers: headers,
-                expectedToken: expectedToken
+                expectedDisplayToken: expectedDisplayToken
             )
         }
 
-        // Authenticate constant-time bearer token for /api/* endpoints
+        // Authenticate constant-time bearer token for /api/* endpoints (strictly sharedToken, never displayToken)
         let provided = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
-        guard RemoteTokenVerifier.matches(provided, expected: expectedToken) else {
+        guard RemoteTokenVerifier.matches(provided, expected: expectedControlToken) else {
             return HTTPResponse(status: 401, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Unauthorized remote token"}"#.utf8))
         }
 
@@ -275,7 +290,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         path: String,
         comps: URLComponents?,
         headers: [String: String],
-        expectedToken: String
+        expectedDisplayToken: String
     ) async -> HTTPResponse {
         guard method == "GET" else {
             return HTTPResponse(
@@ -293,10 +308,10 @@ public final class MacRemoteControlServer: @unchecked Sendable {
 
         if path == "/display",
            let queryToken = comps?.queryItems?.first(where: { $0.name == "token" })?.value {
-            guard RemoteTokenVerifier.matches(queryToken, expected: expectedToken) else {
+            guard RemoteTokenVerifier.matches(queryToken, expected: expectedDisplayToken) else {
                 return Self.displayUnauthorizedResponse()
             }
-            let safeToken = Self.sanitizeHeaderValue(expectedToken).replacingOccurrences(of: ";", with: "")
+            let safeToken = Self.sanitizeHeaderValue(expectedDisplayToken).replacingOccurrences(of: ";", with: "")
             return HTTPResponse(
                 status: 302,
                 contentType: "text/plain; charset=utf-8",
@@ -313,14 +328,15 @@ public final class MacRemoteControlServer: @unchecked Sendable {
 
         let headerToken = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
         let cookieToken = Self.cookieValue(named: Self.displayAuthCookieName, from: headers["cookie"])
-        let isAuthorized = RemoteTokenVerifier.matches(headerToken, expected: expectedToken)
-            || RemoteTokenVerifier.matches(cookieToken, expected: expectedToken)
+        let isAuthorized = RemoteTokenVerifier.matches(headerToken, expected: expectedDisplayToken)
+            || RemoteTokenVerifier.matches(cookieToken, expected: expectedDisplayToken)
         guard isAuthorized else {
             return Self.displayUnauthorizedResponse()
         }
 
         switch path {
         case "/display":
+            await handlers.onDisplayActivity?()
             return HTTPResponse(
                 status: 200,
                 contentType: "text/html; charset=utf-8",
@@ -335,6 +351,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             )
 
         case "/display/state":
+            await handlers.onDisplayActivity?()
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             let snapshot = await handlers.fetchStatus()

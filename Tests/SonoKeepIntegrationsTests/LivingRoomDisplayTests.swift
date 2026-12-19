@@ -64,13 +64,15 @@ final class LivingRoomDisplayTests: XCTestCase {
 
     func testLivingRoomDisplayAuthCookiesHeadersStateArtworkAndMethodGuards() async throws {
         let trackID = UUID()
-        let token = "DISP-2468-ABCD"
+        let controlToken = "CTRL-9911-WXYZ"
+        let displayToken = "DISP-2468-ABCD"
         let sampleArtwork = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D])
         let sampleETag = "art-hash-01"
 
         final class ArtworkToggle: @unchecked Sendable {
             let lock = NSLock()
             var returnArtwork = true
+            var displayActivityCount = 0
         }
         let artToggle = ArtworkToggle()
 
@@ -106,11 +108,14 @@ final class LivingRoomDisplayTests: XCTestCase {
                 let enabled = artToggle.lock.withLock { artToggle.returnArtwork }
                 guard enabled else { return nil }
                 return (data: sampleArtwork, mimeType: "image/png", etag: sampleETag)
+            },
+            onDisplayActivity: {
+                artToggle.lock.withLock { artToggle.displayActivityCount += 1 }
             }
         )
 
         let server = MacRemoteControlServer(handlers: handlers)
-        let port = try await server.start(configuration: .init(port: 0, sharedToken: token, advertiseBonjour: false))
+        let port = try await server.start(configuration: .init(port: 0, sharedToken: controlToken, displayToken: displayToken, advertiseBonjour: false))
         defer { server.stop() }
 
         let base = URL(string: "http://127.0.0.1:\(port)")!
@@ -129,22 +134,24 @@ final class LivingRoomDisplayTests: XCTestCase {
             XCTAssertEqual((resp as? HTTPURLResponse)?.statusCode, 401, "Expected 401 for unauthenticated /\(path)")
         }
 
-        // 2. Wrong token returns 401
+        // 2. Wrong token AND control token are both rejected on /display?token= (strict scope separation)
         let (_, wrongResp) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/display?token=WRONG-TOKEN")!)
         XCTAssertEqual((wrongResp as? HTTPURLResponse)?.statusCode, 401)
+        let (_, ctrlOnDispResp) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/display?token=\(controlToken)")!)
+        XCTAssertEqual((ctrlOnDispResp as? HTTPURLResponse)?.statusCode, 401, "Control token must not work on /display")
 
-        // 3. Valid GET /display?token=<valid> returns 302 with Location: /display and HttpOnly + SameSite=Strict cookie
-        let (_, authResp) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/display?token=\(token)")!)
+        // 3. Valid GET /display?token=<displayToken> returns 302 with Location: /display and HttpOnly + SameSite=Strict cookie
+        let (_, authResp) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/display?token=\(displayToken)")!)
         let httpAuth = try XCTUnwrap(authResp as? HTTPURLResponse)
         XCTAssertEqual(httpAuth.statusCode, 302)
         XCTAssertEqual(httpAuth.value(forHTTPHeaderField: "Location"), "/display")
         let setCookie = try XCTUnwrap(httpAuth.value(forHTTPHeaderField: "Set-Cookie"))
-        XCTAssertTrue(setCookie.contains("sk_display_auth=\(token)"))
+        XCTAssertTrue(setCookie.contains("sk_display_auth=\(displayToken)"))
         XCTAssertTrue(setCookie.contains("HttpOnly"))
         XCTAssertTrue(setCookie.contains("SameSite=Strict"))
-        XCTAssertFalse(httpAuth.value(forHTTPHeaderField: "Location")?.contains(token) ?? true)
+        XCTAssertFalse(httpAuth.value(forHTTPHeaderField: "Location")?.contains(displayToken) ?? true)
 
-        let cookieHeader = "sk_display_auth=\(token)"
+        let cookieHeader = "sk_display_auth=\(displayToken)"
 
         // 4. Cookie authenticates GET /display (200, security headers, zero external http:// or https:// URLs)
         var htmlReq = URLRequest(url: base.appendingPathComponent("display"))
@@ -211,13 +218,34 @@ final class LivingRoomDisplayTests: XCTestCase {
         let postStatus = try XCTUnwrap((postResp as? HTTPURLResponse)?.statusCode)
         XCTAssertTrue(postStatus == 405 || postStatus == 404)
 
-        // 8. Display cookie MUST NEVER authenticate /api/v1/command playback mutation routes
-        var apiCmdReq = URLRequest(url: base.appendingPathComponent("api/v1/command"))
-        apiCmdReq.httpMethod = "POST"
-        apiCmdReq.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        apiCmdReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        apiCmdReq.httpBody = Data(#"{"action":"togglePlayPause"}"#.utf8)
-        let (_, apiCmdResp) = try await session.data(for: apiCmdReq)
-        XCTAssertEqual((apiCmdResp as? HTTPURLResponse)?.statusCode, 401, "Display cookie must never grant playback control on /api/*")
+        // 8. Display credential MUST NEVER authenticate ANY /api/* route (via Cookie OR X-SonoKeep-Remote-Token header!)
+        let displayActivityObserved = artToggle.lock.withLock { artToggle.displayActivityCount }
+        XCTAssertGreaterThanOrEqual(displayActivityObserved, 2, "Authenticated /display and /display/state must activate standalone telemetry")
+
+        for (method, path, body) in [
+            ("GET", "api/v1/status", nil as Data?),
+            ("GET", "api/v1/search?q=Miles", nil as Data?),
+            ("POST", "api/v1/command", Data(#"{"action":"togglePlayPause"}"#.utf8))
+        ] {
+            var cookieReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!)
+            cookieReq.httpMethod = method
+            cookieReq.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+            cookieReq.httpBody = body
+            let (_, cookieResp) = try await session.data(for: cookieReq)
+            XCTAssertEqual((cookieResp as? HTTPURLResponse)?.statusCode, 401, "Display cookie must fail with 401 on /\(path)")
+
+            var headerReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!)
+            headerReq.httpMethod = method
+            headerReq.setValue(displayToken, forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+            headerReq.httpBody = body
+            let (_, headerResp) = try await session.data(for: headerReq)
+            XCTAssertEqual((headerResp as? HTTPURLResponse)?.statusCode, 401, "Display token in bearer header must fail with 401 on /\(path)")
+        }
+
+        // Control token still authenticates /api/v1/status
+        var ctrlStatusReq = URLRequest(url: base.appendingPathComponent("api/v1/status"))
+        ctrlStatusReq.setValue(controlToken, forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        let (_, ctrlStatusResp) = try await session.data(for: ctrlStatusReq)
+        XCTAssertEqual((ctrlStatusResp as? HTTPURLResponse)?.statusCode, 200)
     }
 }

@@ -49,8 +49,8 @@ public struct BroadcastLoudnessDetector: Sendable {
     private static let absoluteGateLUFS = -70.0
     private static let absoluteGateLinear = pow(10.0, (-70.0 - (-0.691)) / 10.0)
     private static let histogramMinLUFS = -70.0
-    private static let histogramStepLU = 0.1
-    private static let histogramBinCount = 801 // -70.0 ... +10.0 LUFS in 0.1 LU steps
+    private static let histogramStepLU = 0.01
+    private static let histogramBinCount = 8001 // -70.00 ... +10.00 LUFS in 0.01 LU steps (strict boundary precision)
     private static let shortTermWindowBlocks = 30 // 30 x 100 ms = 3.0 s
     private static let momentaryWindowBlocks = 4   // 4 x 100 ms = 400 ms
 
@@ -200,16 +200,19 @@ public struct BroadcastLoudnessDetector: Sendable {
             let absMeanEnergy = totalEnergySum / Double(totalCount)
             let absMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(absMeanEnergy)
             let relativeThreshold = absMeanLUFS - 10.0
-            let startBin = Self.binIndex(forLUFS: relativeThreshold)
+            let boundaryBin = Self.binIndex(forLUFS: relativeThreshold)
 
             var gatedCount = 0
             var gatedEnergySum = 0.0
-            for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {
+            for b in boundaryBin..<BroadcastLoudnessDetector.histogramBinCount {
                 let c = counts[b]
-                if c > 0 {
-                    gatedCount += c
-                    gatedEnergySum += energySums[b]
+                guard c > 0 else { continue }
+                if b == boundaryBin {
+                    let binMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(energySums[b] / Double(c))
+                    guard binMeanLUFS >= relativeThreshold else { continue }
                 }
+                gatedCount += c
+                gatedEnergySum += energySums[b]
             }
             guard gatedCount > 0, gatedEnergySum > 0.0 else {
                 return BroadcastLoudnessDetector.silenceFloorLUFS
@@ -223,7 +226,15 @@ public struct BroadcastLoudnessDetector: Sendable {
             let absMeanEnergy = totalEnergySum / Double(totalCount)
             let absMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(absMeanEnergy)
             let relativeThreshold = absMeanLUFS - 20.0
-            let startBin = Self.binIndex(forLUFS: relativeThreshold)
+            let boundaryBin = Self.binIndex(forLUFS: relativeThreshold)
+
+            let includeBoundary: Bool = {
+                let c = counts[boundaryBin]
+                guard c > 0 else { return false }
+                let binMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(energySums[boundaryBin] / Double(c))
+                return binMeanLUFS >= relativeThreshold
+            }()
+            let startBin = includeBoundary ? boundaryBin : min(BroadcastLoudnessDetector.histogramBinCount, boundaryBin + 1)
 
             var gatedCount = 0
             for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {

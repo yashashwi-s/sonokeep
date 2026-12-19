@@ -13,9 +13,14 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     @Published public private(set) var isRunning: Bool = false
     @Published public private(set) var activePort: UInt16 = 0
     @Published public private(set) var activeToken: String = ""
+    /// Independent read-only token strictly scoped to `/display*` routes (never accepted on `/api/*`).
+    @Published public private(set) var activeDisplayToken: String = ""
     @Published public private(set) var lastStatusMessage: String?
 
     private var server: MacRemoteControlServer?
+    private var displayTelemetryToken: UUID?
+    private weak var displayTelemetryAppState: AppState?
+    private var displayTelemetryIdleTask: Task<Void, Never>?
 
     public init() {
         if let saved = UserDefaults.standard.string(forKey: Self.tokenDefaultsKey), !saved.isEmpty {
@@ -24,15 +29,24 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             self.activeToken = Self.generateToken()
             UserDefaults.standard.set(self.activeToken, forKey: Self.tokenDefaultsKey)
         }
+        if let savedDisplay = UserDefaults.standard.string(forKey: Self.displayTokenDefaultsKey),
+           !savedDisplay.isEmpty,
+           savedDisplay != self.activeToken {
+            self.activeDisplayToken = savedDisplay
+        } else {
+            self.activeDisplayToken = Self.generateDistinctToken(excluding: self.activeToken)
+            UserDefaults.standard.set(self.activeDisplayToken, forKey: Self.displayTokenDefaultsKey)
+        }
     }
 
     private static let tokenDefaultsKey = "audio.sonokeep.remoteControlToken.v1"
+    private static let displayTokenDefaultsKey = "audio.sonokeep.livingRoomDisplayToken.v1"
 
-    /// Authenticated launch URL (including token) for opening or scanning into the Living-Room Web Display.
+    /// Authenticated launch URL (including read-only display token) for opening or scanning into the Living-Room Web Display.
     public var livingRoomDisplayURL: String? {
-        guard isRunning, activePort > 0, !activeToken.isEmpty else { return nil }
+        guard isRunning, activePort > 0, !activeDisplayToken.isEmpty else { return nil }
         let host = Self.localIPv4Address() ?? "127.0.0.1"
-        let encodedToken = activeToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activeToken
+        let encodedToken = activeDisplayToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activeDisplayToken
         return "http://\(host):\(activePort)/display?token=\(encodedToken)"
     }
 
@@ -50,10 +64,49 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return "\(String(raw[0..<4]))-\(String(raw[4..<8]))-\(String(raw[8..<12]))"
     }
 
+    public static func generateDistinctToken(excluding excluded: String) -> String {
+        var candidate = generateToken()
+        while candidate == excluded {
+            candidate = generateToken()
+        }
+        return candidate
+    }
+
     public func regenerateToken() {
         let fresh = Self.generateToken()
+        let freshDisplay = Self.generateDistinctToken(excluding: fresh)
         activeToken = fresh
+        activeDisplayToken = freshDisplay
         UserDefaults.standard.set(fresh, forKey: Self.tokenDefaultsKey)
+        UserDefaults.standard.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+    }
+
+    /// Registers a lightweight telemetry observer while authenticated Living-Room Display clients are polling,
+    /// and automatically tears it down after inactivity so local meters stay zero-cost when idle.
+    internal func noteDisplayActivity(for appState: AppState, idleTimeoutNanoseconds: UInt64 = 15_000_000_000) {
+        if displayTelemetryAppState !== appState {
+            releaseDisplayTelemetrySubscription()
+        }
+        if displayTelemetryToken == nil {
+            displayTelemetryToken = appState.playbackEngine.telemetryTap.distributor.addObserver { _ in }
+            displayTelemetryAppState = appState
+        }
+        displayTelemetryIdleTask?.cancel()
+        displayTelemetryIdleTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: idleTimeoutNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.releaseDisplayTelemetrySubscription()
+        }
+    }
+
+    internal func releaseDisplayTelemetrySubscription() {
+        displayTelemetryIdleTask?.cancel()
+        displayTelemetryIdleTask = nil
+        if let token = displayTelemetryToken, let appState = displayTelemetryAppState {
+            appState.playbackEngine.telemetryTap.distributor.removeObserver(token)
+        }
+        displayTelemetryToken = nil
+        displayTelemetryAppState = nil
     }
 
     private final class WeakAppStateBox: @unchecked Sendable {
@@ -65,6 +118,11 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         stop()
         let token = activeToken.isEmpty ? Self.generateToken() : activeToken
         activeToken = token
+        let displayToken = (activeDisplayToken.isEmpty || activeDisplayToken == token)
+            ? Self.generateDistinctToken(excluding: token)
+            : activeDisplayToken
+        activeDisplayToken = displayToken
+        UserDefaults.standard.set(displayToken, forKey: Self.displayTokenDefaultsKey)
         let appStateBox = WeakAppStateBox(appState)
 
         let handlers = MacRemoteControlHandlers(
@@ -161,11 +219,17 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                     return (data: embedded.data, mimeType: mime, etag: target.hash)
                 }
                 return nil
+            },
+            onDisplayActivity: { [weak self] in
+                await MainActor.run {
+                    guard let self, let appState = appStateBox.value else { return }
+                    self.noteDisplayActivity(for: appState)
+                }
             }
         )
 
         let srv = MacRemoteControlServer(handlers: handlers)
-        let bound = try await srv.start(configuration: .init(port: port, sharedToken: token))
+        let bound = try await srv.start(configuration: .init(port: port, sharedToken: token, displayToken: displayToken))
         self.server = srv
         self.isRunning = true
         self.activePort = bound
@@ -174,6 +238,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     }
 
     public func stop() {
+        releaseDisplayTelemetrySubscription()
         server?.stop()
         server = nil
         isRunning = false

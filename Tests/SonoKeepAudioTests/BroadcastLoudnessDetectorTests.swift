@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepCore
 @testable import SonoKeepAudio
 
 final class BroadcastLoudnessDetectorTests: XCTestCase {
@@ -161,5 +162,61 @@ final class BroadcastLoudnessDetectorTests: XCTestCase {
         let dopFrame = tap.pollFrame(isPlaying: true)
         XCTAssertFalse(dopFrame.isAvailable)
         XCTAssertEqual(dopFrame.integratedLUFS, -70.0)
+    }
+
+    /// Astra M5 regression: 30s at -10 LUFS + 30s at -22.795 LUFS puts gammaR ≈ -22.788 LUFS,
+    /// so the -22.795 LUFS passage is strictly below the -10 LU relative gate and must be excluded!
+    func testStrictRelativeGateBoundaryExcludesJustBelowThresholdBlocks() {
+        let rate = 48_000.0
+        var detector = BroadcastLoudnessDetector(sampleRate: rate)
+
+        // Calibrate 997 Hz sine rmsDBFS so stereo K-weighted loudness equals target LUFS (at 997 Hz stereo = rmsDBFS + 3.01)
+        let loudTone = stereoSine(frequencyHz: 997.0, rmsDBFS: -13.01, sampleRate: rate, seconds: 10.0)
+        let quietTone = stereoSine(frequencyHz: 997.0, rmsDBFS: -25.81, sampleRate: rate, seconds: 10.0)
+        _ = detector.process(left: loudTone, right: loudTone, sampleRate: rate)
+        let snap = detector.process(left: quietTone, right: quietTone, sampleRate: rate)
+
+        // Strict gating excludes the -22.8 LUFS half -> Integrated stays near -10.0 LUFS (NOT ~-12.8 LUFS!)
+        XCTAssertEqual(snap.integratedLUFS, -10.0, accuracy: 0.35)
+    }
+
+    /// Astra H2 regression: CrossfeedFrequencyCurve must match measured CrossfeedDSP sine-wave output within 0.15 dB.
+    func testCrossfeedFrequencyCurveMatchesMeasuredCrossfeedDSPOutput() {
+        let rate = 48_000.0
+        let preset = CrossfeedPreset.default // 700 Hz, 4.5 dB
+        let testFreqs: [Double] = [60.0, 700.0, 5_000.0]
+        let curve = CrossfeedFrequencyCurve.compute(preset: preset, pointCount: 256, sampleRate: rate)
+
+        for freq in testFreqs {
+            let dsp = CrossfeedDSP(preset: preset, sampleRate: rate)
+            // Warm up filter settling
+            let totalFrames = Int(rate * 0.35)
+            var left = [Float](repeating: 0, count: totalFrames)
+            var right = [Float](repeating: 0, count: totalFrames)
+            for i in 0..<totalFrames {
+                left[i] = Float(0.5 * sin(2.0 * Double.pi * freq * Double(i) / rate))
+                right[i] = 0.0
+            }
+            left.withUnsafeMutableBufferPointer { lBuf in
+                right.withUnsafeMutableBufferPointer { rBuf in
+                    dsp.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: totalFrames)
+                }
+            }
+            // Measure steady-state tail RMS (last 0.15s)
+            let start = Int(rate * 0.20)
+            let count = totalFrames - start
+            var sumL = 0.0, sumR = 0.0
+            for i in start..<totalFrames {
+                sumL += Double(left[i]) * Double(left[i])
+                sumR += Double(right[i]) * Double(right[i])
+            }
+            let inputRMS = 0.5 / sqrt(2.0)
+            let measuredDirectDB = 20.0 * log10(sqrt(sumL / Double(count)) / inputRMS)
+            let measuredCrossDB = 20.0 * log10(sqrt(sumR / Double(count)) / inputRMS)
+
+            let predicted = curve.min(by: { abs($0.frequencyHz - freq) < abs($1.frequencyHz - freq) })!
+            XCTAssertEqual(predicted.ipsilateralDB, measuredDirectDB, accuracy: 0.15, "Direct curve mismatch at \(freq) Hz")
+            XCTAssertEqual(predicted.contralateralDB, measuredCrossDB, accuracy: 0.20, "Crossfeed curve mismatch at \(freq) Hz")
+        }
     }
 }

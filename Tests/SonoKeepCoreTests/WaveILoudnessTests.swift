@@ -134,12 +134,15 @@ final class WaveILoudnessTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(curve[i].ipsilateralDB, curve[i - 1].ipsilateralDB - 1e-9)
         }
 
-        // Deep bass (~20 Hz) ILD is small (~0..4 dB); treble (~10 kHz) widens strongly
+        // Exact CrossfeedDSP DC limits for 700 Hz / 4.5 dB @ 48 kHz: Direct ≈ -4.06 dB, Crossfeed ≈ -8.56 dB, ILD ≈ 4.50 dB
         let bass = curve[0]
-        XCTAssertGreaterThanOrEqual(bass.ildDB, 0.0)
-        XCTAssertLessThanOrEqual(bass.ildDB, 4.0)
+        XCTAssertEqual(bass.ipsilateralDB, -4.06, accuracy: 0.06)
+        XCTAssertEqual(bass.contralateralDB, -8.56, accuracy: 0.06)
+        XCTAssertEqual(bass.ildDB, 4.50, accuracy: 0.08)
 
+        // Exact digital 1-pole CrossfeedDSP response at 10 kHz @ 48 kHz is ~-0.16 dB (approaching 0 dB asymptotically)
         let treblePoint = curve.min(by: { abs($0.frequencyHz - 10_000) < abs($1.frequencyHz - 10_000) })!
+        XCTAssertEqual(treblePoint.ipsilateralDB, -0.16, accuracy: 0.05)
         XCTAssertGreaterThan(treblePoint.ildDB, 20.0)
         XCTAssertEqual(treblePoint.ildDB, treblePoint.ipsilateralDB - treblePoint.contralateralDB, accuracy: 1e-9)
 

@@ -36,11 +36,18 @@ public struct AnalyticalMetersView: View {
     @State private var liveFrame = AudioTelemetryFrame.silent
     @State private var mode: AnalyticalMeterPanelMode
     @State private var spectrogramHistory = SpectrogramHistoryBuffer()
-    @State private var spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome
     @State private var loudnessHistory = LoudnessHistoryBuffer()
     @State private var loudnessTarget: LoudnessTargetReference = .replayGain18
     @Environment(\.displayScale) private var scale
     private var face: StudioMeterFace { state.studioAppearance.meterFace }
+    private var spectrogramPaletteBinding: Binding<LiveSpectrogramPalette> {
+        Binding(
+            get: { state.studioAppearance.spectrogramPalette },
+            set: { next in
+                state.editLook(previewLabel: next.displayName) { $0.spectrogramPalette = next }
+            }
+        )
+    }
 
     public init(
         visible: Bool = true,
@@ -67,17 +74,18 @@ public struct AnalyticalMetersView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             StudioSegmentedControl(
-                options: AnalyticalMeterPanelMode.allCases.map { ($0, $0.displayName) },
+                options: AnalyticalMeterPanelMode.allCases.map { ($0, NSLocalizedString($0.displayName, comment: "Analytical meter panel mode")) },
                 selection: $mode
             )
             .accessibilityLabel("Analytical instrument mode")
 
             HStack(spacing: 8) {
                 if mode == .spectrogram {
-                    Picker("Spectrogram Palette", selection: $spectrogramPalette) {
+                    Picker("Spectrogram Palette", selection: spectrogramPaletteBinding) {
                         ForEach(LiveSpectrogramPalette.allCases) { item in
                             let locked = item.isStudioPass && !state.hasStudioPassEntitlement
-                            Text(verbatim: locked ? "\(item.displayName) · Studio Pass" : item.displayName)
+                            let localized = NSLocalizedString(item.displayName, comment: "Waterfall palette")
+                            Text(verbatim: locked ? "\(localized) · Studio Pass" : localized)
                                 .tag(item)
                         }
                     }
@@ -159,8 +167,8 @@ public struct AnalyticalMetersView: View {
                 case .spectrogram:
                     WaterfallSpectrogramPanel(
                         history: spectrogramHistory,
-                        palette: spectrogramPalette,
-                        hasStudioPass: state.hasStudioPassEntitlement,
+                        palette: state.studioAppearance.spectrogramPalette,
+                        hasStudioPass: state.hasStudioPassEntitlement || state.studioLocked,
                         compact: compact
                     )
 

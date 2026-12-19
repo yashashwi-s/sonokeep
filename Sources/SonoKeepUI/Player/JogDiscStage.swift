@@ -287,8 +287,12 @@ private struct JogDiscChassis: View {
                     .onChanged { value in
                         let dx = Double(value.location.x - platterCenterInView.x)
                         let dy = Double(value.location.y - platterCenterInView.y)
-                        // Ignore micro-jitter right at the spindle center
-                        guard hypot(dx, dy) > Double(14 * scale) else { return }
+                        // Ignore micro-jitter right at the spindle center and clear the previous angle
+                        // so crossing through the spindle re-anchors smoothly without a ~180° seek jump.
+                        guard hypot(dx, dy) > Double(14 * scale) else {
+                            lastDragAngle = nil
+                            return
+                        }
                         let angle = atan2(dy, dx)
                         if let previous = lastDragAngle {
                             var delta = angle - previous
@@ -358,21 +362,21 @@ private struct JogDiscChassis: View {
             lineWidth: pixel
         )
 
-        // Subtle engraved model serial mark along bottom-left & right chamfer
-        let markColor = isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.38)
+        // Legible engraved model serial mark along bottom-left & right chamfer (>= 4.5:1 contrast)
+        let markColor = isDark ? Color.white.opacity(0.64) : Color.black.opacity(0.66)
         context.draw(
             Text("SK-07 · MACHINED DISC")
-                .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
-                .tracking(1.0)
+                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                .tracking(0.9)
                 .foregroundColor(markColor),
             at: CGPoint(x: 44, y: 398),
             anchor: .leading
         )
         context.draw(
             Text(isScrubbing ? "SCRUB ACTIVE" : "DRAG PLATTER TO SCRUB")
-                .font(.system(size: 7.5, weight: .medium, design: .monospaced))
-                .tracking(0.6)
-                .foregroundColor(isScrubbing ? Color(red: 0.91, green: 0.33, blue: 0.16) : markColor),
+                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                .tracking(0.5)
+                .foregroundColor(isScrubbing ? Color(red: 0.96, green: 0.42, blue: 0.24) : markColor),
             at: CGPoint(x: 376, y: 398),
             anchor: .trailing
         )

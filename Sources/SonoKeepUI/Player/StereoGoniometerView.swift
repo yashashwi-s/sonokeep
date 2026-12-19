@@ -578,13 +578,13 @@ public struct WaterfallSpectrogramPanel: View {
         palette.resolved(hasStudioPass: hasStudioPass)
     }
 
-    /// Logarithmic frequency axis ticks mapped onto `[0, 1]` from 20 Hz to 20 kHz.
+    /// Logarithmic frequency axis ticks matching `AudioTelemetryTap`'s exact 48-band range (`28 Hz ... 20 kHz`).
     private static let frequencyMarkers: [(label: String, fraction: Double)] = [
         ("20 kHz", 1.0),
-        ("5 kHz", log(5_000.0 / 20.0) / log(20_000.0 / 20.0)),
-        ("1 kHz", log(1_000.0 / 20.0) / log(20_000.0 / 20.0)),
-        ("100 Hz", log(100.0 / 20.0) / log(20_000.0 / 20.0)),
-        ("20 Hz", 0.0)
+        ("5 kHz", log(5_000.0 / 28.0) / log(20_000.0 / 28.0)),
+        ("1 kHz", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
+        ("100 Hz", log(100.0 / 28.0) / log(20_000.0 / 28.0)),
+        ("28 Hz", 0.0)
     ]
 
     private static func buildLookupTable(for palette: LiveSpectrogramPalette) -> [Color] {

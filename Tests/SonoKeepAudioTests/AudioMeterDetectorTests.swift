@@ -219,6 +219,12 @@ final class AudioMeterDetectorTests: XCTestCase {
         XCTAssertEqual(scaled.process(left: l, right: l.map { $0 * 0.25 }).phaseCorrelation, 1, accuracy: 1e-5)
         var oneSided = AudioMeterDetector(sampleRate: 48_000)
         XCTAssertEqual(oneSided.process(left: l, right: [Float](repeating: 0, count: l.count)).phaseCorrelation, 0)
+
+        // Astra M2 regression: DC-offset anti-phase signals must still read -1.0 (true mean-centered Pearson correlation).
+        var dcInverted = AudioMeterDetector(sampleRate: 48_000)
+        let dcL = tone(rate: 48_000, seconds: 1.5).map { $0 * 0.2 + 0.5 }
+        let dcR = tone(rate: 48_000, seconds: 1.5).map { -$0 * 0.2 + 0.5 }
+        XCTAssertEqual(dcInverted.process(left: dcL, right: dcR).phaseCorrelation, -1.0, accuracy: 0.02)
     }
 
     func testPhaseCorrelationIsSmoothedBlockIndependentAndSettlesAfterSignal() {

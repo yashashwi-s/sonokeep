@@ -1894,6 +1894,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     public var meterFace: StudioMeterFace
     public var linerTreatment: StudioLinerTreatment
     public var lyricsTreatment: StudioLyricsTreatment
+    public var spectrogramPalette: LiveSpectrogramPalette
 
     public static let `default` = StudioAppearancePreferences()
 
@@ -1917,7 +1918,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         stageStyle: StudioStageStyle = .standard,
         meterFace: StudioMeterFace = .standard,
         linerTreatment: StudioLinerTreatment = .standard,
-        lyricsTreatment: StudioLyricsTreatment = .standard
+        lyricsTreatment: StudioLyricsTreatment = .standard,
+        spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1939,13 +1941,15 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.meterFace = meterFace
         self.linerTreatment = linerTreatment
         self.lyricsTreatment = lyricsTreatment
+        self.spectrogramPalette = spectrogramPalette
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, skin, scheme, accentSource, accentScope, artworkMatching,
              typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
              ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
-             customFonts, themeOverrides, stageStyle, meterFace, linerTreatment, lyricsTreatment
+             customFonts, themeOverrides, stageStyle, meterFace, linerTreatment, lyricsTreatment,
+             spectrogramPalette
     }
 
     public init(from decoder: Decoder) throws {
@@ -1970,7 +1974,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
             stageStyle: try c.decodeIfPresent(StudioStageStyle.self, forKey: .stageStyle) ?? .standard,
             meterFace: try c.decodeIfPresent(StudioMeterFace.self, forKey: .meterFace) ?? .standard,
             linerTreatment: try c.decodeIfPresent(StudioLinerTreatment.self, forKey: .linerTreatment) ?? .standard,
-            lyricsTreatment: try c.decodeIfPresent(StudioLyricsTreatment.self, forKey: .lyricsTreatment) ?? .standard
+            lyricsTreatment: try c.decodeIfPresent(StudioLyricsTreatment.self, forKey: .lyricsTreatment) ?? .standard,
+            spectrogramPalette: try c.decodeIfPresent(LiveSpectrogramPalette.self, forKey: .spectrogramPalette) ?? .analyticalMonochrome
         )
     }
 
@@ -1992,7 +1997,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if chromeStyleOverride == .softCard { used.append(.softCardChrome) }
         if ratingGlyph.isStudioPass { used.append(.customRatingGlyph) }
         if stageStyle.isStudioPass { used.append(.stageStyle) }
-        if meterFace.isStudioPass { used.append(.meterFace) }
+        if meterFace.isStudioPass || spectrogramPalette.isStudioPass { used.append(.meterFace) }
         if linerTreatment.isStudioPass { used.append(.linerTreatment) }
         if lyricsTreatment.isStudioPass { used.append(.lyricsTreatment) }
         return used
@@ -2016,6 +2021,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         copy.meterFace = .standard
         copy.linerTreatment = .standard
         copy.lyricsTreatment = .standard
+        copy.spectrogramPalette = .analyticalMonochrome
         return copy
     }
 

@@ -257,7 +257,7 @@ public struct BroadcastLoudnessPanel: View {
 
                 Picker("Loudness Target", selection: $target) {
                     ForEach(LoudnessTargetReference.allCases) { ref in
-                        Text(ref.displayName).tag(ref)
+                        Text(LocalizedStringKey(ref.displayName)).tag(ref)
                     }
                 }
                 .labelsHidden()

@@ -3,6 +3,34 @@ import UIKit
 import SonoKeepAudio
 import SonoKeepCore
 
+// MARK: - Multi-Window Safe Idle Timer Coordinator
+
+/// Reference-counted coordinator for `UIApplication.shared.isIdleTimerDisabled` across multiple
+/// iPadOS scenes/windows so closing kiosks in any order always restores the pre-kiosk idle timer state.
+@MainActor
+private final class LivingRoomIdleTimerCoordinator {
+    static let shared = LivingRoomIdleTimerCoordinator()
+
+    private var activeTokens: Set<UUID> = []
+    private var savedOriginalIdleTimerDisabled: Bool?
+
+    func acquire(token: UUID) {
+        if activeTokens.isEmpty {
+            savedOriginalIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+        }
+        activeTokens.insert(token)
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    func release(token: UUID) {
+        guard activeTokens.remove(token) != nil else { return }
+        if activeTokens.isEmpty, let original = savedOriginalIdleTimerDisabled {
+            UIApplication.shared.isIdleTimerDisabled = original
+            savedOriginalIdleTimerDisabled = nil
+        }
+    }
+}
+
 // MARK: - Living-Room StandBy Kiosk Display (100% Free, iOS 17+ / iPadOS 17+)
 
 /// Full-screen, zero-chrome Living-Room StandBy Display for an iPad propped beside a stereo/DAC
@@ -28,7 +56,7 @@ public struct MobileLivingRoomDisplayView: View {
 
     @State private var controlsVisible = false
     @State private var autoHideTask: Task<Void, Never>?
-    @State private var previousIdleTimerDisabled: Bool?
+    @State private var idleTimerToken = UUID()
 
     public init(controller: MobilePlaybackController) {
         self.controller = controller
@@ -139,9 +167,6 @@ public struct MobileLivingRoomDisplayView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            if previousIdleTimerDisabled == nil {
-                previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
-            }
             applyIdleTimerPolicy()
             if isVoiceOverActive {
                 autoHideTask?.cancel()
@@ -841,9 +866,9 @@ public struct MobileLivingRoomDisplayView: View {
 
     private func overlayButton(
         symbol: String,
-        label: String?,
-        accessibilityLabel: String,
-        accessibilityValue: String? = nil,
+        label: LocalizedStringKey?,
+        accessibilityLabel: LocalizedStringKey,
+        accessibilityValue: LocalizedStringKey? = nil,
         isActive: Bool,
         palette: LivingRoomPalette,
         hairline: CGFloat,
@@ -879,7 +904,7 @@ public struct MobileLivingRoomDisplayView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(accessibilityValue ?? "")
+        .accessibilityValue(accessibilityValue ?? LocalizedStringKey(""))
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
@@ -938,17 +963,14 @@ public struct MobileLivingRoomDisplayView: View {
 
     private func applyIdleTimerPolicy() {
         if keepAwake {
-            UIApplication.shared.isIdleTimerDisabled = true
-        } else if let previousIdleTimerDisabled {
-            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+            LivingRoomIdleTimerCoordinator.shared.acquire(token: idleTimerToken)
+        } else {
+            LivingRoomIdleTimerCoordinator.shared.release(token: idleTimerToken)
         }
     }
 
     private func restoreIdleTimer() {
-        if let previousIdleTimerDisabled {
-            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
-            self.previousIdleTimerDisabled = nil
-        }
+        LivingRoomIdleTimerCoordinator.shared.release(token: idleTimerToken)
     }
 }
 

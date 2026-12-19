@@ -1039,9 +1039,15 @@ extension AppState {
             openedNewDB = newDB
 
             // Strictly read ALL destination tables & stats (never swallow SQLite corruption!)
+            // Defer Keychain credential migration until AFTER all destination validation, write probes & teardown succeed!
             var rawDestPrefs = try await newDB.fetchPreferences()
-            let destCredentialMigration = migrateLegacyCredentials(on: &rawDestPrefs)
-            let destLegacyCredentials = destCredentialMigration.failedLegacy
+            var readOnlyDestLegacy: [String: String] = [:]
+            for (key, keyPath) in Self.credentialFieldSpecs {
+                let val = rawDestPrefs[keyPath: keyPath]
+                if !val.isEmpty {
+                    readOnlyDestLegacy[key] = val
+                }
+            }
             let destStats = try await newDB.fetchLibraryStats()
             let destSources = try await newDB.fetchSources()
             let destFolders = try await newDB.fetchPlaylistFolders()
@@ -1061,6 +1067,7 @@ extension AppState {
                 : try await newDB.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
 
             // Merge app-wide settings onto destination library's isolated session & Auto-DJ state and verify DB writeability
+            // (preserving any raw destination legacy secrets untouched on disk until commit-ready Keychain migration!)
             var destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
             for (_, keyPath) in Self.credentialFieldSpecs {
                 if destPrefs[keyPath: keyPath].isEmpty, !rawDestPrefs[keyPath: keyPath].isEmpty {
@@ -1068,7 +1075,7 @@ extension AppState {
                 }
             }
             try await newDB.savePreferences(
-                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy)
             )
 
             let newSnapshotsDir = targetDir.appendingPathComponent("TagSnapshots", isDirectory: true)
@@ -1089,6 +1096,21 @@ extension AppState {
             let postTeardownActiveOps = precheckLibrarySwitch(to: entry).activeOperations
             guard postTeardownActiveOps.isEmpty else {
                 throw SonoKeepError.databaseError("Active operations started before switch commit: \(postTeardownActiveOps.joined(separator: ", ")).")
+            }
+
+            // All fallible destination validation, write probe, and teardown checks have succeeded —
+            // now safely migrate any destination legacy SQLite credentials into Keychain and scrub migrated ones!
+            let destCredentialMigration = migrateLegacyCredentials(on: &rawDestPrefs)
+            let destLegacyCredentials = destCredentialMigration.failedLegacy
+            for (_, keyPath) in Self.credentialFieldSpecs {
+                if destPrefs[keyPath: keyPath].isEmpty, !rawDestPrefs[keyPath: keyPath].isEmpty {
+                    destPrefs[keyPath: keyPath] = rawDestPrefs[keyPath: keyPath]
+                }
+            }
+            if destCredentialMigration.hasScrubbablePlaintext {
+                try? await newDB.savePreferences(
+                    makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+                )
             }
 
             // H7 PHASE B: All fallible destination I/O succeeded! Stop playback, cancel tasks, close `previousDB`,

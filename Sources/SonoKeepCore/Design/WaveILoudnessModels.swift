@@ -206,26 +206,36 @@ public struct CrossfeedFrequencyPoint: Sendable, Hashable {
     }
 }
 
-/// Analytical Bode magnitude & ILD response for headphone crossfeed acoustic head-shadowing (100% free).
+/// Exact digital Bode magnitude & ILD response matching `CrossfeedDSP`'s real-time filter topology (100% free).
+///
+/// Mirrors `CrossfeedDSP` exactly:
+/// - 1st-order digital low-pass: `p = exp(-2π·fc/fs)`, `LP(z) = (1 - p) / (1 - p·z⁻¹)`
+/// - Crossfeed gain & normalization: `gCross = 10^(-feedDb/20)`, `norm = 1 / (1 + gCross)`
+/// - Direct path: `H_dir(z) = norm · (1 + gCross · (1 - LP(z)))`
+/// - Contralateral path: `H_cross(z) = norm · gCross · LP(z) · z^(-D)` (`|z^(-D)| = 1`)
 public enum CrossfeedFrequencyCurve: Sendable {
     public static let minFrequencyHz: Double = 20.0
     public static let maxFrequencyHz: Double = 20_000.0
-    private static let ipsilateralShelfDB: Double = 1.5
+    public static let defaultSampleRate: Double = 48_000.0
     private static let disabledContralateralDB: Double = -120.0
 
-    /// Computes log-spaced magnitude responses (`20 Hz ... 20 kHz`) for ipsilateral and contralateral paths.
+    /// Computes exact log-spaced digital magnitude responses (`20 Hz ... 20 kHz`) matching `CrossfeedDSP`.
     public static func compute(
         cutoffHz: Double,
         feedLevelDb: Double,
-        pointCount: Int = 64
+        pointCount: Int = 64,
+        sampleRate: Double = defaultSampleRate
     ) -> [CrossfeedFrequencyPoint] {
         let count = max(2, pointCount)
         let logMin = log10(minFrequencyHz)
         let logMax = log10(maxFrequencyHz)
+        let fs = (sampleRate.isFinite && sampleRate >= 8_000.0) ? sampleRate : defaultSampleRate
         let enabled = cutoffHz.isFinite && cutoffHz > 0.0 && feedLevelDb.isFinite
 
-        let feedGain = enabled ? pow(10.0, -abs(feedLevelDb) / 20.0) : 0.0
-        let shelfLinear = pow(10.0, ipsilateralShelfDB / 20.0)
+        let p = enabled ? exp(-2.0 * Double.pi * cutoffHz / fs) : 0.0
+        let oneMinusP = 1.0 - p
+        let gCross = enabled ? pow(10.0, -abs(feedLevelDb) / 20.0) : 0.0
+        let norm = enabled ? 1.0 / (1.0 + gCross) : 1.0
 
         var points: [CrossfeedFrequencyPoint] = []
         points.reserveCapacity(count)
@@ -244,17 +254,26 @@ public enum CrossfeedFrequencyCurve: Sendable {
                 continue
             }
 
-            let ratio = freq / cutoffHz
-            let ratioSq = ratio * ratio
-            let denom = sqrt(1.0 + ratioSq)
+            // Evaluate LP(e^{jω}) = (1 - p) / (1 - p·cos(ω) + j·p·sin(ω))
+            let omega = 2.0 * Double.pi * freq / fs
+            let cosW = cos(omega)
+            let sinW = sin(omega)
+            let denomRe = 1.0 - p * cosW
+            let denomIm = p * sinW
+            let denomMagSq = max(1e-24, denomRe * denomRe + denomIm * denomIm)
 
-            // Contralateral first-order acoustic head-shadow low-pass
-            let hCross = max(1e-6, feedGain / denom)
+            let lpRe = oneMinusP * denomRe / denomMagSq
+            let lpIm = -oneMinusP * denomIm / denomMagSq
+
+            // Direct ipsilateral path: H_dir = norm * (1 + gCross * (1 - LP))
+            let dirRe = norm * (1.0 + gCross * (1.0 - lpRe))
+            let dirIm = norm * (-gCross * lpIm)
+            let hDir = max(1e-6, hypot(dirRe, dirIm))
+            let ipsiDB = 20.0 * log10(hDir)
+
+            // Contralateral crossfeed path: |H_cross| = norm * gCross * |LP|
+            let hCross = max(1e-6, norm * gCross * hypot(lpRe, lpIm))
             let contraDB = 20.0 * log10(hCross)
-
-            // Ipsilateral +1.5 dB high-shelf head-shadow compensation, normalized so HF peak == 0 dB
-            let hIpsi = sqrt(1.0 + (shelfLinear * ratio) * (shelfLinear * ratio)) / (shelfLinear * denom)
-            let ipsiDB = 20.0 * log10(max(1e-6, hIpsi))
 
             points.append(CrossfeedFrequencyPoint(
                 frequencyHz: freq,
@@ -267,11 +286,15 @@ public enum CrossfeedFrequencyCurve: Sendable {
         return points
     }
 
-    /// Convenience overload computing the Bode response directly from a `CrossfeedPreset`.
+    /// Convenience overload computing the exact digital Bode response directly from a `CrossfeedPreset`.
     public static func compute(
         preset: CrossfeedPreset,
-        pointCount: Int = 64
+        pointCount: Int = 64,
+        sampleRate: Double = defaultSampleRate
     ) -> [CrossfeedFrequencyPoint] {
-        compute(cutoffHz: preset.cutoffHz, feedLevelDb: preset.feedLevelDb, pointCount: pointCount)
+        guard preset != .off else {
+            return compute(cutoffHz: 0, feedLevelDb: 0, pointCount: pointCount, sampleRate: sampleRate)
+        }
+        return compute(cutoffHz: preset.cutoffHz, feedLevelDb: preset.feedLevelDb, pointCount: pointCount, sampleRate: sampleRate)
     }
 }

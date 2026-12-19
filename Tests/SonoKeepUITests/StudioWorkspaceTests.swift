@@ -1538,6 +1538,52 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertTrue(diskPersisted.lastFMAPIKey.isEmpty, "In-memory to disk switch must scrub lastFMAPIKey before writing SQLite")
         XCTAssertTrue(diskPersisted.lastFMSessionKey.isEmpty)
         XCTAssertTrue(diskPersisted.listenBrainzToken.isEmpty)
+
+        // 4. Astra Minor 1 regression: Failed switch to a destination DB containing legacy credentials MUST NOT write to Keychain
+        let failedSwitchDestDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-failed-switch-dest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: failedSwitchDestDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: failedSwitchDestDir) }
+        let seededFailDB = try LibraryDatabase(url: failedSwitchDestDir.appendingPathComponent("library.sqlite"))
+        var seededFailPrefs = AppPreferences()
+        seededFailPrefs.lastFMAPIKey = "dest-only-legacy-secret"
+        try await seededFailDB.savePreferences(seededFailPrefs)
+        await seededFailDB.close()
+
+        var failedSwitchKC: [String: String] = [:]
+        memState.credentialStore = .init(
+            load: { failedSwitchKC[$0] },
+            save: { failedSwitchKC[$0] = $1 },
+            delete: { failedSwitchKC.removeValue(forKey: $0) }
+        )
+        memState.onBeforeSwitchTeardownForTesting = { [weak memState] in
+            memState?.isScanning = true // triggers postTeardownActiveOps guard -> switch rolls back!
+        }
+        let failedOutcome = await memState.switchLibrary(
+            to: LibraryCatalogEntry(name: "Aborted Dest", directoryPath: failedSwitchDestDir.path),
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        memState.onBeforeSwitchTeardownForTesting = nil
+        memState.isScanning = false
+        XCTAssertFalse(failedOutcome.succeeded, "Switch should abort when an active operation starts before commit")
+        XCTAssertTrue(failedSwitchKC.isEmpty, "Failed library switch must NEVER write destination legacy credentials into global Keychain")
+
+        // 5. Astra M4 & H3 regressions: Mac waterfall palette Studio Pass live preview/dormant preservation & standalone LAN telemetry observer
+        memState.hasStudioPassEntitlement = false
+        memState.editLook(previewLabel: LiveSpectrogramPalette.thermalMastering.displayName) {
+            $0.spectrogramPalette = .thermalMastering
+        }
+        XCTAssertTrue(memState.studioLocked, "Selecting Thermal Mastering while unentitled must enter Studio Pass live preview")
+        XCTAssertEqual(memState.studioAppearance.spectrogramPalette, .thermalMastering)
+        memState.revertStudioPreview()
+        XCTAssertEqual(memState.studioAppearance.spectrogramPalette, .analyticalMonochrome)
+
+        let remoteCoord = MacRemoteControlCoordinator()
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)
+        remoteCoord.noteDisplayActivity(for: memState, idleTimeoutNanoseconds: 60_000_000_000)
+        XCTAssertTrue(memState.playbackEngine.telemetryTap.distributor.isRunning, "Authenticated display activity must start standalone telemetry observer")
+        remoteCoord.releaseDisplayTelemetrySubscription()
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Releasing display subscription must stop telemetry observer when idle")
         await memState.database.close()
     }
 }

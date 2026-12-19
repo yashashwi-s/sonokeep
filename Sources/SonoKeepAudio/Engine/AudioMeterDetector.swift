@@ -78,34 +78,48 @@ public struct AudioMeterDetector: Sendable {
     /// Mean-square level per channel (-70 dBFS RMS) below which correlation and balance read 0.
     static let stereoSilenceEnergy = 1e-7
 
-    /// Exponentially weighted second moments E[L²], E[R²], E[LR], updated per sample.
+    /// Bias-corrected exponentially weighted online mean, variance, and covariance (West's EWMA update),
+    /// eliminating catastrophic `E[x²] - E[x]²` cancellation and startup bias so Pearson correlation stays exact under DC offset.
     private struct StereoField: Sendable {
-        var ll = 0.0
-        var rr = 0.0
-        var lr = 0.0
+        var wSum = 0.0
+        var meanL = 0.0
+        var meanR = 0.0
+        var varL = 0.0
+        var varR = 0.0
+        var covLR = 0.0
 
         @inline(__always)
         mutating func consume(_ l: Float, _ r: Float, _ weight: Double) {
             let x = l.isFinite ? Double(l) : 0
             let y = r.isFinite ? Double(r) : 0
-            ll += weight * (x * x - ll)
-            rr += weight * (y * y - rr)
-            lr += weight * (x * y - lr)
+            wSum = (1.0 - weight) * wSum + weight
+            let alpha = weight / wSum
+            let dL = x - meanL
+            let dR = y - meanR
+            meanL += alpha * dL
+            meanR += alpha * dR
+            let decay = 1.0 - alpha
+            varL = decay * (varL + alpha * dL * dL)
+            varR = decay * (varR + alpha * dR * dR)
+            covLR = decay * (covLR + alpha * dL * dR)
         }
 
-        var isSilent: Bool { ll < stereoSilenceEnergy || rr < stereoSilenceEnergy }
+        var isSilent: Bool { varL < stereoSilenceEnergy || varR < stereoSilenceEnergy }
 
-        /// Pearson correlation of the zero-mean channels, `-1...1`; 0 when either channel is silent.
+        /// Centered Pearson correlation `Cov(L, R) / sqrt(Var(L) · Var(R))`, `-1...1`; 0 when either AC channel is silent.
         var correlation: Float {
             guard !isSilent else { return 0 }
-            let value = lr / (ll * rr).squareRoot()
+            let denom = (varL * varR).squareRoot()
+            guard denom > 0 else { return 0 }
+            let value = covLR / denom
             return value.isFinite ? Float(min(1, max(-1, value))) : 0
         }
 
-        /// `(R_rms - L_rms) / (R_rms + L_rms)`, `-1` hard left, `+1` hard right; 0 when both are silent.
+        /// `(R_rms - L_rms) / (R_rms + L_rms)` on centered AC energy, `-1` hard left, `+1` hard right; 0 when both are silent.
         var balance: Float {
-            guard ll >= stereoSilenceEnergy || rr >= stereoSilenceEnergy else { return 0 }
-            let l = ll.squareRoot(), r = rr.squareRoot()
+            let vL = varL, vR = varR
+            guard vL >= stereoSilenceEnergy || vR >= stereoSilenceEnergy else { return 0 }
+            let l = vL.squareRoot(), r = vR.squareRoot()
             return Float(min(1, max(-1, (r - l) / (r + l))))
         }
     }
@@ -137,16 +151,22 @@ public struct AudioMeterDetector: Sendable {
     /// Decays the stereo field while no PCM arrives (paused or starved), so the scope and correlation settle to rest.
     public mutating func relaxStereoField(by factor: Double = 0.5) {
         let k = factor.isFinite ? min(1, max(0, factor)) : 0
-        stereo.ll *= k
-        stereo.rr *= k
-        stereo.lr *= k
+        let ampK = k.squareRoot()
+        stereo.meanL *= ampK
+        stereo.meanR *= ampK
+        stereo.varL *= k
+        stereo.varR *= k
+        stereo.covLR *= k
         let f = Float(k)
         for i in goniometerPoints.indices {
             goniometerPoints[i].x *= f
             goniometerPoints[i].y *= f
         }
-        if stereo.ll < Self.stereoSilenceEnergy && stereo.rr < Self.stereoSilenceEnergy {
+        if stereo.varL < Self.stereoSilenceEnergy && stereo.varR < Self.stereoSilenceEnergy {
             goniometerPoints.removeAll(keepingCapacity: true)
+            stereo.wSum = 0
+            stereo.meanL = 0
+            stereo.meanR = 0
         }
     }
 
