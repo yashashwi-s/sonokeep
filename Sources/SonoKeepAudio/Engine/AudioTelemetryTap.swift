@@ -1,6 +1,10 @@
 import Accelerate
 import Foundation
 
+/// Spectra, legacy levels and calibrated instruments travel together on the same clock.
+public typealias AudioTelemetrySnapshot = AudioTelemetryFrame
+public typealias AudioMeterSnapshot = AudioTelemetryFrame
+
 /// Snapshot produced off-thread for Theater Mode (48 bands + stereo RMS/peak dBFS) and Dock Mini-Spectrum (24 bands).
 public struct AudioTelemetryFrame: Sendable, Hashable {
     /// 48 logarithmic magnitude bands normalized to `0.0...1.0` (mapped from -72 dBFS...0 dBFS).
@@ -19,6 +23,31 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
     public var isAvailable: Bool
     /// Human-readable reason when `isAvailable == false`.
     public var unavailableReason: String?
+
+    /// Ballistic readings in VU. -120 denotes rest. Only the dial, not the data, stops at +3.
+    public var leftVU: Float = -120
+    public var rightVU: Float = -120
+    public var leftSamplePeakDB: Float = -60
+    public var rightSamplePeakDB: Float = -60
+    public var leftHeldSamplePeakDB: Float = -60
+    public var rightHeldSamplePeakDB: Float = -60
+    public var leftOverload = false
+    public var rightOverload = false
+
+    /// Amplitude-proportional needle position in degrees relative to vertical.
+    public static func vuDeflectionAngle(vu: Float) -> Double {
+        guard vu > -120 else { return -50 }
+        return -50 + 100 * min(1, pow(10, (Double(vu) - 3) / 20))
+    }
+
+    mutating func clearPeaks() {
+        leftSamplePeakDB = -60
+        rightSamplePeakDB = -60
+        leftHeldSamplePeakDB = -60
+        rightHeldSamplePeakDB = -60
+        leftOverload = false
+        rightOverload = false
+    }
 
     public static let silent = AudioTelemetryFrame(
         spectrum48: Array(repeating: 0, count: 48),
@@ -98,9 +127,13 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     private let sampleRateBits = CompatAtomicUInt64(Double(44_100.0).bitPattern)
     private let isDoPActive = CompatAtomicBool(false)
     private let flushRequested = CompatAtomicBool(false)
+    private let flushBoundary = CompatAtomicUInt64(0)
 
     // Off-RT analyzer state (accessed only on analyzerLock / consumer thread)
     private let analyzerLock = NSLock()
+    private var meter = AudioMeterDetector()
+    private var sharedDistributor: AudioTelemetryDistributor?
+    private var distributedFrame: AudioTelemetryFrame?
     private var fftSetup: FFTSetup?
     private var hannWindow: [Float]
     private var monoWindowBuffer: [Float]
@@ -154,6 +187,38 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         observerCount.load(ordering: .relaxed) > 0
     }
 
+    /// All visible meters and spectra on this engine share one ring consumer.
+    public var distributor: AudioTelemetryDistributor {
+        analyzerLock.withLock {
+            if let sharedDistributor { return sharedDistributor }
+            let created = AudioTelemetryDistributor(tap: self)
+            sharedDistributor = created
+            return created
+        }
+    }
+
+    func beginDistribution() {
+        analyzerLock.withLock {
+            distributedFrame = .silent
+            let count = observerCount.load(ordering: .acquiring)
+            observerCount.store(count &+ 1, ordering: .releasing)
+        }
+    }
+
+    func endDistribution() {
+        analyzerLock.withLock {
+            distributedFrame = nil
+            unregisterLocked()
+        }
+    }
+
+    public func resetPeaks() {
+        analyzerLock.withLock {
+            meter.resetPeaks()
+            distributedFrame?.clearPeaks()
+        }
+    }
+
     public func registerObserver() {
         analyzerLock.lock()
         let current = observerCount.load(ordering: .acquiring)
@@ -162,16 +227,20 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     }
 
     public func unregisterObserver() {
-        analyzerLock.lock()
+        analyzerLock.withLock { unregisterLocked() }
+    }
+
+    private func unregisterLocked() {
         let current = observerCount.load(ordering: .acquiring)
         if current > 0 {
             observerCount.store(current &- 1, ordering: .releasing)
+            if current == 1 { requestFlush() }
         }
-        analyzerLock.unlock()
     }
 
     /// Requests stale analysis frame flush on seek, sample-rate change, or track replacement.
     public func requestFlush() {
+        flushBoundary.store(writeIndex.load(ordering: .acquiring), ordering: .releasing)
         flushRequested.store(true, ordering: .releasing)
     }
 
@@ -186,7 +255,10 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         isDoP: Bool
     ) {
         if isDoP {
-            isDoPActive.store(true, ordering: .relaxed)
+            if !isDoPActive.load(ordering: .relaxed) {
+                requestFlush()
+                isDoPActive.store(true, ordering: .releasing)
+            }
             return
         }
         if isDoPActive.load(ordering: .relaxed) {
@@ -222,16 +294,38 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     /// Consumes queued PCM on a background/UI timer thread and returns a calibrated `AudioTelemetryFrame`.
     /// Call at up to 30 Hz (Theater) or 15 Hz (Dock).
     public func pollFrame(isPlaying: Bool) -> AudioTelemetryFrame {
-        if isDoPActive.load(ordering: .acquiring) {
-            return .unavailable(reason: "Meters unavailable for DoP DSD output")
+        analyzerLock.withLock {
+            // A legacy spectrum may still be polling alongside a subscribed G5 meter.
+            if isDoPActive.load(ordering: .acquiring) {
+                return .unavailable(reason: "Meters unavailable for DoP DSD output")
+            }
+            return distributedFrame ?? analyzeLocked(isPlaying: isPlaying)
         }
+    }
 
-        analyzerLock.lock()
-        defer { analyzerLock.unlock() }
+    func consumeDistributedFrame() -> AudioTelemetryFrame {
+        analyzerLock.withLock {
+            let frame = isDoPActive.load(ordering: .acquiring)
+                ? AudioTelemetryFrame.unavailable(reason: "Meters unavailable for DoP DSD output")
+                : analyzeLocked(isPlaying: true)
+            distributedFrame = frame
+            return frame
+        }
+    }
 
+    private func analyzeLocked(isPlaying: Bool) -> AudioTelemetryFrame {
         if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
-            let w = writeIndex.load(ordering: .acquiring)
-            readIndex.store(w, ordering: .releasing)
+            // Skip only samples queued before the seek. Preserve new audio already in the ring.
+            let boundary = flushBoundary.load(ordering: .acquiring)
+            let read = readIndex.load(ordering: .relaxed)
+            if boundary &- read <= UInt64(Self.ringCapacityFrames) {
+                readIndex.store(boundary, ordering: .releasing)
+            }
+            meter = AudioMeterDetector()
+            rollingLeft = Array(repeating: 0, count: Self.fftSize)
+            rollingRight = Array(repeating: 0, count: Self.fftSize)
+            peakHoldCounterL = 0
+            peakHoldCounterR = 0
             rollingFilled = 0
             smoothedRMSL = 0
             smoothedRMSR = 0
@@ -259,6 +353,15 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             return buildFrame(sampleRate: effectiveSR)
         }
 
+        // Read every available pair before the FFT window is truncated or the producer
+        // is allowed to overwrite this range. No UI timer coefficients enter the detector.
+        let start = r
+        let left = leftRing, right = rightRing
+        meter.process(frameCount: available, sampleRate: effectiveSR) { offset in
+            let index = Int((start &+ UInt64(offset)) & Self.ringMask)
+            return (left[index], right[index])
+        }
+
         // Keep only the most recent fftSize frames if the consumer lagged.
         let n = Self.fftSize
         if available > n {
@@ -269,11 +372,14 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         // Shift existing rolling window left if toRead < n
         if toRead < n {
             let keep = n - toRead
+            let byteCount = keep * MemoryLayout<Float>.stride
             rollingLeft.withUnsafeMutableBufferPointer { buf in
-                buf.baseAddress!.moveUpdate(from: buf.baseAddress!.advanced(by: toRead), count: keep)
+                guard let base = buf.baseAddress else { return }
+                memmove(base, base.advanced(by: toRead), byteCount)
             }
             rollingRight.withUnsafeMutableBufferPointer { buf in
-                buf.baseAddress!.moveUpdate(from: buf.baseAddress!.advanced(by: toRead), count: keep)
+                guard let base = buf.baseAddress else { return }
+                memmove(base, base.advanced(by: toRead), byteCount)
             }
         }
 
@@ -384,7 +490,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         for i in 0..<24 {
             bands24[i] = max(smoothedBands48[i * 2], smoothedBands48[i * 2 + 1])
         }
-        return AudioTelemetryFrame(
+        var frame = AudioTelemetryFrame(
             spectrum48: smoothedBands48,
             spectrum24: bands24,
             leftRMSdBFS: rmsToDBFS(smoothedRMSL),
@@ -395,6 +501,8 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             isAvailable: true,
             unavailableReason: nil
         )
+        meter.apply(to: &frame)
+        return frame
     }
 
     private func rmsToDBFS(_ rms: Float) -> Float {

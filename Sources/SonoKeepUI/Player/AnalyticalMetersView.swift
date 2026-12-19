@@ -16,8 +16,8 @@ public struct AnalyticalMetersView: View {
     public let capturedFrame: AudioTelemetryFrame?
 
     @State private var liveFrame = AudioTelemetryFrame.silent
-    @State private var heldPeakLeftDb: Float = -60.0
-    @State private var heldPeakRightDb: Float = -60.0
+    @Environment(\.displayScale) private var scale
+    private var face: StudioMeterFace { state.studioAppearance.meterFace }
 
     public init(
         visible: Bool = true,
@@ -38,27 +38,24 @@ public struct AnalyticalMetersView: View {
             && !state.signalPath.isDoPActive
     }
     private var secondary: Color { p.resolved?.meterSecondary.color ?? p.secondaryInk }
-    private var effectivePeakLeft: Float { max(heldPeakLeftDb, frame.leftPeakHolddBFS) }
-    private var effectivePeakRight: Float { max(heldPeakRightDb, frame.rightPeakHolddBFS) }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             HStack(spacing: 8) {
-                Text("SPECTRUM · 48 BANDS")
-                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                    .foregroundStyle(p.secondaryInk)
+                ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                    .labelsHidden().frame(maxWidth: 230, alignment: .leading)
                 Spacer(minLength: 4)
-                if frame.isAvailable && !state.signalPath.isDoPActive && state.currentTrack != nil {
+                if frame.isAvailable && !state.signalPath.isDoPActive && capturedFrame == nil {
                     Button("Reset Peaks") {
-                        heldPeakLeftDb = frame.leftRMSdBFS
-                        heldPeakRightDb = frame.rightRMSdBFS
+                        state.playbackEngine.telemetryTap.distributor.resetPeaks()
+                        liveFrame = state.playbackEngine.telemetryTap.distributor.latestSnapshot
                     }
                     .buttonStyle(.plain)
                     .font(SKTokens.captionFont(textSize, weight: .medium))
-                    .foregroundStyle(p.accentText)
-                    .help("Reset stereo peak-hold markers")
+                    .foregroundStyle(p.accentText).fixedSize()
+                    .disabled(!shouldObserveLive)
                 }
-            }
+            }.controlSize(.small)
 
             if state.signalPath.isDoPActive {
                 Text("Meters unavailable for DoP DSD passthrough output")
@@ -74,12 +71,13 @@ public struct AnalyticalMetersView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
             } else {
-                if !reduceMotion {
+                if face == .standard && !reduceMotion {
+                    Text("SPECTRUM · 48 BANDS").font(SKTokens.monoCaption(textSize, weight: .semibold))
                     Canvas { context, size in
                         let step = size.width / 48.0
                         for i in 0..<5 {
                             context.fill(
-                                Path(CGRect(x: 0, y: size.height * CGFloat(i) / 5.0, width: size.width, height: 1)),
+                                Path(CGRect(x: 0, y: size.height * CGFloat(i) / 5.0, width: size.width, height: 1 / scale)),
                                 with: .color(p.hairline)
                             )
                         }
@@ -103,86 +101,62 @@ public struct AnalyticalMetersView: View {
                     }
                     .frame(minHeight: compact ? 54 : 84, maxHeight: compact ? 96 : 260)
                     .accessibilityLabel("48 band live audio spectrum")
-                } else {
-                    Text("Spectrum animation paused for Reduce Motion — numeric levels stay live below.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(p.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                channelMeterRow("L", rms: frame.leftRMSdBFS, peak: effectivePeakLeft, color: p.playerAccent)
-                channelMeterRow("R", rms: frame.rightRMSdBFS, peak: effectivePeakRight, color: secondary)
-
-                Text("RMS / Peak Hold (dBFS) · 0 VU = -18 dBFS")
+                ReferenceMeterFaces(frame: frame, face: face, compact: compact)
+                Text("0 VU = −18 dBFS RMS · sine reference")
                     .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(p.secondaryInk)
+                    .foregroundStyle(p.ink)
+                    .help("RMS is relative to a unit sample. Sample Peak measures individual samples.")
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(accessibilitySummary)
-        .task(id: shouldObserveLive) {
-            if !shouldObserveLive {
-                if state.playbackStatus != .playing {
-                    liveFrame = .silent
-                }
-                return
+        .accessibilityLabel("Analytical meters")
+        .modifier(TelemetrySubscription(active: shouldObserveLive, interval: reduceMotion ? 0.25 : 0) {
+            liveFrame = $0
+        })
+        .onChange(of: state.currentTrack?.id) { _, _ in liveFrame = .silent }
+    }
+}
+
+/// One observer token per visible instrument. Throttle only presentation, leaving
+/// sample processing, overload latching and peak decay with the engine distributor.
+struct TelemetrySubscription: ViewModifier {
+    @EnvironmentObject private var state: AppState
+    @State private var visible = false
+    @State private var token: AudioTelemetryDistributor.ObserverToken?
+    @State private var nextUpdate = 0.0
+    let active: Bool
+    let interval: Double
+    let receive: @MainActor (AudioMeterSnapshot) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .background(ListeningWindowVisibility(visible: $visible))
+            .onChange(of: active && visible, initial: true) { _, observing in
+                if observing { start() } else { stop() }
             }
-            let tap = state.playbackEngine.telemetryTap
-            tap.registerObserver()
-            defer { tap.unregisterObserver() }
-            let intervalMs: UInt64 = reduceMotion ? 250 : 34
-            while !Task.isCancelled {
-                let next = await Task.detached(priority: .utility) { tap.pollFrame(isPlaying: true) }.value
-                guard !Task.isCancelled else { return }
-                liveFrame = next
-                if next.leftPeakHolddBFS > heldPeakLeftDb { heldPeakLeftDb = next.leftPeakHolddBFS }
-                if next.rightPeakHolddBFS > heldPeakRightDb { heldPeakRightDb = next.rightPeakHolddBFS }
-                do { try await Task.sleep(for: .milliseconds(intervalMs)) } catch { return }
+            .onChange(of: interval) { _, _ in
+                stop()
+                if active && visible { start() }
             }
-        }
-        .onChange(of: state.currentTrack?.id) { _, _ in
-            heldPeakLeftDb = -60.0
-            heldPeakRightDb = -60.0
+            .onDisappear { stop() }
+    }
+
+    private func start() {
+        guard token == nil else { return }
+        nextUpdate = 0
+        token = state.playbackEngine.telemetryTap.distributor.addObserver { frame in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now >= nextUpdate || !frame.isAvailable else { return }
+            nextUpdate = (now - nextUpdate > interval ? now : nextUpdate) + interval
+            receive(frame)
         }
     }
 
-    private var accessibilitySummary: String {
-        if state.signalPath.isDoPActive {
-            return "Analytical meters unavailable for DoP DSD output"
-        }
-        guard frame.isAvailable else {
-            return "Analytical meters idle"
-        }
-        return String(
-            format: "Analytical meters. Left RMS %.1f dBFS, peak %.1f dBFS. Right RMS %.1f dBFS, peak %.1f dBFS.",
-            frame.leftRMSdBFS, effectivePeakLeft, frame.rightRMSdBFS, effectivePeakRight
-        )
-    }
-
-    private func channelMeterRow(_ channel: String, rms: Float, peak: Float, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(channel)
-                .font(SKTokens.monoCaption(textSize, weight: .bold))
-                .frame(width: 14, alignment: .leading)
-            GeometryReader { g in
-                let rmsNorm = CGFloat(AudioTelemetryFrame.vuNormalized(fromRMSdBFS: rms))
-                let peakNorm = CGFloat(AudioTelemetryFrame.vuNormalized(fromRMSdBFS: peak))
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(p.hairline)
-                    Rectangle().fill(color).frame(width: max(0, g.size.width * rmsNorm))
-                    Rectangle()
-                        .fill(peak >= -0.5 ? p.criticalTextColor : p.ink)
-                        .frame(width: 2)
-                        .offset(x: max(0, (g.size.width - 2) * peakNorm))
-                }
-            }
-            .frame(height: compact ? 9 : 12)
-            Text(String(format: "%5.1f / %5.1f", rms, peak))
-                .font(SKTokens.monoCaption(textSize))
-                .monospacedDigit()
-                .frame(width: 96, alignment: .trailing)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(channel == "L" ? "Left" : "Right") channel RMS \(String(format: "%.1f", rms)) dBFS, peak \(String(format: "%.1f", peak)) dBFS")
+    private func stop() {
+        guard let token else { return }
+        state.playbackEngine.telemetryTap.distributor.removeObserver(token)
+        self.token = nil
+        receive(.silent)
     }
 }

@@ -1080,6 +1080,62 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertNil(state.activeListeningSessionID)
     }
 
+    func testWaveG5ListeningRoomStagesFacesAndPreviewEntitlements() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.hasStudioPassEntitlement = false
+        let workspace = state.studioWorkspace
+        let listening = state.studioListening
+        let baseline = state.preferences.effectiveStudioAppearance
+
+        func checkPreview<T: StudioListeningRoomStyle>(
+            _ key: WritableKeyPath<StudioAppearancePreferences, T>, _ value: T
+        ) {
+            state.listeningRoomBinding(key).wrappedValue = value
+            XCTAssertEqual(state.studioAppearance[keyPath: key], value)
+            XCTAssertEqual(state.studioLocked, value.isStudioPass)
+            XCTAssertEqual(state.preferences.effectiveStudioAppearance[keyPath: key], baseline[keyPath: key])
+            XCTAssertEqual(state.studioWorkspace, workspace)
+            XCTAssertEqual(state.studioListening, listening)
+            state.revertStudioPreview()
+            XCTAssertEqual(state.studioAppearance, baseline)
+        }
+
+        checkPreview(\.stageStyle, .reelToReel)
+        for face in StudioMeterFace.allCases { checkPreview(\.meterFace, face) }
+        for printStyle in StudioLinerTreatment.allCases { checkPreview(\.linerTreatment, printStyle) }
+        for typography in StudioLyricsTreatment.allCases { checkPreview(\.lyricsTreatment, typography) }
+
+        state.hasStudioPassEntitlement = true
+        state.listeningRoomBinding(\.stageStyle).wrappedValue = .reelToReel
+        state.listeningRoomBinding(\.meterFace).wrappedValue = .precisionIvory
+        state.listeningRoomBinding(\.linerTreatment).wrappedValue = .swissCatalogue
+        state.listeningRoomBinding(\.lyricsTreatment).wrappedValue = .libretto
+        XCTAssertNil(state.studioDraft)
+        let saved = state.preferences.effectiveStudioAppearance
+        XCTAssertEqual(saved.stageStyle, .reelToReel)
+        XCTAssertEqual(saved.meterFace, .precisionIvory)
+        XCTAssertEqual(saved.linerTreatment, .swissCatalogue)
+        XCTAssertEqual(saved.lyricsTreatment, .libretto)
+
+        state.hasStudioPassEntitlement = false
+        XCTAssertEqual(state.studioAppearance.stageStyle, .standard)
+        XCTAssertEqual(state.studioAppearance.meterFace, .standard)
+        XCTAssertEqual(state.studioAppearance.linerTreatment, .standard)
+        XCTAssertEqual(state.studioAppearance.lyricsTreatment, .standard)
+        state.editLook { $0.artworkMatching = .subtleChromeWash }
+        XCTAssertFalse(state.studioLocked)
+        state.hasStudioPassEntitlement = true
+        XCTAssertEqual(state.studioAppearance.meterFace, saved.meterFace)
+        XCTAssertEqual(state.studioAppearance.linerTreatment, saved.linerTreatment)
+        XCTAssertEqual(state.studioAppearance.lyricsTreatment, saved.lyricsTreatment)
+        XCTAssertEqual(state.studioAppearance.stageStyle, saved.stageStyle)
+        XCTAssertEqual(state.studioListening, listening)
+        XCTAssertEqual(state.studioWorkspace, workspace)
+    }
+
     func testWaveG4MacCollectionsFramesProfileDuplicationAndPracticeLoops() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveG4Mac-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -20,6 +20,7 @@ public enum StudioStageStyle: String, Codable, CaseIterable, Sendable, Hashable,
     case editorialSplit
     case vinylStage
     case minimalistPrint
+    case reelToReel
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { self != .standard }
@@ -30,6 +31,7 @@ public enum StudioStageStyle: String, Codable, CaseIterable, Sendable, Hashable,
         case .editorialSplit: return "Editorial Split"
         case .vinylStage: return "Vinyl Stage"
         case .minimalistPrint: return "Minimalist Print"
+        case .reelToReel: return "Open Reel"
         }
     }
 
@@ -39,6 +41,7 @@ public enum StudioStageStyle: String, Codable, CaseIterable, Sendable, Hashable,
         case .editorialSplit: return "Framed cover beside Swiss typographic metadata"
         case .vinylStage: return "Twelve-inch record sleeve and rotating platter"
         case .minimalistPrint: return "Full-bleed framed print over hairline spec strip"
+        case .reelToReel: return "Machined dual reels transferring tape as the track plays"
         }
     }
 
@@ -48,6 +51,7 @@ public enum StudioStageStyle: String, Codable, CaseIterable, Sendable, Hashable,
         case .editorialSplit: return "rectangle.split.2x1"
         case .vinylStage: return "opticaldisc"
         case .minimalistPrint: return "photo.artframe"
+        case .reelToReel: return "recordingtape"
         }
     }
 }

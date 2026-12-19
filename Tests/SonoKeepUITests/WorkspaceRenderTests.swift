@@ -969,4 +969,168 @@ final class WorkspaceRenderTests: XCTestCase {
         try await render(EQAndDSPView(isPopover: false), "w3_large_text", 1040, 680)
         state.preferences.textSize = prevTextSize
     }
+
+    /// Captures real Retina Mac renders of Wave G4 & Wave G5 bespoke customisations for visual QA.
+    func testRenderWaveG4AndG5Showcase() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_G5_RENDER_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_G5_RENDER_DIR to render Wave G4/G5 visual QA captures.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("g5-render-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        _ = NSApplication.shared
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        state.hasStudioPassEntitlement = true
+        await state.loadDemoLibrary()
+
+        let demo = try DemoLibraryGenerator().generate(in: scratch.appendingPathComponent("audio"))
+        let activeTrack = demo.tracks.first(where: { $0.lyricsSyncedLRC != nil }) ?? state.allTracks.first
+        if let activeTrack {
+            state.currentTrack = activeTrack
+            state.selectedTrackIDs = [activeTrack.id]
+            state.playbackProgress.currentTimeSeconds = 18.4
+            state.playbackProgress.durationSeconds = max(180, activeTrack.effectiveDurationSeconds)
+        }
+        state.signalPath = SignalPathInfo(
+            sourceSummary: "FLAC · 24-bit · 96 kHz",
+            outputSummary: "DAC Direct · 96 kHz",
+            nodes: [
+                .init(stage: "Source", title: "FLAC", detail: "24-bit · 96 kHz"),
+                .init(stage: "Decoder", title: "Lossless PCM", detail: "Bit-Perfect"),
+                .init(stage: "Output", title: "Reference DAC", detail: "96 kHz Stereo")
+            ]
+        )
+
+        // Generate genuine calibrated stereo audio telemetry frame (real 300ms VU + true sample peak + 48 bands)
+        let tap = AudioTelemetryTap()
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        let sampleRate = 48_000.0
+        let block = 1024
+        var left = [Float](repeating: 0, count: block)
+        var right = [Float](repeating: 0, count: block)
+        var phase = 0.0
+        var capturedFrame = AudioTelemetryFrame.silent
+        for _ in 0..<20 {
+            for i in 0..<block {
+                let s1 = Float(sin(phase)) * 0.24
+                let s2 = Float(sin(phase * 2.5)) * 0.08
+                left[i] = s1 + s2
+                right[i] = (s1 * 0.82) + s2 * 1.1
+                phase += (2.0 * .pi * 440.0) / sampleRate
+            }
+            left.withUnsafeBufferPointer { lBuf in
+                right.withUnsafeBufferPointer { rBuf in
+                    tap.pushAudioThread(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: block, sampleRate: sampleRate, isDoP: false)
+                }
+            }
+            capturedFrame = tap.pollFrame(isPlaying: true)
+        }
+
+        func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: false
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertGreaterThan(png.count, 5_000, "\(name) appears blank")
+        }
+
+        // 1. Braun Archive + Living Lookbook Studio open
+        state.applyCollection(.braunArchive)
+        state.destination = .albums
+        state.studioPresented = true
+        state.studioTab = .look
+        try await capture(MainWindowView(), name: "g5_01_lookbook_braun_archive", width: 1440, height: 900, dark: false)
+        state.studioPresented = false
+
+        // 2. Anodized Silver + Jewel Case Albums Grid
+        state.applyCollection(.anodizedSilver)
+        state.destination = .albums
+        try await capture(MainWindowView(), name: "g5_02_anodized_silver_jewel", width: 1360, height: 860, dark: false)
+
+        // 3. After Hours Vinyl + Vinyl Stage Theater
+        state.applyCollection(.afterHoursVinyl)
+        state.preferences.studioListening = .init(theaterStage: .albumStage)
+        try await capture(TheaterModeView(capturedFrame: capturedFrame), name: "g5_03_after_hours_vinyl_stage", width: 1360, height: 840, dark: true)
+
+        // 4. Reference Mastering + Open Reel Stage Theater
+        state.applyCollection(.referenceMastering)
+        var reelAppearance = state.studioAppearance
+        reelAppearance.stageStyle = .reelToReel
+        state.preferences.studioAppearance = reelAppearance
+        state.preferences.studioListening = .init(theaterStage: .albumStage)
+        try await capture(TheaterModeView(capturedFrame: capturedFrame), name: "g5_04_open_reel_stage", width: 1360, height: 840, dark: true)
+
+        // 5. Reference VU Meters (Precision Ivory + Black Laboratory)
+        let meterShowcase = VStack(spacing: 24) {
+            ReferenceMeterFaces(frame: capturedFrame, face: .precisionIvory, compact: false)
+                .padding(20)
+                .background(Color(red: 0.96, green: 0.94, blue: 0.90))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            ReferenceMeterFaces(frame: capturedFrame, face: .blackLaboratory, compact: false)
+                .padding(20)
+                .background(Color(red: 0.08, green: 0.09, blue: 0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .padding(28)
+        .background(Color(red: 0.11, green: 0.12, blue: 0.13))
+        try await capture(meterShowcase, name: "g5_05_reference_vu_meters", width: 640, height: 760, dark: true)
+
+        // 6. Reverse Sleeve (Archive Paper ECM Back Cover)
+        let albumTracks = state.allTracks.filter { !$0.album.isEmpty }.prefix(8)
+        let firstAlbumTitle = albumTracks.first?.album ?? "Nocturne Sessions"
+        let firstAlbumArtist = albumTracks.first?.albumArtistDisplay ?? "SonoKeep Ensemble"
+        let linerDoc = AlbumLinerDocument.build(
+            albumTitle: firstAlbumTitle,
+            albumArtist: firstAlbumArtist,
+            tracks: Array(albumTracks),
+            allLibraryTracks: state.allTracks,
+            verdictsByTrackID: [:]
+        )
+        try await capture(ReverseSleeveView(document: linerDoc, treatment: .archivePaper), name: "g5_06_reverse_sleeve_archive_paper", width: 540, height: 780, dark: false)
+
+        // 7. Libretto Lyrics Theater
+        state.applyCollection(.braunArchive)
+        var librettoAppearance = state.studioAppearance
+        librettoAppearance.lyricsTreatment = .libretto
+        state.preferences.studioAppearance = librettoAppearance
+        state.preferences.studioListening = .init(theaterStage: .lyricsCinema)
+        try await capture(TheaterModeView(capturedFrame: capturedFrame), name: "g5_07_libretto_lyrics", width: 1280, height: 800, dark: false)
+    }
 }

@@ -1367,6 +1367,7 @@ private struct FocusModeWorkspaceView: View {
                                 .stroke(palette.hairline, lineWidth: hairlineWidth)
                         )
                         .shadow(color: Color.black.opacity(0.18), radius: 18, y: 8)
+                        .overlay(alignment: .topTrailing) { ReverseSleeveButton(track: track) }
 
                         VStack(spacing: SKTokens.space8) {
                             VStack(spacing: SKTokens.space4) {

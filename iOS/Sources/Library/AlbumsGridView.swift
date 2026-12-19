@@ -65,9 +65,13 @@ public struct AlbumsGridView: View {
         let filter: MobileAlbumReleaseFilter
         let sort: MobileAlbumSortOption
         let version: Int
+        let search: String
 
         func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
-            let base = albums.filter { filter.matches($0) }
+            let base = albums.filter {
+                filter.matches($0) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
+                    || $0.albumArtist.localizedCaseInsensitiveContains(search))
+            }
             switch sort {
             case .artist:
                 return base.sorted { lhs, rhs in
@@ -118,6 +122,9 @@ public struct AlbumsGridView: View {
 
     @State private var filter: MobileAlbumReleaseFilter
     @State private var sortOption: MobileAlbumSortOption
+    @State private var archive = false
+    @State private var archiveRevision = 0
+    @State private var search = ""
     @State private var cachedAlbums: [GroupedAlbum] = []
     @State private var albumAnchors: [AlphabetIndexAnchor] = []
     @State private var activeAlphabetLetter: String?
@@ -139,7 +146,7 @@ public struct AlbumsGridView: View {
     }
 
     private var gridQuery: AlbumGridQuery {
-        AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion)
+        AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion, search: archive ? search : "")
     }
 
     private var gridColumns: [GridItem] {
@@ -184,6 +191,85 @@ public struct AlbumsGridView: View {
 
     public var body: some View {
         let items = cachedAlbums
+        Group {
+            if archive {
+                VStack(spacing: 4) {
+                    releaseTypeFilterBar
+                    MobileChromaticArchive(albums: items, store: store, revision: archiveRevision)
+                }
+                .searchable(text: $search, prompt: "Search")
+            } else {
+                grid(items)
+            }
+        }
+        .background(palette.canvasBackground)
+        .navigationTitle(archive ? Text("Chromatic Archive") : Text("Albums"))
+        .task(id: gridQuery) {
+            let request = gridQuery
+            let allAlbums = store.groupedAlbums
+            let (sorted, anchors) = await Task.detached(priority: .userInitiated) {
+                let items = request.compute(from: allAlbums)
+                let computed = Self.computeAlbumAnchors(albums: items, sort: request.sort)
+                return (items, computed)
+            }.value
+            guard !Task.isCancelled else { return }
+            visibleTracker.reset()
+            cachedAlbums = sorted
+            archiveRevision += 1
+            albumAnchors = anchors
+            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
+                activeAlphabetLetter = anchors.first?.letter
+            } else if activeAlphabetLetter == nil {
+                activeAlphabetLetter = anchors.first?.letter
+            }
+            hasLoadedQuery = true
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { archive.toggle() } label: {
+                    Image(systemName: archive ? "square.grid.2x2" : "swatchpalette")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(archive ? Text("Grid") : Text("Chromatic Archive"))
+                if !archive && studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
+                    MobileAlphabetJumpMenu(
+                        anchors: albumAnchors,
+                        activeLetter: activeAlphabetLetter
+                    ) { anchor in
+                        activeAlphabetLetter = anchor.letter
+                        if items.indices.contains(anchor.firstRowIndex) {
+                            pendingScrollAlbumID = items[anchor.firstRowIndex].id
+                        }
+                    }
+                }
+
+                if !archive {
+                    Menu {
+                        Picker("Sort By", selection: $sortOption) {
+                            ForEach(MobileAlbumSortOption.allCases) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                    } label: {
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                    }
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Sort albums")
+                }
+            }
+        }
+        .sheet(item: $albumToEditTags) { album in
+            MobileTagEditorSheet(tracks: album.tracks, store: store)
+                .mobileSheetTheme()
+        }
+        .sheet(item: $albumToAddToPlaylist) { album in
+            AddToPlaylistSheet(trackIDs: album.trackIDs, store: store)
+                .mobileSheetTheme()
+        }
+        .confirmSongRemoval($removal, store: store)
+    }
+
+    private func grid(_ items: [GroupedAlbum]) -> some View {
         ScrollViewReader { proxy in
             HStack(spacing: 0) {
                 ScrollView {
@@ -245,63 +331,6 @@ public struct AlbumsGridView: View {
                 pendingScrollAlbumID = nil
             }
         }
-        .background(palette.canvasBackground)
-        .navigationTitle("Albums")
-        .task(id: gridQuery) {
-            let request = gridQuery
-            let allAlbums = store.groupedAlbums
-            let (sorted, anchors) = await Task.detached(priority: .userInitiated) {
-                let items = request.compute(from: allAlbums)
-                let computed = Self.computeAlbumAnchors(albums: items, sort: request.sort)
-                return (items, computed)
-            }.value
-            guard !Task.isCancelled else { return }
-            visibleTracker.reset()
-            cachedAlbums = sorted
-            albumAnchors = anchors
-            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
-                activeAlphabetLetter = anchors.first?.letter
-            } else if activeAlphabetLetter == nil {
-                activeAlphabetLetter = anchors.first?.letter
-            }
-            hasLoadedQuery = true
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
-                    MobileAlphabetJumpMenu(
-                        anchors: albumAnchors,
-                        activeLetter: activeAlphabetLetter
-                    ) { anchor in
-                        activeAlphabetLetter = anchor.letter
-                        if items.indices.contains(anchor.firstRowIndex) {
-                            pendingScrollAlbumID = items[anchor.firstRowIndex].id
-                        }
-                    }
-                }
-
-                Menu {
-                    Picker("Sort By", selection: $sortOption) {
-                        ForEach(MobileAlbumSortOption.allCases) { option in
-                            Text(option.title).tag(option)
-                        }
-                    }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
-                }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Sort albums")
-            }
-        }
-        .sheet(item: $albumToEditTags) { album in
-            MobileTagEditorSheet(tracks: album.tracks, store: store)
-                .mobileSheetTheme()
-        }
-        .sheet(item: $albumToAddToPlaylist) { album in
-            AddToPlaylistSheet(trackIDs: album.trackIDs, store: store)
-                .mobileSheetTheme()
-        }
-        .confirmSongRemoval($removal, store: store)
     }
 
     @ViewBuilder

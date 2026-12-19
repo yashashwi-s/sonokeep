@@ -3092,22 +3092,21 @@ private struct SyncedLyricsPlaybackView: View {
     let onSelectTimestamp: (Double) -> Void
 
     private var activeLineIndex: Int? {
-        guard isPlayingThisTrack, !parsedLines.isEmpty else { return nil }
-        let now = progress.currentTimeSeconds + 0.15
-        // Binary search for last line with timestampSeconds <= now
-        var lo = 0
-        var hi = parsedLines.count - 1
-        var best: Int? = nil
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if parsedLines[mid].timestampSeconds <= now {
-                best = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
+        guard isPlayingThisTrack else { return nil }
+        return NowPlayingLyricsEngine.activeLineIndex(in: parsedLines, at: progress.currentTimeSeconds)
+    }
+
+    /// Enhanced LRC timing stays available in the free Inspector, including sidecar lyrics.
+    private func lyricText(_ line: SyncedLyricLine, active: Bool) -> Text {
+        guard active, !line.words.isEmpty else {
+            return Text(line.text.isEmpty ? "♪" : line.text)
+                .foregroundStyle(active ? palette.ink : palette.secondaryInk)
         }
-        return best
+        let time = progress.currentTimeSeconds
+        return line.words.reduce(Text("")) { result, word in
+            result + Text(verbatim: word.text)
+                .foregroundStyle(word.timestampSeconds <= time ? palette.ink : palette.secondaryInk)
+        }
     }
 
     var body: some View {
@@ -3126,9 +3125,8 @@ private struct SyncedLyricsPlaybackView: View {
                                     .foregroundStyle(isActive ? palette.accent : Color.secondary.opacity(0.6))
                                     .frame(width: 34, alignment: .trailing)
 
-                                Text(line.text.isEmpty ? "♪" : line.text)
+                                lyricText(line, active: isActive)
                                     .font(isActive ? .caption.weight(.semibold) : .caption)
-                                    .foregroundStyle(isActive ? Color.primary : Color.secondary)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }

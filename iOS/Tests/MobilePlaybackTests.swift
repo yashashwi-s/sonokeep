@@ -1610,6 +1610,101 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertTrue(controller.isPlaying)
     }
 
+    // MARK: - The Listening Room
+
+    @MainActor
+    func testListeningRoomPreviewRevertAndEntitlementFallback() {
+        for platform in [StudioPlatformScope.iOS, .iPadOS] {
+            let studio = MobileAppearanceCoordinator()
+            studio.platformScope = platform
+            studio.edit { $0.meters = true }
+            let original = studio.saved
+            XCTAssertNil(studio.preview)
+            XCTAssertFalse(original.requiresPass(for: platform))
+
+            studio.listeningChoice(\.meterFace).wrappedValue = .blackLaboratory
+            studio.listeningChoice(\.stageStyle).wrappedValue = .reelToReel
+            studio.listeningChoice(\.linerTreatment).wrappedValue = .archivePaper
+            studio.listeningChoice(\.lyricsTreatment).wrappedValue = .libretto
+            XCTAssertTrue(studio.isLockedPreview)
+            XCTAssertTrue(studio.value.meters)
+            XCTAssertEqual(studio.value.look.meterFace, .blackLaboratory)
+            XCTAssertEqual(studio.value.look.stageStyle, .reelToReel)
+            XCTAssertEqual(studio.value.look.linerTreatment, .archivePaper)
+            XCTAssertEqual(studio.value.look.lyricsTreatment, .libretto)
+            let features = studio.value.paidFeatures(for: platform)
+            for feature in [StudioPassFeature.stageStyle, .meterFace, .linerTreatment, .lyricsTreatment] {
+                XCTAssertTrue(features.contains(feature))
+            }
+            studio.keepChanges()
+            XCTAssertEqual(studio.saved, original)
+            studio.revert()
+            XCTAssertNil(studio.preview)
+            XCTAssertEqual(studio.value, original.free)
+
+            studio.listeningChoice(\.meterFace).wrappedValue = .precisionIvory
+            studio.reconcile(true)
+            studio.keepChanges()
+            studio.reconcile(false)
+            XCTAssertEqual(studio.value.look.meterFace, .standard)
+            XCTAssertTrue(studio.value.meters)
+            studio.edit { $0.meters = false }
+            studio.reconcile(true)
+            XCTAssertEqual(studio.value.look.meterFace, .precisionIvory)
+            XCTAssertFalse(studio.value.meters)
+        }
+    }
+
+    func testChromaticArchiveOrderAcrossHueSeamAndNeutralTail() {
+        func entry(_ id: String, _ hue: Double, _ lightness: Double, neutral: Bool = false) -> ArtworkArchiveSignature {
+            .init(artworkHash: id, classification: neutral ? .monochrome : .chromatic,
+                  dominantOKLCH: .init(l: lightness, c: neutral ? 0 : 0.18, h: hue),
+                  averageLightness: lightness, chromaticCoverage: neutral ? 0 : 1, primaryHex: nil)
+        }
+        let entries: [ArtworkArchiveSignature] = [
+            .missingArtwork(artworkHash: "missing"), entry("last", 24, 0.5),
+            entry("black", 0, 0.02, neutral: true), entry("white", 0, 0.98, neutral: true),
+            entry("b", 25, 0.3), entry("a", 25, 0.3), entry("light", 27, 0.8),
+            entry("down", 30, 0.2), entry("up", 32, 0.9)
+        ]
+        let sorted = entries.sorted {
+            ArtworkArchiveSorter.sortKey(for: $0, albumID: $0.artworkHash)
+                < ArtworkArchiveSorter.sortKey(for: $1, albumID: $1.artworkHash)
+        }
+        XCTAssertEqual(sorted.map(\.artworkHash), ["a", "b", "light", "up", "down", "last", "white", "black", "missing"])
+    }
+
+    func testReverseSleevePresentsOnlyLocalVersionsWithMeasuredCoverage() throws {
+        var first = makeTrack(url: tempDir.appendingPathComponent("one.wav"), title: "I", album: "Suite")
+        var second = makeTrack(url: tempDir.appendingPathComponent("two.wav"), title: "II", album: "Suite", discNumber: 2)
+        first.composers = ["A", "B"]
+        second.composers = ["A"]
+        first.year = 1990
+        second.year = 1990
+        first.dynamicRangeDR = 12
+        first.spectralVerdict = SpectralVerdict.verifiedLossless.rawValue
+        var deluxe = makeTrack(url: tempDir.appendingPathComponent("new.wav"), title: "I", album: "Suite (Deluxe Edition)")
+        deluxe.year = 2018
+        deluxe.catalogNumber = "SK-02"
+        let other = makeTrack(url: tempDir.appendingPathComponent("other.wav"), title: "I",
+                              album: "Suite", albumArtist: "Different Artist")
+        let document = AlbumLinerDocument.build(albumTitle: "Suite", albumArtist: "Test Artist",
+            tracks: [second, first], allLibraryTracks: [other, first, second, deluxe])
+        XCTAssertEqual(document.discs.compactMap(\.discNumber), [1, 2])
+        XCTAssertEqual(document.sharedCredits.composers, ["A"])
+        XCTAssertEqual(document.discs.first?.tracks.first?.exceptionCredits.composers, ["B"])
+        XCTAssertEqual(document.localVersions.count, 2)
+        let original = try XCTUnwrap(document.localVersions.first)
+        XCTAssertEqual(original.trackIDs, [first.id, second.id])
+        XCTAssertEqual(original.averageDR14, 12)
+        XCTAssertEqual(original.analyzedDRCount, 1)
+        XCTAssertEqual(original.spectralVerdict, .unscanned)
+        let edition = try XCTUnwrap(document.localVersions.last)
+        XCTAssertEqual(edition.editionQualifier, "Deluxe Edition")
+        XCTAssertEqual(edition.catalogNumber, "SK-02")
+        XCTAssertNil(edition.averageDR14)
+    }
+
     // MARK: - Wave G4 Tests (Bespoke Collections, Free Duplication, Platform Paid Evaluator & Named Practice Loops)
 
     @MainActor

@@ -2,7 +2,7 @@ import SwiftUI
 import SonoKeepCore
 
 func studioPicker<T: Hashable & CaseIterable>(_ label: String, _ value: Binding<T>, _ name: KeyPath<T, String>) -> some View {
-    Picker(label, selection: value) {
+    Picker(LocalizedStringKey(label), selection: value) {
         ForEach(Array(T.allCases), id: \.self) { Text($0[keyPath: name]).tag($0) }
     }
 }
@@ -14,9 +14,26 @@ func studioPicker<T: Hashable & CaseIterable>(
     showPassBadge: Bool = true,
     isStudioPass: @escaping (T) -> Bool
 ) -> some View {
-    Picker(label, selection: value) {
+    Picker(LocalizedStringKey(label), selection: value) {
         ForEach(Array(T.allCases), id: \.self) { item in
-            Text(item[keyPath: name] + (showPassBadge && isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
+            Text(NSLocalizedString(item[keyPath: name], comment: "") + (showPassBadge && isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
+        }
+    }
+}
+
+struct ListeningRoomPicker<Style: StudioListeningRoomStyle>: View {
+    @EnvironmentObject private var state: AppState
+    let title: LocalizedStringKey
+    let key: WritableKeyPath<StudioAppearancePreferences, Style>
+
+    var body: some View {
+        Picker(title, selection: state.listeningRoomBinding(key)) {
+            ForEach(Array(Style.allCases), id: \.self) { item in
+                let name = NSLocalizedString(item.displayName, comment: "")
+                let preview = item.isStudioPass && !state.hasStudioPassEntitlement
+                Text(verbatim: preview ? name + " · " + String(localized: "Studio Pass Preview") : name)
+                    .tag(item)
+            }
         }
     }
 }
@@ -150,17 +167,15 @@ struct StudioLook: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        studioPicker(
-                            "Theater Stage",
-                            binding(\.stageStyle, label: { $0.isStudioPass ? $0.displayName : nil }),
-                            \.displayName,
-                            showPassBadge: showBadge,
-                            isStudioPass: \.isStudioPass
-                        )
+                        ListeningRoomPicker(title: "Theater Stage", key: \.stageStyle)
                         Text(a.stageStyle.summary)
                             .font(.caption)
                             .foregroundStyle(p.secondaryInk)
                     }
+
+                    ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                    ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
+                    ListeningRoomPicker(title: "Lyrics Typography", key: \.lyricsTreatment)
 
                     Divider()
 

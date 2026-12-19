@@ -10,6 +10,7 @@ public struct LyricsView: View {
     public let currentTime: Double
     public let onSeek: (Double) -> Void
 
+    @Environment(\.mobileStudio) private var studio
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var userIsScrollingManually = false
@@ -75,7 +76,14 @@ public struct LyricsView: View {
                     }
                 }
             }
-            if !syncedLines.isEmpty {
+            if studio.value.look.lyricsTreatment == .libretto,
+               !syncedLines.isEmpty || lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                MobileLibrettoView(lines: syncedLines, plain: lyrics.plainText, time: currentTime,
+                                   offset: lyricsOffsetSeconds, seek: onSeek) { index in
+                    guard syncedLines.indices.contains(index) else { return }
+                    lyricCardImageToShare = renderLyricCard(lines: buildLyricExcerpt(around: index))
+                }
+            } else if !syncedLines.isEmpty {
                 syncedLyricsScrollView
             } else if let plain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !plain.isEmpty {

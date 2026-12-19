@@ -204,6 +204,8 @@ public struct MobileCollectionGallery: View {
     }
 
     private func collectionCard(_ recipe: StudioCollectionRecipe) -> some View {
+        let name = NSLocalizedString(recipe.displayName, comment: "Studio Collection")
+        let materials = NSLocalizedString(recipe.materialSummary, comment: "Collection materials")
         let isSelected = recipe.matches(
             appearance: studio.value.look,
             frame: studio.value.artworkFrame
@@ -333,12 +335,12 @@ public struct MobileCollectionGallery: View {
                     .frame(height: max(p, 0.5))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(recipe.displayName)
+                    Text(LocalizedStringKey(recipe.displayName))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(textInk)
                         .lineLimit(1)
 
-                    Text(recipe.materialSummary)
+                    Text(LocalizedStringKey(recipe.materialSummary))
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(detailInk)
                         .lineLimit(1)
@@ -359,9 +361,9 @@ public struct MobileCollectionGallery: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(recipe.catalogueIndex) \(recipe.displayName), \(recipe.materialSummary)")
-        .accessibilityValue(isSelected ? "Selected" : (!studio.owned && recipe.isStudioPass ? "Studio Pass Preview" : ""))
-        .accessibilityHint("Auditions the \(recipe.displayName) collection")
+        .accessibilityLabel("\(recipe.catalogueIndex) \(name), \(materials)")
+        .accessibilityValue(isSelected ? Text("Selected") : (!studio.owned && recipe.isStudioPass ? Text("Studio Pass Preview") : Text("")))
+        .accessibilityHint("Auditions the \(name) collection")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -1093,21 +1093,10 @@ private struct TransportTimelineView: View {
     @State private var bands: [Float] = []
     @State private var reason: String?
     private var style: StudioSeekbarStyle { state.studioWorkspace.seekbarStyle }
-    private var observing: Bool { style == .miniSpectrum && !reduceMotion && state.playbackStatus == .playing }
-    private func observeSpectrum() async {
-        bands = []
-        reason = reduceMotion ? "Spectrum paused for Reduce Motion" : nil
-        guard observing else { return }
-        let tap = state.playbackEngine.telemetryTap
-        tap.registerObserver()
-        defer { tap.unregisterObserver() }
-        while !Task.isCancelled {
-            let frame = await Task.detached(priority: .utility) { tap.pollFrame(isPlaying: true) }.value
-            guard !Task.isCancelled else { return }
-            reason = frame.unavailableReason
-            bands = frame.isAvailable ? frame.spectrum24 : []
-            do { try await Task.sleep(for: .milliseconds(67)) } catch { return }
-        }
+    @Environment(\.scenePhase) private var phase
+    private var observing: Bool {
+        style == .miniSpectrum && !reduceMotion && state.playbackStatus == .playing
+            && phase == .active && !state.signalPath.isDoPActive
     }
 
     @ObservedObject var progress: PlaybackProgressState
@@ -1156,8 +1145,11 @@ private struct TransportTimelineView: View {
                 }
             )
             .tint(palette.playerAccent)
-            .task(id: observing) { await observeSpectrum() }
-            .help(style == .miniSpectrum ? (reason ?? "Live Mini-Spectrum") : style.displayName)
+            .modifier(TelemetrySubscription(active: observing, interval: 1.0 / 15) { frame in
+                reason = frame.unavailableReason
+                bands = frame.isAvailable ? frame.spectrum24 : []
+            })
+            .help(style == .miniSpectrum ? (reduceMotion ? "Spectrum paused for Reduce Motion" : reason ?? "Live Mini-Spectrum") : style.displayName)
             .frame(height: state.studioWorkspace.transportHeight == .studio ? 32 : 22)
             .opacity(isIdle ? 0.35 : 1.0)
             .disabled(isIdle)

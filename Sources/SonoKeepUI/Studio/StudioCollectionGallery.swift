@@ -156,7 +156,7 @@ public struct StudioCollectionGallery: View {
                     .frame(height: px)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(recipe.displayName)
+                    Text(LocalizedStringKey(recipe.displayName))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(resolved.surfaces.text.color)
                         .lineLimit(1)

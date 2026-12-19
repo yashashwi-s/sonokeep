@@ -404,6 +404,9 @@ public actor LibraryDatabase {
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
+            if !tableExists(handle, name: "artwork_archive_signatures") {
+                try executeRaw(handle, sql: artworkArchiveSchema)
+            }
             if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
                 || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
@@ -729,6 +732,8 @@ public actor LibraryDatabase {
             recorded_at REAL NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_psc_recorded_at ON play_stat_changes(recorded_at);
+
+        \(artworkArchiveSchema)
 
         CREATE TABLE IF NOT EXISTS artwork_cache (
             hash TEXT PRIMARY KEY,

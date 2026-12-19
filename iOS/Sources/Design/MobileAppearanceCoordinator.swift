@@ -206,6 +206,16 @@ struct MobileStudioSettings: Codable, Equatable {
     }
 }
 
+protocol MobileListeningChoice: CaseIterable, Hashable {
+    var displayName: String { get }
+    var isStudioPass: Bool { get }
+}
+
+extension StudioStageStyle: MobileListeningChoice {}
+extension StudioMeterFace: MobileListeningChoice {}
+extension StudioLinerTreatment: MobileListeningChoice {}
+extension StudioLyricsTreatment: MobileListeningChoice {}
+
 /// Each scene owns a draft. Only committed preferences reach storage.
 @Observable final class MobileAppearanceCoordinator {
     static var currentPlatformScope: StudioPlatformScope {
@@ -260,6 +270,14 @@ struct MobileStudioSettings: Codable, Equatable {
 
     func binding<T>(_ path: WritableKeyPath<MobileStudioSettings, T>) -> Binding<T> {
         Binding(get: { self.value[keyPath: path] }, set: { newValue in self.edit { $0[keyPath: path] = newValue } })
+    }
+
+    /// Audition only the chosen cosmetic. The free controls and listening state stay live.
+    func listeningChoice<T: MobileListeningChoice>(_ key: WritableKeyPath<StudioAppearancePreferences, T>) -> Binding<T> {
+        Binding(get: { self.value.look[keyPath: key] }, set: { choice in
+            self.edit({ $0.look[keyPath: key] = choice },
+                      label: NSLocalizedString(choice.displayName, comment: "Listening Room appearance"))
+        })
     }
 
     func edit(
@@ -659,9 +677,10 @@ struct MobilePreviewBar: View {
 
     private var titleText: String {
         if let label = studio.previewLabel, !label.isEmpty {
-            return "Previewing \(label)"
+            let choice = NSLocalizedString(label, comment: "Studio preview")
+            return String(localized: "Previewing \(choice)")
         }
-        return studio.isLockedPreview ? "Previewing Studio Pass" : "Previewing changes"
+        return studio.isLockedPreview ? String(localized: "Previewing Studio Pass") : String(localized: "Previewing changes")
     }
 
     var body: some View {

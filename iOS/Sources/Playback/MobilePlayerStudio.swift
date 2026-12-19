@@ -10,6 +10,7 @@ enum MobileStudioEditorPage: Int, Hashable {
 }
 
 struct MobilePlayerStudio: View {
+    @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
     @State private var page: MobileStudioEditorPage
 
@@ -33,7 +34,11 @@ struct MobilePlayerStudio: View {
                 }.pickerStyle(.segmented)
                 switch page {
                 case .stage:
-                    Section("Stage Style") { MobileStageStylePicker() }
+                    Section("Stage Style") {
+                        MobileStagePreview(settings: studio.value)
+                        MobileStageStylePicker()
+                    }
+                    MobileListeningRoomControls()
                     Section("Artwork Frame") { MobileFramePicker() }
                     MobileSkinSelector()
                 case .timeline:
@@ -104,27 +109,103 @@ struct MobileSkinSelector: View {
     }
 }
 
-struct MobileStageStylePicker: View {
+func mobileChoiceLabel(_ name: String, paid: Bool, owned: Bool) -> Text {
+    let label = Text(LocalizedStringKey(name))
+    guard !owned else { return label }
+    return label + Text(verbatim: " · ") + (paid ? Text("Studio Pass") : Text("Included"))
+}
+
+private struct ListeningChoicePicker<Choice: MobileListeningChoice>: View {
+    let title: LocalizedStringKey
+    let key: WritableKeyPath<StudioAppearancePreferences, Choice>
     @Environment(\.mobileStudio) private var studio
 
     var body: some View {
-        Picker(
-            "Stage Style",
-            selection: Binding(
-                get: { studio.value.look.stageStyle },
-                set: { next in
-                    studio.edit(
-                        { $0.look.stageStyle = next },
-                        label: next.isStudioPass ? next.displayName : nil
-                    )
-                }
-            )
-        ) {
-            ForEach(StudioStageStyle.allCases) { style in
-                Text(style.displayName + (!studio.owned && style.isStudioPass ? " · Studio Pass" : (!studio.owned ? " · Included" : ""))).tag(style)
+        Picker(title, selection: studio.listeningChoice(key)) {
+            ForEach(Array(Choice.allCases), id: \.self) { choice in
+                mobileChoiceLabel(choice.displayName, paid: choice.isStudioPass, owned: studio.owned).tag(choice)
+            }
+        }.pickerStyle(.menu).frame(minHeight: 44)
+    }
+}
+
+struct MobileStageStylePicker: View {
+    @Environment(\.mobileStudio) private var studio
+    var body: some View {
+        ListeningChoicePicker(title: "Stage Style", key: \.stageStyle)
+        Text(LocalizedStringKey(studio.value.look.stageStyle.summary)).font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+struct MobileMeterFacePicker: View {
+    var body: some View {
+        ListeningChoicePicker(title: "Reference Meter Face", key: \.meterFace)
+    }
+}
+
+struct MobileListeningRoomControls: View {
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.nowPlayingLibrary) private var library
+
+    var body: some View {
+        let controller = playback ?? studio.playback
+        let look = studio.value.look
+        Section("The Listening Room") {
+            MobileMeterFacePicker()
+            if look.meterFace != .standard, let controller {
+                MobileMeterPanel(controller: controller, face: look.meterFace)
+                    .listRowInsets(EdgeInsets())
+            }
+            ListeningChoicePicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
+            if look.linerTreatment != .standard, let library,
+               let album = controller?.currentTrack.flatMap({ library.album(containing: $0.id) }) ?? library.groupedAlbums.first {
+                MobileLinerPreview(album: album, store: library, style: look.linerTreatment)
+            }
+            ListeningChoicePicker(title: "Lyrics Style", key: \.lyricsTreatment)
+            if look.lyricsTreatment == .libretto, let controller {
+                MobileLyricsPreview(controller: controller, clock: controller.clock)
+                    .frame(height: 240)
+                    .listRowInsets(EdgeInsets())
             }
         }
-        Text(studio.value.look.stageStyle.summary).font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+private struct MobileLinerPreview: View {
+    let album: GroupedAlbum
+    let store: MobileLibraryStore
+    let style: StudioLinerTreatment
+    @State private var document: AlbumLinerDocument?
+    @State private var presented = false
+
+    var body: some View {
+        Button { presented = true } label: {
+            if let document {
+                MobileLinerPaper(document: document, style: style, showEditions: nil, play: nil)
+                    .frame(height: 196).allowsHitTesting(false).accessibilityHidden(true)
+            } else { ProgressView() }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Reverse Sleeve")
+        .sheet(isPresented: $presented) { MobileReverseSleeveView(album: album, store: store) }
+        .task(id: album.id) {
+            let result = await Task.detached(priority: .utility) {
+                AlbumLinerDocument.build(albumTitle: album.title, albumArtist: album.albumArtist, tracks: album.tracks)
+            }.value
+            if !Task.isCancelled { document = result }
+        }
+    }
+}
+
+private struct MobileLyricsPreview: View {
+    @ObservedObject var controller: MobilePlaybackController
+    @ObservedObject var clock: MobilePlaybackClock
+    var body: some View {
+        LyricsView(lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics,
+                   currentTime: clock.currentTime, onSeek: { controller.seek(to: $0) },
+                   lyricsOffsetSeconds: controller.lyricsOffsetSeconds,
+                   trackTitle: controller.currentTrack?.displayTitle, trackArtist: controller.currentTrack?.artistDisplay)
     }
 }
 
@@ -145,10 +226,10 @@ struct MobileFramePicker: View {
             )
         ) {
             ForEach(StudioArtworkFrameStyle.allCases) { frame in
-                Text(frame.displayName + (!studio.owned && frame.isStudioPass ? " · Studio Pass" : (!studio.owned ? " · Included" : ""))).tag(frame)
+                mobileChoiceLabel(frame.displayName, paid: frame.isStudioPass, owned: studio.owned).tag(frame)
             }
         }
-        Text(studio.value.artworkFrame.summary).font(.caption).foregroundStyle(.secondary)
+        Text(LocalizedStringKey(studio.value.artworkFrame.summary)).font(.caption).foregroundStyle(.secondary)
     }
 }
 
@@ -418,37 +499,21 @@ private struct WaveBars: View {
 struct MobileSpectrum: View {
     var levels = false
     @Environment(\.mobileStudio) private var studio
-    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        if let controller = studio.playback {
-            MeterDisplay(controller: controller, enabled: phase == .active && !reduceMotion, levels: levels)
-        }
-    }
-    private struct MeterDisplay: View {
-        @ObservedObject var controller: MobilePlaybackController
-        let enabled: Bool
-        let levels: Bool
-        @State private var frame = AudioTelemetryFrame.silent
-        var body: some View {
-            let running = enabled && controller.isPlaying
-            VStack {
-                WaveBars(values: frame.spectrum24, fraction: 1)
-                if levels {
-                    Text(String(format: "L %.1f   R %.1f dBFS", frame.leftRMSdBFS, frame.rightRMSdBFS))
-                        .font(.caption.monospacedDigit())
-                }
-            }.task(id: running) {
-                frame = .silent
-                guard running else { return }
-                let tap = controller.engine.telemetryTap
-                tap.registerObserver()
-                defer { tap.unregisterObserver() }
-                while !Task.isCancelled {
-                    let next = await Task.detached(priority: .utility) { tap.pollFrame(isPlaying: true) }.value
-                    guard !Task.isCancelled else { break }
-                    frame = next
-                    do { try await Task.sleep(for: .milliseconds(67)) } catch { break }
+        if let controller = studio.playback, !reduceMotion || levels {
+            MobileTelemetryDisplay(controller: controller) { frame in
+                VStack {
+                    if !frame.isAvailable {
+                        Text(LocalizedStringKey(frame.unavailableReason ?? "Meters unavailable")).font(.caption)
+                    } else {
+                        if !reduceMotion { WaveBars(values: frame.spectrum24, fraction: 1) }
+                        if levels {
+                            Text(String(format: "L %.1f   R %.1f dBFS", frame.leftRMSdBFS, frame.rightRMSdBFS))
+                                .font(.caption.monospacedDigit())
+                        }
+                    }
                 }
             }
         }
@@ -655,7 +720,7 @@ private struct StagePreviewCard: View {
                                      flags: palette.studio.accessibility)
         let skin = settings.playerSkin
         let stageStyle = settings.look.stageStyle
-        let vertical = expanded || type.isAccessibilitySize || stageStyle == .vinylStage
+        let vertical = expanded || type.isAccessibilitySize || stageStyle == .vinylStage || stageStyle == .reelToReel
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
         let edge: CGFloat = expanded ? 148 : 84
         let displayTitle = track?.displayTitle ?? fallbackSample.title
@@ -663,7 +728,13 @@ private struct StagePreviewCard: View {
         let techSummary = track.map { MobileLookbookSample.technicalSummary(for: $0) } ?? fallbackSample.technicalLine
 
         layout {
-            if stageStyle == .vinylStage {
+            if stageStyle == .reelToReel {
+                MobileOpenReelStage(controller: activePlayback)
+                    .frame(maxWidth: expanded ? 340 : 248)
+                MobileFramedArtwork(style: settings.artworkFrame, slotSize: 60, cleanCornerRadius: 3) {
+                    previewCoverImage(image: effectiveImage, theme: theme)
+                }
+            } else if stageStyle == .vinylStage {
                 let stageW: CGFloat = expanded ? 236 : 196
                 MobileVinylStageArtwork(
                     stageWidth: stageW,
@@ -705,7 +776,7 @@ private struct StagePreviewCard: View {
                         .lineLimit(1)
                 }
                 let subtitle = stageStyle != .standard
-                    ? "\(settings.look.skin.shortName) · \(stageStyle.displayName)"
+                    ? "\(settings.look.skin.shortName) · \(NSLocalizedString(stageStyle.displayName, comment: "Stage Style"))"
                     : "\(settings.look.skin.shortName) · \(skin.displayName)"
                 Label(subtitle, systemImage: stageStyle != .standard ? stageStyle.systemImage : skin.systemImage)
                     .font(.caption.weight(.semibold))

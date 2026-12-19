@@ -416,6 +416,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: artEdge, height: artEdge)
+                .mobileSleeveCorner(album: album, store: store)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(album.title)
@@ -464,6 +465,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: stackedEdge, height: stackedEdge)
+                .mobileSleeveCorner(album: album, store: store)
 
                 VStack(spacing: 4) {
                     Text(album.title)

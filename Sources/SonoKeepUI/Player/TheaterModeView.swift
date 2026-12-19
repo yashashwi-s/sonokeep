@@ -66,7 +66,8 @@ struct TheaterModeView: View {
                 if !embedded {
                     TheaterWindow(native: listening.theaterUseNativeFullScreen, visible: $visible) { event in
                         wake()
-                        if event.type == .scrollWheel { pausedSync = true }
+                        if event.type == .scrollWheel, listening.theaterStage == .lyricsCinema,
+                           state.studioAppearance.lyricsTreatment == .standard { pausedSync = true }
                         guard event.type == .keyDown, !(event.window?.firstResponder is NSTextView) else { return false }
                         if event.keyCode == 53 { state.toggleTheater(); return true }
                         if event.keyCode == 49 && !focused && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
@@ -131,19 +132,14 @@ struct TheaterModeView: View {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }.labelsHidden().fixedSize()
             if listening.theaterStage == .albumStage {
-                Picker("Layout", selection: Binding(
-                    get: { state.studioAppearance.stageStyle },
-                    set: { next in
-                        state.editLook(previewLabel: next.isStudioPass ? next.displayName : nil) {
-                            $0.stageStyle = next
-                        }
-                    }
-                )) {
-                    ForEach(StudioStageStyle.allCases) { Text($0.displayName).tag($0) }
-                }.labelsHidden().fixedSize()
+                ListeningRoomPicker(title: "Theater Stage", key: \.stageStyle)
+                    .labelsHidden().frame(maxWidth: compact ? 108 : 200)
                 Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
                 }.labelsHidden().fixedSize()
+            } else if listening.theaterStage == .lyricsCinema {
+                ListeningRoomPicker(title: "Lyrics Typography", key: \.lyricsTreatment)
+                    .labelsHidden().frame(maxWidth: compact ? 108 : 200)
             }
         }
         .padding(.horizontal, compact ? 12 : 22)
@@ -168,7 +164,11 @@ struct TheaterModeView: View {
                 }.frame(width: size.width * 0.3)
                 Divider()
                 if listening.theaterStage == .lyricsCinema {
-                    CinemaLyrics(progress: state.playbackProgress, paused: $pausedSync).id(track?.id)
+                    if state.studioAppearance.lyricsTreatment == .libretto {
+                        LibrettoView(progress: state.playbackProgress, paused: $pausedSync).id(track?.id)
+                    } else {
+                        CinemaLyrics(progress: state.playbackProgress, paused: $pausedSync).id(track?.id)
+                    }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
@@ -223,6 +223,13 @@ struct TheaterModeView: View {
 
         case .minimalistPrint:
             minimalistPrintStage(size: size, availableHeight: availableHeight)
+
+        case .reelToReel:
+            OpenReelStage(available: CGSize(width: size.width, height: availableHeight), visible: visible) { side in
+                cover(side)
+            } credits: {
+                credits
+            }
         }
     }
 
@@ -308,6 +315,9 @@ struct TheaterModeView: View {
                 isWindowVisible: visible
             ) {
                 rawSleeveContent(slotSize: stageW / 1.58)
+            }
+            .overlay(alignment: .topLeading) {
+                if let track { ReverseSleeveButton(track: track) }
             }
 
             VStack(spacing: 4) {
@@ -452,6 +462,9 @@ struct TheaterModeView: View {
             artworkPrimaryColor: state.activeArtworkSeed?.primary
         ) {
             rawSleeveContent(slotSize: size)
+        }
+        .overlay(alignment: .topTrailing) {
+            if listening.theaterStage == .albumStage, let track { ReverseSleeveButton(track: track) }
         }
     }
 

@@ -266,6 +266,7 @@ public struct IPadNowPlayingSplitView<
         let minimum: CGFloat = metrics.supportsPersistentInspector ? 360 : 320
         return min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
     }
+    @State private var showingInstruments = false
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobilePlaybackController) private var playback
     @State private var showingSignalPath = false
@@ -393,6 +394,11 @@ public struct IPadNowPlayingSplitView<
         .sheet(isPresented: $showingPractice) {
             if let controller = playback ?? studio.playback {
                 MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: $showingInstruments) {
+            if let controller = playback ?? studio.playback {
+                MobileReferenceMeterFaces(controller: controller)
             }
         }
         .sheet(isPresented: $showingSignalPath) {
@@ -536,6 +542,13 @@ public struct IPadNowPlayingSplitView<
             Spacer()
 
             if playback != nil || studio.playback != nil {
+                Button { showingInstruments = true } label: {
+                    Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reference Instruments")
+                .help("Reference Instruments")
+
                 Button { showingPractice = true } label: {
                     adaptiveTopBarLabel("Practice", systemImage: "repeat",
                                         showLabels: showLabels && metrics.containerWidth >= 800)
@@ -655,7 +668,7 @@ public struct IPadNowPlayingSplitView<
         let artworkEdge = min(available, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
         let usesBespokeStage = listening.mobileStage != .linerNotes
-            && activePlayerSkin != .compactStudio
+            && (activePlayerSkin != .compactStudio || activeStageStyle == .reelToReel)
             && activeStageStyle != .standard
         let liveImage = (playback ?? studio.playback)?.currentArtworkImage
         let gesturePrefs = (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences()
@@ -677,6 +690,7 @@ public struct IPadNowPlayingSplitView<
                         preferences: gesturePrefs,
                         perform: performIPadArtworkAction
                     ))
+                    .mobileSleeveCorner(track: state.currentTrack, store: library)
                 trackMetadataHeader
             }
 
@@ -762,6 +776,24 @@ public struct IPadNowPlayingSplitView<
     ) -> some View {
         let hairline = 1.0 / max(1.0, displayScale)
         switch activeStageStyle {
+        case .reelToReel:
+            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+                let width = min(available, 860)
+                let side = (width - 16) * 0.38
+                HStack(spacing: 16) {
+                    MobileOpenReelStage(controller: playback ?? studio.playback)
+                        .frame(width: (width - 16) * 0.62)
+                    framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                }
+            } else {
+                framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
+                    .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+            }
+            trackMetadataHeader
+
         case .standard:
             EmptyView()
 
@@ -771,6 +803,7 @@ public struct IPadNowPlayingSplitView<
                 HStack(alignment: .center, spacing: 24) {
                     framedIPadArtwork(edge: splitArtEdge, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
                     iPadEditorialMetadata(hairline: hairline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -779,6 +812,7 @@ public struct IPadNowPlayingSplitView<
                     framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
                     iPadEditorialMetadata(hairline: hairline)
                 }
             }
@@ -788,6 +822,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 16) {
                 iPadVinylStageArtwork(width: stageW, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    .mobileSleeveCorner(track: state.currentTrack, store: library)
 
                 VStack(spacing: 4) {
                     HStack(spacing: 8) {
@@ -819,6 +854,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 0) {
                 framedIPadArtwork(edge: printEdge, cornerRadius: palette.radius, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                    .mobileSleeveCorner(track: state.currentTrack, store: library)
                     .padding(.bottom, 12)
 
                 Rectangle()
@@ -1785,6 +1821,9 @@ public struct IPadDefaultSavedQueuesPanel: View {
 // MARK: - Default Synced & Plain Lyrics Panel (Strictly Local Tags & LRC)
 
 public struct IPadDefaultLyricsPanel: View {
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
+    @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     public let track: Track?
     public let currentTime: Double
     public let onSeek: (Double) -> Void
@@ -1803,15 +1842,25 @@ public struct IPadDefaultLyricsPanel: View {
     }
 
     public var body: some View {
-        LyricsView(
-            lyrics: lyrics,
-            syncedLines: syncedLines,
-            currentTime: currentTime,
-            onSeek: onSeek,
-            trackTitle: track?.displayTitle,
-            trackArtist: track?.artistDisplay
-        )
-            .id(track?.id)
+        Group {
+            if let track, let controller = playback ?? studio.playback, controller.currentTrack?.id == track.id {
+                LyricsView(
+                    lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
+                    lyricsOffsetSeconds: controller.lyricsOffsetSeconds,
+                    onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
+                    onResetOffset: { controller.resetLyricsOffset() },
+                    onOpenTapSync: { syncSource = .init(track: track, lyrics: lyrics, syncedLines: syncedLines) },
+                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay
+                )
+                .sheet(item: $syncSource) { source in
+                    MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
+                }
+            } else {
+                LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
+                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay)
+            }
+        }
+        .id(track?.id)
     }
 }
 

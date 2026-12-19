@@ -81,7 +81,30 @@ struct StudioDraft: Equatable {
     }
 }
 
+/// Listening Room previews travel only through the appearance patch.
+protocol StudioListeningRoomStyle: Hashable, CaseIterable {
+    var displayName: String { get }
+    var isStudioPass: Bool { get }
+}
+
+extension StudioStageStyle: StudioListeningRoomStyle {}
+extension StudioMeterFace: StudioListeningRoomStyle {}
+extension StudioLinerTreatment: StudioListeningRoomStyle {}
+extension StudioLyricsTreatment: StudioListeningRoomStyle {}
+
 extension AppState {
+    func listeningRoomBinding<Style: StudioListeningRoomStyle>(
+        _ key: WritableKeyPath<StudioAppearancePreferences, Style>
+    ) -> Binding<Style> {
+        Binding(get: { self.studioAppearance[keyPath: key] }, set: { choice in
+            let label = choice.isStudioPass ? NSLocalizedString(choice.displayName, comment: "") : nil
+            self.editLook(previewLabel: label) { $0[keyPath: key] = choice }
+            if !choice.isStudioPass, self.studioDraft?.additions.isEmpty == true {
+                self.studioDraft?.previewLabel = nil
+            }
+        })
+    }
+
     var studioAppearance: StudioAppearancePreferences {
         studioPreviewPatch?.appearance ?? preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
     }

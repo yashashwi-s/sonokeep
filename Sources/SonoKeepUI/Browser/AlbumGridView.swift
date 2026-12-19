@@ -207,6 +207,9 @@ public struct AlbumGridView: View {
 
     @StateObject private var viewModel = AlbumGridViewModel()
     @State private var focusedAlbumID: String?
+    @State private var archive = false
+    @State private var archiveOrder = ArchiveOrder()
+    @State private var reverseAlbum: AlbumSummaryCardModel?
     @State private var activeAlphabetLetter: String?
     @State private var selectedAlbumTypes: Set<AlbumType> = []
     @State private var currentColumnCount: Int = 4
@@ -336,6 +339,9 @@ public struct AlbumGridView: View {
 
             if viewModel.albums.isEmpty {
                 emptyState
+            } else if archive {
+                ChromaticArchiveView(model: viewModel, order: $archiveOrder, selectedID: $focusedAlbumID,
+                                     columnCount: $currentColumnCount, select: selectSleeve, flip: flipSleeve)
             } else {
                 GeometryReader { geo in
                     let horizontalPadding: CGFloat = 16
@@ -523,12 +529,16 @@ public struct AlbumGridView: View {
                         }
                         .onAppear {
                             currentColumnCount = columnCount
+                            if let focusedAlbumID { proxy.scrollTo(focusedAlbumID, anchor: .center) }
                         }
                     }
                 }
             }
         }
         .background(palette.background)
+        .sheet(item: $reverseAlbum) { album in
+            ReverseSleeveSheet(album: album)
+        }
         .focusable()
         .focused($isGridFocused)
         .focusEffectDisabledIfAvailable()
@@ -562,6 +572,9 @@ public struct AlbumGridView: View {
         .onKeyPress(characters: .alphanumerics, phases: .down) { press in
             handleTypeSelect(press)
         }
+        .onChange(of: archive) { _, enabled in
+            if !enabled { archiveOrder = ArchiveOrder() }
+        }
         .onDisappear {
             typeSelectResetTask?.cancel()
             typeSelectResetTask = nil
@@ -594,21 +607,36 @@ public struct AlbumGridView: View {
 
     // MARK: - Keyboard Navigation Handlers
 
+    private func selectSleeve(_ album: AlbumSummaryCardModel) {
+        focusedAlbumID = album.id
+        isGridFocused = true
+        if viewModel.expandedAlbumID != nil, viewModel.expandedAlbumID != album.id {
+            viewModel.scheduleExpandAlbum(nil, appState: appState)
+        }
+    }
+
+    private func flipSleeve(_ album: AlbumSummaryCardModel) {
+        selectSleeve(album)
+        reverseAlbum = album
+    }
+
     private func navigateGrid(_ direction: AlbumGridNavigator.Direction) -> KeyPress.Result {
-        guard !viewModel.albums.isEmpty else { return .ignored }
+        let albums = archive ? archiveOrder.albums : viewModel.albums
+        guard !albums.isEmpty else { return .ignored }
         isGridFocused = true
         let currentIndex = focusedAlbumID.flatMap { id in
-            viewModel.albums.firstIndex(where: { $0.id == id })
+            archive ? archiveOrder.indices[id] : albums.firstIndex(where: { $0.id == id })
         }
         guard let nextIndex = AlbumGridNavigator.move(
             currentIndex: currentIndex,
             direction: direction,
-            itemCount: viewModel.albums.count,
+            itemCount: albums.count,
             columnsCount: currentColumnCount
         ) else {
             return .ignored
         }
-        focusedAlbumID = viewModel.albums[nextIndex].id
+        if archive { selectSleeve(albums[nextIndex]) }
+        else { focusedAlbumID = albums[nextIndex].id }
         return .handled
     }
 
@@ -652,6 +680,11 @@ public struct AlbumGridView: View {
     }
 
     private func handleReturnKey() -> KeyPress.Result {
+        if archive {
+            guard let id = focusedAlbumID, let index = archiveOrder.indices[id] else { return .ignored }
+            flipSleeve(archiveOrder.albums[index])
+            return .handled
+        }
         let focusedIndex = focusedAlbumID.flatMap { id in
             viewModel.albums.firstIndex(where: { $0.id == id })
         }
@@ -792,7 +825,8 @@ public struct AlbumGridView: View {
         }) ?? viewModel.albums.firstIndex(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame }) {
             let match = viewModel.albums[idx]
             focusedAlbumID = match.id
-            viewModel.scheduleExpandAlbum(match, appState: appState)
+            if archive { flipSleeve(match) }
+            else { viewModel.scheduleExpandAlbum(match, appState: appState) }
             appState.pendingAlbumSelection = nil
         }
     }
@@ -814,12 +848,23 @@ public struct AlbumGridView: View {
 
             Spacer(minLength: 8)
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    albumSortMenu
-                    albumSizeSlider
+            Toggle(isOn: $archive) {
+                ViewThatFits(in: .horizontal) {
+                    Label("Chromatic Archive", systemImage: "square.grid.3x3.fill").fixedSize()
+                    Image(systemName: "square.grid.3x3.fill")
                 }
-                albumSortMenu
+            }
+            .toggleStyle(.button).controlSize(.small)
+            .help("Chromatic Archive").accessibilityLabel("Chromatic Archive")
+
+            if !archive {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        albumSortMenu
+                        albumSizeSlider
+                    }
+                    albumSortMenu
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -1422,6 +1467,9 @@ private struct AlbumInlineDetailPanel: View {
                         .padding(.bottom, 6)
                         .help("Find cover art for \(album.album)")
                     }
+                }
+                .overlay(alignment: .topTrailing) {
+                    ReverseSleeveButton(album: album, tracks: tracks)
                 }
                 .contextMenu {
                     Button("Find Cover…", action: onFindCover)

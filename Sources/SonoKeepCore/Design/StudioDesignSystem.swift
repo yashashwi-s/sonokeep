@@ -1891,6 +1891,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     public var customFonts: StudioCustomFonts
     public var themeOverrides: StudioThemeInheritanceOverrides
     public var stageStyle: StudioStageStyle
+    public var meterFace: StudioMeterFace
+    public var linerTreatment: StudioLinerTreatment
+    public var lyricsTreatment: StudioLyricsTreatment
 
     public static let `default` = StudioAppearancePreferences()
 
@@ -1911,7 +1914,10 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         lastFreeAccent: StudioAccentSource = .system,
         customFonts: StudioCustomFonts = .default,
         themeOverrides: StudioThemeInheritanceOverrides = .empty,
-        stageStyle: StudioStageStyle = .standard
+        stageStyle: StudioStageStyle = .standard,
+        meterFace: StudioMeterFace = .standard,
+        linerTreatment: StudioLinerTreatment = .standard,
+        lyricsTreatment: StudioLyricsTreatment = .standard
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1930,13 +1936,16 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.customFonts = customFonts
         self.themeOverrides = themeOverrides
         self.stageStyle = stageStyle
+        self.meterFace = meterFace
+        self.linerTreatment = linerTreatment
+        self.lyricsTreatment = lyricsTreatment
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, skin, scheme, accentSource, accentScope, artworkMatching,
              typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
              ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
-             customFonts, themeOverrides, stageStyle
+             customFonts, themeOverrides, stageStyle, meterFace, linerTreatment, lyricsTreatment
     }
 
     public init(from decoder: Decoder) throws {
@@ -1958,7 +1967,10 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
             lastFreeAccent: try c.decodeIfPresent(StudioAccentSource.self, forKey: .lastFreeAccent) ?? .system,
             customFonts: try c.decodeIfPresent(StudioCustomFonts.self, forKey: .customFonts) ?? .default,
             themeOverrides: try c.decodeIfPresent(StudioThemeInheritanceOverrides.self, forKey: .themeOverrides) ?? .empty,
-            stageStyle: try c.decodeIfPresent(StudioStageStyle.self, forKey: .stageStyle) ?? .standard
+            stageStyle: try c.decodeIfPresent(StudioStageStyle.self, forKey: .stageStyle) ?? .standard,
+            meterFace: try c.decodeIfPresent(StudioMeterFace.self, forKey: .meterFace) ?? .standard,
+            linerTreatment: try c.decodeIfPresent(StudioLinerTreatment.self, forKey: .linerTreatment) ?? .standard,
+            lyricsTreatment: try c.decodeIfPresent(StudioLyricsTreatment.self, forKey: .lyricsTreatment) ?? .standard
         )
     }
 
@@ -1980,6 +1992,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if chromeStyleOverride == .softCard { used.append(.softCardChrome) }
         if ratingGlyph.isStudioPass { used.append(.customRatingGlyph) }
         if stageStyle.isStudioPass { used.append(.stageStyle) }
+        if meterFace.isStudioPass { used.append(.meterFace) }
+        if linerTreatment.isStudioPass { used.append(.linerTreatment) }
+        if lyricsTreatment.isStudioPass { used.append(.lyricsTreatment) }
         return used
     }
 
@@ -1998,6 +2013,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if copy.chromeStyleOverride == .softCard { copy.chromeStyleOverride = .hairline }
         if copy.ratingGlyph.isStudioPass { copy.ratingGlyph = .stars }
         copy.stageStyle = .standard
+        copy.meterFace = .standard
+        copy.linerTreatment = .standard
+        copy.lyricsTreatment = .standard
         return copy
     }
 
@@ -2031,6 +2049,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if editedFree.zebraStyle != baselineFree.zebraStyle {
             merged.zebraStyle = editedFree.zebraStyle
         }
+        // Stage, meter, liner and lyrics have only one free choice (.standard).
+        // Keep all four stored choices dormant even when editing a resolved free profile.
         return merged
     }
 }
@@ -2429,6 +2449,9 @@ public enum StudioPassFeature: Sendable, Hashable {
     case artworkFrame
     case widgetSkin
     case stageStyle
+    case meterFace
+    case linerTreatment
+    case lyricsTreatment
 
     public var displayName: String {
         switch self {
@@ -2468,6 +2491,9 @@ public enum StudioPassFeature: Sendable, Hashable {
         case .artworkFrame: return "Physical Artwork Frames"
         case .widgetSkin: return "Studio Widget Skins"
         case .stageStyle: return "Theater & Now Playing Stage"
+        case .meterFace: return "Reference Meter Face"
+        case .linerTreatment: return "Reverse Sleeve Treatment"
+        case .lyricsTreatment: return "Lyrics Treatment"
         }
     }
 }

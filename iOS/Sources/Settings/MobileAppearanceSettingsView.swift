@@ -80,6 +80,7 @@ public struct MobileAppearanceSettingsView: View {
             case .home:
                 homeControls
             case .player:
+                MobileListeningRoomControls()
                 MobileSkinSelector()
                 metadata
                 MobileTimelineChoices()
@@ -333,6 +334,8 @@ public struct MobileAppearanceSettingsView: View {
             MobileStageStylePicker()
         }
 
+        MobileListeningRoomControls()
+
         Section("Album Backdrop Atmosphere") {
             Picker(
                 "Atmosphere",
@@ -347,16 +350,16 @@ public struct MobileAppearanceSettingsView: View {
                 )
             ) {
                 ForEach(StudioArtworkMatchingMode.allCases) { mode in
-                    Text(mode.displayName + (!studio.owned && mode.isStudioPassOnMobile ? " · Studio Pass" : (!studio.owned ? " · Included" : ""))).tag(mode)
+                    mobileChoiceLabel(mode.displayName, paid: mode.isStudioPassOnMobile, owned: studio.owned).tag(mode)
                 }
             }
             Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
                 ForEach(StudioAccentScope.allCases) {
-                    Text($0.displayName + (!studio.owned && $0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
+                    mobileChoiceLabel($0.displayName, paid: $0 == .fullAtmosphere, owned: studio.owned).tag($0)
                 }
             }
             if look.artworkMatching != .off {
-                Text(studio.seed?.trackTitleHint ?? "No usable artwork. Using your selected ink.").font(.caption)
+                Text(studio.seed?.trackTitleHint ?? String(localized: "No usable artwork. Using your selected ink.")).font(.caption)
             }
         }
 

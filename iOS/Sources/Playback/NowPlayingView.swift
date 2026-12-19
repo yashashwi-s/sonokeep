@@ -66,6 +66,7 @@ private struct NowPlayingStage: View {
     private var palette: MobileThemePalette { theme.palette }
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileStudio) private var studio
+    @State private var showingInstruments = false
     @State private var lyricsHidden = false
     @State private var localPanel: IPadNowPlayingPanel?
     private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
@@ -190,6 +191,9 @@ private struct NowPlayingStage: View {
             }
             .mobileSheetTheme()
         }
+        .sheet(isPresented: $showingInstruments) {
+            MobileReferenceMeterFaces(controller: controller)
+        }
         .sheet(isPresented: $showingSignalPath) {
             SignalPathSheet(controller: controller).mobileSheetTheme()
         }
@@ -216,7 +220,7 @@ private struct NowPlayingStage: View {
     @ViewBuilder
     private func playerBody(_ track: Track, size: CGSize) -> some View {
         let sideBySide = size.width >= 540 && size.width > size.height && !typeSize.isAccessibilitySize
-        let usesBespokeStage = stage != .linerNotes && skin != .compactStudio && stageStyle != .standard
+        let usesBespokeStage = stage != .linerNotes && (skin != .compactStudio || stageStyle == .reelToReel) && stageStyle != .standard
         if sideBySide {
             let isEditorial = usesBespokeStage && stageStyle == .editorialSplit
             let artFraction: CGFloat = isEditorial ? 0.44 : 0.40
@@ -225,6 +229,12 @@ private struct NowPlayingStage: View {
                 Group {
                     if showingLyrics {
                         liveLyrics
+                    } else if usesBespokeStage && stageStyle == .reelToReel && size.height >= 280 {
+                        VStack(spacing: 8) {
+                            MobileOpenReelStage(controller: controller)
+                                .frame(maxHeight: size.height - 80)
+                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
+                        }
                     } else if skin == .compactStudio {
                         ScrollView {
                             artworkSection(for: track, maxEdge: size.height - 16)
@@ -328,6 +338,27 @@ private struct NowPlayingStage: View {
         switch stageStyle {
         case .standard:
             EmptyView()
+
+        case .reelToReel:
+            let width = min(remaining.width - 32, (remaining.height - 134) * 480 / 304)
+            ScrollView {
+                VStack(spacing: 12) {
+                    if width >= 220 {
+                        MobileOpenReelStage(controller: controller).frame(width: width)
+                        HStack(spacing: 12) {
+                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
+                            trackMetadataAndLoveRow(for: track)
+                        }
+                    } else {
+                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
+                        trackMetadataAndLoveRow(for: track)
+                    }
+                    formatTelemetryBadge
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
 
         case .editorialSplit:
             let artSide = max(120, min(remaining.width - 44, remaining.height - 144))
@@ -547,6 +578,7 @@ private struct NowPlayingStage: View {
             }
         }
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
+        .mobileSleeveCorner(track: controller.currentTrack, store: library)
     }
 
     private var liveLyrics: some View {
@@ -616,6 +648,7 @@ private struct NowPlayingStage: View {
                 Menu {
                     Button("Study / Practice", systemImage: "repeat") { showingPractice = true }
                     Button("Drive Mode", systemImage: "car") { showingDrive = true }
+                    Button("Reference Instruments", systemImage: "gauge.with.needle") { showingInstruments = true }
                     Button("Signal Path", systemImage: "waveform.path") { showingSignalPath = true }
                     Button("Liner Notes", systemImage: "book") { showingLinerNotes = true }
                 } label: {
@@ -741,6 +774,7 @@ private struct NowPlayingStage: View {
                 MobileVinylPlatter(image: controller.currentArtworkImage, diameter: min(edge, 280),
                                    playing: controller.isPlaying && !reduceMotion)
                     .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
+                    .mobileSleeveCorner(track: controller.currentTrack, store: library)
             }
         }
     }
@@ -821,6 +855,7 @@ private struct NowPlayingStage: View {
         )
         .frame(maxWidth: maxDimension, maxHeight: maxDimension)
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
+        .mobileSleeveCorner(track: controller.currentTrack, store: library)
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
