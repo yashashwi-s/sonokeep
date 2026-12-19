@@ -8,6 +8,8 @@ public struct WiFiBrowserTransferView: View {
     public var showsDoneButton: Bool
     @State private var didCopyAddress = false
     @State private var copyResetTask: Task<Void, Never>?
+    @State private var manualStartTask: Task<Void, Never>?
+    @State private var isViewActive = false
     @State private var idleTimerToken = UUID()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var palette
@@ -106,8 +108,13 @@ public struct WiFiBrowserTransferView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Start") {
-                                Task {
+                                manualStartTask?.cancel()
+                                manualStartTask = Task { @MainActor in
                                     await importManager.startWiFiTransferServer()
+                                    guard !Task.isCancelled, isViewActive else {
+                                        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+                                        return
+                                    }
                                     SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
                                 }
                             }
@@ -188,13 +195,21 @@ public struct WiFiBrowserTransferView: View {
             }
         }
         .task {
+            isViewActive = true
             await importManager.startWiFiTransferServer()
+            guard !Task.isCancelled, isViewActive else {
+                SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+                return
+            }
             SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
         }
         .onChange(of: importManager.isWiFiTransferRunning) { _, running in
-            SharedIdleTimerCoordinator.shared.setKeepAwake(running, token: idleTimerToken)
+            SharedIdleTimerCoordinator.shared.setKeepAwake(running && isViewActive, token: idleTimerToken)
         }
         .onDisappear {
+            isViewActive = false
+            manualStartTask?.cancel()
+            manualStartTask = nil
             copyResetTask?.cancel()
             copyResetTask = nil
             SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)

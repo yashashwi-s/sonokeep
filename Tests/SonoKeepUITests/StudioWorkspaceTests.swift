@@ -1641,6 +1641,21 @@ final class StudioWorkspaceTests: XCTestCase {
         upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000_000)
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Stale callback from previous generation must be rejected after restart")
         upgradedCoord.stop()
+
+        // Round 3 Blocker 1: Calling stop() while start() is suspended awaiting listener binding must stop the superseded listener and never publish running state
+        upgradedCoord.onAfterServerStartAwaitForTesting = { [weak upgradedCoord] in
+            upgradedCoord?.stop()
+        }
+        do {
+            _ = try await upgradedCoord.start(appState: memState, port: 0)
+            XCTFail("start() superseded by stop() during bind await must throw CancellationError")
+        } catch is CancellationError {
+            // Expected cancellation when stop() superseded startup
+        }
+        upgradedCoord.onAfterServerStartAwaitForTesting = nil
+        XCTAssertFalse(upgradedCoord.isRunning, "Superseded startup must never publish isRunning = true after stop()")
+        XCTAssertEqual(upgradedCoord.activePort, 0)
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)
         await memState.database.close()
     }
 }

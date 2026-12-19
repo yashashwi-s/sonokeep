@@ -795,4 +795,58 @@ final class MobileImportTests: XCTestCase {
         let writer = SafeTagWriter(backupMode: .none)
         _ = try writer.writeTrack(track, artworks: nil, policy: .canWriteTags, operationName: "Test Fixture")
     }
+
+    /// Astra Round 3 Blocker 2 regression: stopping Wi-Fi transfer while `startWiFiTransferServer()` is suspended
+    /// must shut down the superseded listener, keep `isWiFiTransferRunning == false`, and never leak a keep-awake token.
+    @MainActor
+    func testWiFiTransferStopDuringStartupPreventsResurrectionAndIdleTimerLeak() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepWiFiRace-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let manager = MobileImportManager(
+            database: nil,
+            musicDirectoryURL: tempDir.appendingPathComponent("Music", isDirectory: true),
+            artworkCacheDirectoryURL: tempDir.appendingPathComponent("Art", isDirectory: true),
+            shareInboxDirectoryURL: tempDir.appendingPathComponent("Inbox", isDirectory: true),
+            preferredWiFiPort: 0
+        )
+
+        let coordinator = SharedIdleTimerCoordinator()
+        let token = UUID()
+        var isViewActive = true
+
+        manager.onAfterWiFiServerStartAwaitForTesting = { [weak manager] in
+            // Simulate view dismissal calling stop + release while server.start() was awaiting
+            isViewActive = false
+            coordinator.release(token: token)
+            manager?.stopWiFiTransferServer()
+        }
+
+        await manager.startWiFiTransferServer()
+        manager.onAfterWiFiServerStartAwaitForTesting = nil
+
+        // Mirrors WiFiBrowserTransferView post-await guard
+        if isViewActive && manager.isWiFiTransferRunning {
+            coordinator.acquire(token: token)
+        } else {
+            coordinator.release(token: token)
+        }
+
+        XCTAssertFalse(manager.isWiFiTransferRunning, "Superseded Wi-Fi startup must not publish running state after stop()")
+        XCTAssertNil(manager.wifiTransferURL)
+        XCTAssertFalse(coordinator.isKeepingAwake, "Dismissed Wi-Fi transfer must never leak a SharedIdleTimerCoordinator token")
+
+        // Verify multi-consumer ownership: releasing one token while another holds keep-awake stays awake until all release
+        let kioskToken = UUID()
+        let syncToken = UUID()
+        coordinator.acquire(token: kioskToken)
+        coordinator.acquire(token: syncToken)
+        XCTAssertTrue(coordinator.isKeepingAwake)
+        coordinator.release(token: syncToken)
+        XCTAssertTrue(coordinator.isKeepingAwake, "Releasing Sync token must keep screen awake while Kiosk still holds its token")
+        coordinator.release(token: kioskToken)
+        XCTAssertFalse(coordinator.isKeepingAwake, "Releasing the final token restores idle timer state")
+    }
 }

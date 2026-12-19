@@ -19,12 +19,14 @@ public final class MacRemoteControlCoordinator: ObservableObject {
 
     private let userDefaults: UserDefaults
     private var server: MacRemoteControlServer?
+    private var pendingServer: MacRemoteControlServer?
     private var serverGeneration: UInt64 = 0
     private var displayTelemetryToken: UUID?
     private weak var displayTelemetryAppState: AppState?
     private var displayTelemetryIdleTask: Task<Void, Never>?
 
     internal var currentServerGeneration: UInt64 { serverGeneration }
+    internal var onAfterServerStartAwaitForTesting: (@MainActor () async -> Void)?
 
     public init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -250,15 +252,35 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                 return nil
             },
             onDisplayActivity: { [weak self] in
-                await MainActor.run {
+                await { @MainActor [weak self] in
                     guard let self, let appState = appStateBox.value else { return }
                     self.noteDisplayActivity(for: appState, generation: activeGeneration)
-                }
+                }()
             }
         )
 
         let srv = MacRemoteControlServer(handlers: handlers)
-        let bound = try await srv.start(configuration: .init(port: port, sharedToken: token, displayToken: displayToken))
+        self.pendingServer = srv
+        let bound: UInt16
+        do {
+            bound = try await srv.start(configuration: .init(port: port, sharedToken: token, displayToken: displayToken))
+        } catch {
+            if self.pendingServer === srv {
+                self.pendingServer = nil
+            }
+            throw error
+        }
+        if let hook = onAfterServerStartAwaitForTesting {
+            await hook()
+        }
+        guard !Task.isCancelled, self.serverGeneration == activeGeneration, self.pendingServer === srv else {
+            srv.stop()
+            if self.pendingServer === srv {
+                self.pendingServer = nil
+            }
+            throw CancellationError()
+        }
+        self.pendingServer = nil
         self.server = srv
         self.isRunning = true
         self.activePort = bound
@@ -269,6 +291,8 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     public func stop() {
         serverGeneration &+= 1
         releaseDisplayTelemetrySubscription()
+        pendingServer?.stop()
+        pendingServer = nil
         server?.stop()
         server = nil
         isRunning = false

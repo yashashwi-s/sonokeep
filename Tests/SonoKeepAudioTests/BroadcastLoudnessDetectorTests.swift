@@ -195,13 +195,14 @@ final class BroadcastLoudnessDetectorTests: XCTestCase {
         }
         XCTAssertEqual(integratedGate.integratedLUFS(), -11.648, accuracy: 0.005)
 
-        // 2. LRA: 10 blocks at -10.0, 1 at -30.789 (< gammaR_LRA ≈ -30.7846), 1 at -30.781 (>= gammaR_LRA).
-        // Both sit inside [-30.79, -30.78). Exact gating retains 11 blocks -> rank10 = 1 (-10.0), rank95 = 9 (-10.0) -> LRA = 0.0 LU.
+        // 2. LRA: 10 blocks at -10.0, 1 at -30.788 (< gammaR_LRA ≈ -30.78458), 1 at -30.781 (>= gammaR_LRA).
+        // Both sit inside [-30.79, -30.78) whose bin mean (-30.78450) exceeds gammaR_LRA, so a 0.01 LU histogram
+        // would retain both and report ~20.79 LU. Exact gating retains 11 blocks -> rank10 = 1 (-10.0) -> LRA = 0.0 LU.
         var lraGate = BroadcastLoudnessDetector.ExactLoudnessGateBuffer()
         for _ in 0..<10 {
             lraGate.record(energy: linearEnergy(lufs: -10.0))
         }
-        lraGate.record(energy: linearEnergy(lufs: -30.789))
+        lraGate.record(energy: linearEnergy(lufs: -30.788))
         lraGate.record(energy: linearEnergy(lufs: -30.781))
         XCTAssertEqual(lraGate.loudnessRangeLU(), 0.0, accuracy: 0.01)
     }

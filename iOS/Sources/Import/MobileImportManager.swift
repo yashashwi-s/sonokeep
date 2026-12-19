@@ -117,6 +117,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private let appleMusicImporter: AppleMusicAppImporter
     private let preferredWiFiPort: UInt16
     private var wifiServer: WiFiBrowserTransferServer?
+    private var pendingWiFiServer: WiFiBrowserTransferServer?
+    private var wifiServerGeneration: UInt64 = 0
+    internal var onAfterWiFiServerStartAwaitForTesting: (@MainActor () async -> Void)?
 
     private nonisolated static let sidecarImageNames: [String] = [
         "cover.jpg", "cover.jpeg", "cover.png",
@@ -554,6 +557,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             return
         }
 
+        wifiServerGeneration &+= 1
+        let activeGeneration = wifiServerGeneration
+        pendingWiFiServer?.stop()
+        pendingWiFiServer = nil
         wifiTransferErrorMessage = nil
 
         let stagingDir = FileManager.default.temporaryDirectory
@@ -580,9 +587,21 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 }
             }
         )
+        self.pendingWiFiServer = server
 
         do {
             let info = try await server.start(preferredPort: preferredWiFiPort)
+            if let hook = onAfterWiFiServerStartAwaitForTesting {
+                await hook()
+            }
+            guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration, self.pendingWiFiServer === server else {
+                server.stop()
+                if self.pendingWiFiServer === server {
+                    self.pendingWiFiServer = nil
+                }
+                return
+            }
+            self.pendingWiFiServer = nil
             self.wifiServer = server
             self.wifiTransferURL = info.displayURL
             self.wifiLoopbackURL = info.loopbackURL
@@ -592,6 +611,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.isWiFiTransferRunning = true
             self.wifiTransferErrorMessage = nil
         } catch {
+            server.stop()
+            if self.pendingWiFiServer === server {
+                self.pendingWiFiServer = nil
+            }
+            guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration else {
+                return
+            }
             self.wifiServer = nil
             self.wifiTransferURL = nil
             self.wifiLoopbackURL = nil
@@ -608,6 +634,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     public func stopWiFiTransferServer() {
+        wifiServerGeneration &+= 1
+        pendingWiFiServer?.stop()
+        pendingWiFiServer = nil
         wifiServer?.stop()
         wifiServer = nil
         isWiFiTransferRunning = false
