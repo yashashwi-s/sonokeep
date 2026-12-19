@@ -1039,7 +1039,9 @@ extension AppState {
             openedNewDB = newDB
 
             // Strictly read ALL destination tables & stats (never swallow SQLite corruption!)
-            let rawDestPrefs = try await newDB.fetchPreferences()
+            var rawDestPrefs = try await newDB.fetchPreferences()
+            let destCredentialMigration = migrateLegacyCredentials(on: &rawDestPrefs)
+            let destLegacyCredentials = destCredentialMigration.failedLegacy
             let destStats = try await newDB.fetchLibraryStats()
             let destSources = try await newDB.fetchSources()
             let destFolders = try await newDB.fetchPlaylistFolders()
@@ -1059,8 +1061,15 @@ extension AppState {
                 : try await newDB.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
 
             // Merge app-wide settings onto destination library's isolated session & Auto-DJ state and verify DB writeability
-            let destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
-            try await newDB.savePreferences(makeDiskSafePreferences(destPrefs, scrubSecrets: true))
+            var destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
+            for (_, keyPath) in Self.credentialFieldSpecs {
+                if destPrefs[keyPath: keyPath].isEmpty, !rawDestPrefs[keyPath: keyPath].isEmpty {
+                    destPrefs[keyPath: keyPath] = rawDestPrefs[keyPath: keyPath]
+                }
+            }
+            try await newDB.savePreferences(
+                makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+            )
 
             let newSnapshotsDir = targetDir.appendingPathComponent("TagSnapshots", isDirectory: true)
             try FileManager.default.createDirectory(at: newSnapshotsDir, withIntermediateDirectories: true)
@@ -1116,7 +1125,7 @@ extension AppState {
             self.albumNotesStore = newNotesStore
             self.safeTagWriter = SafeTagWriter(snapshotDirectory: newSnapshotsDir, backupRawFiles: false)
             self.isUsingInMemoryDatabase = false
-            self.unmigratedLegacyCredentials.removeAll()
+            self.unmigratedLegacyCredentials = destLegacyCredentials
             self.databaseOpenError = nil
 
             // Reset ephemeral view & selection state cleanly

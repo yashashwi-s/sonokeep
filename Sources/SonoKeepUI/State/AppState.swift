@@ -2274,33 +2274,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
             if !isUsingInMemoryDatabase {
-                let secretSpecs: [(String, WritableKeyPath<AppPreferences, String>)] = [
-                    (CredentialKey.lastFMAPIKey, \.lastFMAPIKey),
-                    (CredentialKey.lastFMAPISecret, \.lastFMAPISecret),
-                    (CredentialKey.lastFMSessionKey, \.lastFMSessionKey),
-                    (CredentialKey.listenBrainzToken, \.listenBrainzToken),
-                    (CredentialKey.discogsPersonalToken, \.discogsPersonalToken)
-                ]
-                var failedLegacy: [String: String] = [:]
-                var hasScrubbablePlaintext = false
-                for (key, keyPath) in secretSpecs {
-                    let sqliteValue = loadedPrefs[keyPath: keyPath]
-                    if let kcValue = credentialStore.load(key), !kcValue.isEmpty {
-                        loadedPrefs[keyPath: keyPath] = kcValue
-                        if !sqliteValue.isEmpty {
-                            hasScrubbablePlaintext = true
-                        }
-                    } else if !sqliteValue.isEmpty {
-                        do {
-                            try credentialStore.save(key, sqliteValue)
-                            hasScrubbablePlaintext = true
-                        } catch {
-                            failedLegacy[key] = sqliteValue
-                        }
-                    }
-                }
-                self.unmigratedLegacyCredentials = failedLegacy
-                if hasScrubbablePlaintext {
+                let migration = migrateLegacyCredentials(on: &loadedPrefs)
+                self.unmigratedLegacyCredentials = migration.failedLegacy
+                if migration.hasScrubbablePlaintext {
                     shouldPersistPreferences = true
                 }
             }
@@ -7302,7 +7278,45 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    internal func makeDiskSafePreferences(_ source: AppPreferences, scrubSecrets: Bool? = nil) -> AppPreferences {
+    internal static let credentialFieldSpecs: [(String, WritableKeyPath<AppPreferences, String>)] = [
+        (CredentialKey.lastFMAPIKey, \.lastFMAPIKey),
+        (CredentialKey.lastFMAPISecret, \.lastFMAPISecret),
+        (CredentialKey.lastFMSessionKey, \.lastFMSessionKey),
+        (CredentialKey.listenBrainzToken, \.listenBrainzToken),
+        (CredentialKey.discogsPersonalToken, \.discogsPersonalToken)
+    ]
+
+    /// Loads credentials from Keychain or migrates legacy SQLite plaintext credentials into Keychain.
+    /// Keys whose Keychain save fails are returned in `failedLegacy` so their originating DB never loses them.
+    internal func migrateLegacyCredentials(
+        on prefs: inout AppPreferences
+    ) -> (failedLegacy: [String: String], hasScrubbablePlaintext: Bool) {
+        var failedLegacy: [String: String] = [:]
+        var hasScrubbablePlaintext = false
+        for (key, keyPath) in Self.credentialFieldSpecs {
+            let sqliteValue = prefs[keyPath: keyPath]
+            if let kcValue = credentialStore.load(key), !kcValue.isEmpty {
+                prefs[keyPath: keyPath] = kcValue
+                if !sqliteValue.isEmpty {
+                    hasScrubbablePlaintext = true
+                }
+            } else if !sqliteValue.isEmpty {
+                do {
+                    try credentialStore.save(key, sqliteValue)
+                    hasScrubbablePlaintext = true
+                } catch {
+                    failedLegacy[key] = sqliteValue
+                }
+            }
+        }
+        return (failedLegacy, hasScrubbablePlaintext)
+    }
+
+    internal func makeDiskSafePreferences(
+        _ source: AppPreferences,
+        scrubSecrets: Bool? = nil,
+        legacyFallbackOverride: [String: String]? = nil
+    ) -> AppPreferences {
         var diskPrefs = source
         // Never persist transient or unentitled Theater preview destinations to disk.
         if diskPrefs.lastDestinationKey == SidebarDestination.theater.persistenceKey, !hasStudioPassEntitlement {
@@ -7331,11 +7345,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let forceAll = (scrubSecrets == true)
         if forceAll || (scrubSecrets ?? !isUsingInMemoryDatabase) {
-            diskPrefs.lastFMAPIKey = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMAPIKey] ?? "")
-            diskPrefs.lastFMAPISecret = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMAPISecret] ?? "")
-            diskPrefs.lastFMSessionKey = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.lastFMSessionKey] ?? "")
-            diskPrefs.listenBrainzToken = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.listenBrainzToken] ?? "")
-            diskPrefs.discogsPersonalToken = forceAll ? "" : (unmigratedLegacyCredentials[CredentialKey.discogsPersonalToken] ?? "")
+            let fallback: [String: String]
+            if let override = legacyFallbackOverride {
+                fallback = override
+            } else if forceAll {
+                fallback = [:]
+            } else {
+                fallback = unmigratedLegacyCredentials
+            }
+            diskPrefs.lastFMAPIKey = fallback[CredentialKey.lastFMAPIKey] ?? ""
+            diskPrefs.lastFMAPISecret = fallback[CredentialKey.lastFMAPISecret] ?? ""
+            diskPrefs.lastFMSessionKey = fallback[CredentialKey.lastFMSessionKey] ?? ""
+            diskPrefs.listenBrainzToken = fallback[CredentialKey.listenBrainzToken] ?? ""
+            diskPrefs.discogsPersonalToken = fallback[CredentialKey.discogsPersonalToken] ?? ""
         }
         return diskPrefs
     }
@@ -7463,6 +7485,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 (CredentialKey.listenBrainzToken, preferences.listenBrainzToken),
                 (CredentialKey.discogsPersonalToken, preferences.discogsPersonalToken)
             ]
+            var keychainSaveFailureMessage: String?
             for (key, value) in pairs {
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
@@ -7475,8 +7498,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     } catch {
                         // Never promote a newly entered credential into SQLite plaintext on Keychain failure;
                         // only pre-existing legacy SQLite values from bootstrap stay preserved in their own DB.
+                        keychainSaveFailureMessage = error.localizedDescription
                     }
                 }
+            }
+            if let failureDetail = keychainSaveFailureMessage {
+                showToast("Could not save credential to Keychain", detail: failureDetail, isError: true)
             }
         }
         let prefsToPersist = makeDiskSafePreferences(preferences)

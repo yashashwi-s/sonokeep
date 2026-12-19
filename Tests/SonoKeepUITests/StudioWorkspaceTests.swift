@@ -1473,7 +1473,45 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertTrue(destPostSave.lastFMAPIKey.isEmpty, "Post-switch save on destination library must NEVER reintroduce plaintext secrets")
         XCTAssertTrue(destPostSave.lastFMSessionKey.isEmpty)
         XCTAssertTrue(destPostSave.listenBrainzToken.isEmpty)
+
+        // Verify source library A STILL retains its unmigrated legacy secret on disk after switching away to B
+        let sourceCheckDB = try LibraryDatabase(url: dirFailedKC.appendingPathComponent("library.sqlite"))
+        let sourcePreservedAfterSwitchOut = try await sourceCheckDB.fetchPreferences()
+        await sourceCheckDB.close()
+        XCTAssertEqual(sourcePreservedAfterSwitchOut.lastFMAPIKey, "must-not-lose-api", "Source library A must retain its unmigrated secret after switching away")
+
+        // Round-trip B -> A while Keychain still fails MUST preserve A's unmigrated legacy value on disk & in state
+        let switchBackToA = await state2.switchLibrary(
+            to: LibraryCatalogEntry(name: "Source A", directoryPath: dirFailedKC.path),
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        XCTAssertTrue(switchBackToA.succeeded, switchBackToA.errorMessage ?? "switch back to A failed")
+        XCTAssertEqual(state2.unmigratedLegacyCredentials[AppState.CredentialKey.lastFMAPIKey], "must-not-lose-api")
+        let roundTripAPrefs = try await state2.database.fetchPreferences()
+        XCTAssertEqual(roundTripAPrefs.lastFMAPIKey, "must-not-lose-api", "A -> B -> A round trip must not wipe A's preserved legacy credential")
         await state2.database.close()
+
+        // Fresh relaunch on clean library B, then switch into A while Keychain still fails -> loads A's legacy credential into RAM & keeps it intact
+        let freshOnB = AppState(appDataDirectory: destAfterFailDir, inMemory: false)
+        freshOnB.credentialStore = .init(
+            load: { mockKC2[$0] },
+            save: { _, _ in throw MockKCError() },
+            delete: { mockKC2.removeValue(forKey: $0) }
+        )
+        await freshOnB.bootstrap()
+        XCTAssertTrue(freshOnB.preferences.lastFMAPIKey.isEmpty)
+        let relaunchSwitchToA = await freshOnB.switchLibrary(
+            to: LibraryCatalogEntry(name: "Source A", directoryPath: dirFailedKC.path),
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        XCTAssertTrue(relaunchSwitchToA.succeeded, relaunchSwitchToA.errorMessage ?? "relaunch switch B -> A failed")
+        XCTAssertEqual(freshOnB.preferences.lastFMAPIKey, "must-not-lose-api", "Switching from clean B into legacy A must load A's unmigrated secret into RAM")
+        XCTAssertEqual(freshOnB.unmigratedLegacyCredentials[AppState.CredentialKey.lastFMAPIKey], "must-not-lose-api")
+        let persistedAfterRelaunchSwitch = try await freshOnB.database.fetchPreferences()
+        XCTAssertEqual(persistedAfterRelaunchSwitch.lastFMAPIKey, "must-not-lose-api")
+        await freshOnB.database.close()
 
         // 3. Switching from an in-memory library with credentials to an on-disk library never writes plaintext secrets to disk
         let memDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-mem-src-\(UUID().uuidString)")
@@ -1489,6 +1527,7 @@ final class StudioWorkspaceTests: XCTestCase {
         await destSeedDB.close()
 
         let memState = AppState(appDataDirectory: memDir, inMemory: true)
+        memState.credentialStore = .init(load: { _ in nil }, save: { _, _ in }, delete: { _ in })
         memState.preferences.lastFMAPIKey = "mem-secret-api"
         memState.preferences.lastFMSessionKey = "mem-secret-session"
         memState.preferences.listenBrainzToken = "mem-secret-lb"
