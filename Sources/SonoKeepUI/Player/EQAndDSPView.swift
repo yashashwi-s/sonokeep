@@ -855,7 +855,8 @@ public struct EQAndDSPView: View {
     // MARK: - Crossfeed & Playback Transitions
 
     private var crossfeedAndTransitionsSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let activeCrossfeed = appState.preferences.crossfeedPreset
+        return VStack(alignment: .leading, spacing: 9) {
             Text("Crossfeed & Transitions")
                 .font(.subheadline.weight(.semibold))
 
@@ -882,6 +883,13 @@ public struct EQAndDSPView: View {
                 .controlSize(.small)
                 .frame(maxWidth: 240)
             }
+
+            CrossfeedCurveView(
+                cutoffHz: activeCrossfeed.cutoffHz,
+                feedLevelDb: activeCrossfeed.feedLevelDb,
+                isEnabled: activeCrossfeed != .off
+            )
+            .padding(.top, 2)
 
             labeledSliderRow(
                 title: "Pause Fade",

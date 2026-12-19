@@ -33,6 +33,7 @@ struct ReferenceMeterFaces: View {
         case .blackLaboratory: Color(red: 0.955, green: 0.94, blue: 0.90)
         case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
         case .phosphorScope: Color(red: 0.72, green: 0.96, blue: 0.82)
+        case .nagraSilver: Color(red: 0.91, green: 0.92, blue: 0.935)
         }
     }
 
@@ -44,6 +45,7 @@ struct ReferenceMeterFaces: View {
         case .blackLaboratory: Color(red: 0.16, green: 0.175, blue: 0.19)
         case .sapphireGlass: Color(red: 0.075, green: 0.145, blue: 0.26)
         case .phosphorScope: Color(red: 0.09, green: 0.19, blue: 0.155)
+        case .nagraSilver: Color(red: 0.17, green: 0.18, blue: 0.20)
         }
     }
 
@@ -55,6 +57,7 @@ struct ReferenceMeterFaces: View {
         case .blackLaboratory: Color(red: 0.57, green: 0.73, blue: 0.67)
         case .sapphireGlass: Color(red: 0.31, green: 0.72, blue: 1.0)
         case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
+        case .nagraSilver: Color(red: 0.81, green: 0.825, blue: 0.845)
         }
     }
 
@@ -65,6 +68,7 @@ struct ReferenceMeterFaces: View {
         case .blackLaboratory: Color(red: 1.0, green: 0.54, blue: 0.41)
         case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.32)
         case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
+        case .nagraSilver: Color(red: 0.88, green: 0.28, blue: 0.21)
         }
     }
 
@@ -76,6 +80,7 @@ struct ReferenceMeterFaces: View {
         case .blackLaboratory: Color(red: 0.08, green: 0.09, blue: 0.10)
         case .sapphireGlass: Color(red: 0.035, green: 0.043, blue: 0.055)
         case .phosphorScope: Color(red: 0.039, green: 0.059, blue: 0.051)
+        case .nagraSilver: Color(red: 0.082, green: 0.090, blue: 0.102)
         }
     }
 
@@ -219,6 +224,7 @@ private struct VUDial: View {
         case .anodizedSilver: Color(red: 0.835, green: 0.85, blue: 0.86)
         case .sapphireGlass: Color(red: 0.039, green: 0.141, blue: 0.329)
         case .phosphorScope: Color(red: 0.035, green: 0.075, blue: 0.063)
+        case .nagraSilver: Color(red: 0.847, green: 0.851, blue: 0.863)
         case .standard: .white
         }
     }
@@ -228,6 +234,7 @@ private struct VUDial: View {
         case .blackLaboratory: Color(white: 0.96)
         case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
         case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
+        case .nagraSilver: Color(red: 0.071, green: 0.078, blue: 0.090)
         case .precisionIvory, .anodizedSilver, .standard: Color(white: 0.09)
         }
     }
@@ -236,6 +243,7 @@ private struct VUDial: View {
         switch face {
         case .sapphireGlass: Color(red: 0.34, green: 0.93, blue: 0.62)
         case .phosphorScope: Color(red: 0.46, green: 0.95, blue: 0.70)
+        case .nagraSilver: Color(red: 0.078, green: 0.086, blue: 0.094)
         default: ink
         }
     }
@@ -245,6 +253,7 @@ private struct VUDial: View {
         case .blackLaboratory: Color(red: 1, green: 0.58, blue: 0.46)
         case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.30)
         case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
+        case .nagraSilver: Color(red: 0.780, green: 0.220, blue: 0.157)
         case .precisionIvory, .anodizedSilver, .standard: Color(red: 0.51, green: 0.10, blue: 0.04)
         }
     }
@@ -255,6 +264,8 @@ private struct VUDial: View {
             level >= 0 ? Color(red: 1.0, green: 0.46, blue: 0.30) : Color(red: 0.95, green: 0.99, blue: 1.0)
         case .phosphorScope:
             level >= 0 ? Color(red: 1.0, green: 0.74, blue: 0.28) : Color(red: 0.42, green: 0.95, blue: 0.68)
+        case .nagraSilver:
+            Color(red: 0.078, green: 0.086, blue: 0.094)
         default:
             ink
         }
@@ -328,6 +339,42 @@ private struct VUDial: View {
                 }
                 context.stroke(faceRect, with: .color(Color(red: 0.145, green: 0.34, blue: 0.27)), lineWidth: pixel * 1.5)
 
+            case .nagraSilver:
+                // Swiss brushed silver-champagne anodized dial face inside matte black recessed bezel
+                let brushedDial = Gradient(colors: [
+                    Color(red: 0.847, green: 0.851, blue: 0.863), // #D8D9DC
+                    Color(red: 0.816, green: 0.822, blue: 0.835),
+                    Color(red: 0.776, green: 0.784, blue: 0.800)  // #C6C8CC
+                ])
+                context.fill(
+                    faceRect,
+                    with: .linearGradient(
+                        brushedDial,
+                        startPoint: CGPoint(x: 0, y: 0),
+                        endPoint: CGPoint(x: 240, y: 156)
+                    )
+                )
+                context.drawLayer { layer in
+                    layer.clip(to: faceRect)
+                    // Subtle micro-brushed horizontal anodized grain
+                    for row in stride(from: 2.0, to: 156.0, by: 3.0) {
+                        var grain = Path()
+                        grain.move(to: CGPoint(x: 0, y: row))
+                        grain.addLine(to: CGPoint(x: 240, y: row))
+                        layer.stroke(
+                            grain,
+                            with: .color(row.truncatingRemainder(dividingBy: 6.0) == 0 ? Color.white.opacity(0.08) : Color.black.opacity(0.035)),
+                            lineWidth: pixel
+                        )
+                    }
+                    // Top subtle recessed shadow beneath matte black outer bezel
+                    var topShadow = Path()
+                    topShadow.move(to: CGPoint(x: 0, y: 1.2))
+                    topShadow.addLine(to: CGPoint(x: 240, y: 1.2))
+                    layer.stroke(topShadow, with: .color(Color.black.opacity(0.24)), lineWidth: 2.0)
+                }
+                context.stroke(faceRect, with: .color(Color(red: 0.082, green: 0.090, blue: 0.102)), lineWidth: pixel * 2.0)
+
             default:
                 context.fill(faceRect, with: .color(paper))
                 context.stroke(faceRect, with: .color(ink), lineWidth: pixel)
@@ -361,8 +408,15 @@ private struct VUDial: View {
             if face == .phosphorScope || face == .sapphireGlass {
                 context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor.opacity(0.24)), lineWidth: 3.2)
             }
-            context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor), lineWidth: 1.35)
-            context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 3)
+            if face == .nagraSilver {
+                // Swiss knife-edge needle with vermilion overload tip (#C73828)
+                context.stroke(tick(level, from: 0, to: 82), with: .color(needleColor), lineWidth: 1.35)
+                context.stroke(tick(level, from: 80, to: 107), with: .color(red), lineWidth: 1.45)
+                context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 2.8)
+            } else {
+                context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor), lineWidth: 1.35)
+                context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 3)
+            }
 
             let pivotOuter = Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10))
             if face == .sapphireGlass {
@@ -373,6 +427,10 @@ private struct VUDial: View {
                 context.fill(pivotOuter, with: .color(Color(red: 0.06, green: 0.13, blue: 0.10)))
                 context.stroke(pivotOuter, with: .color(ink), lineWidth: pixel * 1.2)
                 context.fill(Path(ellipseIn: CGRect(x: 118, y: 133, width: 4, height: 4)), with: .color(needleColor))
+            } else if face == .nagraSilver {
+                context.fill(pivotOuter, with: .color(Color(red: 0.082, green: 0.090, blue: 0.102)))
+                context.stroke(pivotOuter, with: .color(Color.white.opacity(0.35)), lineWidth: pixel)
+                context.fill(Path(ellipseIn: CGRect(x: 118, y: 133, width: 4, height: 4)), with: .color(Color(red: 0.80, green: 0.81, blue: 0.83)))
             } else {
                 context.fill(pivotOuter, with: .color(ink))
             }

@@ -55,6 +55,7 @@ enum MobileReferenceInstrumentTab: String, CaseIterable, Identifiable {
     case vuAndPeak = "VU & Peak"
     case goniometer = "Goniometer"
     case waterfall = "Waterfall"
+    case loudness = "Loudness"
 
     var id: String { rawValue }
 }
@@ -65,6 +66,15 @@ struct MobileReferenceMeterFaces: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab: MobileReferenceInstrumentTab = .all
     @State private var spectrogramHistory = SpectrogramHistoryBuffer()
+    @State private var loudnessHistory = LoudnessHistoryBuffer()
+    @AppStorage("mobile.loudness.target.v1") private var loudnessTargetRaw: String = LoudnessTargetReference.replayGain18.rawValue
+
+    private var loudnessTarget: Binding<LoudnessTargetReference> {
+        Binding(
+            get: { LoudnessTargetReference(rawValue: loudnessTargetRaw) ?? .replayGain18 },
+            set: { loudnessTargetRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         let face = studio.value.look.meterFace
@@ -96,11 +106,24 @@ struct MobileReferenceMeterFaces: View {
                         }
                     }
 
-                    if selectedTab == .all || selectedTab == .goniometer || selectedTab == .waterfall {
+                    if selectedTab == .all || selectedTab == .goniometer || selectedTab == .waterfall || selectedTab == .loudness {
                         MobileTelemetryDisplay(controller: controller) { frame in
                             VStack(alignment: .leading, spacing: 14) {
                                 if selectedTab == .all || selectedTab == .goniometer {
                                     MobileStereoGoniometerPanel(frame: frame, face: face, compact: false)
+                                }
+                                if selectedTab == .all || selectedTab == .loudness {
+                                    MobileBroadcastLoudnessPanel(
+                                        frame: frame,
+                                        history: loudnessHistory,
+                                        target: loudnessTarget,
+                                        face: face,
+                                        onResetIntegrated: {
+                                            controller.engine.telemetryTap.resetLoudness()
+                                            loudnessHistory.reset()
+                                        },
+                                        compact: false
+                                    )
                                 }
                                 if selectedTab == .all || selectedTab == .waterfall {
                                     waterfallPalettePicker
@@ -115,6 +138,11 @@ struct MobileReferenceMeterFaces: View {
                             .onChange(of: frame) { _, next in
                                 if next.isAvailable && controller.isPlaying {
                                     spectrogramHistory.append(bands: next.spectrum48)
+                                    loudnessHistory.append(LoudnessTelemetrySample(
+                                        momentaryLUFS: next.momentaryLUFS,
+                                        shortTermLUFS: next.shortTermLUFS,
+                                        truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
+                                    ))
                                 }
                             }
                         }
@@ -127,6 +155,8 @@ struct MobileReferenceMeterFaces: View {
                             .font(.footnote)
                         Text("Goniometer · 45° M/S vectorscope · Pearson phase correlation (−1 to +1)")
                             .font(.footnote)
+                        Text("Loudness · ITU-R BS.1770-4 / EBU R128 · 4× oversampled True Peak (dBTP)")
+                            .font(.footnote)
                     }
                     .foregroundStyle(.secondary)
                 }.frame(maxWidth: 640).padding()
@@ -138,6 +168,7 @@ struct MobileReferenceMeterFaces: View {
         }
         .onChange(of: controller.currentTrack?.id) { _, _ in
             spectrogramHistory.reset()
+            loudnessHistory.reset()
         }
     }
 
@@ -238,6 +269,18 @@ private struct InstrumentInk: Equatable {
             needle = StudioSRGB(hex: "#9AF5C7")?.color ?? .green
             danger = StudioSRGB(hex: "#FFB347")?.color ?? .orange
             border = StudioSRGB(hex: "#17332A")?.color ?? .green.opacity(0.4)
+
+        case .nagraSilver:
+            background = StudioSRGB(hex: "#15171A")?.color ?? .black
+            dialFill = StudioSRGB(hex: "#CFD1D5")?.color ?? .gray
+            dialGradientTop = StudioSRGB(hex: "#D8D9DC")?.color
+            dialGradientBottom = StudioSRGB(hex: "#C6C8CC")?.color
+            primary = StudioSRGB(hex: "#F4F5F7")?.color ?? .white
+            tick = StudioSRGB(hex: "#141618")?.color ?? .black
+            numeral = StudioSRGB(hex: "#141618")?.color ?? .black
+            needle = StudioSRGB(hex: "#141618")?.color ?? .black
+            danger = StudioSRGB(hex: "#C73828")?.color ?? .red
+            border = Color.white.opacity(0.22)
         }
     }
 }

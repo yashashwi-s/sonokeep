@@ -214,7 +214,7 @@ final class WaveHReferenceLabTests: XCTestCase {
         XCTAssertEqual(StudioStageStyle.cassetteDeck.systemImage, "recordingtape.circle")
         XCTAssertFalse(StudioStageStyle.cassetteDeck.summary.isEmpty)
         XCTAssertTrue(StudioStageStyle.cassetteDeck.isStudioPass)
-        XCTAssertEqual(StudioStageStyle.allCases.last, .cassetteDeck)
+        XCTAssertTrue(StudioStageStyle.allCases.contains(.cassetteDeck))
         XCTAssertEqual(StudioStageStyle.allCases.filter { !$0.isStudioPass }, [.standard])
 
         XCTAssertEqual(StudioMeterFace.sapphireGlass.displayName, "Sapphire Glass")

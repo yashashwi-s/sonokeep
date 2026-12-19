@@ -221,7 +221,7 @@ private struct NowPlayingStage: View {
     private func playerBody(_ track: Track, size: CGSize) -> some View {
         let sideBySide = size.width >= 540 && size.width > size.height && !typeSize.isAccessibilitySize
         let usesBespokeStage = stage != .linerNotes
-            && (skin != .compactStudio || stageStyle == .reelToReel || stageStyle == .cassetteDeck)
+            && (skin != .compactStudio || stageStyle == .reelToReel || stageStyle == .cassetteDeck || stageStyle == .jogDisc)
             && stageStyle != .standard
         if sideBySide {
             let isEditorial = usesBespokeStage && stageStyle == .editorialSplit
@@ -242,6 +242,15 @@ private struct NowPlayingStage: View {
                             MobileCassetteDeckStage(
                                 controller: controller,
                                 programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                            )
+                            .frame(maxHeight: size.height - 80)
+                            artworkSquare(cornerRadius: 3, maxDimension: 56).frame(width: 56, height: 56)
+                        }
+                    } else if usesBespokeStage && stageStyle == .jogDisc && size.height >= 260 {
+                        VStack(spacing: 8) {
+                            MobileJogDiscStage(
+                                controller: controller,
+                                onSeek: { controller.seek(to: $0) }
                             )
                             .frame(maxHeight: size.height - 80)
                             artworkSquare(cornerRadius: 3, maxDimension: 56).frame(width: 56, height: 56)
@@ -300,6 +309,12 @@ private struct NowPlayingStage: View {
                                 programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
                             )
                             .frame(maxWidth: max(180, min(size.width - 32, 340)))
+                        } else if usesBespokeStage && stageStyle == .jogDisc {
+                            MobileJogDiscStage(
+                                controller: controller,
+                                onSeek: { controller.seek(to: $0) }
+                            )
+                            .frame(maxWidth: max(180, min(size.width - 32, 300)))
                         } else {
                             artworkSection(for: track, maxEdge: 200)
                         }
@@ -455,6 +470,31 @@ private struct NowPlayingStage: View {
                         MobileCassetteDeckStage(
                             controller: controller,
                             programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                        )
+                        .frame(width: width)
+                        HStack(spacing: 12) {
+                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
+                            trackMetadataAndLoveRow(for: track)
+                        }
+                    } else {
+                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
+                        trackMetadataAndLoveRow(for: track)
+                    }
+                    formatTelemetryBadge
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: remaining.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+        case .jogDisc:
+            let width = min(remaining.width - 32, (remaining.height - 134) * 340 / 388)
+            ScrollView {
+                VStack(spacing: 12) {
+                    if width >= 200 {
+                        MobileJogDiscStage(
+                            controller: controller,
+                            onSeek: { controller.seek(to: $0) }
                         )
                         .frame(width: width)
                         HStack(spacing: 12) {

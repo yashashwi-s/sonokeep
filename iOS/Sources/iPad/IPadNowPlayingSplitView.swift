@@ -668,7 +668,7 @@ public struct IPadNowPlayingSplitView<
         let artworkEdge = min(available, metrics.nowPlayingArtworkSize(inSplitLayout: inSplitLayout))
         let stackSpacing = metrics.containerHeight < 860 ? MobileDesignTokens.space12 : MobileDesignTokens.space16
         let usesBespokeStage = listening.mobileStage != .linerNotes
-            && (activePlayerSkin != .compactStudio || activeStageStyle == .reelToReel || activeStageStyle == .cassetteDeck)
+            && (activePlayerSkin != .compactStudio || activeStageStyle == .reelToReel || activeStageStyle == .cassetteDeck || activeStageStyle == .jogDisc)
             && activeStageStyle != .standard
         let liveImage = (playback ?? studio.playback)?.currentArtworkImage
         let gesturePrefs = (playback ?? studio.playback)?.gesturePreferences ?? MobileGesturePreferences()
@@ -933,6 +933,44 @@ public struct IPadNowPlayingSplitView<
                         programSeconds: albumDuration
                     )
                     .frame(maxWidth: min(available, 420))
+                    framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                }
+            }
+            trackMetadataHeader
+
+        case .jogDisc:
+            let activeController = playback ?? studio.playback
+            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+                let width = min(available, 860)
+                let discWidth = min(320, (width - 16) * 0.56)
+                let side = min(artworkEdge, (width - 16) * 0.40)
+                HStack(spacing: 16) {
+                    MobileJogDiscStage(
+                        controller: activeController,
+                        externalTime: clock?.currentTime ?? state.currentTime,
+                        externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
+                        externalIsPlaying: state.isPlaying,
+                        externalTrack: state.currentTrack,
+                        onSeek: actions.onSeek
+                    )
+                    .frame(width: discWidth)
+                    framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
+                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                }
+            } else {
+                VStack(spacing: 12) {
+                    MobileJogDiscStage(
+                        controller: activeController,
+                        externalTime: clock?.currentTime ?? state.currentTime,
+                        externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
+                        externalIsPlaying: state.isPlaying,
+                        externalTrack: state.currentTrack,
+                        onSeek: actions.onSeek
+                    )
+                    .frame(maxWidth: min(available, 320))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
                         .mobileSleeveCorner(track: state.currentTrack, store: library)

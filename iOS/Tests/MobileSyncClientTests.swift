@@ -1478,4 +1478,32 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(LiveSpectrogramPalette.cobaltLaboratory.resolved(hasStudioPass: false), .analyticalMonochrome)
         XCTAssertEqual(LiveSpectrogramPalette.cobaltLaboratory.resolved(hasStudioPass: true), .cobaltLaboratory)
     }
+
+    @MainActor
+    func testWaveIJogDiscAndNagraSilverEntitlementAndFallbackParity() throws {
+        var look = StudioAppearancePreferences.default
+        look.stageStyle = .jogDisc
+        look.meterFace = .nagraSilver
+
+        let settings = MobileStudioSettings(
+            look: look,
+            meters: true,
+            spectrogramPalette: .analyticalMonochrome
+        )
+
+        XCTAssertTrue(StudioStageStyle.jogDisc.isStudioPass)
+        XCTAssertTrue(StudioMeterFace.nagraSilver.isStudioPass)
+        XCTAssertTrue(settings.requiresPass(for: .iOS))
+        XCTAssertTrue(settings.requiresPass(for: .iPadOS))
+
+        let freeResolved = settings.free
+        XCTAssertEqual(freeResolved.look.stageStyle, .standard)
+        XCTAssertEqual(freeResolved.look.meterFace, .standard)
+        XCTAssertTrue(freeResolved.meters, "Broadcast loudness & analytical meters remain 100% free after Studio Pass fallback")
+
+        let encoded = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(MobileStudioSettings.self, from: encoded)
+        XCTAssertEqual(decoded.look.stageStyle, .jogDisc)
+        XCTAssertEqual(decoded.look.meterFace, .nagraSilver)
+    }
 }

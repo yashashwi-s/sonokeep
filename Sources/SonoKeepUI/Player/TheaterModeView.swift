@@ -241,6 +241,18 @@ struct TheaterModeView: View {
             } credits: {
                 credits
             }
+
+        case .jogDisc:
+            JogDiscStage(
+                available: CGSize(width: size.width, height: availableHeight),
+                visible: visible,
+                capturedFrame: capturedFrame,
+                onSeek: { state.seek(to: $0) }
+            ) { side in
+                cover(side)
+            } credits: {
+                credits
+            }
         }
     }
 

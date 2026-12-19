@@ -7,12 +7,14 @@ public enum AnalyticalMeterPanelMode: String, CaseIterable, Hashable, Sendable {
     case meters
     case goniometer
     case spectrogram
+    case loudness
 
     public var displayName: String {
         switch self {
         case .meters: return "Meters"
         case .goniometer: return "Goniometer"
         case .spectrogram: return "Spectrogram"
+        case .loudness: return "Loudness"
         }
     }
 }
@@ -35,6 +37,8 @@ public struct AnalyticalMetersView: View {
     @State private var mode: AnalyticalMeterPanelMode
     @State private var spectrogramHistory = SpectrogramHistoryBuffer()
     @State private var spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome
+    @State private var loudnessHistory = LoudnessHistoryBuffer()
+    @State private var loudnessTarget: LoudnessTargetReference = .replayGain18
     @Environment(\.displayScale) private var scale
     private var face: StudioMeterFace { state.studioAppearance.meterFace }
 
@@ -101,7 +105,7 @@ public struct AnalyticalMetersView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
             } else if state.currentTrack == nil && capturedFrame == nil {
-                Text("Play a track to inspect live 48-band spectrum, stereo goniometer, waterfall spectrogram, and dBFS levels.")
+                Text("Play a track to inspect live 48-band spectrum, stereo goniometer, waterfall spectrogram, EBU R128 loudness, and dBFS levels.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -159,6 +163,25 @@ public struct AnalyticalMetersView: View {
                         hasStudioPass: state.hasStudioPassEntitlement,
                         compact: compact
                     )
+
+                case .loudness:
+                    BroadcastLoudnessPanel(
+                        frame: frame,
+                        history: loudnessHistory,
+                        target: $loudnessTarget,
+                        face: face,
+                        onResetIntegrated: capturedFrame == nil ? {
+                            state.playbackEngine.telemetryTap.resetLoudness()
+                            loudnessHistory.reset()
+                            liveFrame.momentaryLUFS = -70
+                            liveFrame.shortTermLUFS = -70
+                            liveFrame.integratedLUFS = -70
+                            liveFrame.loudnessRangeLU = 0
+                            liveFrame.truePeakLeftDBTP = -96
+                            liveFrame.truePeakRightDBTP = -96
+                        } : nil,
+                        compact: compact
+                    )
                 }
             }
         }
@@ -166,18 +189,37 @@ public struct AnalyticalMetersView: View {
         .accessibilityLabel("Analytical meters")
         .modifier(TelemetrySubscription(active: shouldObserveLive, interval: reduceMotion ? 0.25 : 0) { next in
             liveFrame = next
-            if next.isAvailable && !next.spectrum48.isEmpty {
-                spectrogramHistory.append(bands: next.spectrum48)
+            if next.isAvailable {
+                if !next.spectrum48.isEmpty {
+                    spectrogramHistory.append(bands: next.spectrum48)
+                }
+                loudnessHistory.append(
+                    LoudnessTelemetrySample(
+                        momentaryLUFS: next.momentaryLUFS,
+                        shortTermLUFS: next.shortTermLUFS,
+                        truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
+                    )
+                )
             }
         })
         .onChange(of: capturedFrame, initial: true) { _, next in
-            if let next, next.isAvailable, !next.spectrum48.isEmpty {
-                spectrogramHistory.append(bands: next.spectrum48)
+            if let next, next.isAvailable {
+                if !next.spectrum48.isEmpty {
+                    spectrogramHistory.append(bands: next.spectrum48)
+                }
+                loudnessHistory.append(
+                    LoudnessTelemetrySample(
+                        momentaryLUFS: next.momentaryLUFS,
+                        shortTermLUFS: next.shortTermLUFS,
+                        truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
+                    )
+                )
             }
         }
         .onChange(of: state.currentTrack?.id) { _, _ in
             liveFrame = .silent
             spectrogramHistory.reset()
+            loudnessHistory.reset()
         }
     }
 }

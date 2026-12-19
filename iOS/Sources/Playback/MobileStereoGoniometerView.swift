@@ -11,6 +11,8 @@ struct MobileMeterFaceStyle: Equatable {
     let dialGradientBottom: Color?
     let primaryInk: Color
     let secondaryInk: Color
+    let dialInk: Color
+    let dialPointerInk: Color
     let graticule: Color
     let trace: Color
     let accent: Color
@@ -27,6 +29,8 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = nil
             primaryInk = neg ? .white : Color(red: 0.09, green: 0.09, blue: 0.095)
             secondaryInk = neg ? Color(white: 0.72) : Color(white: 0.36)
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = neg ? Color.white.opacity(0.18) : Color.black.opacity(0.16)
             trace = neg ? (StudioSRGB(hex: "#6BD4A2")?.color ?? .green) : (StudioSRGB(hex: "#156A48")?.color ?? .green)
             accent = neg ? (StudioSRGB(hex: "#6BD4A2")?.color ?? .green) : (StudioSRGB(hex: "#156A48")?.color ?? .green)
@@ -40,6 +44,8 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = nil
             primaryInk = StudioSRGB(hex: "#1B1D19")?.color ?? .black
             secondaryInk = StudioSRGB(hex: "#4A4B44")?.color ?? .secondary
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = Color(red: 0.11, green: 0.12, blue: 0.10).opacity(0.18)
             trace = StudioSRGB(hex: "#1E5B45")?.color ?? .green
             accent = StudioSRGB(hex: "#1E5B45")?.color ?? .green
@@ -53,6 +59,8 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = nil
             primaryInk = StudioSRGB(hex: "#F2EFE8")?.color ?? .white
             secondaryInk = StudioSRGB(hex: "#A8ACA8")?.color ?? .gray
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = Color.white.opacity(0.16)
             trace = StudioSRGB(hex: "#84C5A8")?.color ?? .green
             accent = StudioSRGB(hex: "#84C5A8")?.color ?? .green
@@ -66,6 +74,8 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = nil
             primaryInk = StudioSRGB(hex: "#171A1E")?.color ?? .black
             secondaryInk = StudioSRGB(hex: "#3E434A")?.color ?? .secondary
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = Color(red: 0.10, green: 0.12, blue: 0.14).opacity(0.18)
             trace = StudioSRGB(hex: "#1D4D6B")?.color ?? .blue
             accent = StudioSRGB(hex: "#1D4D6B")?.color ?? .blue
@@ -81,6 +91,8 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = StudioSRGB(hex: "#13448C")?.color
             primaryInk = StudioSRGB(hex: "#4CE89C")?.color ?? .green
             secondaryInk = StudioSRGB(hex: "#CBE7FF")?.color ?? .cyan
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = Color(red: 0.80, green: 0.91, blue: 1.0).opacity(0.26)
             trace = StudioSRGB(hex: "#7CE8FF")?.color ?? .cyan
             accent = StudioSRGB(hex: "#4CE89C")?.color ?? .green
@@ -95,11 +107,30 @@ struct MobileMeterFaceStyle: Equatable {
             dialGradientBottom = nil
             primaryInk = StudioSRGB(hex: "#5CE6A0")?.color ?? .green
             secondaryInk = StudioSRGB(hex: "#9AF2C4")?.color ?? .green
+            dialInk = secondaryInk
+            dialPointerInk = primaryInk
             graticule = StudioSRGB(hex: "#1B3D31")?.color ?? .green.opacity(0.25)
             trace = StudioSRGB(hex: "#5CE6A0")?.color ?? .green
             accent = StudioSRGB(hex: "#5CE6A0")?.color ?? .green
             danger = StudioSRGB(hex: "#FFB347")?.color ?? .orange
             border = Color(red: 0.36, green: 0.90, blue: 0.63).opacity(0.34)
+
+        case .nagraSilver:
+            // Swiss brushed silver anodized dial (#D8D9DC -> #C6C8CC), matte black precision
+            // bezel (#15171A), crisp #141618 hairline ticks & numerals, fine vermilion #C73828 overload.
+            background = StudioSRGB(hex: "#15171A")?.color ?? .black
+            dialFill = StudioSRGB(hex: "#CFD1D5")?.color ?? .gray
+            dialGradientTop = StudioSRGB(hex: "#D8D9DC")?.color
+            dialGradientBottom = StudioSRGB(hex: "#C6C8CC")?.color
+            primaryInk = StudioSRGB(hex: "#F4F5F7")?.color ?? .white
+            secondaryInk = StudioSRGB(hex: "#B8BCC2")?.color ?? .gray
+            dialInk = StudioSRGB(hex: "#141618")?.color ?? .black
+            dialPointerInk = StudioSRGB(hex: "#141618")?.color ?? .black
+            graticule = Color(red: 0.08, green: 0.09, blue: 0.10).opacity(0.28)
+            trace = StudioSRGB(hex: "#141618")?.color ?? .black
+            accent = StudioSRGB(hex: "#141618")?.color ?? .black
+            danger = StudioSRGB(hex: "#C73828")?.color ?? .red
+            border = Color.white.opacity(0.22)
         }
     }
 }
@@ -268,7 +299,7 @@ public struct MobileStereoGoniometerPanel: View {
             for (title, pos) in labels {
                 let text = Text(verbatim: title)
                     .font(.system(size: compact ? 9 : 10, weight: .semibold, design: .monospaced))
-                    .foregroundColor(style.secondaryInk)
+                    .foregroundColor(style.dialInk)
                 ctx.draw(text, at: pos)
             }
 
@@ -347,7 +378,7 @@ public struct MobileStereoGoniometerPanel: View {
 
                     // Sharp pointer
                     Rectangle()
-                        .fill(style.primaryInk)
+                        .fill(style.dialPointerInk)
                         .frame(width: 2, height: h)
                         .offset(x: markerX - 1)
                 }
@@ -571,6 +602,7 @@ public enum MobileInlineInstrumentMode: String, CaseIterable, Identifiable {
     case spectrum
     case goniometer
     case waterfall
+    case loudness
 
     public var id: String { rawValue }
 
@@ -579,6 +611,7 @@ public enum MobileInlineInstrumentMode: String, CaseIterable, Identifiable {
         case .spectrum: return "Spectrum"
         case .goniometer: return "Goniometer"
         case .waterfall: return "Waterfall"
+        case .loudness: return "Loudness"
         }
     }
 }
@@ -591,13 +624,22 @@ struct MobileInlineAnalyticalLab: View {
     var onOpenReferenceLab: (() -> Void)? = nil
 
     @AppStorage("mobile.meters.instrumentMode.v1") private var modeRaw: String = MobileInlineInstrumentMode.spectrum.rawValue
+    @AppStorage("mobile.loudness.target.v1") private var loudnessTargetRaw: String = LoudnessTargetReference.replayGain18.rawValue
     @State private var history = SpectrogramHistoryBuffer()
+    @State private var loudnessHistory = LoudnessHistoryBuffer()
     @Environment(\.mobileThemePalette) private var themePalette
 
     private var mode: Binding<MobileInlineInstrumentMode> {
         Binding(
             get: { MobileInlineInstrumentMode(rawValue: modeRaw) ?? .spectrum },
             set: { modeRaw = $0.rawValue }
+        )
+    }
+
+    private var loudnessTarget: Binding<LoudnessTargetReference> {
+        Binding(
+            get: { LoudnessTargetReference(rawValue: loudnessTargetRaw) ?? .replayGain18 },
+            set: { loudnessTargetRaw = $0.rawValue }
         )
     }
 
@@ -631,13 +673,28 @@ struct MobileInlineAnalyticalLab: View {
             } else {
                 MobileTelemetryDisplay(controller: controller) { frame in
                     Group {
-                        if activeMode == .goniometer {
+                        switch activeMode {
+                        case .spectrum:
+                            EmptyView()
+                        case .goniometer:
                             MobileStereoGoniometerPanel(frame: frame, face: face, compact: true)
-                        } else {
+                        case .waterfall:
                             MobileWaterfallSpectrogramPanel(
                                 history: history,
                                 palette: palette,
                                 hasStudioPass: hasStudioPass,
+                                compact: true
+                            )
+                        case .loudness:
+                            MobileBroadcastLoudnessPanel(
+                                frame: frame,
+                                history: loudnessHistory,
+                                target: loudnessTarget,
+                                face: face,
+                                onResetIntegrated: {
+                                    controller.engine.telemetryTap.resetLoudness()
+                                    loudnessHistory.reset()
+                                },
                                 compact: true
                             )
                         }
@@ -645,6 +702,11 @@ struct MobileInlineAnalyticalLab: View {
                     .onChange(of: frame) { _, next in
                         if next.isAvailable && controller.isPlaying {
                             history.append(bands: next.spectrum48)
+                            loudnessHistory.append(LoudnessTelemetrySample(
+                                momentaryLUFS: next.momentaryLUFS,
+                                shortTermLUFS: next.shortTermLUFS,
+                                truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
+                            ))
                         }
                     }
                 }
@@ -652,6 +714,7 @@ struct MobileInlineAnalyticalLab: View {
         }
         .onChange(of: controller.currentTrack?.id) { _, _ in
             history.reset()
+            loudnessHistory.reset()
         }
     }
 }

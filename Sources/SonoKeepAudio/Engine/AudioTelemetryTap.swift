@@ -43,6 +43,15 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
     /// 45° rotation: `x = (L - R) / √2` (side), `y = (L + R) / √2` (mid), both clamped to `-1...1`.
     public var goniometerPoints: [StereoVectorPoint] = []
 
+    /// ITU-R BS.1770-4 / EBU R128 Momentary (400 ms), Short-Term (3 s), Integrated loudness (LUFS) & LRA (LU).
+    public var momentaryLUFS: Float = -70
+    public var shortTermLUFS: Float = -70
+    public var integratedLUFS: Float = -70
+    public var loudnessRangeLU: Float = 0
+    /// 4× oversampled inter-sample True Peak level in dBTP (`-96...`).
+    public var truePeakLeftDBTP: Float = -96
+    public var truePeakRightDBTP: Float = -96
+
     /// Amplitude-proportional needle position in degrees relative to vertical.
     public static func vuDeflectionAngle(vu: Float) -> Double {
         guard vu > -120 else { return -50 }
@@ -56,6 +65,8 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
         rightHeldSamplePeakDB = -60
         leftOverload = false
         rightOverload = false
+        truePeakLeftDBTP = -96
+        truePeakRightDBTP = -96
     }
 
     public static let silent = AudioTelemetryFrame(
@@ -141,6 +152,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     // Off-RT analyzer state (accessed only on analyzerLock / consumer thread)
     private let analyzerLock = NSLock()
     private var meter = AudioMeterDetector()
+    private var loudness = BroadcastLoudnessDetector()
     private var sharedDistributor: AudioTelemetryDistributor?
     private var distributedFrame: AudioTelemetryFrame?
     private var fftSetup: FFTSetup?
@@ -224,7 +236,49 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     public func resetPeaks() {
         analyzerLock.withLock {
             meter.resetPeaks()
+            loudness.resetTruePeaks()
             distributedFrame?.clearPeaks()
+        }
+    }
+
+    /// Resets integrated loudness, LRA, momentary/short-term readouts, and true-peak holds.
+    public func resetLoudness() {
+        analyzerLock.withLock {
+            loudness.reset()
+            distributedFrame?.momentaryLUFS = -70
+            distributedFrame?.shortTermLUFS = -70
+            distributedFrame?.integratedLUFS = -70
+            distributedFrame?.loudnessRangeLU = 0
+            distributedFrame?.truePeakLeftDBTP = -96
+            distributedFrame?.truePeakRightDBTP = -96
+        }
+    }
+
+    /// Resets all off-RT meter, spectrum, and loudness state and flushes queued PCM.
+    public func reset() {
+        requestFlush()
+        analyzerLock.withLock {
+            meter = AudioMeterDetector()
+            loudness.reset()
+            if distributedFrame != nil {
+                distributedFrame = .silent
+            }
+        }
+    }
+
+    /// Updates DoP passthrough exclusion mode off-RT, resetting loudness state when entering DoP.
+    public func setDoPMode(_ enabled: Bool) {
+        if enabled {
+            requestFlush()
+            isDoPActive.store(true, ordering: .releasing)
+            analyzerLock.withLock {
+                loudness.reset()
+                if distributedFrame != nil {
+                    distributedFrame = .unavailable(reason: "Meters unavailable for DoP DSD output")
+                }
+            }
+        } else {
+            isDoPActive.store(false, ordering: .releasing)
         }
     }
 
@@ -306,6 +360,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         analyzerLock.withLock {
             // A legacy spectrum may still be polling alongside a subscribed G5 meter.
             if isDoPActive.load(ordering: .acquiring) {
+                loudness.reset()
                 return .unavailable(reason: "Meters unavailable for DoP DSD output")
             }
             return distributedFrame ?? analyzeLocked(isPlaying: isPlaying)
@@ -314,9 +369,13 @@ public final class AudioTelemetryTap: @unchecked Sendable {
 
     func consumeDistributedFrame() -> AudioTelemetryFrame {
         analyzerLock.withLock {
-            let frame = isDoPActive.load(ordering: .acquiring)
-                ? AudioTelemetryFrame.unavailable(reason: "Meters unavailable for DoP DSD output")
-                : analyzeLocked(isPlaying: true)
+            let frame: AudioTelemetryFrame
+            if isDoPActive.load(ordering: .acquiring) {
+                loudness.reset()
+                frame = .unavailable(reason: "Meters unavailable for DoP DSD output")
+            } else {
+                frame = analyzeLocked(isPlaying: true)
+            }
             distributedFrame = frame
             return frame
         }
@@ -331,6 +390,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
                 readIndex.store(boundary, ordering: .releasing)
             }
             meter = AudioMeterDetector()
+            loudness.flushTransientState()
             rollingLeft = Array(repeating: 0, count: Self.fftSize)
             rollingRight = Array(repeating: 0, count: Self.fftSize)
             peakHoldCounterL = 0
@@ -360,6 +420,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             if peakHoldCounterL > 0 { peakHoldCounterL -= 1 } else { peakHoldL = max(-96, peakHoldL - 1.5) }
             if peakHoldCounterR > 0 { peakHoldCounterR -= 1 } else { peakHoldR = max(-96, peakHoldR - 1.5) }
             meter.relaxStereoField()
+            loudness.relaxMomentaryAndShortTerm()
             return buildFrame(sampleRate: effectiveSR)
         }
 
@@ -368,6 +429,10 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         let start = r
         let left = leftRing, right = rightRing
         meter.process(frameCount: available, sampleRate: effectiveSR) { offset in
+            let index = Int((start &+ UInt64(offset)) & Self.ringMask)
+            return (left[index], right[index])
+        }
+        loudness.process(frameCount: available, sampleRate: effectiveSR) { offset in
             let index = Int((start &+ UInt64(offset)) & Self.ringMask)
             return (left[index], right[index])
         }
@@ -512,6 +577,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             unavailableReason: nil
         )
         meter.apply(to: &frame)
+        loudness.apply(to: &frame)
         return frame
     }
 

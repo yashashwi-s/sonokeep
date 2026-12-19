@@ -30,9 +30,12 @@ public struct StereoGoniometerPanel: View {
     private struct ScopeTheme {
         let enclosure: Color?
         let screen: Color
+        let screenBottom: Color?
         let screenCenterGlow: Color?
         let ink: Color
         let mutedInk: Color
+        let screenInk: Color
+        let screenMutedInk: Color
         let graticule: Color
         let trace: Color
         let positive: Color
@@ -48,9 +51,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: nil,
                 screen: palette.surface,
+                screenBottom: nil,
                 screenCenterGlow: nil,
                 ink: palette.ink,
                 mutedInk: palette.secondaryInk,
+                screenInk: palette.ink,
+                screenMutedInk: palette.secondaryInk,
                 graticule: palette.hairline,
                 trace: palette.playerAccent,
                 positive: palette.playerAccent,
@@ -63,9 +69,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: Color(red: 0.96, green: 0.935, blue: 0.875),
                 screen: Color(red: 0.975, green: 0.946, blue: 0.87),
+                screenBottom: nil,
                 screenCenterGlow: nil,
                 ink: Color(red: 0.11, green: 0.12, blue: 0.105),
                 mutedInk: Color(red: 0.34, green: 0.33, blue: 0.29),
+                screenInk: Color(red: 0.11, green: 0.12, blue: 0.105),
+                screenMutedInk: Color(red: 0.34, green: 0.33, blue: 0.29),
                 graticule: Color(red: 0.11, green: 0.12, blue: 0.105).opacity(0.24),
                 trace: Color(red: 0.12, green: 0.33, blue: 0.26),
                 positive: Color(red: 0.15, green: 0.36, blue: 0.29),
@@ -78,9 +87,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: Color(red: 0.885, green: 0.90, blue: 0.91),
                 screen: Color(red: 0.835, green: 0.85, blue: 0.865),
+                screenBottom: nil,
                 screenCenterGlow: nil,
                 ink: Color(red: 0.10, green: 0.115, blue: 0.13),
                 mutedInk: Color(red: 0.30, green: 0.33, blue: 0.36),
+                screenInk: Color(red: 0.10, green: 0.115, blue: 0.13),
+                screenMutedInk: Color(red: 0.30, green: 0.33, blue: 0.36),
                 graticule: Color(red: 0.10, green: 0.115, blue: 0.13).opacity(0.24),
                 trace: Color(red: 0.11, green: 0.28, blue: 0.40),
                 positive: Color(red: 0.14, green: 0.31, blue: 0.42),
@@ -93,9 +105,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: Color(red: 0.08, green: 0.09, blue: 0.10),
                 screen: Color(red: 0.055, green: 0.062, blue: 0.070),
+                screenBottom: nil,
                 screenCenterGlow: nil,
                 ink: Color(red: 0.955, green: 0.94, blue: 0.90),
                 mutedInk: Color(red: 0.67, green: 0.66, blue: 0.63),
+                screenInk: Color(red: 0.955, green: 0.94, blue: 0.90),
+                screenMutedInk: Color(red: 0.67, green: 0.66, blue: 0.63),
                 graticule: Color(red: 0.955, green: 0.94, blue: 0.90).opacity(0.18),
                 trace: Color(red: 0.57, green: 0.78, blue: 0.71),
                 positive: Color(red: 0.57, green: 0.73, blue: 0.67),
@@ -108,9 +123,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: Color(red: 0.035, green: 0.043, blue: 0.055),
                 screen: Color(red: 0.039, green: 0.141, blue: 0.329),
+                screenBottom: nil,
                 screenCenterGlow: Color(red: 0.075, green: 0.267, blue: 0.549),
                 ink: Color(red: 0.87, green: 0.96, blue: 1.0),
                 mutedInk: Color(red: 0.58, green: 0.79, blue: 0.95),
+                screenInk: Color(red: 0.87, green: 0.96, blue: 1.0),
+                screenMutedInk: Color(red: 0.58, green: 0.79, blue: 0.95),
                 graticule: Color(red: 0.64, green: 0.87, blue: 1.0).opacity(0.28),
                 trace: Color(red: 0.42, green: 0.95, blue: 0.76),
                 positive: Color(red: 0.34, green: 0.93, blue: 0.62),
@@ -123,9 +141,12 @@ public struct StereoGoniometerPanel: View {
             return ScopeTheme(
                 enclosure: Color(red: 0.039, green: 0.059, blue: 0.051),
                 screen: Color(red: 0.035, green: 0.075, blue: 0.063),
+                screenBottom: nil,
                 screenCenterGlow: Color(red: 0.055, green: 0.125, blue: 0.100),
                 ink: Color(red: 0.72, green: 0.96, blue: 0.82),
                 mutedInk: Color(red: 0.42, green: 0.74, blue: 0.58),
+                screenInk: Color(red: 0.72, green: 0.96, blue: 0.82),
+                screenMutedInk: Color(red: 0.42, green: 0.74, blue: 0.58),
                 graticule: Color(red: 0.145, green: 0.33, blue: 0.26),
                 trace: Color(red: 0.36, green: 0.90, blue: 0.63),
                 positive: Color(red: 0.36, green: 0.90, blue: 0.63),
@@ -133,6 +154,25 @@ public struct StereoGoniometerPanel: View {
                 trackOff: Color(red: 0.09, green: 0.19, blue: 0.155),
                 hairline: Color(red: 0.16, green: 0.36, blue: 0.29),
                 subtleBeamHalo: true
+            )
+        case .nagraSilver:
+            // Matte black bezel (#15171A) with silver-white exterior ink + brushed silver dial (#D8D9DC -> #C6C8CC) with dark #121417 ink
+            return ScopeTheme(
+                enclosure: Color(red: 0.082, green: 0.090, blue: 0.102),
+                screen: Color(red: 0.847, green: 0.851, blue: 0.863),
+                screenBottom: Color(red: 0.776, green: 0.784, blue: 0.800),
+                screenCenterGlow: nil,
+                ink: Color(red: 0.91, green: 0.92, blue: 0.935),
+                mutedInk: Color(red: 0.66, green: 0.68, blue: 0.71),
+                screenInk: Color(red: 0.071, green: 0.078, blue: 0.090),
+                screenMutedInk: Color(red: 0.24, green: 0.26, blue: 0.29),
+                graticule: Color(red: 0.078, green: 0.086, blue: 0.094).opacity(0.28),
+                trace: Color(red: 0.780, green: 0.220, blue: 0.157),
+                positive: Color(red: 0.81, green: 0.825, blue: 0.845),
+                negative: Color(red: 0.88, green: 0.28, blue: 0.21),
+                trackOff: Color(red: 0.17, green: 0.18, blue: 0.20),
+                hairline: Color(red: 0.91, green: 0.92, blue: 0.935).opacity(0.18),
+                subtleBeamHalo: false
             )
         }
     }
@@ -231,6 +271,15 @@ public struct StereoGoniometerPanel: View {
                         endRadius: min(size.width, size.height) * 0.62
                     )
                 )
+            } else if let bottom = t.screenBottom {
+                context.fill(
+                    panelPath,
+                    with: .linearGradient(
+                        Gradient(colors: [t.screen, bottom]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: size.width, y: size.height)
+                    )
+                )
             } else {
                 context.fill(panelPath, with: .color(t.screen))
             }
@@ -309,32 +358,32 @@ public struct StereoGoniometerPanel: View {
             let labelOffset: CGFloat = compact ? 10 : 12
 
             context.draw(
-                Text("M").font(axisFont).foregroundColor(t.mutedInk),
+                Text("M").font(axisFont).foregroundColor(t.screenMutedInk),
                 at: CGPoint(x: center.x, y: center.y - radius - labelOffset)
             )
             context.draw(
-                Text("L").font(axisFont).foregroundColor(t.ink),
+                Text("L").font(axisFont).foregroundColor(t.screenInk),
                 at: CGPoint(x: center.x - diag - labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
             )
             context.draw(
-                Text("R").font(axisFont).foregroundColor(t.ink),
+                Text("R").font(axisFont).foregroundColor(t.screenInk),
                 at: CGPoint(x: center.x + diag + labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
             )
             context.draw(
-                Text("+S").font(axisFont).foregroundColor(t.mutedInk),
+                Text("+S").font(axisFont).foregroundColor(t.screenMutedInk),
                 at: CGPoint(x: center.x + radius + labelOffset, y: center.y)
             )
             context.draw(
-                Text("−S").font(axisFont).foregroundColor(t.mutedInk),
+                Text("−S").font(axisFont).foregroundColor(t.screenMutedInk),
                 at: CGPoint(x: center.x - radius - labelOffset, y: center.y)
             )
             if !compact {
                 context.draw(
-                    Text("−6 dB").font(ringFont).foregroundColor(t.mutedInk.opacity(0.85)),
+                    Text("−6 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
                     at: CGPoint(x: center.x + 18, y: center.y - innerR + 7)
                 )
                 context.draw(
-                    Text("0 dB").font(ringFont).foregroundColor(t.mutedInk.opacity(0.85)),
+                    Text("0 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
                     at: CGPoint(x: center.x + 16, y: center.y - radius + 7)
                 )
             }

@@ -254,6 +254,13 @@ public struct PerRouteEQSheet: View {
                     Text(preset.displayName).tag(preset)
                 }
             }
+            let crossfeed = currentSettings.crossfeedPreset
+            let crossfeedActive = crossfeed != .off && !(selectedRoute == activeRoute && controller.isEQBypassedForCompare)
+            MobileCrossfeedCurveView(
+                cutoffHz: crossfeed.cutoffHz,
+                feedLevelDb: crossfeed.feedLevelDb,
+                isEnabled: crossfeedActive
+            )
         }
     }
 

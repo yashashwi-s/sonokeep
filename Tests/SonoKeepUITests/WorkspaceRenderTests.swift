@@ -1342,4 +1342,201 @@ final class WorkspaceRenderTests: XCTestCase {
             dark: true
         )
     }
+
+    /// Captures real Retina Mac renders of Wave I Broadcast Loudness Lab, Nagra Silver meter face,
+    /// TP-7-inspired Machined Jog Disc stage, and Crossfeed Bode curve for visual QA.
+    func testRenderWaveIBroadcastLabShowcase() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_I_RENDER_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_I_RENDER_DIR to render Wave I Broadcast Lab visual QA captures.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("i-render-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        _ = NSApplication.shared
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        state.hasStudioPassEntitlement = true
+        await state.loadDemoLibrary()
+
+        let baseTrack = state.allTracks.first
+        let hiResTrack = Track(
+            filePath: baseTrack?.filePath ?? "/Users/music/Bill Evans/Waltz for Debby/02 Waltz for Debby.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 96_000,
+            bitDepth: 24,
+            channels: 2,
+            durationSeconds: 392.0,
+            isLossless: true,
+            isHiRes: true,
+            artworkHash: baseTrack?.artworkHash,
+            title: "Waltz for Debby (Take 2)",
+            artists: ["Bill Evans Trio"],
+            album: "Waltz for Debby",
+            genres: ["Jazz"],
+            trackNumber: 2,
+            discNumber: 1
+        )
+        state.currentTrack = hiResTrack
+        state.selectedTrackIDs = [hiResTrack.id]
+        state.playbackProgress.currentTimeSeconds = 148.4
+        state.playbackProgress.durationSeconds = hiResTrack.durationSeconds
+        state.signalPath = SignalPathInfo(
+            sourceSummary: "FLAC · 24-bit · 96 kHz",
+            outputSummary: "DAC Direct · 96 kHz",
+            nodes: [
+                .init(stage: "Source", title: "FLAC", detail: "24-bit · 96 kHz"),
+                .init(stage: "Decoder", title: "Lossless PCM", detail: "Bit-Perfect"),
+                .init(stage: "Output", title: "Reference DAC", detail: "96 kHz Stereo")
+            ]
+        )
+
+        // Feed genuine dynamic multi-harmonic stereo audio through AudioTelemetryTap to collect 64 real LUFS history samples
+        let tap = AudioTelemetryTap()
+        tap.registerObserver()
+        defer { tap.unregisterObserver() }
+        let sampleRate = 48_000.0
+        let block = 4800 // 100 ms per frame -> 6.4 s real BS.1770-4 window populating M, S, I, LRA & 4x True Peak
+        var left = [Float](repeating: 0, count: block)
+        var right = [Float](repeating: 0, count: block)
+        var phaseL = 0.0
+        var phaseR = 0.0
+        var latestFrame = AudioTelemetryFrame.silent
+        var loudnessHistory = LoudnessHistoryBuffer(maxFrames: 64)
+
+        for frameIdx in 0..<64 {
+            let sweep = Double(frameIdx) / 63.0
+            // Dynamic musical loudness contour (~ -24 LUFS up to ~ -12 LUFS with realistic crests)
+            let envelope = 0.08 + 0.24 * (0.5 + 0.5 * sin(sweep * .pi * 2.5 - 0.6))
+            let f1 = 220.0 + 180.0 * sin(sweep * .pi)
+            for i in 0..<block {
+                let sL = Float(sin(phaseL) * envelope + sin(phaseL * 2.5) * (envelope * 0.35) + sin(phaseL * 5.2) * (envelope * 0.14))
+                let sR = Float(sin(phaseR + 0.35) * (envelope * 0.94) + sin(phaseR * 2.5 - 0.4) * (envelope * 0.38) + sin(phaseR * 5.2 + 0.2) * (envelope * 0.12))
+                left[i] = max(-0.98, min(0.98, sL))
+                right[i] = max(-0.98, min(0.98, sR))
+                let inc = (2.0 * .pi * f1) / sampleRate
+                phaseL += inc
+                phaseR += inc
+            }
+            left.withUnsafeBufferPointer { lBuf in
+                right.withUnsafeBufferPointer { rBuf in
+                    tap.pushAudioThread(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: block, sampleRate: sampleRate, isDoP: false)
+                }
+            }
+            latestFrame = tap.pollFrame(isPlaying: true)
+            loudnessHistory.append(
+                LoudnessTelemetrySample(
+                    momentaryLUFS: latestFrame.momentaryLUFS,
+                    shortTermLUFS: latestFrame.shortTermLUFS,
+                    truePeakDBTP: max(latestFrame.truePeakLeftDBTP, latestFrame.truePeakRightDBTP)
+                )
+            )
+        }
+        XCTAssertEqual(loudnessHistory.count, 64)
+
+        func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: false
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertGreaterThan(png.count, 5_000, "\(name) appears blank")
+        }
+
+        // 1. TP-7-Inspired Machined Jog Disc Theater Stage (1360x840 dark, Hi-Res 24/96)
+        state.applyCollection(.referenceMastering)
+        var jogAppearance = state.studioAppearance
+        jogAppearance.stageStyle = .jogDisc
+        state.preferences.studioAppearance = jogAppearance
+        state.preferences.studioListening = .init(theaterStage: .albumStage)
+        try await capture(
+            TheaterModeView(capturedFrame: latestFrame),
+            name: "i_01_jog_disc_stage",
+            width: 1360,
+            height: 840,
+            dark: true
+        )
+
+        // 2. Broadcast Loudness Lab (64 real LUFS samples) + Nagra Silver Reference Meter Face (1100x720 dark)
+        let loudnessAndNagra = HStack(alignment: .top, spacing: 24) {
+            BroadcastLoudnessPanel(
+                frame: latestFrame,
+                history: loudnessHistory,
+                target: .constant(.replayGain18),
+                face: .nagraSilver,
+                onResetIntegrated: {},
+                compact: false
+            )
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: 18) {
+                ReferenceMeterFaces(frame: latestFrame, face: .nagraSilver, compact: false)
+                StereoGoniometerPanel(frame: latestFrame, face: .nagraSilver, compact: true)
+            }
+            .frame(width: 470)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .background(Color(red: 0.055, green: 0.060, blue: 0.068))
+        try await capture(
+            loudnessAndNagra,
+            name: "i_02_broadcast_loudness_and_nagra",
+            width: 1100,
+            height: 720,
+            dark: true
+        )
+
+        // 3. Crossfeed Bode Frequency Response Curve at Bauer 700 Hz / -4.5 dB (760x420 dark)
+        let crossfeedShowcase = VStack(alignment: .leading, spacing: 14) {
+            Text("HEADPHONE CROSSFEED · BAUER BS2B (700 Hz / −4.5 dB)")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color(red: 0.88, green: 0.90, blue: 0.93))
+            CrossfeedCurveView(cutoffHz: 700.0, feedLevelDb: -4.5, isEnabled: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.065, green: 0.070, blue: 0.078))
+        try await capture(
+            crossfeedShowcase,
+            name: "i_03_crossfeed_bode_curve",
+            width: 760,
+            height: 420,
+            dark: true
+        )
+    }
 }
