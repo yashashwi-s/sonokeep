@@ -383,7 +383,7 @@ public struct BroadcastLoudnessPanel: View {
                     Text(verbatim: footnote)
                         .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
-                        .foregroundStyle(t.targetLine)
+                        .foregroundStyle(face == .nagraSilver ? Color(red: 0.96, green: 0.44, blue: 0.36) : t.targetLine)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {

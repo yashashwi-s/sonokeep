@@ -98,8 +98,7 @@ public struct MobileCrossfeedCurveView: View {
                     }
 
                     func yForDB(_ db: Double) -> CGFloat {
-                        let clamped = min(Self.maxDB, max(Self.minDB, db))
-                        let norm = (clamped - Self.minDB) / (Self.maxDB - Self.minDB)
+                        let norm = (db - Self.minDB) / (Self.maxDB - Self.minDB)
                         return plotRect.maxY - CGFloat(norm) * plotRect.height
                     }
 
@@ -182,22 +181,25 @@ public struct MobileCrossfeedCurveView: View {
                             }
                         }
 
-                        if active, let last = points.last {
-                            blendFill.addLine(to: CGPoint(x: xForFreq(last.frequencyHz), y: plotRect.maxY))
-                            blendFill.closeSubpath()
-                            ctx.fill(blendFill, with: .color(crossColor.opacity(0.14)))
-                            ctx.stroke(
-                                contraPath,
-                                with: .color(crossColor),
-                                style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round, dash: [5, 3])
+                        ctx.drawLayer { layer in
+                            layer.clip(to: Path(plotRect))
+                            if active, let last = points.last {
+                                blendFill.addLine(to: CGPoint(x: xForFreq(last.frequencyHz), y: plotRect.maxY))
+                                blendFill.closeSubpath()
+                                layer.fill(blendFill, with: .color(crossColor.opacity(0.14)))
+                                layer.stroke(
+                                    contraPath,
+                                    with: .color(crossColor),
+                                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round, dash: [5, 3])
+                                )
+                            }
+
+                            layer.stroke(
+                                ipsiPath,
+                                with: .color(active ? directColor : secondaryInk.opacity(0.45)),
+                                style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
                             )
                         }
-
-                        ctx.stroke(
-                            ipsiPath,
-                            with: .color(active ? directColor : secondaryInk.opacity(0.45)),
-                            style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
-                        )
                     }
 
                     ctx.stroke(bgPath, with: .color(gridInk.opacity(1.8)), lineWidth: pixel)

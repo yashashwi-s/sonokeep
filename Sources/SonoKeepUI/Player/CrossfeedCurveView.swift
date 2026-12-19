@@ -9,6 +9,7 @@ import SonoKeepCore
 public struct CrossfeedCurveView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     public let cutoffHz: Double
@@ -135,8 +136,7 @@ public struct CrossfeedCurveView: View {
                 }
 
                 func yForDb(_ db: Double) -> CGFloat {
-                    let clamped = max(Self.minDb, min(Self.maxDb, db))
-                    let t = (clamped - Self.minDb) / (Self.maxDb - Self.minDb)
+                    let t = (db - Self.minDb) / (Self.maxDb - Self.minDb)
                     return plot.maxY - CGFloat(t) * plot.height
                 }
 
@@ -253,7 +253,7 @@ public struct CrossfeedCurveView: View {
                             Text(verbatim: cutoffLabel)
                                 .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                                 .monospacedDigit()
-                                .foregroundColor(effectiveActive ? .white : palette.secondaryInk),
+                                .foregroundColor(effectiveActive ? (colorScheme == .dark ? Color(red: 0.07, green: 0.09, blue: 0.08) : .white) : palette.secondaryInk),
                             at: CGPoint(x: badgeRect.midX, y: badgeRect.midY)
                         )
                     }

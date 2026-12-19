@@ -214,6 +214,7 @@ private struct JogDiscDeckView: View, Equatable {
                         guard onSeek != nil, duration > 0 else { return }
                         let dx = Double(value.location.x - platterCenter.x)
                         let dy = Double(value.location.y - platterCenter.y)
+                        guard hypot(dx, dy) >= 18.0 * Double(unit) else { return }
                         let angle = atan2(dy, dx)
 
                         if !isDragging {
