@@ -2303,6 +2303,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
                 if let seekbar = override?.seekbarStyle {
                     current.timeline = seekbar
+                    if !seekbar.isStudioPass {
+                        current.lastFreeTimeline = seekbar
+                    }
                 }
                 if let shelf = override?.shelfStyle {
                     current.shelf = shelf

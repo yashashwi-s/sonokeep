@@ -832,6 +832,9 @@ extension AppState {
         var next = studioWorkspace
         next.viewMode = studioCenterMode
         change(&next)
+        if !next.seekbarStyle.isStudioPass {
+            next.lastFreeSeekbarStyle = next.seekbarStyle
+        }
         next.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(next.rightPanelSlots)
         var draft = currentDraft
         draft.patch.workspace = next
@@ -867,8 +870,10 @@ extension AppState {
         if accent { a.accentSource = studioAppearance.accentSource }
         a.lastFreeAccent = studioAppearance.lastFreeAccent
         a.lastFreeSkin = studioAppearance.lastFreeSkin
+        var w = setup.workspace
+        w.lastFreeSeekbarStyle = w.seekbarStyle.isStudioPass ? studioWorkspace.lastFreeSeekbarStyle : w.seekbarStyle
         var draft = currentDraft
-        draft.patch = .init(appearance: a, workspace: setup.workspace, listening: setup.listening, activeStarterID: setup)
+        draft.patch = .init(appearance: a, workspace: w, listening: setup.listening, activeStarterID: setup)
         draft.name = setup.displayName
         draft.previewLabel = setup.displayName
         draft.filters = [.musicBeePowerDesk, .classicalArchive].contains(setup)
@@ -977,7 +982,11 @@ extension AppState {
         if let widget = free.syncedWidgetSkin, widget.isStudioPass {
             free.syncedWidgetSkin = nil
         }
-        free.patch.workspace = free.patch.workspace?.resolvedForEntitlement(hasStudioPass: false)
+        if var w = free.patch.workspace {
+            let baselineWorkspace = activeLayout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: false)
+            if w.seekbarStyle.isStudioPass { w.lastFreeSeekbarStyle = baselineWorkspace.seekbarStyle }
+            free.patch.workspace = w.resolvedForEntitlement(hasStudioPass: false)
+        }
         free.theater = false
         if let listening = free.patch.listening {
             let baselineListening = preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: false)
@@ -1397,6 +1406,9 @@ extension AppState {
             var workspace = studioWorkspace
             workspace.viewMode = studioCenterMode
             workspace.seekbarStyle = seekbar
+            if !seekbar.isStudioPass {
+                workspace.lastFreeSeekbarStyle = seekbar
+            }
             draft.patch.workspace = workspace
         }
         let effectiveFrame = profile.macOverride?.artworkFrame ?? profile.artworkFrame

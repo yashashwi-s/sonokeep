@@ -1112,14 +1112,16 @@ final class WorkspaceRenderTests: XCTestCase {
         .background(Color(red: 0.11, green: 0.12, blue: 0.13))
         try await capture(meterShowcase, name: "g5_05_reference_vu_meters", width: 640, height: 760, dark: true)
 
-        // 6. Reverse Sleeve (Archive Paper ECM Back Cover)
-        let albumTracks = state.allTracks.filter { !$0.album.isEmpty }.prefix(8)
-        let firstAlbumTitle = albumTracks.first?.album ?? "Nocturne Sessions"
+        // 6. Reverse Sleeve (Archive Paper ECM Back Cover — single cohesive grouped album)
+        let targetAlbum = state.allTracks.first(where: { $0.album.localizedCaseInsensitiveContains("Symphony") })?.album
+            ?? state.allTracks.first(where: { !$0.album.isEmpty })?.album
+            ?? "Nocturne Sessions"
+        let albumTracks = state.allTracks.filter { $0.album == targetAlbum }
         let firstAlbumArtist = albumTracks.first?.albumArtistDisplay ?? "SonoKeep Ensemble"
         let linerDoc = AlbumLinerDocument.build(
-            albumTitle: firstAlbumTitle,
+            albumTitle: targetAlbum,
             albumArtist: firstAlbumArtist,
-            tracks: Array(albumTracks),
+            tracks: albumTracks,
             allLibraryTracks: state.allTracks,
             verdictsByTrackID: [:]
         )

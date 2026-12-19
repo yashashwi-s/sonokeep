@@ -526,7 +526,8 @@ public enum StudioMiniPlayerDock: String, Codable, CaseIterable, Sendable, Hasha
     case bottomEdge
 
     public var id: String { rawValue }
-    public var isStudioPass: Bool { self != .floating }
+    /// Screen-edge docking is a functional window-ergonomics control and always free.
+    public var isStudioPass: Bool { false }
 
     public var displayName: String {
         switch self {

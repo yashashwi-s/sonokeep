@@ -121,6 +121,7 @@ public struct PendingAlbumSelection: Equatable, Hashable, Sendable {
 @MainActor
 public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public enum CredentialKey {
+        public static let lastFMAPIKey = "lastfm.apiKey"
         public static let lastFMAPISecret = "lastfm.apiSecret"
         public static let lastFMSessionKey = "lastfm.sessionKey"
         public static let listenBrainzToken = "listenbrainz.token"
@@ -2256,6 +2257,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if !isUsingInMemoryDatabase {
                 var migratedLegacySecrets = false
+                if let kcAPIKey = KeychainCredentialStore.load(key: CredentialKey.lastFMAPIKey), !kcAPIKey.isEmpty {
+                    loadedPrefs.lastFMAPIKey = kcAPIKey
+                } else if !loadedPrefs.lastFMAPIKey.isEmpty {
+                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMAPIKey, value: loadedPrefs.lastFMAPIKey)
+                    migratedLegacySecrets = true
+                }
                 if let kcSecret = KeychainCredentialStore.load(key: CredentialKey.lastFMAPISecret), !kcSecret.isEmpty {
                     loadedPrefs.lastFMAPISecret = kcSecret
                 } else if !loadedPrefs.lastFMAPISecret.isEmpty {
@@ -2282,6 +2289,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
                 if migratedLegacySecrets {
                     var scrubbed = loadedPrefs
+                    scrubbed.lastFMAPIKey = ""
                     scrubbed.lastFMAPISecret = ""
                     scrubbed.lastFMSessionKey = ""
                     scrubbed.listenBrainzToken = ""
@@ -2387,7 +2395,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if let scanPath = launchOverrides.scanFolderPath {
                     if preferences.tagWritePolicy != .neverModifyFiles {
                         preferences.tagWritePolicy = .neverModifyFiles
-                        try? await database.savePreferences(preferences)
+                        try? await database.savePreferences(makeDiskSafePreferences(preferences))
                     }
                     let scanURL = URL(fileURLWithPath: scanPath, isDirectory: true).standardizedFileURL
                     let alreadyAdded = sources.contains {
@@ -7311,6 +7319,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         if !isUsingInMemoryDatabase {
+            diskPrefs.lastFMAPIKey = ""
             diskPrefs.lastFMAPISecret = ""
             diskPrefs.lastFMSessionKey = ""
             diskPrefs.listenBrainzToken = ""
@@ -7436,6 +7445,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         _ = syncSessionViewStateIntoPreferences()
         if !isUsingInMemoryDatabase {
             let pairs: [(String, String)] = [
+                (CredentialKey.lastFMAPIKey, preferences.lastFMAPIKey),
                 (CredentialKey.lastFMAPISecret, preferences.lastFMAPISecret),
                 (CredentialKey.lastFMSessionKey, preferences.lastFMSessionKey),
                 (CredentialKey.listenBrainzToken, preferences.listenBrainzToken),

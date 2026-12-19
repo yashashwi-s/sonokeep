@@ -1163,26 +1163,33 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(merged.count, 2)
         XCTAssertEqual(merged.first?.name, "Mac Daylight")
 
-        // Dormant premium skins survive entitlement loss while still letting the user switch to free OLED Pure Black!
+        // Dormant premium skins & decorative timeline survive entitlement loss while still letting the user switch free options!
         var dormant = MobileStudioSettings()
         dormant.playerSkin = .vinylTurntable
         dormant.widgetSkin = .vinylSleeve
+        dormant.timeline = .minimalLine
         let lostEntitlement = MobileAppearanceCoordinator(dormant)
         XCTAssertEqual(lostEntitlement.value.playerSkin, .editorial)
         XCTAssertEqual(lostEntitlement.value.widgetSkin, .standard)
+        XCTAssertEqual(lostEntitlement.value.timeline, .classicBar)
 
         lostEntitlement.edit {
             $0.playerSkin = .oledPureBlack
             $0.widgetSkin = .highContrastOLED
+            $0.timeline = .miniSpectrum
         }
         XCTAssertNil(lostEntitlement.preview)
         XCTAssertEqual(lostEntitlement.value.playerSkin, .oledPureBlack)
         XCTAssertEqual(lostEntitlement.value.widgetSkin, .highContrastOLED)
+        XCTAssertEqual(lostEntitlement.value.timeline, .miniSpectrum)
+        XCTAssertEqual(lostEntitlement.saved.lastFreeTimeline, .miniSpectrum)
         XCTAssertEqual(lostEntitlement.saved.playerSkin, .vinylTurntable, "Dormant Studio Pass player skin must survive entitlement loss")
         XCTAssertEqual(lostEntitlement.saved.widgetSkin, .vinylSleeve, "Dormant Studio Pass widget skin must survive entitlement loss")
+        XCTAssertEqual(lostEntitlement.saved.timeline, .minimalLine, "Dormant Studio Pass minimal-line timeline must survive entitlement loss")
         lostEntitlement.reconcile(true)
         XCTAssertEqual(lostEntitlement.value.playerSkin, .vinylTurntable, "Restoring Studio Pass restores dormant player skin")
         XCTAssertEqual(lostEntitlement.value.widgetSkin, .vinylSleeve, "Restoring Studio Pass restores dormant widget skin")
+        XCTAssertEqual(lostEntitlement.value.timeline, .minimalLine, "Restoring Studio Pass restores dormant minimal-line timeline")
 
         // Deleting a profile records a tombstone so incoming stale remote sync never resurrects it
         coordinator.deleteProfile(savedProfile.id)

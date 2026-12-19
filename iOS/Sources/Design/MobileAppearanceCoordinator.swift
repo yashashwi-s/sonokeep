@@ -26,6 +26,7 @@ struct MobileStudioSettings: Codable, Equatable {
     var deletedProfileTombstones: [UUID: Date] = [:]
     var activeProfileID: UUID? = nil
     var timeline = StudioSeekbarStyle.classicBar
+    var lastFreeTimeline = StudioSeekbarStyle.classicBar
     var badges = MobileBadges()
     var shelf = StudioHomeShelfStyle.standard
     var smart = SmartShelfVisibility.automatic
@@ -39,7 +40,7 @@ struct MobileStudioSettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case look, listening, playerSkin, lastFreePlayerSkin, artworkFrame, widgetSkin, lastFreeWidgetSkin, oledPureBlackAccessibility
         case savedProfiles, deletedProfileTombstones, activeProfileID
-        case timeline, badges, shelf, smart, meters
+        case timeline, lastFreeTimeline, badges, shelf, smart, meters
         case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize, updatedAt
     }
 
@@ -56,6 +57,7 @@ struct MobileStudioSettings: Codable, Equatable {
         deletedProfileTombstones: [UUID: Date] = [:],
         activeProfileID: UUID? = nil,
         timeline: StudioSeekbarStyle = .classicBar,
+        lastFreeTimeline: StudioSeekbarStyle? = nil,
         badges: MobileBadges = MobileBadges(),
         shelf: StudioHomeShelfStyle = .standard,
         smart: SmartShelfVisibility = .automatic,
@@ -78,6 +80,8 @@ struct MobileStudioSettings: Codable, Equatable {
         self.deletedProfileTombstones = deletedProfileTombstones
         self.activeProfileID = activeProfileID
         self.timeline = timeline
+        let resolvedFreeTimeline = lastFreeTimeline ?? (timeline.isStudioPass ? .classicBar : timeline)
+        self.lastFreeTimeline = resolvedFreeTimeline.isStudioPass ? .classicBar : resolvedFreeTimeline
         self.badges = badges
         self.shelf = shelf
         self.smart = smart
@@ -110,7 +114,11 @@ struct MobileStudioSettings: Codable, Equatable {
         self.savedProfiles = try c.decodeIfPresent([StudioProfileDocument].self, forKey: .savedProfiles) ?? []
         self.deletedProfileTombstones = try c.decodeIfPresent([UUID: Date].self, forKey: .deletedProfileTombstones) ?? [:]
         self.activeProfileID = try c.decodeIfPresent(UUID.self, forKey: .activeProfileID)
-        self.timeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .timeline) ?? .classicBar
+        let decodedTimeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .timeline) ?? .classicBar
+        self.timeline = decodedTimeline
+        let decodedLastFreeTimeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .lastFreeTimeline)
+            ?? (decodedTimeline.isStudioPass ? .classicBar : decodedTimeline)
+        self.lastFreeTimeline = decodedLastFreeTimeline.isStudioPass ? .classicBar : decodedLastFreeTimeline
         self.badges = try c.decodeIfPresent(MobileBadges.self, forKey: .badges) ?? MobileBadges()
         self.shelf = try c.decodeIfPresent(StudioHomeShelfStyle.self, forKey: .shelf) ?? .standard
         self.smart = try c.decodeIfPresent(SmartShelfVisibility.self, forKey: .smart) ?? .automatic
@@ -147,7 +155,9 @@ struct MobileStudioSettings: Codable, Equatable {
         if widgetSkin.isStudioPass {
             copy.widgetSkin = lastFreeWidgetSkin.isStudioPass ? .standard : lastFreeWidgetSkin
         }
-        if timeline.isStudioPass { copy.timeline = .classicBar }
+        if timeline.isStudioPass {
+            copy.timeline = lastFreeTimeline.isStudioPass ? .classicBar : lastFreeTimeline
+        }
         if shelf.isStudioPass { copy.shelf = .standard }
         return copy
     }
@@ -306,6 +316,7 @@ extension StudioLyricsTreatment: MobileListeningChoice {}
         if !next.look.accentSource.isStudioPass { next.look.lastFreeAccent = next.look.accentSource }
         if !next.playerSkin.isStudioPass { next.lastFreePlayerSkin = next.playerSkin }
         if !next.widgetSkin.isStudioPass { next.lastFreeWidgetSkin = next.widgetSkin }
+        if !next.timeline.isStudioPass { next.lastFreeTimeline = next.timeline }
         next = withCurrentProfileCatalog(next)
         history = Array((history + [previous]).suffix(32))
         apply(next, forcePreview: forcePreview || draft != nil, label: label ?? previewLabel)
@@ -363,6 +374,9 @@ extension StudioLyricsTreatment: MobileListeningChoice {}
                 merged.lastFreeWidgetSkin = editedFree.widgetSkin
             }
             if !saved.widgetSkin.isStudioPass { merged.widgetSkin = editedFree.widgetSkin }
+            if editedFree.timeline != baseFree.timeline, !editedFree.timeline.isStudioPass {
+                merged.lastFreeTimeline = editedFree.timeline
+            }
             if !saved.timeline.isStudioPass { merged.timeline = editedFree.timeline }
             if !saved.shelf.isStudioPass { merged.shelf = editedFree.shelf }
 

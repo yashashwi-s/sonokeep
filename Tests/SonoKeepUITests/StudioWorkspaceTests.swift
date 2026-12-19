@@ -387,9 +387,17 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertEqual(state.studioWorkspace.rightPanelSlots.count, 2)
         XCTAssertTrue(state.studioWorkspace.showStatusBar)
         XCTAssertTrue(state.studioWorkspace.showAlphabetIndex)
+        XCTAssertEqual(state.studioListening.miniPlayerDock, .topEdge, "Screen-edge mini player docking is functional and stays free")
 
-        // Make free edits while unentitled
+        // Make free edits while unentitled (including switching free seekbar & free docking!)
         state.editLook { $0.accentSource = .preset(.vermilion) }
+        state.editWorkspace { $0.seekbarStyle = .miniSpectrum }
+        XCTAssertNil(state.studioPreviewPatch, "Switching between free seekbar styles must commit immediately without locking")
+        XCTAssertEqual(state.studioWorkspace.seekbarStyle, .miniSpectrum)
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .bottomEdge
+        XCTAssertNil(state.studioPreviewPatch, "Changing screen-edge docking must commit immediately without locking")
+        XCTAssertEqual(state.studioListening.miniPlayerDock, .bottomEdge)
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
         state.togglePin() // Free listening setting
 
         // Restore entitlement -> ALL dormant decorative Studio Pass settings MUST return intact alongside the free edits!
@@ -1287,5 +1295,69 @@ final class StudioWorkspaceTests: XCTestCase {
 
         await state.deletePracticeLoop(id: saved.id)
         XCTAssertTrue(state.currentTrackPracticeLoops.isEmpty)
+    }
+
+    func testSignOffBlockers2And3ScrobbleKeyScrubAndFreeDualRightPanelRestoreInBothOrders() throws {
+        // Blocker 2: makeDiskSafePreferences scrubs ALL scrobble/integration secrets including lastFMAPIKey on disk DBs
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("signoff_prefs_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let diskState = AppState(appDataDirectory: tmpDir, inMemory: false)
+        var secretPrefs = diskState.preferences
+        secretPrefs.lastFMAPIKey = "test-api-key-123"
+        secretPrefs.lastFMAPISecret = "test-api-secret-456"
+        secretPrefs.lastFMSessionKey = "test-session-789"
+        secretPrefs.listenBrainzToken = "lb-token-abc"
+        let scrubbed = diskState.makeDiskSafePreferences(secretPrefs)
+        XCTAssertTrue(scrubbed.lastFMAPIKey.isEmpty)
+        XCTAssertTrue(scrubbed.lastFMAPISecret.isEmpty)
+        XCTAssertTrue(scrubbed.lastFMSessionKey.isEmpty)
+        XCTAssertTrue(scrubbed.listenBrainzToken.isEmpty)
+
+        // Blocker 3: Free user hiding and reopening dual right panels restores BOTH slots in BOTH orders
+        let state = AppState(appDataDirectory: tmpDir, inMemory: true)
+        state.hasStudioPassEntitlement = false
+
+        let queueFirst: [StudioRightPanelSlot] = [
+            StudioRightPanelSlot(content: .upNext),
+            StudioRightPanelSlot(content: .inspector)
+        ]
+        state.applyRightPanelSnapshot(
+            mode: .queue,
+            slots: queueFirst,
+            splitFraction: 0.45,
+            hadExplicitExtensions: true,
+            previousMode: .none,
+            previousSlots: [],
+            previousSplit: 0.44,
+            previousHadExplicitExtensions: false,
+            actionName: "Queue First Dual",
+            recordUndo: false
+        )
+        state.setRightPanelVisible(false, recordUndo: false)
+        XCTAssertEqual(state.rightPanel, .none)
+        state.setRightPanelVisible(true, recordUndo: false)
+        XCTAssertEqual(state.activeLayout.effectiveStudioExtensions.rightPanelSlots.map(\.content), [.upNext, .inspector])
+
+        let inspectorFirst: [StudioRightPanelSlot] = [
+            StudioRightPanelSlot(content: .inspector),
+            StudioRightPanelSlot(content: .meters)
+        ]
+        state.applyRightPanelSnapshot(
+            mode: .artworkInspector,
+            slots: inspectorFirst,
+            splitFraction: 0.50,
+            hadExplicitExtensions: true,
+            previousMode: .queue,
+            previousSlots: queueFirst,
+            previousSplit: 0.45,
+            previousHadExplicitExtensions: true,
+            actionName: "Inspector First Dual",
+            recordUndo: false
+        )
+        state.setRightPanelVisible(false, recordUndo: false)
+        state.setRightPanelVisible(true, recordUndo: false)
+        XCTAssertEqual(state.activeLayout.effectiveStudioExtensions.rightPanelSlots.map(\.content), [.inspector, .meters])
     }
 }

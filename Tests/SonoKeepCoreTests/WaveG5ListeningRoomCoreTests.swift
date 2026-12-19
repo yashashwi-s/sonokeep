@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SQLite3
 import XCTest
 @testable import SonoKeepCore
 
@@ -267,5 +268,57 @@ final class WaveG5ListeningRoomCoreTests: XCTestCase {
         XCTAssertEqual(plain.map { $0.lines.map(\.text) }, [["One", "Two"], ["Three"]])
         XCTAssertNil(plain[0].lines[0].timestampSeconds)
         XCTAssertEqual(LibrettoInkProgress.wordFillFraction(wordIndex: 0, in: plain[0].lines[0], at: 500), 0)
+    }
+
+    func testSignOffBlocker1ExistingV7DatabaseCreatesPracticeLoopsTableOnReopen() async throws {
+        let dbURL = FileManager.default.temporaryDirectory.appendingPathComponent("v7_reopen_loops_\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        // Create a v7 database and simulate an older v7 file created before track_practice_loops existed.
+        do {
+            let db = try LibraryDatabase(url: dbURL)
+            await db.close()
+        }
+        var rawHandle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(dbURL.path, &rawHandle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(rawHandle, "DROP TABLE IF EXISTS track_practice_loops;", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(rawHandle)
+
+        // Reopen through v7 fast path and confirm Named Practice Loops persist cleanly.
+        let reopened = try LibraryDatabase(url: dbURL)
+        let loop = TrackPracticeLoop(trackID: UUID(), trackPath: "/music/reopen.flac", name: "Bridge", startSeconds: 12.0, endSeconds: 24.5)
+        try await reopened.upsertPracticeLoop(loop)
+        let loaded = try await reopened.fetchPracticeLoops(forTrackID: loop.trackID, trackPath: loop.trackPath)
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertEqual(loaded[0].name, "Bridge")
+        await reopened.close()
+    }
+
+    func testSignOffBlockers4And5FreeTimelineSwitchAfterEntitlementLossAndFreeDocking() {
+        // Blocker 4: Stored .minimalLine stays dormant while free user switches waveform -> miniSpectrum
+        var stored = StudioWorkspaceExtensions(seekbarStyle: .minimalLine, lastFreeSeekbarStyle: .waveformBar)
+        let baselineFree = stored.resolvedForEntitlement(hasStudioPass: false)
+        XCTAssertEqual(baselineFree.seekbarStyle, .waveformBar)
+
+        var editedFree = baselineFree
+        editedFree.seekbarStyle = .miniSpectrum
+        stored = stored.mergingFreeChanges(from: editedFree, baselineFree: baselineFree)
+        XCTAssertEqual(stored.seekbarStyle, .minimalLine, "Dormant paid .minimalLine stays preserved for re-entitlement")
+        XCTAssertEqual(stored.lastFreeSeekbarStyle, .miniSpectrum)
+        XCTAssertEqual(stored.resolvedForEntitlement(hasStudioPass: false).seekbarStyle, .miniSpectrum)
+
+        // Blocker 5: Screen-edge docking is free and survives entitlement loss and free merges
+        XCTAssertFalse(StudioMiniPlayerDock.topEdge.isStudioPass)
+        XCTAssertFalse(StudioMiniPlayerDock.bottomEdge.isStudioPass)
+        let paidListening = StudioListeningPreferences(miniPlayerStyle: .microStrip, miniPlayerDock: .bottomEdge)
+        let resolvedListening = paidListening.resolvedForEntitlement(hasStudioPass: false)
+        XCTAssertEqual(resolvedListening.miniPlayerStyle, .standard)
+        XCTAssertEqual(resolvedListening.miniPlayerDock, .bottomEdge)
+
+        var editedListening = resolvedListening
+        editedListening.miniPlayerDock = .topEdge
+        let mergedListening = paidListening.mergingFreeChanges(from: editedListening, baselineFree: resolvedListening)
+        XCTAssertEqual(mergedListening.miniPlayerDock, .topEdge)
+        XCTAssertEqual(mergedListening.miniPlayerStyle, .microStrip, "Dormant paid mini-player skin stays preserved")
     }
 }

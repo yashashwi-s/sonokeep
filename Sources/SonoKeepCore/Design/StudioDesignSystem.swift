@@ -2073,6 +2073,8 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
     public var transportPlacement: StudioTransportPlacement
     public var transportMetadata: StudioTransportMetadataTemplate
     public var seekbarStyle: StudioSeekbarStyle
+    /// Preserved free timeline fallback so free timeline switches succeed even while `.minimalLine` stays dormant.
+    public var lastFreeSeekbarStyle: StudioSeekbarStyle
     public var transportExtras: [StudioTransportExtra]
     public var hideEmptySidebarSections: Bool
     public var showStatusBar: Bool
@@ -2101,6 +2103,7 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         transportPlacement: StudioTransportPlacement = .bottom,
         transportMetadata: StudioTransportMetadataTemplate = .default,
         seekbarStyle: StudioSeekbarStyle = .waveformBar,
+        lastFreeSeekbarStyle: StudioSeekbarStyle? = nil,
         transportExtras: [StudioTransportExtra] = [.albumArt, .love, .rating, .fileBadge, .signalPath, .shuffleRepeat, .queue, .eq, .volume],
         hideEmptySidebarSections: Bool = false,
         showStatusBar: Bool = false,
@@ -2121,6 +2124,8 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         self.transportPlacement = transportPlacement
         self.transportMetadata = transportMetadata
         self.seekbarStyle = seekbarStyle
+        let resolvedFreeSeek = lastFreeSeekbarStyle ?? (seekbarStyle.isStudioPass ? .waveformBar : seekbarStyle)
+        self.lastFreeSeekbarStyle = resolvedFreeSeek.isStudioPass ? .waveformBar : resolvedFreeSeek
         self.transportExtras = transportExtras
         self.hideEmptySidebarSections = hideEmptySidebarSections
         self.showStatusBar = showStatusBar
@@ -2164,7 +2169,7 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case viewMode, sidebarArtworkMode, browserPlacement, browserFacetKeys, rightPanelSlots,
              rightPanelSplitFraction, albumCoverZoomPoints, albumCaptionTemplate, transportHeight,
-             transportPlacement, transportMetadata, seekbarStyle, transportExtras,
+             transportPlacement, transportMetadata, seekbarStyle, lastFreeSeekbarStyle, transportExtras,
              hideEmptySidebarSections, showStatusBar, browserPresentation, thumbnailSize,
              showAlphabetIndex, pinnedToolbarCommands
     }
@@ -2188,7 +2193,11 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         self.transportHeight = try c.decodeIfPresent(StudioTransportHeight.self, forKey: .transportHeight) ?? .compact
         self.transportPlacement = try c.decodeIfPresent(StudioTransportPlacement.self, forKey: .transportPlacement) ?? .bottom
         self.transportMetadata = try c.decodeIfPresent(StudioTransportMetadataTemplate.self, forKey: .transportMetadata) ?? .default
-        self.seekbarStyle = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .seekbarStyle) ?? .waveformBar
+        let decodedSeekbar = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .seekbarStyle) ?? .waveformBar
+        self.seekbarStyle = decodedSeekbar
+        let decodedLastFreeSeekbar = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .lastFreeSeekbarStyle)
+            ?? (decodedSeekbar.isStudioPass ? .waveformBar : decodedSeekbar)
+        self.lastFreeSeekbarStyle = decodedLastFreeSeekbar.isStudioPass ? .waveformBar : decodedLastFreeSeekbar
         self.transportExtras = try c.decodeIfPresent([StudioTransportExtra].self, forKey: .transportExtras) ?? [.albumArt, .love, .rating, .fileBadge, .signalPath, .shuffleRepeat, .queue, .eq, .volume]
         self.hideEmptySidebarSections = try c.decodeIfPresent(Bool.self, forKey: .hideEmptySidebarSections) ?? false
         self.showStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showStatusBar) ?? false
@@ -2232,7 +2241,9 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         guard !hasStudioPass else { return self }
         var copy = self
         copy.sidebarArtworkMode = .off
-        if copy.seekbarStyle.isStudioPass { copy.seekbarStyle = .waveformBar }
+        if copy.seekbarStyle.isStudioPass {
+            copy.seekbarStyle = copy.lastFreeSeekbarStyle.isStudioPass ? .waveformBar : copy.lastFreeSeekbarStyle
+        }
         return copy
     }
 
@@ -2279,8 +2290,11 @@ public struct StudioWorkspaceExtensions: Codable, Sendable, Hashable {
         if editedFree.transportMetadata != baselineFree.transportMetadata {
             merged.transportMetadata = editedFree.transportMetadata
         }
-        if editedFree.seekbarStyle != baselineFree.seekbarStyle, !editedFree.seekbarStyle.isStudioPass, !merged.seekbarStyle.isStudioPass {
-            merged.seekbarStyle = editedFree.seekbarStyle
+        if editedFree.seekbarStyle != baselineFree.seekbarStyle, !editedFree.seekbarStyle.isStudioPass {
+            merged.lastFreeSeekbarStyle = editedFree.seekbarStyle
+            if !merged.seekbarStyle.isStudioPass {
+                merged.seekbarStyle = editedFree.seekbarStyle
+            }
         }
         if editedFree.transportExtras != baselineFree.transportExtras {
             merged.transportExtras = editedFree.transportExtras
@@ -2397,6 +2411,9 @@ public struct StudioListeningPreferences: Codable, Sendable, Hashable {
         baselineFree: StudioListeningPreferences
     ) -> StudioListeningPreferences {
         var merged = self
+        if editedFree.miniPlayerDock != baselineFree.miniPlayerDock {
+            merged.miniPlayerDock = editedFree.miniPlayerDock
+        }
         if editedFree.miniPlayerAlwaysOnTop != baselineFree.miniPlayerAlwaysOnTop {
             merged.miniPlayerAlwaysOnTop = editedFree.miniPlayerAlwaysOnTop
         }

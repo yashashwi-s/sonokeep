@@ -943,7 +943,7 @@ extension AppState {
         let previousSplit = activeLayout.effectiveStudioExtensions.rightPanelSplitFraction
 
         if let remembered = lastNonEmptyRightPanelByLayout[activeLayout.id], !remembered.slots.isEmpty {
-            let resolvedSlots = hasStudioPassEntitlement ? remembered.slots : Array(remembered.slots.prefix(1))
+            let resolvedSlots = remembered.slots
             var tempExt = activeLayout.effectiveStudioExtensions
             tempExt.rightPanelSlots = resolvedSlots
             let restoredMode = tempExt.panelMode
@@ -982,31 +982,21 @@ extension AppState {
             self.rightPanel = mode
             self.activeLayout.rightPanel = mode
             if !self.isInNowPlaying {
-                let existingExt = self.activeLayout.effectiveStudioExtensions
-                let hasDormantPremiumSlots = !self.hasStudioPassEntitlement
-                    && (existingExt.rightPanelSlots.count >= 2 || existingExt.rightPanelSlots.contains(where: \.isTabbed))
-                if !hasDormantPremiumSlots {
-                    if hadExplicitExtensions || slots.count > 1 || (slots.count == 1 && (slots[0].isTabbed || (slots[0].content != .inspector && slots[0].content != .upNext && slots[0].content != .liveLyrics))) {
-                        var ext = self.activeLayout.effectiveStudioExtensions
-                        ext.rightPanelSlots = slots
-                        ext.rightPanelSplitFraction = splitFraction
-                        self.activeLayout.studioExtensions = ext
-                    } else if self.activeLayout.studioExtensions != nil {
-                        self.activeLayout.studioExtensions?.rightPanelSlots = slots
-                        self.activeLayout.studioExtensions?.rightPanelSplitFraction = splitFraction
-                    }
+                if hadExplicitExtensions || slots.count > 1 || (slots.count == 1 && (slots[0].isTabbed || (slots[0].content != .inspector && slots[0].content != .upNext && slots[0].content != .liveLyrics))) {
+                    var ext = self.activeLayout.effectiveStudioExtensions
+                    ext.rightPanelSlots = slots
+                    ext.rightPanelSplitFraction = splitFraction
+                    self.activeLayout.studioExtensions = ext
+                } else if self.activeLayout.studioExtensions != nil {
+                    self.activeLayout.studioExtensions?.rightPanelSlots = slots
+                    self.activeLayout.studioExtensions?.rightPanelSplitFraction = splitFraction
                 }
             }
             if !slots.isEmpty {
-                let existingExt = self.activeLayout.effectiveStudioExtensions
-                let hasDormantPremiumSlots = !self.hasStudioPassEntitlement
-                    && (existingExt.rightPanelSlots.count >= 2 || existingExt.rightPanelSlots.contains(where: \.isTabbed))
-                if !hasDormantPremiumSlots {
-                    self.lastNonEmptyRightPanelByLayout[self.activeLayout.id] = RememberedRightPanelArrangement(
-                        slots: slots,
-                        splitFraction: splitFraction
-                    )
-                }
+                self.lastNonEmptyRightPanelByLayout[self.activeLayout.id] = RememberedRightPanelArrangement(
+                    slots: slots,
+                    splitFraction: splitFraction
+                )
             }
             self.persistActiveLayoutEdits()
             if recordUndo {

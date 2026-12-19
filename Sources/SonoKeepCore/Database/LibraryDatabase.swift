@@ -400,12 +400,32 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
+    static let practiceLoopsSchema = """
+        CREATE TABLE IF NOT EXISTS track_practice_loops (
+            id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            track_path TEXT NOT NULL,
+            cue_sheet_path TEXT,
+            cue_track_number INTEGER,
+            name TEXT NOT NULL,
+            start_seconds REAL NOT NULL,
+            end_seconds REAL NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_track_id ON track_practice_loops(track_id);
+        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_path ON track_practice_loops(track_path);
+        """
+
     private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
             if !tableExists(handle, name: "artwork_archive_signatures") {
                 try executeRaw(handle, sql: artworkArchiveSchema)
+            }
+            if !tableExists(handle, name: "track_practice_loops") {
+                try executeRaw(handle, sql: practiceLoopsSchema)
             }
             if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
                 || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
@@ -863,20 +883,7 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_track_bookmarks_track_id ON track_bookmarks(track_id);
         CREATE INDEX IF NOT EXISTS idx_track_bookmarks_path ON track_bookmarks(track_path);
 
-        CREATE TABLE IF NOT EXISTS track_practice_loops (
-            id TEXT PRIMARY KEY,
-            track_id TEXT NOT NULL,
-            track_path TEXT NOT NULL,
-            cue_sheet_path TEXT,
-            cue_track_number INTEGER,
-            name TEXT NOT NULL,
-            start_seconds REAL NOT NULL,
-            end_seconds REAL NOT NULL,
-            created_at REAL NOT NULL,
-            updated_at REAL NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_track_id ON track_practice_loops(track_id);
-        CREATE INDEX IF NOT EXISTS idx_track_practice_loops_path ON track_practice_loops(track_path);
+        \(practiceLoopsSchema)
 
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,
