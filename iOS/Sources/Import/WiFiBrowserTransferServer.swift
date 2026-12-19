@@ -222,11 +222,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
     /// Starts the local HTTP transfer server on `preferredPort` (falling back to an OS-assigned ephemeral port if busy).
     public func start(preferredPort: UInt16 = WiFiBrowserTransferServer.defaultPort) async throws -> StartInfo {
-        stop()
-        let epoch = lock.withLock { () -> UInt64 in
-            startEpoch &+= 1
-            return startEpoch
-        }
+        let epoch = teardownAndBumpEpoch()
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
         let startedListener: NWListener
@@ -393,8 +389,16 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     /// Stops any active or in-flight listener, resumes pending startup with `CancellationError`,
     /// and cancels all active client sockets immediately.
     public func stop() {
-        let (oldListener, pendingL, pendingGate, conns) = lock.withLock { () -> (NWListener?, NWListener?, ReadyGate?, [NWConnection]) in
+        _ = teardownAndBumpEpoch()
+    }
+
+    /// Atomically tears down all active/pending listener state and allocates a new `startEpoch`
+    /// inside a single critical section so concurrent `start()` / `stop()` calls can never interleave
+    /// between teardown and epoch allocation or overwrite a pending listener without cancelling its gate.
+    private func teardownAndBumpEpoch() -> UInt64 {
+        let (oldListener, pendingL, pendingGate, conns, newEpoch) = lock.withLock { () -> (NWListener?, NWListener?, ReadyGate?, [NWConnection], UInt64) in
             startEpoch &+= 1
+            let epoch = startEpoch
             let l = listener
             listener = nil
             let pl = pendingListener
@@ -408,7 +412,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             _sessionTokens.removeAll()
             _ipFailures.removeAll()
             _isRunning = false
-            return (l, pl, pg, c)
+            return (l, pl, pg, c, epoch)
         }
         oldListener?.stateUpdateHandler = nil
         oldListener?.newConnectionHandler = nil
@@ -420,6 +424,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         for conn in conns {
             conn.cancel()
         }
+        return newEpoch
     }
 
     // MARK: - Listener Startup
@@ -468,7 +473,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             try await withCheckedThrowingContinuation { continuation in
                 let gate = ReadyGate(continuation: continuation)
                 let shouldStart = lock.withLock { () -> Bool in
-                    guard self.startEpoch == epoch, !Task.isCancelled else { return false }
+                    guard self.startEpoch == epoch, !Task.isCancelled, self.pendingListener == nil else { return false }
                     self.pendingListener = newListener
                     self.pendingReadyGate = gate
                     return true
@@ -527,17 +532,19 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 newListener.start(queue: queue)
             }
         } onCancel: { [weak self] in
-            let gateToCancel = self?.lock.withLock { () -> ReadyGate? in
+            let cancelledGate = self?.lock.withLock { () -> ReadyGate? in
                 guard let self, self.pendingListener === newListener else { return nil }
                 self.pendingListener = nil
                 let g = self.pendingReadyGate
                 self.pendingReadyGate = nil
                 return g
             }
-            newListener.stateUpdateHandler = nil
-            newListener.newConnectionHandler = nil
-            newListener.cancel()
-            gateToCancel?.finish(.failure(CancellationError()))
+            if let cancelledGate {
+                newListener.stateUpdateHandler = nil
+                newListener.newConnectionHandler = nil
+                newListener.cancel()
+                cancelledGate.finish(.failure(CancellationError()))
+            }
         }
 
         return (newListener, boundPort)

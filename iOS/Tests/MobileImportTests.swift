@@ -875,5 +875,30 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(attempts.current, 1, "Pre-readiness cancellation must bypass ephemeral-port fallback retry")
         XCTAssertFalse(preReadyServer.isRunning)
         XCTAssertNil(preReadyServer.listeningPort)
+
+        // Round 5 regression: Concurrent replacement start() atomically tears down & cancels the superseded pending listener's gate
+        let raceServer = WiFiBrowserTransferServer(
+            stagingDirectory: tempDir.appendingPathComponent("RaceStaging", isDirectory: true),
+            onFileReceived: { _, _ in .imported(title: "Unused", artist: "Unused") }
+        )
+        let firstCancelled = AttemptCounter()
+        raceServer.onBeforeListenerStartForTesting = { [weak raceServer] in
+            if firstCancelled.increment() == 1 {
+                // Launch a superseding start on port 0 while attempt 1 is pending pre-readiness
+                Task { [weak raceServer] in
+                    _ = try? await raceServer?.start(preferredPort: 0)
+                }
+            }
+        }
+        do {
+            _ = try await raceServer.start(preferredPort: WiFiBrowserTransferServer.defaultPort)
+            // If the superseding Task had not yet acquired lock before attempt 1 became ready, stop cleanly
+        } catch is CancellationError {
+            // Expected cancellation of superseded attempt 1 without hanging
+        }
+        raceServer.onBeforeListenerStartForTesting = nil
+        raceServer.stop()
+        XCTAssertFalse(raceServer.isRunning)
+        XCTAssertNil(raceServer.listeningPort)
     }
 }
