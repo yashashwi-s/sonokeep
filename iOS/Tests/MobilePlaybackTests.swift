@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import AVFoundation
 import SonoKeepCore
 import SonoKeepMetadata
@@ -119,6 +120,111 @@ final class MobilePlaybackTests: XCTestCase {
         guard !samples.isEmpty else { return 0 }
         let sumSq = samples.reduce(Float(0)) { $0 + $1 * $1 }
         return sqrt(sumSq / Float(samples.count))
+    }
+
+    // MARK: - Navigation, workspace, and filtered search
+
+    @MainActor
+    func testMobileTabConfigurationValidatesAndRestoresOrder() throws {
+        XCTAssertEqual(MobileTabConfiguration(tabs: []).tabs, [.home, .library, .search])
+        XCTAssertEqual(MobileTabConfiguration(tabs: [.search, .search]).tabs, [.home, .search, .library])
+        let crowded = MobileTabConfiguration(tabs: [.songs, .songs, .albums, .folders, .artists, .home, .search])
+        XCTAssertEqual(crowded.tabs, [.songs, .albums, .folders, .search, .library])
+        let restored = try JSONDecoder().decode(MobileTabConfiguration.self, from: JSONEncoder().encode(crowded))
+        XCTAssertEqual(restored, crowded)
+        let damaged = try JSONEncoder().encode("artists,unknown,artists,albums,folders,playlists")
+        let repaired = try JSONDecoder().decode(MobileTabConfiguration.self, from: damaged)
+        XCTAssertEqual(repaired.tabs, [.artists, .albums, .folders, .library, .search])
+
+        let defaults = makeIsolatedUserDefaults()
+        func storage() -> AppStorage<MobileTabConfiguration> {
+            AppStorage(wrappedValue: MobileTabConfiguration(), MobileTabConfiguration.defaultsKey, store: defaults)
+        }
+        let preference = storage()
+        preference.wrappedValue = crowded
+        XCTAssertEqual(storage().wrappedValue, crowded)
+        preference.wrappedValue.resetToDefaults()
+        XCTAssertEqual(storage().wrappedValue.tabs, [.home, .library, .search])
+    }
+
+    @MainActor
+    func testMobileSongSwipeActionsPersistIndependently() {
+        let defaults = makeIsolatedUserDefaults()
+        func leading() -> AppStorage<MobileSongSwipeAction> {
+            AppStorage(wrappedValue: MobileSongSwipeAction.defaultLeading, MobileSongSwipeAction.leadingKey, store: defaults)
+        }
+        func trailing() -> AppStorage<MobileSongSwipeAction> {
+            AppStorage(wrappedValue: MobileSongSwipeAction.defaultTrailing, MobileSongSwipeAction.trailingKey, store: defaults)
+        }
+        XCTAssertEqual(leading().wrappedValue, .playNext)
+        XCTAssertEqual(trailing().wrappedValue, .addToQueue)
+        let first = leading()
+        let second = trailing()
+        second.wrappedValue = .none
+        for action in MobileSongSwipeAction.allCases {
+            first.wrappedValue = action
+            XCTAssertEqual(leading().wrappedValue, action)
+            XCTAssertEqual(trailing().wrappedValue, .none)
+        }
+        second.wrappedValue = .editTags
+        XCTAssertEqual(trailing().wrappedValue, .editTags)
+    }
+
+    @MainActor
+    func testInspectorRestoresPracticeAndClampsWidth() {
+        let defaults = makeIsolatedUserDefaults()
+        func window() -> IPadWorkspacePresentation {
+            IPadWorkspacePresentation(preferences: MobileInspectorPreferences(defaults: defaults))
+        }
+        let workspace = window()
+        XCTAssertEqual(workspace.panel, .queue)
+        XCTAssertNil(workspace.inspectorWidth)
+        workspace.panel = .practice
+        workspace.inspectorWidth = 20
+        XCTAssertEqual(workspace.inspectorWidth, 280)
+        XCTAssertEqual(window().inspectorWidth, 280)
+        workspace.inspectorWidth = 1_000
+        XCTAssertEqual(window().inspectorWidth, 460)
+        workspace.inspectorWidth = 365
+        let reopened = window()
+        XCTAssertEqual(reopened.panel, .practice)
+        XCTAssertEqual(reopened.inspectorWidth, 365)
+    }
+
+    @MainActor
+    func testMobileSearchFiltersBeforeSongAlbumAndLyricCaps() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var tracks: [Track] = []
+        for index in 0..<300 {
+            var track = makeTrack(url: tempDir.appendingPathComponent("ordinary-\(index).wav"),
+                                  title: "Overture", album: "Overture \(index)",
+                                  albumArtist: "Overture \(index)")
+            track.lyricsPlain = "Overture"
+            tracks.append(track)
+        }
+        var rare = makeTrack(url: tempDir.appendingPathComponent("rare.wav"),
+                             title: "Overture for strings", album: "Overture for a chamber orchestra",
+                             albumArtist: "Overture Chamber Orchestra")
+        rare.lyricsPlain = "Overture for strings"
+        rare.isLoved = true
+        tracks.append(rare)
+        try await db.upsertTracks(tracks)
+        let store = MobileLibraryStore(database: db, inMemory: true, musicDirectoryURL: tempDir,
+                                       userDefaults: makeIsolatedUserDefaults())
+        await store.reload()
+        let ordinary = await store.search(query: "Overture", limitPerCategory: 1)
+        XCTAssertEqual(ordinary.songs.count, 1)
+        XCTAssertNotEqual(ordinary.songs.first?.trackID, rare.id)
+        let filtered = await store.search(query: "Overture", limitPerCategory: 1, filter: .loved)
+        XCTAssertEqual(filtered.songs.map(\.trackID), [rare.id])
+        XCTAssertEqual(filtered.lyricsMatches.map(\.trackID), [rare.id])
+        XCTAssertEqual(filtered.albums.first?.albumKey, try XCTUnwrap(store.album(containing: rare.id)).id)
+        XCTAssertEqual(filtered.artists.map(\.name), ["Overture Chamber Orchestra"])
+        let expanded = await store.search(query: "Overture", limitPerCategory: 250, filter: .hasLyrics)
+        XCTAssertEqual(expanded.songs.count, 250)
+        store.applySurgicalTrackPatches(trackIDs: [rare.id]) { $0.isLoved = false }
+        let cleared = await store.search(query: "Overture", limitPerCategory: 1, filter: .loved)
+        XCTAssertTrue(cleared.isEmpty)
     }
 
     // MARK: - 1. Format Support & DSD/WMA Refusal

@@ -157,6 +157,9 @@ public struct SongsListView: View {
     @State private var isSelecting: Bool = false
     @State private var selectedTrackIDs: Set<UUID> = []
 
+    @AppStorage(MobileSongSwipeAction.leadingKey) private var leadingSwipe = MobileSongSwipeAction.defaultLeading
+    @AppStorage(MobileSongSwipeAction.trailingKey) private var trailingSwipe = MobileSongSwipeAction.defaultTrailing
+
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
@@ -166,7 +169,8 @@ public struct SongsListView: View {
     }
 
     private var query: SongListQuery {
-        SongListQuery(filter: filterOption, sort: sortOption, ascending: sortAscending, version: store.searchIndexVersion)
+        SongListQuery(filter: filterOption, sort: sortOption, ascending: sortAscending,
+                      version: store.searchIndexVersion &+ (filterOption == .loved ? store.lovedVersion : 0))
     }
 
     private var effectiveWidth: CGFloat {
@@ -783,7 +787,8 @@ public struct SongsListView: View {
     }
 
     @ViewBuilder
-    private func tableTitleCell(track: Track, rowIndex: Int?, items: [Track]) -> some View {
+    private func tableTitleCell(track snapshot: Track, rowIndex: Int?, items: [Track]) -> some View {
+        let track = store.track(by: snapshot.id) ?? snapshot
         let isPlayingThis = store.nowPlayingTrackID == track.id
         let content = HStack(spacing: 10) {
             ZStack {
@@ -848,6 +853,7 @@ public struct SongsListView: View {
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
             .mobileDraggableTrack(track)
+            .modifier(swipeAccessibility(for: track))
             .onAppear {
                 if let rowIndex {
                     let top = visibleTracker.insert(rowIndex)
@@ -938,7 +944,8 @@ public struct SongsListView: View {
     }
 
     @ViewBuilder
-    private func songRow(track: Track, index: Int, list: [Track]) -> some View {
+    private func songRow(track snapshot: Track, index: Int, list: [Track]) -> some View {
+        let track = store.track(by: snapshot.id) ?? snapshot
         if isSelecting {
             // Let native List selection own the tap, keyboard and VoiceOver behavior.
             songLabel(track)
@@ -949,12 +956,47 @@ public struct SongsListView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Plays this song and the songs that follow")
+                .modifier(swipeAccessibility(for: track))
                 songRowActionMenu(track: track, index: index, list: list)
             }
             .mobilePointerHover(.highlight)
             .mobileDraggableTrack(track)
             .contextMenu { songActions(track: track, index: index, list: list) }
+            .modifier(SongSwipeEdge(edge: .leading, action: leadingSwipe, loved: track.isLoved) {
+                performSwipe(leadingSwipe, track: track)
+            })
+            .modifier(SongSwipeEdge(edge: .trailing, action: trailingSwipe, loved: track.isLoved) {
+                performSwipe(trailingSwipe, track: track)
+            })
         }
+    }
+
+    private func swipeAccessibility(for track: Track) -> some ViewModifier {
+        SongSwipeAccessibility(leading: leadingSwipe, trailing: trailingSwipe, loved: track.isLoved) {
+            performSwipe($0, track: track)
+        }
+    }
+
+    private func performSwipe(_ action: MobileSongSwipeAction, track: Track) {
+        switch action {
+        case .playNext, .addToQueue:
+            if action == .playNext { store.playNext([track]) }
+            else { store.addToQueue([track]) }
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            return
+        case .addToPlaylist: trackIDsToAddToPlaylist = [track.id]
+        case .editTags: tracksToEditTags = [track]
+        case .toggleLove:
+            Task {
+                await store.toggleLoved(for: track)
+                if store.track(by: track.id)?.isLoved == !track.isLoved {
+                    MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
+                }
+            }
+            return
+        case .none: return
+        }
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func songLabel(_ track: Track) -> some View {
@@ -1018,5 +1060,53 @@ public struct SongsListView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
+    }
+}
+
+private extension MobileSongSwipeAction {
+    func label(loved: Bool) -> String {
+        self == .toggleLove ? (loved ? "Remove from Loved" : "Love Song") : title
+    }
+}
+
+private struct SongSwipeEdge: ViewModifier {
+    let edge: HorizontalEdge
+    let action: MobileSongSwipeAction
+    let loved: Bool
+    let perform: () -> Void
+
+    func body(content: Content) -> some View {
+        if action == .none {
+            content
+        } else {
+            content.swipeActions(edge: edge) {
+                Button(action: perform) {
+                    Label(action.label(loved: loved),
+                          systemImage: action == .toggleLove && loved ? "heart.slash" : action.symbol)
+                }
+                .tint(action == .toggleLove ? Color.pink : (edge == .leading ? Color.indigo : Color.teal))
+                .accessibilityLabel(action.label(loved: loved))
+            }
+        }
+    }
+}
+
+private struct SongSwipeAccessibility: ViewModifier {
+    let leading: MobileSongSwipeAction
+    let trailing: MobileSongSwipeAction
+    let loved: Bool
+    let perform: (MobileSongSwipeAction) -> Void
+
+    func body(content: Content) -> some View {
+        let primary = leading == .none ? trailing : leading
+        if primary == .none {
+            content
+        } else if trailing != .none && trailing != primary {
+            content
+                .accessibilityAction(named: Text(primary.label(loved: loved))) { perform(primary) }
+                .accessibilityAction(named: Text(trailing.label(loved: loved))) { perform(trailing) }
+        } else {
+            content.accessibilityAction(named: Text(primary.label(loved: loved))) { perform(primary) }
+        }
     }
 }

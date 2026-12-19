@@ -1,7 +1,7 @@
 import SonoKeepCore
 import SwiftUI
 
-/// Debounce-free instant fuzzy search backed by shared `FuzzyLibrarySearchIndex` / `FuzzySearchMatcher`.
+/// Debounced fuzzy search backed by shared `FuzzyLibrarySearchIndex` / `FuzzySearchMatcher`.
 /// Searches across songs, albums, artists, composers, playlists, and lyrics off the main thread
 /// with automatic cancellation on each keystroke.
 public struct MobileSearchView: View {
@@ -13,27 +13,12 @@ public struct MobileSearchView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum SearchFilter: String, CaseIterable {
-        case all = "All"
-        case lossless = "Lossless"
-        case hiRes = "Hi-Res"
-        case loved = "Loved"
-
-        func accepts(_ track: Track) -> Bool {
-            switch self {
-            case .all: return true
-            case .lossless: return track.isLossless
-            case .hiRes: return track.computedIsHiRes
-            case .loved: return track.isLoved
-            }
-        }
-    }
-
-    @State private var filter: SearchFilter = .all
-    @State private var unfiltered = FuzzyLibrarySearchResults(query: "")
-    @State private var query: String = ""
-    @State private var results: FuzzyLibrarySearchResults = FuzzyLibrarySearchResults(query: "")
-    @State private var isSearching = false
+    @State private var filter: MobileSearchFilter = .all
+    @State private var query = ""
+    @State private var results = FuzzyLibrarySearchResults(query: "")
+    @State private var loadedRequest: SearchRequest?
+    @State private var generation: UInt64 = 0
+    @State private var expansion: Expansion?
     @State private var showDelayedSpinner = false
     @State private var measuredWidth: CGFloat = 0
     @State private var localSearchPresentation = false
@@ -47,10 +32,41 @@ public struct MobileSearchView: View {
 
     private var searchPresentation: Binding<Bool>?
 
-    private struct SearchRequest: Hashable {
+    private struct SearchCriteria: Hashable {
         var query: String
         var indexVersion: Int
+        var filter: MobileSearchFilter
+        var lovedVersion: Int
+        var smartMembershipVersion: Int
     }
+
+    private struct SearchRequest: Hashable {
+        let criteria: SearchCriteria
+        let limit: Int
+    }
+
+    private struct Expansion {
+        let query: String
+        let filter: MobileSearchFilter
+        let title: String
+        var limit: Int
+    }
+
+    private var activeExpansion: Expansion? {
+        guard expansion?.query == trimmedQuery, expansion?.filter == filter else { return nil }
+        return expansion
+    }
+
+    private var request: SearchRequest {
+        SearchRequest(
+            criteria: SearchCriteria(query: trimmedQuery, indexVersion: store.searchIndexVersion,
+                                     filter: filter, lovedVersion: filter == .loved ? store.lovedVersion : 0,
+                                     smartMembershipVersion: filter == .all ? 0 : store.smartMembershipVersion),
+            limit: activeExpansion?.limit ?? 25
+        )
+    }
+
+    private var loadedLimit: Int { loadedRequest?.limit ?? 25 }
 
     private enum ResultSectionKind: Hashable, Identifiable {
         case songs
@@ -95,25 +111,35 @@ public struct MobileSearchView: View {
     }
 
     public var body: some View {
+        let current = request
         Group {
             if trimmedQuery.isEmpty {
                 emptyQueryView
-            } else if results.isEmpty && showDelayedSpinner {
-                ProgressView("Searching...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.canvasBackground)
-            } else if results.query == trimmedQuery && results.isEmpty {
-                ContentUnavailableView.search(text: trimmedQuery)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.canvasBackground)
-            } else if !results.isEmpty {
-                resultsListView
+            } else if loadedRequest?.criteria != current.criteria {
+                if showDelayedSpinner {
+                    ProgressView("Searching…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.clear
+                }
+            } else if results.isEmpty {
+                if filter == .all {
+                    ContentUnavailableView.search(text: trimmedQuery)
+                } else {
+                    ContentUnavailableView {
+                        Label("No Matching Music", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("No results for “\(trimmedQuery)” with \(filter.rawValue) selected.")
+                    } actions: {
+                        Button("Clear Filters") { filter = .all }
+                            .frame(minHeight: 44)
+                    }
+                }
             } else {
-                Color.clear
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(palette.canvasBackground)
+                resultsListView
             }
         }
+        .background(palette.canvasBackground)
         .background(
             GeometryReader { proxy in
                 Color.clear
@@ -131,17 +157,13 @@ public struct MobileSearchView: View {
         )
         .safeAreaInset(edge: .top, spacing: 0) {
             if !trimmedQuery.isEmpty {
-                MobileFilterChips(options: SearchFilter.allCases, selection: $filter)
+                MobileFilterChips(options: MobileSearchFilter.allCases, selection: $filter)
                     .padding(.horizontal, metrics.horizontalMargin)
                     .background(palette.canvasBackground)
             }
         }
-        .onChange(of: filter) { _, _ in results = filtered(unfiltered) }
-        .onReceive(store.$tracks) { _ in
-            // Love changes patch the library without rebuilding the fuzzy index.
-            guard filter == .loved, !trimmedQuery.isEmpty else { return }
-            Task { @MainActor in results = filtered(unfiltered) }
-        }
+        .onChange(of: filter) { _, _ in expansion = nil }
+        .onChange(of: trimmedQuery) { _, _ in expansion = nil }
         .navigationTitle("Search")
         .searchable(
             text: $query,
@@ -167,58 +189,30 @@ public struct MobileSearchView: View {
                 .mobileSheetTheme()
         }
         .confirmSongRemoval($pendingRemoval, store: store)
-        .task(id: SearchRequest(query: trimmedQuery, indexVersion: store.searchIndexVersion)) {
-            let text = trimmedQuery
-            guard !text.isEmpty else {
+        .task(id: current) {
+            guard !Task.isCancelled, current == request else { return }
+            generation &+= 1
+            let ticket = generation
+            showDelayedSpinner = false
+            guard !current.criteria.query.isEmpty else {
                 filter = .all
-                unfiltered = FuzzyLibrarySearchResults(query: "")
-                results = unfiltered
-                isSearching = false
-                showDelayedSpinner = false
+                results = FuzzyLibrarySearchResults(query: "")
+                loadedRequest = nil
                 return
             }
-
-            isSearching = true
-            let shouldDelaySpinner = results.query.isEmpty || results.isEmpty
-            let spinnerTask: Task<Void, Never>? = shouldDelaySpinner ? Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 120_000_000)
-                if !Task.isCancelled && isSearching {
-                    showDelayedSpinner = true
-                }
-            } : nil
-
-            let found = await store.search(query: text, limitPerCategory: .max)
-            spinnerTask?.cancel()
-            guard !Task.isCancelled else { return }
-            unfiltered = found
-            results = filtered(found)
-            isSearching = false
+            if loadedRequest?.criteria != current.criteria {
+                do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+                guard !Task.isCancelled, generation == ticket else { return }
+                showDelayedSpinner = true
+            }
+            // Fetch one extra row to distinguish an exact count from a lower bound.
+            let found = await store.search(query: current.criteria.query, limitPerCategory: current.limit + 1,
+                                           filter: current.criteria.filter)
+            guard !Task.isCancelled, generation == ticket, request == current else { return }
+            results = found
+            loadedRequest = current
             showDelayedSpinner = false
         }
-    }
-
-    private func filtered(_ matches: FuzzyLibrarySearchResults) -> FuzzyLibrarySearchResults {
-        guard filter != .all else { return matches }
-        let accepts = filter.accepts
-        func songMatches(_ match: FuzzyTrackMatch) -> Bool {
-            store.track(by: match.trackID).map(accepts) ?? false
-        }
-        return FuzzyLibrarySearchResults(
-            query: matches.query,
-            songs: matches.songs.filter(songMatches),
-            albums: matches.albums.filter { store.album(by: $0.albumKey)?.tracks.contains(where: accepts) == true },
-            artists: matches.artists.filter { store.artist(byNormalizedKey: $0.normalizedKey)?.tracks.contains(where: accepts) == true },
-            composers: matches.composers.filter { store.composer(byNormalizedKey: $0.normalizedKey)?.tracks.contains(where: accepts) == true },
-            playlists: matches.playlists.filter { match in
-                if match.isSmart, let playlist = store.smartPlaylist(by: match.playlistID) {
-                    return store.tracks(for: playlist).contains(where: accepts)
-                }
-                guard let playlist = store.manualPlaylist(by: match.playlistID) else { return false }
-                return playlist.trackIDs.contains { store.track(by: $0).map(accepts) ?? false }
-            },
-            lyricsMatches: matches.lyricsMatches.filter(songMatches),
-            elapsedMilliseconds: matches.elapsedMilliseconds
-        )
     }
 
     // MARK: - Empty Query / Recent Searches
@@ -360,7 +354,7 @@ public struct MobileSearchView: View {
     }
 
     private var wideResults: some View {
-        let tracks = results.songs.compactMap { store.track(by: $0.trackID) }
+        let tracks = results.songs.prefix(loadedLimit).compactMap { store.track(by: $0.trackID) }
         let sections = populatedSections
         let primarySection = sections.first
         let secondarySections = Array(sections.dropFirst())
@@ -432,29 +426,42 @@ public struct MobileSearchView: View {
     private func previewRows<Item: Identifiable, Row: View>(
         _ title: String, matches: [Item], @ViewBuilder row: @escaping (Item) -> Row
     ) -> some View {
-        let cap = 5
+        let expanded = activeExpansion?.title == title
+        let shown = min(loadedLimit, matches.count)
+        let hasMore = matches.count > loadedLimit
+        let count = "\(shown)" + (hasMore ? "+" : "")
         let wide = usesWideLayout
-        ForEach(matches.prefix(cap)) { match in
+        ForEach(matches.prefix(expanded ? shown : 5)) { match in
             row(match)
                 .frame(minHeight: 44)
                 .padding(.vertical, wide ? 5 : 0)
             if wide && match.id != matches.last?.id { Divider() }
         }
-        if matches.count > cap {
-            NavigationLink {
-                List(matches) { match in
-                    row(match).frame(minHeight: 44)
-                }
-                .mobileGroupedListSurface()
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
+        if expanded {
+            if loadedRequest != request {
+                ProgressView("Loading more \(title)…").frame(minHeight: 44)
+            } else if hasMore {
+                Button("Show More · \(shown) shown") { expansion?.limit += 250 }
+                    .frame(minHeight: 44)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Show more \(title), \(shown) shown")
+            }
+            Button("Show Less · \(count)") { expansion = nil }
+                .frame(minHeight: 44)
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show fewer \(title)")
+        } else if matches.count > 5 {
+            Button {
+                expansion = Expansion(query: trimmedQuery, filter: filter, title: title,
+                                      limit: hasMore ? max(250, loadedLimit) : loadedLimit)
             } label: {
-                Text("See All (\(matches.count))")
+                Text("See All (\(count))")
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("See all \(matches.count) \(title)")
+            .buttonStyle(.borderless)
+            .accessibilityLabel("See all \(title), \(count) matches")
         }
     }
 
@@ -913,7 +920,7 @@ public struct MobileSearchView: View {
                 }
             }
 
-            let tracks = results.songs.compactMap { store.track(by: $0.trackID) }
+            let tracks = results.songs.prefix(loadedLimit).compactMap { store.track(by: $0.trackID) }
             ForEach(populatedSections) { section in
                 categorySection(for: section, resolvedTracks: tracks)
             }

@@ -722,4 +722,41 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
             XCTAssertFalse(decision.refusalReason?.isEmpty ?? true)
         }
     }
+
+    func testWaveG2FuzzySearchEvaluatesSongAndAlbumFiltersBeforeCandidateCaps() {
+        // Build 350 matching songs (>220 candidate cap) where only indices 310...315 match the active filter.
+        var records: [FuzzyTrackRecord] = []
+        var eligibleIDs = Set<UUID>()
+        var eligibleAlbumKeys = Set<String>()
+        for i in 0..<350 {
+            let id = UUID()
+            let isEligible = (i >= 310 && i <= 315)
+            let albumTitle = "Midnight Echo Volume \(i)"
+            if isEligible {
+                eligibleIDs.insert(id)
+                let key = "\(AlbumGrouper.normalizeGroupingToken("Studio Artist"))|\(AlbumGrouper.normalizeGroupingToken(albumTitle))"
+                eligibleAlbumKeys.insert(key)
+            }
+            records.append(FuzzyTrackRecord(
+                id: id,
+                title: "Midnight Echo Track \(i)",
+                artist: "Studio Artist",
+                album: albumTitle,
+                albumArtist: "Studio Artist",
+                lyricsText: "Walking through the midnight echo number \(i)"
+            ))
+        }
+
+        let index = FuzzyLibrarySearchIndex(tracks: records)
+        let filtered = index.search(
+            query: "midnight echo",
+            limitPerCategory: 25,
+            songFilter: { eligibleIDs.contains($0) },
+            albumFilter: { eligibleAlbumKeys.contains($0) }
+        )
+
+        XCTAssertEqual(Set(filtered.songs.map(\.trackID)), eligibleIDs, "Pre-cap songFilter must return all 6 eligible matches beyond the 220-song candidate cap")
+        XCTAssertEqual(Set(filtered.albums.map(\.albumKey)), eligibleAlbumKeys, "Pre-cap albumFilter must return all 6 eligible albums beyond the 150-album candidate cap")
+        XCTAssertEqual(Set(filtered.lyricsMatches.map(\.trackID)), eligibleIDs, "Pre-cap songFilter must also preserve eligible lyric matches beyond the 150-lyric candidate cap")
+    }
 }

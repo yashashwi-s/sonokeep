@@ -104,6 +104,7 @@ public final class MobileTextInputFocusObserver: ObservableObject {
 public struct MobileKeyboardCommandActions {
     public var isPlaying: Bool
     public var canNavigateTracks: Bool
+    public var practiceController: MobilePlaybackController?
     public var onTogglePlayPause: (() -> Void)?
     public var onNextTrack: (() -> Void)?
     public var onPreviousTrack: (() -> Void)?
@@ -133,6 +134,7 @@ public struct MobileKeyboardCommandActions {
     public init(
         isPlaying: Bool = false,
         canNavigateTracks: Bool = true,
+        practiceController: MobilePlaybackController? = nil,
         onTogglePlayPause: (() -> Void)? = nil,
         onNextTrack: (() -> Void)? = nil,
         onPreviousTrack: (() -> Void)? = nil,
@@ -161,6 +163,7 @@ public struct MobileKeyboardCommandActions {
     ) {
         self.isPlaying = isPlaying
         self.canNavigateTracks = canNavigateTracks
+        self.practiceController = practiceController
         self.onTogglePlayPause = onTogglePlayPause
         self.onNextTrack = onNextTrack
         self.onPreviousTrack = onPreviousTrack
@@ -211,6 +214,16 @@ public struct MobileKeyboardCommands: Commands {
 
     public init(focusObserver: MobileTextInputFocusObserver? = nil) {
         self._focusObserver = ObservedObject(wrappedValue: focusObserver ?? .shared)
+    }
+
+    private var practiceUnavailable: Bool {
+        focusObserver.isEditingText || actions?.practiceController == nil || actions?.canNavigateTracks != true
+    }
+
+    private func practice(_ perform: (MobilePlaybackController) -> Void) {
+        guard !practiceUnavailable, !MobileTextInputFocusDetector.isEditingTextInput(),
+              let controller = actions?.practiceController, controller.currentTrack != nil else { return }
+        perform(controller)
     }
 
     public var body: some Commands {
@@ -338,6 +351,41 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
             .disabled(actions?.onOpenAudioLab == nil)
+        }
+
+        CommandMenu("Practice") {
+            Button("Set Loop A") { practice { $0.setABLoopStart() } }
+                .keyboardShortcut("[", modifiers: [])
+                .disabled(practiceUnavailable)
+            Button("Set Loop B") { practice { $0.setABLoopEnd() } }
+                .keyboardShortcut("]", modifiers: [])
+                .disabled(practiceUnavailable)
+            Button("Start or Clear A–B Loop") {
+                practice { controller in
+                    if controller.abLoopStartSeconds != nil || controller.abLoopEndSeconds != nil {
+                        controller.clearABLoop()
+                    } else {
+                        controller.setABLoopStart()
+                    }
+                }
+            }
+            .keyboardShortcut("\\", modifiers: [])
+            .disabled(practiceUnavailable)
+
+            Divider()
+
+            Button("Add Track Bookmark") {
+                practice { controller in
+                    let position = controller.currentTime
+                    let trackID = controller.currentTrack?.id
+                    Task { @MainActor in
+                        guard controller.currentTrack?.id == trackID else { return }
+                        await controller.addBookmark(at: position)
+                    }
+                }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .shift])
+            .disabled(practiceUnavailable)
         }
 
         // Navigate menu

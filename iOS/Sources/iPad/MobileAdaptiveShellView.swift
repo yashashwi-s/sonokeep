@@ -55,6 +55,7 @@ public struct MobileAdaptiveShellView<
     private let syncStatusContent: () -> SyncContent
     private let settingsContent: () -> SettingsContent
 
+    @AppStorage(MobileTabConfiguration.defaultsKey) private var tabConfiguration = MobileTabConfiguration()
     @State private var selectedTab: MobileRootTab = .home
     @State private var sidebarDestination: IPadSidebarDestination = .home
     @State private var iPadDetailPath = NavigationPath()
@@ -282,7 +283,7 @@ public struct MobileAdaptiveShellView<
         .onChange(of: tier) { old, next in
             if next == .compact {
                 workspace.drawerVisible = false
-                selectedTab = sidebarDestination.correspondingRootTab
+                selectCompactRoot(for: sidebarDestination)
                 switch sidebarDestination {
                 case .settings: activeCompactSheet = .settings
                 case .macSync: activeCompactSheet = .macSync
@@ -315,21 +316,12 @@ public struct MobileAdaptiveShellView<
             if case .library(let category) = destination {
                 lastLibraryCategory = category
             }
-            let mapped = destination.correspondingRootTab
-            if selectedTab != mapped {
-                selectedTab = mapped
-            }
         }
-        .onChange(of: selectedTab) { _, tab in
-            guard tier == .compact, tab != sidebarDestination.correspondingRootTab else { return }
-            iPadDetailPath = NavigationPath()
-            switch tab {
-            case .home:
-                sidebarDestination = .home
-            case .library:
+        .onChange(of: tabConfiguration, initial: true) { _, configuration in
+            guard !configuration.tabs.contains(selectedTab) else { return }
+            selectedTab = .library
+            if tier == .compact {
                 sidebarDestination = compactSource ?? .library(lastLibraryCategory)
-            case .search:
-                sidebarDestination = .search
             }
         }
         .onAppear {
@@ -339,6 +331,36 @@ public struct MobileAdaptiveShellView<
             if let pending = MobileIntentRouter.shared.consumePendingDestination() {
                 handleDeepLink(pending)
             }
+        }
+    }
+
+    // Keep explicit routes (including Loved and album detail) on the Library stack.
+    // User selections alone should map a promoted tab back to its sidebar category.
+    private var compactSelection: Binding<MobileRootTab> {
+        Binding(
+            get: { tabConfiguration.tabs.contains(selectedTab) ? selectedTab : .library },
+            set: { tab in
+                guard tabConfiguration.tabs.contains(tab), tab != selectedTab else { return }
+                selectedTab = tab
+                iPadDetailPath = NavigationPath()
+                switch tab {
+                case .home: sidebarDestination = .home
+                case .library: sidebarDestination = compactSource ?? .library(lastLibraryCategory)
+                case .search: sidebarDestination = .search
+                default:
+                    if let category = tab.category { sidebarDestination = .library(category) }
+                }
+            }
+        )
+    }
+
+    private func selectCompactRoot(for destination: IPadSidebarDestination) {
+        let target = destination.correspondingRootTab
+        if tabConfiguration.tabs.contains(target) {
+            selectedTab = target
+        } else {
+            selectedTab = .library
+            if destination == .home { pushCompactSource(.home) }
         }
     }
 
@@ -354,9 +376,9 @@ public struct MobileAdaptiveShellView<
         iPadDetailPath = NavigationPath()
         activeCompactSheet = nil
         sidebarDestination = destination
-        selectedTab = destination.correspondingRootTab
         if destination == .search { onFocusSearch() }
         guard tier == .compact else { return }
+        selectCompactRoot(for: destination)
         switch destination {
         case .settings: activeCompactSheet = .settings
         case .macSync: activeCompactSheet = .macSync
@@ -424,7 +446,7 @@ public struct MobileAdaptiveShellView<
         case .home:
             isPresentingNowPlaying = false
             activeCompactSheet = nil
-            selectedTab = .home
+            selectCompactRoot(for: .home)
             iPadDetailPath = NavigationPath()
             sidebarDestination = .home
         case .library:
@@ -458,7 +480,7 @@ public struct MobileAdaptiveShellView<
         }
     }
 
-    // MARK: - iPhone / Compact Stage Manager 3-Tab Shell
+    // MARK: - iPhone / Compact Stage Manager Tab Shell
 
     private var compactPhoneShell: some View {
         GeometryReader { proxy in
@@ -513,7 +535,7 @@ public struct MobileAdaptiveShellView<
     private var compactTabView: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            let baseTabView = compactModernTabView(dockLegacyMiniPlayer: false)
+            let baseTabView = configuredTabView(dockLegacyMiniPlayer: false)
                 .tabBarMinimizeBehavior(.onScrollDown)
 
             if #available(iOS 26.1, *) {
@@ -543,56 +565,44 @@ public struct MobileAdaptiveShellView<
             } else {
                 baseTabView
             }
-        } else if #available(iOS 18.0, *) {
-            compactModernTabView(dockLegacyMiniPlayer: true)
         } else {
-            compactLegacyTabView
+            configuredTabView(dockLegacyMiniPlayer: true)
         }
         #else
-        if #available(iOS 18.0, *) {
-            compactModernTabView(dockLegacyMiniPlayer: true)
-        } else {
-            compactLegacyTabView
-        }
+        configuredTabView(dockLegacyMiniPlayer: true)
         #endif
     }
 
-    @available(iOS 18.0, *)
-    private func compactModernTabView(dockLegacyMiniPlayer: Bool) -> some View {
-        TabView(selection: $selectedTab) {
-            Tab(MobileRootTab.home.title, systemImage: MobileRootTab.home.systemImage, value: MobileRootTab.home) {
-                compactHomeNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
-            }
-
-            Tab(MobileRootTab.library.title, systemImage: MobileRootTab.library.systemImage, value: MobileRootTab.library) {
-                compactLibraryNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
-            }
-
-            Tab(MobileRootTab.search.title, systemImage: MobileRootTab.search.systemImage, value: MobileRootTab.search, role: .search) {
-                compactSearchNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+    private func configuredTabView(dockLegacyMiniPlayer: Bool) -> some View {
+        TabView(selection: compactSelection) {
+            ForEach(tabConfiguration.tabs) { tab in
+                compactRoot(tab, dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+                    .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+                    .tag(tab)
             }
         }
     }
 
-    private var compactLegacyTabView: some View {
-        TabView(selection: $selectedTab) {
-            compactHomeNavigationStack(dockLegacyMiniPlayer: true)
-                .tabItem {
-                    Label(MobileRootTab.home.title, systemImage: MobileRootTab.home.systemImage)
+    @ViewBuilder
+    private func compactRoot(_ tab: MobileRootTab, dockLegacyMiniPlayer: Bool) -> some View {
+        switch tab {
+        case .home: compactHomeNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+        case .library: compactLibraryNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+        case .search: compactSearchNavigationStack(dockLegacyMiniPlayer: dockLegacyMiniPlayer)
+        default:
+            if let category = tab.category {
+                applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
+                    NavigationStack {
+                        Group {
+                            if isLoadingInitialLibrary { ProgressView("Loading library") }
+                            else if isLibraryEmpty { emptyStateContent() }
+                            else { libraryCategoryContent(category) }
+                        }
+                        .navigationTitle(tab.title)
+                        .toolbar { compactUtilityToolbar }
+                    }
                 }
-                .tag(MobileRootTab.home)
-
-            compactLibraryNavigationStack(dockLegacyMiniPlayer: true)
-                .tabItem {
-                    Label(MobileRootTab.library.title, systemImage: MobileRootTab.library.systemImage)
-                }
-                .tag(MobileRootTab.library)
-
-            compactSearchNavigationStack(dockLegacyMiniPlayer: true)
-                .tabItem {
-                    Label(MobileRootTab.search.title, systemImage: MobileRootTab.search.systemImage)
-                }
-                .tag(MobileRootTab.search)
+            }
         }
     }
 
@@ -652,6 +662,7 @@ public struct MobileAdaptiveShellView<
     @ViewBuilder
     private func compactSourceView(_ source: IPadSidebarDestination) -> some View {
         switch source {
+        case .home: homeContent()
         case .library(let category): libraryCategoryContent(category)
         case .playlist(let id): playlistDetailContent(id)
         case .smartPlaylist(let id): smartPlaylistDetailContent(id)
@@ -736,6 +747,7 @@ public struct MobileAdaptiveShellView<
         MobileKeyboardCommandActions(
             isPlaying: nowPlayingState.isPlaying,
             canNavigateTracks: nowPlayingState.currentTrack != nil,
+            practiceController: playback ?? studio.playback,
             onTogglePlayPause: {
                 nowPlayingActions.onTogglePlayPause()
             },

@@ -286,27 +286,154 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     }
 }
 
-/// Canonical tab selection for iPhone and sidebar destination for iPad.
-public enum MobileRootTab: String, CaseIterable, Identifiable, Sendable, Hashable {
-    case home
-    case library
-    case search
+/// Compact root tabs reuse the library categories' titles and symbols.
+public enum MobileRootTab: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
+    case home, library, albums, artists, songs, playlists, folders, search
 
     public var id: String { rawValue }
+    var category: MobileLibraryCategory? { MobileLibraryCategory(rawValue: rawValue) }
+    var isRequired: Bool { self == .library || self == .search }
 
     public var title: String {
         switch self {
-        case .home: return "Home"
-        case .library: return "Library"
-        case .search: return "Search"
+        case .home: "Home"
+        case .library: "Library"
+        case .search: "Search"
+        default: category?.title ?? rawValue.capitalized
         }
     }
 
     public var systemImage: String {
         switch self {
-        case .home: return "house"
-        case .library: return "music.note.list"
-        case .search: return "magnifyingglass"
+        case .home: "house"
+        case .library: "music.note.list"
+        case .search: "magnifyingglass"
+        default: category?.systemImage ?? "music.note"
+        }
+    }
+}
+
+/// A single AppStorage value keeps the order and membership atomic across windows.
+struct MobileTabConfiguration: Codable, RawRepresentable, Equatable, Sendable {
+    static let defaultsKey = "audio.sonokeep.mobile.tabs.v1"
+    static let defaultTabs: [MobileRootTab] = [.home, .library, .search]
+    static let allowedCount = 3...5
+    private(set) var tabs: [MobileRootTab]
+
+    init(tabs: [MobileRootTab] = MobileTabConfiguration.defaultTabs) {
+        var unique: [MobileRootTab] = []
+        var optionalSlots = Self.allowedCount.upperBound - 2
+        for tab in tabs where !unique.contains(tab) {
+            if !tab.isRequired {
+                guard optionalSlots > 0 else { continue }
+                optionalSlots -= 1
+            }
+            unique.append(tab)
+        }
+        for tab in Self.defaultTabs where tab.isRequired && !unique.contains(tab) {
+            unique.append(tab)
+        }
+        if unique.count < Self.allowedCount.lowerBound { unique.insert(.home, at: 0) }
+        self.tabs = unique
+    }
+
+    mutating func resetToDefaults() { tabs = Self.defaultTabs }
+
+    var rawValue: String { tabs.map(\.rawValue).joined(separator: ",") }
+
+    init(rawValue: String) {
+        self.init(tabs: rawValue.split(separator: ",").compactMap { MobileRootTab(rawValue: String($0)) })
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+enum MobileSongSwipeAction: String, CaseIterable, Codable, Sendable, Identifiable {
+    case playNext, addToQueue, toggleLove, addToPlaylist, editTags, none
+
+    static let leadingKey = "audio.sonokeep.mobile.songSwipe.leading.v1"
+    static let trailingKey = "audio.sonokeep.mobile.songSwipe.trailing.v1"
+    static let defaultLeading = Self.playNext
+    static let defaultTrailing = Self.addToQueue
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .playNext: "Play Next"
+        case .addToQueue: "Add to Queue"
+        case .toggleLove: "Toggle Love"
+        case .addToPlaylist: "Add to Playlist"
+        case .editTags: "Edit Tags"
+        case .none: "None"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .playNext: "text.insert"
+        case .addToQueue: "text.append"
+        case .toggleLove: "heart"
+        case .addToPlaylist: "text.badge.plus"
+        case .editTags: "tag"
+        case .none: "minus.circle"
+        }
+    }
+}
+
+enum MobileInspectorPanel: String, CaseIterable, Identifiable, Sendable {
+    case queue, lyrics, practice, signal, credits
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .queue: "Up Next"
+        case .lyrics: "Synced Lyrics"
+        case .practice: "Practice"
+        case .signal: "Signal Path"
+        case .credits: "Credits"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .queue: "list.bullet"
+        case .lyrics: "quote.bubble"
+        case .practice: "repeat"
+        case .signal: "waveform.path"
+        case .credits: "person.2"
+        }
+    }
+}
+
+struct MobileInspectorPreferences {
+    private static let panelKey = "audio.sonokeep.mobile.inspector.panel.v1"
+    private static let widthKey = "audio.sonokeep.mobile.inspector.width.v1"
+    var defaults: UserDefaults = .standard
+
+    static func clampedWidth(_ value: CGFloat) -> CGFloat {
+        value.isFinite ? min(460, max(280, value)) : 340
+    }
+
+    var panel: MobileInspectorPanel {
+        get { defaults.string(forKey: Self.panelKey).flatMap(MobileInspectorPanel.init(rawValue:)) ?? .queue }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.panelKey) }
+    }
+
+    var width: CGFloat? {
+        get {
+            guard let number = defaults.object(forKey: Self.widthKey) as? NSNumber else { return nil }
+            return Self.clampedWidth(CGFloat(number.doubleValue))
+        }
+        nonmutating set {
+            if let newValue { defaults.set(Double(Self.clampedWidth(newValue)), forKey: Self.widthKey) }
+            else { defaults.removeObject(forKey: Self.widthKey) }
         }
     }
 }

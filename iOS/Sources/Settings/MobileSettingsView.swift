@@ -216,6 +216,8 @@ public struct MobileSettingsView: View {
         Form {
             appearanceAndPlaybackSection
                 .listRowBackground(customRowBackground)
+            NavigationAndGesturesSection()
+                .listRowBackground(customRowBackground)
             libraryAndImportSection
                 .listRowBackground(customRowBackground)
             macSyncSection
@@ -739,5 +741,116 @@ private struct LockScreenPrivacySection: View {
         } footer: {
             Text("Hide song titles, artists, and artwork in Live Activities, the Dynamic Island, and Lock Screen widgets.")
         }
+    }
+}
+
+// MARK: - Navigation & Gestures
+
+private struct NavigationAndGesturesSection: View {
+    @Environment(\.layoutDirection) private var direction
+    @AppStorage(MobileSongSwipeAction.leadingKey) private var leading = MobileSongSwipeAction.defaultLeading
+    @AppStorage(MobileSongSwipeAction.trailingKey) private var trailing = MobileSongSwipeAction.defaultTrailing
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                MobileTabBarSettings()
+            } label: {
+                Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
+            }
+            swipePicker("Leading Swipe", selection: $leading, edge: direction == .leftToRight ? "left" : "right")
+            swipePicker("Trailing Swipe", selection: $trailing, edge: direction == .leftToRight ? "right" : "left")
+        } header: {
+            Text("Navigation & Gestures")
+        } footer: {
+            Text("Choose what happens when you swipe a row in Songs. You can also use these actions with VoiceOver.")
+        }
+    }
+
+    private func swipePicker(_ title: String, selection: Binding<MobileSongSwipeAction>, edge: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Picker(title, selection: selection) {
+                ForEach(MobileSongSwipeAction.allCases) { action in
+                    Label(action.title, systemImage: action.symbol).tag(action)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: 44)
+            Text(selection.wrappedValue == .none
+                 ? "Swiping from the \(edge) edge is off."
+                 : "Swipe from the \(edge) edge for \(selection.wrappedValue.title).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct MobileTabBarSettings: View {
+    @AppStorage(MobileTabConfiguration.defaultsKey) private var configuration = MobileTabConfiguration()
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(configuration.tabs) { tab in
+                    if tab.isRequired {
+                        HStack {
+                            Label(tab.title, systemImage: tab.systemImage)
+                            Spacer()
+                            Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                                .accessibilityLabel("Required")
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        toggle(tab, enabled: true)
+                    }
+                }
+                .onMove { offsets, destination in
+                    var tabs = configuration.tabs
+                    tabs.move(fromOffsets: offsets, toOffset: destination)
+                    configuration = MobileTabConfiguration(tabs: tabs)
+                }
+            } header: {
+                Text("Tab Bar · \(configuration.tabs.count) of 5")
+            } footer: {
+                Text("Choose 3 to 5 tabs. Drag to reorder them. Library and Search stay available so you can always find your music.")
+            }
+            Section {
+                ForEach(MobileRootTab.allCases.filter { !configuration.tabs.contains($0) }) { tab in
+                    toggle(tab, enabled: false)
+                }
+            } header: {
+                Text("Available Tabs")
+            } footer: {
+                if configuration.tabs.count == MobileTabConfiguration.allowedCount.upperBound {
+                    Text("Turn off a tab above to make room for another.")
+                } else if configuration.tabs.count == MobileTabConfiguration.allowedCount.lowerBound {
+                    Text("To replace a tab, turn on another one first.")
+                }
+            }
+            Button("Reset Default Tabs") { configuration.resetToDefaults() }
+                .frame(minHeight: 44)
+        }
+        .environment(\.editMode, .constant(.active))
+        .mobileGroupedListSurface()
+        .navigationTitle("iPhone Tab Bar")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func toggle(_ tab: MobileRootTab, enabled: Bool) -> some View {
+        let nextCount = configuration.tabs.count + (enabled ? -1 : 1)
+        return Toggle(isOn: Binding(
+            get: { configuration.tabs.contains(tab) },
+            set: { isOn in
+                var tabs = configuration.tabs.filter { $0 != tab }
+                if isOn { tabs.append(tab) }
+                guard MobileTabConfiguration.allowedCount.contains(tabs.count) else { return }
+                configuration = MobileTabConfiguration(tabs: tabs)
+            }
+        )) {
+            Label(tab.title, systemImage: tab.systemImage)
+        }
+        .frame(minHeight: 44)
+        .disabled(!MobileTabConfiguration.allowedCount.contains(nextCount))
     }
 }

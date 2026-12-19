@@ -644,7 +644,8 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         /// so even common letters complete in sub-millisecond time at 50,000 tracks.
         func candidateDocIDs(
             for queryTokens: [[UInt8]],
-            maxCandidates: Int = 250
+            maxCandidates: Int = 250,
+            accept: ((Int32) -> Bool)? = nil
         ) -> [Int32] {
             guard !queryTokens.isEmpty else { return [] }
 
@@ -652,22 +653,23 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
             let orderedTokens = queryTokens.sorted { $0.count > $1.count }
             var votes: [Int32: Int] = [:]
             votes.reserveCapacity(min(maxCandidates * 2, 1024))
+            let perPostingCap = max(600, maxCandidates * 3)
 
             let primary = orderedTokens[0]
-            collectVotes(for: primary, into: &votes, maxPerPosting: 600)
+            collectVotes(for: primary, into: &votes, maxPerPosting: perPostingCap, accept: accept)
 
             // If primary token yielded few/no candidates (e.g. heavy typo in the longest word),
             // also collect candidates from secondary tokens so multi-word typos still recall hits.
             if orderedTokens.count > 1 && votes.count < 16 {
                 for extraToken in orderedTokens.dropFirst() {
-                    collectVotes(for: extraToken, into: &votes, maxPerPosting: 600)
+                    collectVotes(for: extraToken, into: &votes, maxPerPosting: perPostingCap, accept: accept)
                 }
             }
 
             // If a second token exists and votes are large, boost overlap from second token.
             if orderedTokens.count > 1 && votes.count > 24 {
                 var secondVotes: [Int32: Int] = [:]
-                collectVotes(for: orderedTokens[1], into: &secondVotes, maxPerPosting: 600)
+                collectVotes(for: orderedTokens[1], into: &secondVotes, maxPerPosting: perPostingCap, accept: accept)
                 if !secondVotes.isEmpty {
                     for (doc, v2) in secondVotes where votes[doc] != nil {
                         votes[doc]! += v2 + 6
@@ -698,23 +700,39 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         private func collectVotes(
             for token: [UInt8],
             into votes: inout [Int32: Int],
-            maxPerPosting: Int
+            maxPerPosting: Int,
+            accept: ((Int32) -> Bool)? = nil
         ) {
             let len = token.count
             guard len >= 1 else { return }
 
+            @inline(__always)
+            func addPosting(_ list: [Int32], weight: Int, limit: Int) -> Int {
+                guard let accept else {
+                    let sliceCount = min(list.count, limit)
+                    for i in 0..<sliceCount {
+                        votes[list[i], default: 0] += weight
+                    }
+                    return sliceCount
+                }
+                var added = 0
+                for doc in list {
+                    if accept(doc) {
+                        votes[doc, default: 0] += weight
+                        added += 1
+                        if added >= limit { break }
+                    }
+                }
+                return added
+            }
+
             if len == 1 {
                 let targetByte = token[0]
                 if let exactSingle = singleChar[targetByte] {
-                    let sliceCount = min(exactSingle.count, maxPerPosting)
-                    for i in 0..<sliceCount {
-                        votes[exactSingle[i], default: 0] += 4
-                    }
+                    _ = addPosting(exactSingle, weight: 4, limit: maxPerPosting)
                 }
                 for (p2, list) in prefix2 where UInt8(p2 >> 8) == targetByte {
-                    for doc in list.prefix(maxPerPosting / 8) {
-                        votes[doc, default: 0] += 1
-                    }
+                    _ = addPosting(list, weight: 1, limit: max(1, maxPerPosting / 8))
                     if votes.count >= maxPerPosting { break }
                 }
                 return
@@ -738,43 +756,31 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 for list in postingLists {
                     // Once rare trigrams already surfaced strong candidates, skip broad generic trigrams
                     // (like "ing", "the", "ent") so we don't bloat the candidate set.
-                    if rareHitDocs >= 1 && list.count > 256 {
+                    if accept == nil && rareHitDocs >= 1 && list.count > 256 {
                         continue
                     }
                     let weight = list.count < 128 ? 6 : (list.count < 512 ? 3 : 1)
-                    if list.count < 256 { rareHitDocs += list.count }
-                    let sliceCount = min(list.count, maxPerPosting)
-                    for i in 0..<sliceCount {
-                        votes[list[i], default: 0] += weight
-                    }
+                    let added = addPosting(list, weight: weight, limit: maxPerPosting)
+                    if list.count < 256 { rareHitDocs += added }
                 }
             }
 
             // 2. 2-char prefix + transposed/skip prefix fallback.
             // Skip huge stop-word prefix lists when rare trigrams already matched cleanly.
             let p2 = (UInt16(token[0]) << 8) | UInt16(token[1])
-            if let list = prefix2[p2], (rareHitDocs == 0 || list.count <= maxPerPosting) {
-                let sliceCount = min(list.count, maxPerPosting)
-                for i in 0..<sliceCount {
-                    votes[list[i], default: 0] += 3
-                }
+            if let list = prefix2[p2], (accept != nil || rareHitDocs == 0 || list.count <= maxPerPosting) {
+                _ = addPosting(list, weight: 3, limit: maxPerPosting)
             }
             if len >= 3 && (len <= 4 || rareHitDocs == 0) {
                 if token[0] != token[1] {
                     let swapped = (UInt16(token[1]) << 8) | UInt16(token[0])
-                    if let list = prefix2[swapped], list.count <= maxPerPosting * 2 {
-                        let sliceCount = min(list.count, maxPerPosting / 2)
-                        for i in 0..<sliceCount {
-                            votes[list[i], default: 0] += 2
-                        }
+                    if let list = prefix2[swapped], (accept != nil || list.count <= maxPerPosting * 2) {
+                        _ = addPosting(list, weight: 2, limit: max(1, maxPerPosting / 2))
                     }
                 }
                 let skip = (UInt16(token[0]) << 8) | UInt16(token[2])
-                if let list = prefix2[skip], list.count <= maxPerPosting * 2 {
-                    let sliceCount = min(list.count, maxPerPosting / 2)
-                    for i in 0..<sliceCount {
-                        votes[list[i], default: 0] += 2
-                    }
+                if let list = prefix2[skip], (accept != nil || list.count <= maxPerPosting * 2) {
+                    _ = addPosting(list, weight: 2, limit: max(1, maxPerPosting / 2))
                 }
             }
         }
@@ -987,6 +993,18 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
 
     /// Executes a typo-tolerant fuzzy search across songs, albums, artists, composers, playlists, and lyrics.
     public func search(query: String, limitPerCategory: Int = 25) -> FuzzyLibrarySearchResults {
+        search(query: query, limitPerCategory: limitPerCategory, songFilter: nil, albumFilter: nil)
+    }
+
+    /// Executes a typo-tolerant fuzzy search where optional track and album predicates are applied
+    /// BEFORE candidate truncation so active filters (Loved, Lossless, Hi-Res, Has Lyrics, etc.)
+    /// never lose valid hits in large libraries.
+    public func search(
+        query: String,
+        limitPerCategory: Int = 25,
+        songFilter: ((UUID) -> Bool)?,
+        albumFilter: ((String) -> Bool)? = nil
+    ) -> FuzzyLibrarySearchResults {
         let start = CFAbsoluteTimeGetCurrent()
         let normQuery = FuzzySearchMatcher.normalize(query, stripLeadingThe: true)
         let queryTokens = FuzzySearchMatcher.tokenize(normQuery)
@@ -996,12 +1014,20 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         let queryTokenBytes = queryTokens.map { Array($0.utf8) }
         let cap = max(1, limitPerCategory)
 
-        // 1. Songs
-        let songCandidates = songTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 220)
+        // 1. Songs (filter predicate runs BEFORE candidate truncation)
+        let songAccept: ((Int32) -> Bool)? = songFilter.map { filter in
+            { [songs] docID in filter(songs[Int(docID)].record.id) }
+        }
+        let songCandidates = songTable.candidateDocIDs(
+            for: queryTokenBytes,
+            maxCandidates: max(220, cap * 3),
+            accept: songAccept
+        )
         var songHits: [FuzzyTrackMatch] = []
         songHits.reserveCapacity(min(cap, songCandidates.count))
         for docID in songCandidates {
             let item = songs[Int(docID)]
+            if let songFilter, !songFilter(item.record.id) { continue }
             var bestScore = FuzzySearchMatcher.scoreMatch(
                 normalizedQuery: normQuery,
                 queryTokenBytes: queryTokenBytes,
@@ -1031,11 +1057,19 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         songHits.sort { $0.score > $1.score }
         if songHits.count > cap { songHits.removeSubrange(cap..<songHits.count) }
 
-        // 2. Albums
-        let albumCandidates = albumTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
+        // 2. Albums (filter predicate runs BEFORE candidate truncation)
+        let albumAccept: ((Int32) -> Bool)? = albumFilter.map { filter in
+            { [albums] docID in filter(albums[Int(docID)].albumKey) }
+        }
+        let albumCandidates = albumTable.candidateDocIDs(
+            for: queryTokenBytes,
+            maxCandidates: max(150, cap * 3),
+            accept: albumAccept
+        )
         var albumHits: [FuzzyAlbumMatch] = []
         for docID in albumCandidates {
             let item = albums[Int(docID)]
+            if let albumFilter, !albumFilter(item.albumKey) { continue }
             if let score = FuzzySearchMatcher.scoreMatch(
                 normalizedQuery: normQuery,
                 queryTokenBytes: queryTokenBytes,
@@ -1055,7 +1089,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if albumHits.count > cap { albumHits.removeSubrange(cap..<albumHits.count) }
 
         // 3. Artists
-        let artistCandidates = artistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
+        let artistCandidates = artistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: max(150, cap * 3))
         var artistHits: [FuzzyNameMatch] = []
         for docID in artistCandidates {
             let item = artists[Int(docID)]
@@ -1077,7 +1111,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if artistHits.count > cap { artistHits.removeSubrange(cap..<artistHits.count) }
 
         // 4. Composers
-        let composerCandidates = composerTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
+        let composerCandidates = composerTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: max(150, cap * 3))
         var composerHits: [FuzzyNameMatch] = []
         for docID in composerCandidates {
             let item = composers[Int(docID)]
@@ -1103,7 +1137,7 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         if playlists.count <= 200 {
             playlistCandidates = Array(0..<Int32(playlists.count))
         } else {
-            playlistCandidates = playlistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 200)
+            playlistCandidates = playlistTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: max(200, cap * 3))
         }
         var playlistHits: [FuzzyPlaylistMatch] = []
         for docID in playlistCandidates {
@@ -1125,11 +1159,22 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
         playlistHits.sort { $0.score > $1.score }
         if playlistHits.count > cap { playlistHits.removeSubrange(cap..<playlistHits.count) }
 
-        // 6. Lyrics (require multi-token lyric queries to match on the same line)
-        let lyricCandidates = lyricTable.candidateDocIDs(for: queryTokenBytes, maxCandidates: 150)
+        // 6. Lyrics (require multi-token lyric queries to match on the same line; filter predicate runs BEFORE truncation)
+        let lyricAccept: ((Int32) -> Bool)? = songFilter.map { filter in
+            { [lyrics, songs] docID in
+                filter(songs[Int(lyrics[Int(docID)].trackIndex)].record.id)
+            }
+        }
+        let lyricCandidates = lyricTable.candidateDocIDs(
+            for: queryTokenBytes,
+            maxCandidates: max(150, cap * 3),
+            accept: lyricAccept
+        )
         var lyricHits: [FuzzyTrackMatch] = []
         for docID in lyricCandidates {
             let item = lyrics[Int(docID)]
+            let song = songs[Int(item.trackIndex)].record
+            if let songFilter, !songFilter(song.id) { continue }
             var bestLineScore: Double?
             var bestLineText: String?
             for line in item.lines {
@@ -1146,7 +1191,6 @@ public final class FuzzyLibrarySearchIndex: @unchecked Sendable {
                 }
             }
             if let score = bestLineScore {
-                let song = songs[Int(item.trackIndex)].record
                 let snippet = bestLineText.map { String($0.prefix(90)) }
                     ?? song.lyricsText.flatMap { FuzzySearchMatcher.lyricSnippet(from: $0, queryTokens: queryTokens) }
                 lyricHits.append(FuzzyTrackMatch(

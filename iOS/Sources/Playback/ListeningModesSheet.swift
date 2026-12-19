@@ -152,51 +152,62 @@ private struct ListeningProgress: View {
 struct MobileStudyPracticeSheet: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            MobilePracticePanel(controller: controller)
+                .navigationTitle("Study / Practice")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { controller.togglePlayPause() } label: {
+                            Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
+                        }
+                        .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
+                    }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// The sheet and iPad inspector share the same transport, loop and bookmark controls.
+struct MobilePracticePanel: View {
+    @ObservedObject var controller: MobilePlaybackController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var bookmarkName = ""
 
     var body: some View {
-        NavigationStack {
-            List {
-                speed
-                Section("Quick Jumps") {
-                    ListeningProgress(clock: controller.clock)
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach([-30, -15, -5, 5, 15, 30], id: \.self) { seconds in
-                            Button {
-                                if seconds < 0 { controller.skipBackward(seconds: Double(-seconds)) }
-                                else { controller.skipForward(seconds: Double(seconds)) }
-                            } label: {
-                                Text(String(format: "%+ds", seconds))
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(.quaternary, in: Capsule())
-                            }
-                            .accessibilityLabel("\(seconds < 0 ? "Back" : "Forward") \(abs(seconds)) seconds")
+        List {
+            speed
+            Section("Quick Jumps") {
+                ListeningProgress(clock: controller.clock)
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach([-30, -15, -5, 5, 15, 30], id: \.self) { seconds in
+                        Button {
+                            if seconds < 0 { controller.skipBackward(seconds: Double(-seconds)) }
+                            else { controller.skipForward(seconds: Double(seconds)) }
+                        } label: {
+                            Text(String(format: "%+ds", seconds))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(.quaternary, in: Capsule())
                         }
+                        .accessibilityLabel("\(seconds < 0 ? "Back" : "Forward") \(abs(seconds)) seconds")
                     }
-                    .buttonStyle(.plain)
-                    .font(.subheadline.monospacedDigit())
                 }
-                loop
-                bookmarks
+                .buttonStyle(.plain)
+                .font(.subheadline.monospacedDigit())
             }
-            .mobileGroupedListSurface()
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Study / Practice")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { controller.togglePlayPause() } label: {
-                        Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
-                    }
-                    .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
-                }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .onChange(of: controller.currentTrack?.id) { _, _ in bookmarkName = "" }
+            loop
+                .disabled(controller.currentTrack == nil)
+            bookmarks
         }
-        .presentationDetents([.medium, .large])
+        .environment(\.defaultMinListRowHeight, 44)
+        .mobileGroupedListSurface()
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: controller.currentTrack?.id) { _, _ in bookmarkName = "" }
     }
 
     private var columns: [GridItem] {
@@ -232,6 +243,7 @@ struct MobileStudyPracticeSheet: View {
                     .accessibilityValue(String(format: "%.2f times", controller.playbackRate))
             }
             Toggle("Preserve Pitch", isOn: $controller.preservePitch)
+                .frame(minHeight: 44)
         }
     }
 
@@ -239,11 +251,14 @@ struct MobileStudyPracticeSheet: View {
         Section {
             Button { controller.setABLoopStart() } label: {
                 LabeledContent("Set A", value: loopTime(controller.abLoopStartSeconds))
+                    .frame(minHeight: 44)
             }
             Button { controller.setABLoopEnd() } label: {
                 LabeledContent("Set B", value: loopTime(controller.abLoopEndSeconds))
+                    .frame(minHeight: 44)
             }
             Button("Clear Loop") { controller.clearABLoop() }
+                .frame(minHeight: 44)
                 .disabled(controller.abLoopStartSeconds == nil && controller.abLoopEndSeconds == nil)
         } header: {
             Text(controller.isABLoopActive ? "A–B Loop · Active" : "A–B Loop")
@@ -261,6 +276,8 @@ struct MobileStudyPracticeSheet: View {
     private var bookmarks: some View {
         Section("Track Bookmarks") {
             TextField("Label (optional)", text: $bookmarkName)
+                .accessibilityLabel("Optional bookmark label")
+                .frame(minHeight: 44)
             Button {
                 let label = bookmarkName
                 let position = controller.currentTime
@@ -271,11 +288,13 @@ struct MobileStudyPracticeSheet: View {
                 }
             } label: {
                 Label("Add Bookmark Here", systemImage: "bookmark")
+                    .frame(minHeight: 44)
             }
             .disabled(controller.currentTrack == nil)
             ForEach(controller.currentTrackBookmarks) { bookmark in
                 Button { controller.jumpToBookmark(bookmark) } label: {
                     LabeledContent(bookmark.name, value: bookmark.formattedTimestamp)
+                        .frame(minHeight: 44)
                 }
             }
             .onDelete { offsets in

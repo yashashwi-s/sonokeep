@@ -238,6 +238,24 @@ public enum MobileLibraryFormatting {
     }
 }
 
+enum MobileSearchFilter: String, CaseIterable, Sendable {
+    case all = "All"
+    case lossless = "Lossless"
+    case hiRes = "Hi-Res"
+    case loved = "Loved"
+    case hasLyrics = "Has Lyrics"
+
+    func accepts(_ track: Track) -> Bool {
+        switch self {
+        case .all: true
+        case .lossless: track.isLossless || track.format.isLossless
+        case .hiRes: track.computedIsHiRes
+        case .loved: track.isLoved
+        case .hasLyrics: track.hasLyrics
+        }
+    }
+}
+
 // MARK: - MobileLibraryStore
 
 @MainActor
@@ -282,6 +300,8 @@ public final class MobileLibraryStore: ObservableObject {
     @Published public private(set) var hasCompletedInitialLoad: Bool = false
     @Published public private(set) var lastErrorMessage: String?
     @Published public private(set) var searchIndexVersion: Int = 0
+    @Published private(set) var lovedVersion = 0
+    @Published private(set) var smartMembershipVersion = 0
     @Published public private(set) var nowPlayingTrackID: UUID?
     @Published public private(set) var isPlaybackPlaying: Bool = false
 
@@ -1033,17 +1053,93 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    // MARK: - Off-Main-Thread Fuzzy Search (<16 ms at 50k tracks)
+    // MARK: - Off-Main-Thread Fuzzy Search
 
     public func search(query: String, limitPerCategory: Int = 25) async -> FuzzyLibrarySearchResults {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return FuzzyLibrarySearchResults(query: query, elapsedMilliseconds: 0)
+        await search(query: query, limitPerCategory: limitPerCategory, filter: .all)
+    }
+
+    func search(query: String, limitPerCategory: Int = 25, filter: MobileSearchFilter) async -> FuzzyLibrarySearchResults {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let empty = FuzzyLibrarySearchResults(query: text)
+        guard !text.isEmpty, !Task.isCancelled else { return empty }
+        // Avoid overflowing the index's candidate and posting budgets for unbounded callers.
+        let largestCategory = max(tracksByID.count, albumsByID.count, artists.count, composers.count,
+                                  manualPlaylists.count + smartPlaylists.count)
+        let limit = max(1, min(limitPerCategory, largestCategory))
+        let worker = Task.detached(priority: .userInitiated) {
+            [fuzzyIndex, tracksByID, albumsByID, artists, composers, manualPlaylists,
+             smartPlaylists, smartPlaylistTracksByID] in
+            guard !Task.isCancelled else { return empty }
+            guard filter != .all else { return fuzzyIndex.search(query: text, limitPerCategory: limit) }
+
+            let start = CFAbsoluteTimeGetCurrent()
+            // Group members may predate a surgical love change. Read the current snapshot by ID.
+            func accepts(_ id: UUID) -> Bool {
+                !Task.isCancelled && tracksByID[id].map(filter.accepts) == true
+            }
+            func eligible(_ members: [Track]) -> Bool {
+                members.contains { accepts($0.id) }
+            }
+            let hits = fuzzyIndex.search(
+                query: text, limitPerCategory: limit,
+                songFilter: accepts,
+                albumFilter: { key in albumsByID[key].map { eligible($0.tracks) } == true }
+            )
+            guard !Task.isCancelled else { return empty }
+
+            // The shared index has no group predicates. Score eligible names with its matcher
+            // before taking a page so a run of ineligible groups cannot hide a later match.
+            let normalized = FuzzySearchMatcher.normalize(text)
+            let tokens = FuzzySearchMatcher.tokenize(normalized).map { Array($0.utf8) }
+            guard !tokens.isEmpty else { return empty }
+            func score(_ name: String) -> Double? {
+                let candidate = FuzzySearchMatcher.normalize(name)
+                return FuzzySearchMatcher.scoreMatch(
+                    normalizedQuery: normalized, queryTokenBytes: tokens,
+                    candidateNormalized: candidate,
+                    candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
+                )
+            }
+            func names<Group>(_ groups: [Group], id: KeyPath<Group, String>, name: KeyPath<Group, String>,
+                              tracks: KeyPath<Group, [Track]>) -> [FuzzyNameMatch] {
+                var matches: [FuzzyNameMatch] = []
+                for group in groups {
+                    guard !Task.isCancelled else { return [] }
+                    let members = group[keyPath: tracks]
+                    let title = group[keyPath: name]
+                    guard eligible(members), let rank = score(title) else { continue }
+                    matches.append(FuzzyNameMatch(normalizedKey: group[keyPath: id], name: title,
+                                                  trackCount: members.count, score: rank))
+                }
+                return Array(matches.sorted { $0.score > $1.score }.prefix(limit))
+            }
+            var playlists: [FuzzyPlaylistMatch] = []
+            for playlist in manualPlaylists {
+                guard !Task.isCancelled else { return empty }
+                guard let rank = score(playlist.name), playlist.trackIDs.contains(where: accepts) else { continue }
+                playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
+                                                    isSmart: false, score: rank))
+            }
+            for playlist in smartPlaylists {
+                guard !Task.isCancelled else { return empty }
+                guard let rank = score(playlist.name), eligible(smartPlaylistTracksByID[playlist.id] ?? []) else { continue }
+                playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
+                                                    isSmart: true, score: rank))
+            }
+            let artistHits = names(artists, id: \.id, name: \.name, tracks: \.tracks)
+            let composerHits = names(composers, id: \.id, name: \.name, tracks: \.tracks)
+            return FuzzyLibrarySearchResults(
+                query: text, songs: hits.songs, albums: hits.albums, artists: artistHits, composers: composerHits,
+                playlists: Array(playlists.sorted { $0.score > $1.score }.prefix(limit)),
+                lyricsMatches: hits.lyricsMatches, elapsedMilliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000
+            )
         }
-        let currentIndex = self.fuzzyIndex
-        return await Task.detached(priority: .userInitiated) {
-            currentIndex.search(query: trimmed, limitPerCategory: limitPerCategory)
-        }.value
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 
     public func recordRecentSearch(_ query: String) {
@@ -1280,10 +1376,13 @@ public final class MobileLibraryStore: ObservableObject {
     ) {
         var touchedAlbumIDs = Set<String>()
         var didMutate = false
+        var loveChanged = false
 
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
+            let wasLoved = updated.isLoved
             mutate(&updated)
+            if wasLoved != updated.isLoved { loveChanged = true }
             tracksByID[id] = updated
             if let idx = trackIndexByID[id], tracks.indices.contains(idx), tracks[idx].id == id {
                 tracks[idx] = updated
@@ -1294,6 +1393,7 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        if loveChanged { lovedVersion &+= 1 }
 
         // Patch only the affected album(s) instead of re-grouping all 5,000 albums
         if !touchedAlbumIDs.isEmpty {
@@ -1337,6 +1437,7 @@ public final class MobileLibraryStore: ObservableObject {
                     nextSmart[playlist.id] = smartEvaluator.evaluate(playlist, tracks: tracks, sourceNames: sourceNamesByID)
                 }
                 smartPlaylistTracksByID = nextSmart
+                smartMembershipVersion &+= 1
             }
         } else {
             let trackSnapshot = tracks
@@ -1360,6 +1461,7 @@ public final class MobileLibraryStore: ObservableObject {
                     self.cachedLovedTracks = lv
                     if let nextSmart {
                         self.smartPlaylistTracksByID = nextSmart
+                        self.smartMembershipVersion &+= 1
                     }
                 }
             }

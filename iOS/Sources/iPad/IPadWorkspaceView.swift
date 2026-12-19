@@ -83,25 +83,24 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     var drawerVisible = false
     var inspectorVisible = true
     var floatingInspector = false
-    var inspectorWidth: CGFloat?
-    var panel = InspectorPanel.queue
+    private let preferences: MobileInspectorPreferences
+    private var storedWidth: CGFloat?
+    var inspectorWidth: CGFloat? {
+        get { storedWidth }
+        set {
+            storedWidth = newValue.map(MobileInspectorPreferences.clampedWidth)
+            preferences.width = storedWidth
+        }
+    }
+    var panel: MobileInspectorPanel {
+        didSet { preferences.panel = panel }
+    }
     var paletteVisible = false
 
-    enum InspectorPanel: String, CaseIterable, Identifiable {
-        case queue = "Up Next"
-        case lyrics = "Synced Lyrics"
-        case signal = "Signal Path"
-        case credits = "Credits"
-
-        var id: Self { self }
-        var icon: String {
-            switch self {
-            case .queue: "list.bullet"
-            case .lyrics: "quote.bubble"
-            case .signal: "waveform.path"
-            case .credits: "person.2"
-            }
-        }
+    init(preferences: MobileInspectorPreferences = .init()) {
+        self.preferences = preferences
+        storedWidth = preferences.width
+        panel = preferences.panel
     }
 
     func toggleInspector(persistent: Bool) {
@@ -499,7 +498,7 @@ public struct IPadWorkspaceView<
 
     // MARK: - Columns and window controls
 
-    private func showPanel(_ panel: IPadWorkspacePresentation.InspectorPanel, metrics: MobileLayoutMetrics) {
+    private func showPanel(_ panel: MobileInspectorPanel, metrics: MobileLayoutMetrics) {
         workspace.panel = panel
         workspace.drawerVisible = false
         if metrics.supportsPersistentInspector { workspace.inspectorVisible = true }
@@ -555,7 +554,7 @@ public struct IPadWorkspaceView<
         }
         .overlay(alignment: .trailing) {
             if floating {
-                inspector.frame(width: min(380, metrics.containerWidth - 32))
+                inspector.frame(width: min(workspace.inspectorWidth ?? 380, metrics.containerWidth - 32))
                     .transition(.move(edge: .trailing))
             }
         }
@@ -583,7 +582,7 @@ public struct IPadWorkspaceView<
     }
 
     private func resizedWidth(_ width: CGFloat, by delta: CGFloat) -> CGFloat {
-        min(380, max(300, width + (direction == .rightToLeft ? delta : -delta)))
+        MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta))
     }
 
     private func resizeHandle(_ width: CGFloat) -> some View {
@@ -592,7 +591,7 @@ public struct IPadWorkspaceView<
             .frame(width: palette.hairlineWidth)
             .frame(maxHeight: .infinity)
             .overlay { Capsule().fill(palette.secondaryInk).frame(width: 5, height: 42) }
-            .frame(width: 32)
+            .frame(width: 44)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .updating($dividerTranslation) { drag, value, _ in value = drag.translation.width }
@@ -601,9 +600,9 @@ public struct IPadWorkspaceView<
             .accessibilityLabel("Inspector width")
             .accessibilityValue("\(Int(width)) points")
             .accessibilityAdjustableAction { change in
-                workspace.inspectorWidth = min(380, max(300, width + (change == .increment ? 10 : -10)))
+                workspace.inspectorWidth = width + (change == .increment ? 10 : -10)
             }
-            .offset(x: direction == .rightToLeft ? 16 : -16)
+            .offset(x: direction == .rightToLeft ? 22 : -22)
     }
 
     private func workspaceToolbar(_ metrics: MobileLayoutMetrics) -> some View {
@@ -946,7 +945,7 @@ struct IPadListeningInspector: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(workspace.panel.rawValue).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(workspace.panel.title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     if workspace.floatingInspector { workspace.floatingInspector = false }
@@ -958,13 +957,22 @@ struct IPadListeningInspector: View {
                 .accessibilityLabel("Close Listening Inspector")
             }
             .padding(.leading, 16)
-            Picker("Listening Inspector", selection: $workspace.panel) {
-                ForEach(IPadWorkspacePresentation.InspectorPanel.allCases) { panel in
-                    Image(systemName: panel.icon).accessibilityLabel(panel.rawValue).tag(panel)
+            HStack(spacing: 0) {
+                ForEach(MobileInspectorPanel.allCases) { panel in
+                    Button { workspace.panel = panel } label: {
+                        Image(systemName: panel.icon)
+                            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                            .background(workspace.panel == panel ? palette.accentSoftFill : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(panel.title)
+                    .accessibilityAddTraits(workspace.panel == panel ? .isSelected : [])
+                    .help(panel.title)
                 }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 12).padding(.bottom, 12)
+            .padding(.horizontal, 22).padding(.bottom, 8)
             Divider()
             Group {
                 switch workspace.panel {
@@ -978,6 +986,12 @@ struct IPadListeningInspector: View {
                     } else {
                         IPadDefaultLyricsPanel(track: state.currentTrack, currentTime: state.currentTime, onSeek: actions.onSeek,
                                                lyrics: state.lyrics, syncedLines: state.syncedLines)
+                    }
+                case .practice:
+                    if let playback {
+                        MobilePracticePanel(controller: playback)
+                    } else {
+                        ContentUnavailableView("Playback Unavailable", systemImage: "repeat")
                     }
                 case .signal: signalPath
                 case .credits:

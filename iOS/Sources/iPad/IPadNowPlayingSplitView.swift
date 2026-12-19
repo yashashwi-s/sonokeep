@@ -268,6 +268,11 @@ public struct IPadNowPlayingSplitView<
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobilePlaybackController) private var playback
     @State private var showingSignalPath = false
+    @State private var showingPractice = false
+
+    private var practiceMarkers: IPadPracticeMarkers {
+        IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
+    }
 
     public init(
         state: IPadNowPlayingState,
@@ -376,6 +381,11 @@ public struct IPadNowPlayingSplitView<
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard)
+        .sheet(isPresented: $showingPractice) {
+            if let controller = playback ?? studio.playback {
+                MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+            }
+        }
         .sheet(isPresented: $showingSignalPath) {
             if let controller = playback ?? studio.playback {
                 SignalPathSheet(controller: controller).mobileSheetTheme()
@@ -515,6 +525,20 @@ public struct IPadNowPlayingSplitView<
                 .accessibilityAddTraits(.isHeader)
 
             Spacer()
+
+            if playback != nil || studio.playback != nil {
+                Button { showingPractice = true } label: {
+                    adaptiveTopBarLabel("Practice", systemImage: "repeat",
+                                        showLabels: showLabels && metrics.containerWidth >= 800)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Practice")
+                .accessibilityHint("Set a loop, change speed and pitch preservation, or manage bookmarks.")
+                .help("Practice")
+            }
 
             if let track = state.currentTrack, let library {
                 NowPlayingSongMenu(track: track, store: library)
@@ -665,6 +689,7 @@ public struct IPadNowPlayingSplitView<
             if let clock {
                 IPadClockScrubberView(
                     clock: clock,
+                    markers: practiceMarkers,
                     fallbackDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                     isDisabled: state.currentTrack == nil,
                     onSeek: actions.onSeek,
@@ -884,6 +909,7 @@ public struct IPadNowPlayingSplitView<
 
     private var scrubberSection: some View {
         let effectiveDuration = max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0, 0)
+        let markers = practiceMarkers
         let displayedTime = isScrubbing ? scrubbingTime : min(max(0, state.currentTime), effectiveDuration)
         let binding = Binding<Double>(
             get: { displayedTime },
@@ -896,6 +922,8 @@ public struct IPadNowPlayingSplitView<
             StudioTimeline(
                 value: binding,
                 in: 0...max(effectiveDuration, 0.001),
+                abLoopStart: markers.start, abLoopEnd: markers.end,
+                bookmarkPositions: markers.bookmarks,
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if editing {
@@ -912,7 +940,7 @@ public struct IPadNowPlayingSplitView<
                 actions.onSeek(min(effectiveDuration, max(0, displayedTime + (direction == .increment ? 15 : -15))))
             }
             .accessibilityValue(
-                "\(MobileDesignTokens.formatDuration(displayedTime)) of \(MobileDesignTokens.formatDuration(effectiveDuration))"
+                "\(MobileDesignTokens.formatDuration(displayedTime)) of \(MobileDesignTokens.formatDuration(effectiveDuration))\(markers.spokenSummary)"
             )
 
             HStack {
@@ -1669,6 +1697,8 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     private let artwork: (Track?) -> ArtworkContent
 
     @State private var selectedPanel: IPadNowPlayingPanel = .upNext
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
     @Environment(\.openWindow) private var openWindow
 
     public init(
@@ -1701,6 +1731,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             MobileKeyboardCommandActions(
                 isPlaying: state.isPlaying,
                 canNavigateTracks: state.currentTrack != nil,
+                practiceController: playback ?? studio.playback,
                 onTogglePlayPause: actions.onTogglePlayPause,
                 onNextTrack: actions.onNextTrack,
                 onPreviousTrack: actions.onPreviousTrack,
@@ -1737,8 +1768,30 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     }
 }
 
+private struct IPadPracticeMarkers {
+    let start: Double?
+    let end: Double?
+    let bookmarks: [Double]
+
+    @MainActor init(controller: MobilePlaybackController?, trackID: UUID?) {
+        let active = controller?.currentTrack?.id == trackID && trackID != nil ? controller : nil
+        start = active?.abLoopStartSeconds
+        end = active?.abLoopEndSeconds
+        bookmarks = active?.currentTrackBookmarks.map(\.positionSeconds) ?? []
+    }
+
+    var spokenSummary: String {
+        var summary = ""
+        if let start { summary += ", A at \(MobileDesignTokens.formatDuration(start))" }
+        if let end { summary += ", B at \(MobileDesignTokens.formatDuration(end))" }
+        if !bookmarks.isEmpty { summary += ", \(bookmarks.count) bookmarks" }
+        return summary
+    }
+}
+
 private struct IPadClockScrubberView: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let markers: IPadPracticeMarkers
     let fallbackDuration: Double
     let isDisabled: Bool
     let onSeek: (Double) -> Void
@@ -1762,6 +1815,8 @@ private struct IPadClockScrubberView: View {
                     set: { scrubbingTime = $0 }
                 ),
                 in: 0...max(effectiveDuration, 0.001),
+                abLoopStart: markers.start, abLoopEnd: markers.end,
+                bookmarkPositions: markers.bookmarks,
                 onEditingChanged: { editing in
                     isScrubbing = editing
                     if editing {
@@ -1778,7 +1833,7 @@ private struct IPadClockScrubberView: View {
                 onSeek(min(effectiveDuration, max(0, displayedTime + (direction == .increment ? 15 : -15))))
             }
             .accessibilityValue(
-                "\(MobileDesignTokens.formatDuration(displayedTime)) of \(MobileDesignTokens.formatDuration(effectiveDuration))"
+                "\(MobileDesignTokens.formatDuration(displayedTime)) of \(MobileDesignTokens.formatDuration(effectiveDuration))\(markers.spokenSummary)"
             )
 
             HStack {
