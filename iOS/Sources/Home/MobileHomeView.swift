@@ -17,7 +17,7 @@ public struct MobileHomeView: View {
 
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobilePlaybackController) private var playback
-    private enum DiscoveryDestination: Hashable { case journal, radio }
+    private enum DiscoveryDestination: Hashable { case sonic, insights, journal, radio }
     @State private var discovery: DiscoveryDestination?
     @State private var bookmarks: [TrackBookmark] = []
     @State private var showingSectionEditor = false
@@ -70,6 +70,8 @@ public struct MobileHomeView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
+                    Button("Sonic Discover", systemImage: "waveform") { discovery = .sonic }
+                    Button("Insights & Year in Review", systemImage: "chart.bar") { discovery = .insights }
                     Button("Listening Journal", systemImage: "chart.line.uptrend.xyaxis") { discovery = .journal }
                     Button("Internet Radio", systemImage: "antenna.radiowaves.left.and.right") { discovery = .radio }
                 } label: {
@@ -80,6 +82,8 @@ public struct MobileHomeView: View {
         }
         .navigationDestination(item: $discovery) { destination in
             switch destination {
+            case .sonic: MobileDiscoverView(store: store)
+            case .insights: MobileInsightsAndYearInReviewView(store: store)
             case .journal: MobileListeningJournalView(store: store)
             case .radio: MobileInternetRadioView()
             }
@@ -985,6 +989,9 @@ public struct MobileHomeView: View {
     private var mobileInstantMixesHeader: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
+                instantMixChip(title: "Sonic Discover", icon: "waveform") { discovery = .sonic }
+                instantMixChip(title: "Insights & Year in Review", icon: "chart.bar") { discovery = .insights }
+
                 instantMixChip(title: mobileTimeOfDayTitle, icon: mobileTimeOfDayIcon) {
                     let hour = Calendar.current.component(.hour, from: Date())
                     let (energy, warmth): (Double, Double) = {

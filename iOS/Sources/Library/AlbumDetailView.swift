@@ -1,3 +1,5 @@
+import PDFKit
+import SonoKeepMetadata
 import SonoKeepCore
 import SwiftUI
 import UIKit
@@ -234,29 +236,9 @@ public struct AlbumDetailView: View {
         if report.albumEditions.count > 1 || report.totalConnectionCount > report.albumEditions.count {
             Section {
                 if report.albumEditions.count > 1 {
-                    Text("Other Editions / Pressings").font(.headline).accessibilityAddTraits(.isHeader)
-                    ForEach(report.albumEditions) { edition in
-                        Button {
-                            let tracks = edition.trackIDs.compactMap { store.track(by: $0) }
-                            if !tracks.isEmpty { store.play(tracks: tracks) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.circle").font(.title2).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(edition.rawAlbumTitle).font(.body.weight(.medium))
-                                    let details = [edition.year.map { String($0) }, edition.recordLabel]
-                                        .compactMap { $0 }.filter { !$0.isEmpty }
-                                    if !details.isEmpty {
-                                        Text(details.joined(separator: " · ")).font(.subheadline)
-                                    }
-                                    Text(edition.qualitySummary).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Plays this edition")
+                    Text("Alternate Editions").font(.headline).accessibilityAddTraits(.isHeader)
+                    ForEach(report.albumEditions, id: \.representativeTrackID) { edition in
+                        EditionComparison(edition: edition, store: store)
                     }
                 }
                 connectionRows("Same Record Label", items: report.sameLabel)
@@ -424,6 +406,7 @@ public struct AlbumDetailView: View {
                     }
                     .frame(maxWidth: 380, alignment: .leading)
                     .padding(.top, 6)
+                    AlbumBookletButton(album: album)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -459,6 +442,7 @@ public struct AlbumDetailView: View {
                 playbackButtons(album, stacked: dynamicTypeSize.isAccessibilitySize)
                     .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
                     .padding(.top, 2)
+                AlbumBookletButton(album: album)
             }
             .frame(maxWidth: .infinity)
         }
@@ -740,6 +724,204 @@ private struct MobileAlbumNoteEditorSheet: View {
             )
             onSaved(updated)
             dismiss()
+        }
+    }
+}
+
+private struct EditionComparison: View {
+    let edition: AlbumEditionSummary
+    @ObservedObject var store: MobileLibraryStore
+
+    var body: some View {
+        DisclosureGroup {
+            let tracks = edition.trackIDs.compactMap { store.track(by: $0) }
+            VStack(alignment: .leading, spacing: 10) {
+                LabeledContent("Average DR14", value: edition.averageDR.map { String(format: "%.1f", $0) } ?? "Unavailable")
+                ForEach(tracks) { track in
+                    HStack {
+                        Text("\(track.discNumber ?? 1).\(track.trackNumber ?? 0)")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                        Text(track.displayTitle)
+                        Spacer()
+                        if let dr = track.dynamicRangeDR { Text("DR\(dr)").foregroundStyle(.secondary) }
+                        Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)).monospacedDigit()
+                    }
+                }
+                Button {
+                    store.play(tracks: tracks)
+                } label: {
+                    Label("Play This Edition", systemImage: "play.fill").frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .disabled(tracks.isEmpty)
+            }.font(.subheadline).padding(.vertical, 6)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(edition.rawAlbumTitle).font(.body.weight(.medium))
+                let details = [edition.year.map(String.init), edition.recordLabel].compactMap { $0 }.filter { !$0.isEmpty }
+                if !details.isEmpty { Text(details.joined(separator: " · ")).font(.subheadline) }
+                Text(edition.qualitySummary).font(.caption).foregroundStyle(.secondary)
+            }.frame(minHeight: 44)
+        }
+    }
+}
+
+enum MobileAlbumBooklets {
+    static func discover(for tracks: [Track]) async -> [DigitalBookletAsset] {
+        await Task.detached(priority: .utility) {
+            var roots = Set<URL>(), paths = Set<String>()
+            var assets: [DigitalBookletAsset] = []
+            for track in tracks {
+                guard let file = MobileTrackPathResolver.resolveFileURL(for: track)?.url else { continue }
+                let directory = file.deletingLastPathComponent().standardizedFileURL
+                guard roots.insert(directory).inserted else { continue }
+                let result = DigitalBookletDiscovery.discover(in: directory, inspectPDFPageCount: false)
+                assets += result.assets.filter { paths.insert($0.id).inserted }
+            }
+            return assets.sorted {
+                if $0.isPDF != $1.isPDF { return $0.isPDF }
+                return $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending
+            }
+        }.value
+    }
+}
+
+private struct AlbumBookletButton: View {
+    let album: GroupedAlbum
+    @State private var assets: [DigitalBookletAsset] = []
+    @State private var presented = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !assets.isEmpty {
+                Button { presented = true } label: {
+                    Label("Booklet", systemImage: "book").frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .task(id: album.tracks.map(\.filePath)) {
+            assets = []
+            let found = await MobileAlbumBooklets.discover(for: album.tracks)
+            if !Task.isCancelled { assets = found }
+        }
+        .sheet(isPresented: $presented) {
+            NavigationStack {
+                MobileAlbumBookletViewer(assets: assets)
+                    .navigationTitle(album.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { presented = false }
+                        }
+                    }
+            }.mobileSheetTheme()
+        }
+    }
+}
+
+struct MobileAlbumBookletViewer: View {
+    let assets: [DigitalBookletAsset]
+    @State private var index = 0
+
+    var body: some View {
+        if assets.indices.contains(index) {
+            VStack(spacing: 8) {
+                TabView(selection: $index) {
+                    ForEach(assets.indices, id: \.self) { page in
+                        if abs(page - index) <= 1 {
+                            BookletPage(asset: assets[page]).id(assets[page].id).tag(page)
+                        } else {
+                            Color.clear.tag(page)
+                        }
+                    }
+                }.tabViewStyle(.page(indexDisplayMode: .never))
+                Text(assets[index].displayName).font(.subheadline).lineLimit(2)
+                HStack {
+                    Button { index -= 1 } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                    }.disabled(index == 0).accessibilityLabel("Previous file")
+                    Text("\(index + 1) of \(assets.count)").font(.caption.monospacedDigit())
+                    Button { index += 1 } label: {
+                        Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                    }.disabled(index + 1 >= assets.count).accessibilityLabel("Next file")
+                    ShareLink(item: assets[index].url) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Share file")
+                }
+            }
+        } else {
+            ContentUnavailableView("No Booklet", systemImage: "book.closed")
+        }
+    }
+}
+
+private struct BookletPage: View {
+    let asset: DigitalBookletAsset
+    @State private var document: PDFDocument?
+    @State private var page = 1
+    @State private var failed = false
+
+    var body: some View {
+        VStack {
+            if let document {
+                ZoomableBookletDocument(document: document, page: $page)
+                if asset.isPDF {
+                    Text("Page \(page) of \(document.pageCount)").font(.caption.monospacedDigit())
+                }
+            } else if failed {
+                ContentUnavailableView("Unable to Read File", systemImage: "doc.badge.ellipsis")
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: asset.id) {
+            guard document == nil else { return }
+            let file = asset
+            // Use PDFKit's native pinch, pan and double-tap controls for both PDFs and scans.
+            let loaded = await Task.detached(priority: .userInitiated) { () -> PDFDocument? in
+                if file.isPDF { return PDFDocument(url: file.url) }
+                guard let image = MobileArtworkCache.downscaleImage(at: file.url, maxPixelSize: 3200),
+                      let scan = PDFPage(image: image) else { return nil }
+                let result = PDFDocument()
+                result.insert(scan, at: 0)
+                return result
+            }.value
+            guard !Task.isCancelled else { return }
+            if let loaded, !loaded.isLocked, loaded.pageCount > 0 { document = loaded }
+            else { failed = true }
+        }
+    }
+}
+
+private struct ZoomableBookletDocument: UIViewRepresentable {
+    let document: PDFDocument
+    @Binding var page: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator(page: $page) }
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.document = document
+        view.autoScales = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)),
+                                               name: .PDFViewPageChanged, object: view)
+        return view
+    }
+
+    func updateUIView(_ view: PDFView, context: Context) {}
+
+    final class Coordinator: NSObject {
+        let page: Binding<Int>
+        init(page: Binding<Int>) { self.page = page }
+
+        @objc func changed(_ notification: Notification) {
+            guard let view = notification.object as? PDFView,
+                  let document = view.document, let current = view.currentPage else { return }
+            let index = document.index(for: current)
+            if index != NSNotFound { page.wrappedValue = index + 1 }
         }
     }
 }

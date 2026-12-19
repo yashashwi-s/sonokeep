@@ -1,3 +1,5 @@
+import Security
+import SonoKeepIntegrations
 import Foundation
 import os
 import SwiftUI
@@ -357,7 +359,26 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
-    // Play history & scrobble-free on-device play count threshold (30s or 50%)
+    @Published private(set) var scrobbleSettings = MobileScrobbleSettings()
+    @Published public private(set) var pendingScrobbles: [ScrobbleQueueItem] = []
+    @Published public private(set) var syncingScrobbles = false
+    @Published private(set) var scrobbleMessage: String?
+    public var pendingScrobbleCount: Int { pendingScrobbles.count }
+    public var scrobbleStatusSummary: String {
+        let active = scrobbleSettings.activeServices
+        if active.isEmpty { return "Off" }
+        return active.map { $0 == .lastFM ? "Last.fm" : "ListenBrainz" }.joined(separator: " · ")
+    }
+
+    private var scrobbleManager: ScrobbleManager?
+    private var scrobbleTransport: MobileScrobbleTransport?
+    private var scrobbleTask: Task<Void, Never>?
+    private var scrobbleGeneration = 0
+    private var scrobbleSyncID = 0
+    private var scrobbleBaseline = 0.0
+    private var hasScrobbledCurrentPlay = false
+
+    // Local history uses a separate threshold (30s or 50%).
     private var playSessionTrackID: UUID?
     private var playSessionAccumulatedSeconds: Double = 0.0
     private var playSessionLastTickWallTime: Date?
@@ -473,6 +494,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             isUSBDACSampleRateMatching: self.matchUSBDACSampleRate
         )
 
+        configureScrobbles(MobileScrobbleSettings.restore(from: userDefaults))
         wireEngineCallbacks()
         syncReplayGainSettingsToEngine()
         applyActiveRouteEQToEngine()
@@ -491,6 +513,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     deinit {
+        scrobbleTask?.cancel()
+        scrobbleTransport?.session.invalidateAndCancel()
         sleepTimerTickTask?.cancel()
         assetLoadTask?.cancel()
         for obs in lifecycleObservers {
@@ -1839,6 +1863,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Restores low-latency foreground cadence and downscaled artwork thumbnail on return.
     public func handleEnterForeground() {
+        if scrobbleManager != nil && !pendingScrobbles.isEmpty && !syncingScrobbles {
+            scheduleScrobbleSync()
+        }
         engine.setBackgroundPlaybackMode(false)
         if let track = currentTrack, currentArtworkImage == nil {
             loadArtworkAndLyricsAsync(for: track)
@@ -1851,6 +1878,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func recordListeningElapsedForTesting(seconds: Double) async {
         guard currentTrack != nil, seconds > 0 else { return }
         playSessionAccumulatedSeconds += seconds
+        checkScrobbleThreshold()
         await checkAndRecordPlayThresholdIfCrossed()
     }
 
@@ -2258,9 +2286,131 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    // MARK: - Optional scrobbling
+
+    public func updateScrobbleConfiguration(
+        _ configuration: ScrobbleConfiguration,
+        listenBrainzServer: String = ListenBrainzClient.baseURL.absoluteString
+    ) throws {
+        let next = try MobileScrobbleSettings(configuration: configuration, listenBrainzServer: listenBrainzServer).validated()
+        if next.activeServices.isEmpty {
+            // Revocation takes effect even when the Keychain is temporarily unavailable.
+            userDefaults.removeObject(forKey: MobileScrobbleSettings.optInKey)
+            configureScrobbles(next)
+            try next.persist()
+        } else {
+            try next.persist()
+            userDefaults.set(true, forKey: MobileScrobbleSettings.optInKey)
+            configureScrobbles(next)
+        }
+    }
+
+    public func flushPendingScrobblesNow() async {
+        guard scrobbleManager != nil, !syncingScrobbles else { return }
+        scheduleScrobbleSync(force: true)
+        await scrobbleTask?.value
+    }
+
+    private func configureScrobbles(_ settings: MobileScrobbleSettings) {
+        scrobbleGeneration &+= 1
+        scrobbleTask?.cancel()
+        scrobbleTransport?.invalidate()
+        scrobbleTransport = nil
+        scrobbleManager = nil
+        scrobbleSettings = settings
+        scrobbleMessage = nil
+        scrobbleBaseline = playSessionAccumulatedSeconds
+        guard let database else {
+            scrobbleMessage = "Scrobbling needs an available library database."
+            return
+        }
+        if !settings.activeServices.isEmpty {
+            let transport = MobileScrobbleTransport(settings: settings)
+            scrobbleTransport = transport
+            let persistence = ScrobbleQueuePersistence(
+                loadAll: { try await database.fetchScrobbleQueue() },
+                save: { item in
+                    // Do not persist response bodies from external servers.
+                    var safe = item
+                    if safe.lastError != nil { safe.lastError = "Submission failed" }
+                    try await database.enqueueScrobble(safe)
+                },
+                delete: { ids in
+                    for id in ids { try await database.deleteScrobbleItem(id: id) }
+                }
+            )
+            scrobbleManager = ScrobbleManager(
+                lastFMClient: LastFMClient(httpClient: transport),
+                listenBrainzClient: ListenBrainzClient(httpClient: transport),
+                configuration: settings.configuration,
+                persistence: persistence
+            )
+        }
+        scheduleScrobbleSync(load: true)
+    }
+
+    private func checkScrobbleThreshold() {
+        guard scrobbleManager != nil, !hasScrobbledCurrentPlay,
+              let track = currentTrack, playSessionTrackID == track.id else { return }
+        let listened = max(0, playSessionAccumulatedSeconds - scrobbleBaseline)
+        guard ScrobbleManager.shouldScrobble(durationSeconds: track.effectiveDurationSeconds,
+                                             listenedSeconds: listened) else { return }
+        hasScrobbledCurrentPlay = true
+        scheduleScrobbleSync(track: track, listened: listened)
+    }
+
+    // Serialize submissions across foreground, manual, and threshold events. A manager
+    // can suspend between batches, so concurrent flushes could otherwise send duplicates.
+    private func scheduleScrobbleSync(load: Bool = false, force: Bool = false,
+                                      track: Track? = nil, listened: Double = 0) {
+        scrobbleSyncID &+= 1
+        let syncID = scrobbleSyncID
+        let previous = scrobbleTask
+        let manager = scrobbleManager
+        let generation = scrobbleGeneration
+        let playedAt = Date().addingTimeInterval(-listened)
+        syncingScrobbles = manager != nil
+        scrobbleTask = Task { @MainActor [weak self, database] in
+            await previous?.value
+            guard !Task.isCancelled, let self, self.scrobbleGeneration == generation else { return }
+            defer {
+                if self.scrobbleSyncID == syncID { self.syncingScrobbles = false }
+            }
+            do {
+                guard let manager else {
+                    let pending = try await database?.fetchScrobbleQueue() ?? []
+                    if !Task.isCancelled { self.pendingScrobbles = pending }
+                    return
+                }
+                if load { try await manager.loadPersistedQueue() }
+                guard !Task.isCancelled else { return }
+                if let track {
+                    await manager.handleTrackPlayback(track: track, listenedSeconds: listened,
+                                                      playedAt: playedAt, attemptImmediateFlush: false)
+                }
+                let queued = await manager.pendingItems()
+                guard !Task.isCancelled, self.scrobbleGeneration == generation else { return }
+                self.pendingScrobbles = queued
+                let result = await manager.flushQueue(forceRetry: force)
+                let remaining = await manager.pendingItems()
+                guard !Task.isCancelled, self.scrobbleGeneration == generation else { return }
+                self.pendingScrobbles = remaining
+                self.scrobbleMessage = result.failedCount > 0
+                    ? "Submission failed. Check your connection and credentials. Listens remain queued."
+                    : (result.submittedCount > 0 ? "Sent \(result.submittedCount) scrobbles." : nil)
+            } catch {
+                if !Task.isCancelled, self.scrobbleGeneration == generation {
+                    self.scrobbleMessage = "Couldn’t read the scrobble queue."
+                }
+            }
+        }
+    }
+
     // MARK: - On-Device Play Count & Play History (30s or 50% Threshold)
 
     private func resetPlaySession(for track: Track?) {
+        hasScrobbledCurrentPlay = false
+        scrobbleBaseline = 0
         playSessionTrackID = track?.id
         playSessionAccumulatedSeconds = 0.0
         playSessionLastTickWallTime = nil
@@ -2281,6 +2431,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
         playSessionLastTickWallTime = now
+        checkScrobbleThreshold()
     }
 
     private func playThresholdSeconds(for track: Track) -> Double {
@@ -2891,5 +3042,145 @@ private extension LibraryDatabase {
         target.updatedAt = Date()
         try upsertSavedQueue(target)
         return true
+    }
+}
+
+/// Only the opt-in flag is stored in preferences. The server and its credentials
+/// are stored together in one device-bound Keychain entry.
+struct MobileScrobbleSettings: Codable, Equatable, Sendable {
+    static let optInKey = "audio.sonokeep.mobile.scrobbling.enabled.v1"
+    var configuration = ScrobbleConfiguration()
+    var listenBrainzServer = ListenBrainzClient.baseURL.absoluteString
+
+    var activeServices: [ScrobbleServiceKind] {
+        var services: [ScrobbleServiceKind] = []
+        if configuration.isListenBrainzReady, listenBrainzEndpoint != nil { services.append(.listenBrainz) }
+        if configuration.isLastFMReady { services.append(.lastFM) }
+        return services
+    }
+
+    var listenBrainzEndpoint: URL? {
+        guard let url = URL(string: listenBrainzServer), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        let base = url.lastPathComponent == "1" ? url : url.appendingPathComponent("1")
+        return base.appendingPathComponent("submit-listens")
+    }
+
+    enum ConfigurationError: LocalizedError {
+        case server, lastFM, listenBrainz, keychain
+        var errorDescription: String? {
+            switch self {
+            case .server: "Enter an HTTPS ListenBrainz server URL without credentials, query or fragment."
+            case .lastFM: "Enter your Last.fm API key, API secret and session key."
+            case .listenBrainz: "Enter your ListenBrainz user token."
+            case .keychain: "Couldn’t save credentials in Keychain. Unlock your device and try again."
+            }
+        }
+    }
+
+    func validated() throws -> Self {
+        var copy = self
+        let trim = CharacterSet.whitespacesAndNewlines
+        if configuration.listenBrainzEnabled {
+            copy.listenBrainzServer = listenBrainzServer.trimmingCharacters(in: trim)
+            guard copy.listenBrainzEndpoint != nil else { throw ConfigurationError.server }
+            guard configuration.isListenBrainzReady else { throw ConfigurationError.listenBrainz }
+            copy.configuration.listenBrainzToken = configuration.listenBrainzToken.trimmingCharacters(in: trim)
+        } else {
+            copy.configuration.listenBrainzToken = ""
+            copy.listenBrainzServer = ListenBrainzClient.baseURL.absoluteString
+        }
+        if configuration.lastFMEnabled {
+            guard configuration.isLastFMReady else { throw ConfigurationError.lastFM }
+            copy.configuration.lastFMAPIKey = configuration.lastFMAPIKey.trimmingCharacters(in: trim)
+            copy.configuration.lastFMAPISecret = configuration.lastFMAPISecret.trimmingCharacters(in: trim)
+            copy.configuration.lastFMSessionKey = configuration.lastFMSessionKey.trimmingCharacters(in: trim)
+        } else {
+            copy.configuration.lastFMAPIKey = ""
+            copy.configuration.lastFMAPISecret = ""
+            copy.configuration.lastFMSessionKey = ""
+        }
+        return copy
+    }
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "audio.sonokeep.mobile.scrobbling",
+         kSecAttrAccount as String: "services"]
+    }
+
+    static func restore(from defaults: UserDefaults) -> Self {
+        guard defaults.bool(forKey: optInKey) else { return Self() }
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let settings = try? JSONDecoder().decode(Self.self, from: data).validated() else { return Self() }
+        return settings
+    }
+
+    func persist() throws {
+        if activeServices.isEmpty {
+            let status = SecItemDelete(Self.query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw ConfigurationError.keychain }
+            return
+        }
+        let attributes: [String: Any] = [
+            kSecValueData as String: try JSONEncoder().encode(self),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            let item = Self.query.merging(attributes) { _, new in new }
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw ConfigurationError.keychain }
+    }
+}
+
+private final class ScrobbleRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// The shared ListenBrainz client targets its public API. Rewrite only its submission
+/// endpoint and refuse redirects so a custom server cannot forward the token.
+@MainActor
+private final class MobileScrobbleTransport: HTTPClientProtocol {
+    nonisolated let session: URLSession
+    private var revoked = false
+    private let lastFM: Bool
+    private let listenBrainz: URL?
+
+    init(settings: MobileScrobbleSettings) {
+        lastFM = settings.configuration.isLastFMReady
+        listenBrainz = settings.configuration.isListenBrainzReady ? settings.listenBrainzEndpoint : nil
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        session = URLSession(configuration: config, delegate: ScrobbleRedirectPolicy(), delegateQueue: nil)
+    }
+
+    func invalidate() {
+        revoked = true
+        session.invalidateAndCancel()
+    }
+
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        try Task.checkCancellation()
+        guard !revoked else { throw CancellationError() }
+        var outgoing = request
+        if let listenBrainz, request.url == ListenBrainzClient.baseURL.appendingPathComponent("submit-listens") {
+            outgoing.url = listenBrainz
+        } else if !lastFM || request.url != LastFMClient.endpointURL {
+            throw URLError(.unsupportedURL)
+        }
+        return try await URLSessionHTTPClient(session: session).send(outgoing)
     }
 }

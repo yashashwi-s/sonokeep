@@ -168,7 +168,7 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     public var accessibilityTextSummary: String {
         let hoursStr = String(format: "%.1f", totalListeningHours)
         var parts: [String] = [
-            "SonoKeep \(year) Year in Review (computed locally on Mac).",
+            "SonoKeep \(year) Year in Review (computed locally on device).",
             "\(hoursStr) hours across \(totalPlayCount) plays."
         ]
         if let topArtist = topArtists.first {

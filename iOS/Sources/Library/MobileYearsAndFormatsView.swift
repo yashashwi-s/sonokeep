@@ -1,0 +1,377 @@
+import SwiftUI
+import SonoKeepCore
+
+/// Counts within each facet ignore its own selection, so an additional format or year
+/// remains discoverable even when another value is selected.
+private struct FocusResults: Sendable {
+    let filter: CollectionFocusFilter
+    var tracks: [Track] = []
+    var albums: [GroupedAlbum] = []
+    var decades: [Int: Int] = [:]
+    var years: [Int: Int] = [:]
+    var formats: [AudioFormat: Int] = [:]
+    var rates: [Int: Int] = [:]
+    var depths: [Int: Int] = [:]
+    var lossless = 0, hiRes = 0, dsd = 0, loved = 0, lyrics = 0
+
+    init(tracks library: [Track], albums: [GroupedAlbum], filter: CollectionFocusFilter) {
+        self.filter = filter
+        let wholeLibrary = filter.isEmpty
+        if wholeLibrary {
+            tracks = library
+            self.albums = albums
+        }
+        var dates = filter, formats = filter, rates = filter, depths = filter
+        dates.decades = []
+        dates.years = []
+        formats.formats = []
+        rates.sampleRatesHz = []
+        depths.bitDepths = []
+        var ids = Set<UUID>()
+        for track in library {
+            if Task.isCancelled { return }
+            let matches = filter.matches(track)
+            if matches {
+                if !wholeLibrary {
+                    tracks.append(track)
+                    ids.insert(track.id)
+                }
+                if track.isLossless { lossless += 1 }
+                if track.isHiRes { hiRes += 1 }
+                if track.format.isDSD { dsd += 1 }
+                if track.isLoved { loved += 1 }
+                if track.hasLyrics { lyrics += 1 }
+            }
+            if let year = track.year, matches || dates.matches(track) {
+                years[year, default: 0] += 1
+                decades[year / 10 * 10, default: 0] += 1
+            }
+            if matches || formats.matches(track) { self.formats[track.format, default: 0] += 1 }
+            if matches || rates.matches(track) { self.rates[track.sampleRate, default: 0] += 1 }
+            if matches || depths.matches(track) { self.depths[track.bitDepth, default: 0] += 1 }
+        }
+        if !wholeLibrary {
+            self.albums = albums.filter { album in album.tracks.contains { ids.contains($0.id) } }
+        }
+    }
+}
+
+public struct MobileYearsAndFormatsView: View {
+    @ObservedObject private var store: MobileLibraryStore
+    @State private var filter = CollectionFocusFilter()
+    @State private var summary: CollectionFormatSummary?
+    @State private var results: FocusResults?
+    @State private var showingAlbums = false
+    @State private var namingPlaylist = false
+    @State private var name = ""
+    @State private var message: String?
+    @State private var saving = false
+    @Environment(\.mobileThemePalette) private var palette
+
+    public init(store: MobileLibraryStore) { self.store = store }
+
+    private struct Query: Equatable {
+        let version: Int
+        let loved: Int
+        let filter: CollectionFocusFilter
+    }
+
+    public var body: some View {
+        let query = Query(version: store.searchIndexVersion, loved: store.lovedVersion, filter: filter)
+        List {
+            if let summary, let results {
+                overview(summary)
+                if summary.totalTracks > 0 {
+                    focusControls(summary, results)
+                    if results.filter == filter {
+                        matches(results)
+                    } else {
+                        ProgressView("Filtering…")
+                    }
+                } else {
+                    ContentUnavailableView("No Music Yet", systemImage: "music.note.list")
+                }
+            } else {
+                ProgressView("Reading collection…")
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Years & Formats")
+        .iPadNowPlayingToolbarItem()
+        .task(id: store.searchIndexVersion) {
+            let library = store.tracks
+            let value = await Task.detached(priority: .userInitiated) {
+                CollectionFormatSummary.build(from: library)
+            }.value
+            if !Task.isCancelled { summary = value }
+        }
+        .task(id: query) {
+            let library = store.tracks, albums = store.groupedAlbums
+            let work = Task.detached(priority: .userInitiated) {
+                FocusResults(tracks: library, albums: albums, filter: query.filter)
+            }
+            let next = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            if !Task.isCancelled { results = next }
+        }
+        .onChange(of: filter) { _, _ in message = nil }
+        .alert("Save Filter as Smart Playlist", isPresented: $namingPlaylist) {
+            TextField("Playlist name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let playlist = filter.toSmartPlaylist(name: name)
+                saving = true
+                Task {
+                    defer { saving = false }
+                    do {
+                        try await store.upsertSmartPlaylist(playlist)
+                        message = "Saved “\(playlist.name)” in Playlists."
+                    } catch {
+                        message = "Couldn’t save the playlist. \(error.localizedDescription)"
+                    }
+                }
+            }
+            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    private func overview(_ summary: CollectionFormatSummary) -> some View {
+        Section("Collection") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 14)], alignment: .leading, spacing: 12) {
+                metric("Lossless", summary.losslessTrackCount.formatted())
+                metric("Hi-Res", summary.hiResTrackCount.formatted())
+                metric("DSD", summary.dsdTrackCount.formatted())
+                metric("Total size", ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file))
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func metric(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(value).font(.headline.monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func focusControls(_ summary: CollectionFormatSummary, _ counts: FocusResults) -> some View {
+        Section {
+            strip("Quality") {
+                chip("Lossless", counts.lossless, filter.onlyLossless) { filter.onlyLossless.toggle() }
+                chip("Hi-Res", counts.hiRes, filter.onlyHiRes) { filter.onlyHiRes.toggle() }
+                chip("DSD", counts.dsd, filter.onlyDSD) { filter.onlyDSD.toggle() }
+                chip("Loved", counts.loved, filter.onlyLoved) { filter.onlyLoved.toggle() }
+                chip("Has Lyrics", counts.lyrics, filter.onlyWithLyrics) { filter.onlyWithLyrics.toggle() }
+            }
+            facet("Decades", summary.decades, counts.decades, $filter.decades)
+            facet("Years", summary.years, counts.years, $filter.years)
+            facet("Formats", summary.formats, counts.formats, $filter.formats)
+            facet("Sample Rates", summary.sampleRates, counts.rates, $filter.sampleRatesHz)
+            facet("Bit Depths", summary.bitDepths, counts.depths, $filter.bitDepths)
+            if !filter.isEmpty {
+                Button("Clear Filter") { filter = CollectionFocusFilter() }
+                Button {
+                    name = filter.suggestedPlaylistName()
+                    namingPlaylist = true
+                } label: {
+                    Label("Save Filter as Smart Playlist", systemImage: "text.badge.plus")
+                }
+                .disabled(saving)
+            }
+            if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Focus · \(counts.tracks.count) of \(summary.totalTracks) songs")
+        }
+    }
+
+    @ViewBuilder
+    private func facet<T: Hashable & Sendable>(
+        _ title: String, _ items: [CollectionFacetCount<T>], _ counts: [T: Int], _ selection: Binding<Set<T>>
+    ) -> some View {
+        if !items.isEmpty {
+            strip(title) {
+                ForEach(items) { item in
+                    let selected = selection.wrappedValue.contains(item.value)
+                    chip(item.label, counts[item.value, default: 0], selected) {
+                        if selected { selection.wrappedValue.remove(item.value) }
+                        else { selection.wrappedValue.insert(item.value) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func strip<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.subheadline.weight(.medium))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) { content() }
+            }
+        }
+    }
+
+    private func chip(_ title: String, _ count: Int, _ selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if selected { Image(systemName: "checkmark") }
+                Text(title)
+                Text(count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(selected ? palette.accentSoftFill : Color.secondary.opacity(0.1), in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func matches(_ results: FocusResults) -> some View {
+        let tracks = results.tracks
+        return Section("Matches") {
+            if tracks.isEmpty {
+                ContentUnavailableView("No Matching Songs", systemImage: "line.3.horizontal.decrease.circle",
+                                       description: Text("Remove a filter to widen your search."))
+            } else {
+                MobilePlayShuffleBar(playTitle: "Play All", isDisabled: false, regularMaxWidth: 380,
+                                     onPlay: { store.play(tracks: tracks) },
+                                     onShuffle: { store.play(tracks: tracks.shuffled()) })
+                Button {
+                    store.addToQueue(tracks)
+                    MobileHaptics.queueAdded()
+                } label: {
+                    Label("Add to Queue", systemImage: "text.append")
+                }
+                Picker("Show matches", selection: $showingAlbums) {
+                    Text("Songs (\(tracks.count))").tag(false)
+                    Text("Albums (\(results.albums.count))").tag(true)
+                }.pickerStyle(.segmented)
+                if showingAlbums {
+                    ForEach(results.albums) { album in
+                        NavigationLink {
+                            AlbumDetailView(albumID: album.id, store: store)
+                        } label: {
+                            resultLabel(album.title, album.albumArtist)
+                        }
+                    }
+                } else {
+                    ForEach(tracks.indices, id: \.self) { index in
+                        let track = tracks[index]
+                        Button { store.play(tracks: tracks, startingAt: index) } label: {
+                            resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func resultLabel(_ title: String, _ subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+}
+
+public struct MobileBookmarksHubView: View {
+    @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.mobilePlaybackController) private var playback
+    @State private var groups: [BookmarkGroup]?
+    @State private var errorMessage: String?
+
+    private struct BookmarkGroup: Identifiable {
+        let id: UUID
+        let track: Track?
+        let items: [TrackBookmark]
+    }
+
+    public init(store: MobileLibraryStore) { self.store = store }
+
+    public var body: some View {
+        List {
+            if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
+            if let groups {
+                if groups.isEmpty {
+                    ContentUnavailableView("No Bookmarks", systemImage: "bookmark",
+                                           description: Text("Save a position in Now Playing to return to it here."))
+                }
+                ForEach(groups) { group in
+                    Section {
+                        ForEach(group.items) { item in
+                            Button {
+                                guard let track = group.track, let playback else { return }
+                                Task {
+                                    await playback.play(tracks: [track], startingAt: 0, sourceLabel: "Bookmarks",
+                                                        elapsedSeconds: item.positionSeconds)
+                                }
+                            } label: {
+                                HStack {
+                                    Image(systemName: "play.fill").foregroundStyle(.tint)
+                                    Text(item.formattedTimestamp).monospacedDigit()
+                                    Text(item.name).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(group.track == nil || playback == nil)
+                            .swipeActions {
+                                Button("Delete", role: .destructive) {
+                                    Task {
+                                        do {
+                                            try await store.database.deleteBookmark(id: item.id)
+                                            await playback?.refreshBookmarksForCurrentTrack()
+                                            await load()
+                                        } catch { errorMessage = error.localizedDescription }
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        VStack(alignment: .leading) {
+                            Text(group.track?.displayTitle ?? "Unavailable Track").font(.headline)
+                            if let track = group.track { Text("\(track.artistDisplay) · \(track.album)") }
+                            else if let path = group.items.first?.trackPath { Text(URL(fileURLWithPath: path).lastPathComponent) }
+                        }.textCase(nil)
+                    }
+                }
+            } else if errorMessage == nil {
+                ProgressView("Loading bookmarks…")
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle("Bookmarks")
+        .iPadNowPlayingToolbarItem()
+        .task(id: store.searchIndexVersion) { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        do {
+            let bookmarks = try await store.database.fetchAllBookmarks()
+            guard !Task.isCancelled else { return }
+            let library = store.tracks
+            let result = await Task.detached(priority: .userInitiated) {
+                let ids = Set(bookmarks.map(\.trackID))
+                let paths = Set(bookmarks.map(\.trackPath))
+                let candidates = library.filter { ids.contains($0.id) || paths.contains($0.filePath) }
+                let byID = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                let byPath = Dictionary(grouping: candidates, by: \.filePath)
+                let resolved = Dictionary(grouping: bookmarks) { item -> UUID in
+                    if byID[item.trackID] != nil { return item.trackID }
+                    let match = byPath[item.trackPath]?.first {
+                        $0.cueSheetPath == item.cueSheetPath && $0.cueTrackNumber == item.cueTrackNumber
+                    }
+                    return match?.id ?? item.trackID
+                }
+                return resolved.map { id, items in
+                    BookmarkGroup(id: id, track: byID[id], items: items.sorted { $0.positionSeconds < $1.positionSeconds })
+                }.sorted { ($0.track?.displayTitle ?? "") < ($1.track?.displayTitle ?? "") }
+            }.value
+            if !Task.isCancelled { groups = result; errorMessage = nil }
+        } catch { errorMessage = error.localizedDescription }
+    }
+}

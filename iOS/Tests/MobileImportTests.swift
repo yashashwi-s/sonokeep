@@ -5,6 +5,7 @@ import Network
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepSync
+import SonoKeepIntegrations
 @testable import SonoKeep
 
 final class MobileImportTests: XCTestCase {
@@ -50,6 +51,62 @@ final class MobileImportTests: XCTestCase {
             linkedFoldersStore: LinkedFoldersStore(storageURL: bookmarksFileURL),
             preferredWiFiPort: preferredWiFiPort
         )
+    }
+
+    @MainActor
+    func testMobileFocusSurvivesSmartPlaylistSaveWithIdenticalMatches() async throws {
+        let tracks = [
+            Track(filePath: "/music/1974.flac", format: .flac, sampleRate: 96_000, bitDepth: 24,
+                  isLossless: true, isHiRes: true, title: "Early", year: 1974, isLoved: true),
+            Track(filePath: "/music/2002.flac", format: .flac, sampleRate: 96_000, bitDepth: 24,
+                  isLossless: true, isHiRes: true, title: "Late", year: 2002, isLoved: true),
+            Track(filePath: "/music/1991.flac", format: .flac, sampleRate: 96_000, bitDepth: 24,
+                  isLossless: true, isHiRes: true, title: "Other Decade", year: 1991, isLoved: true),
+            Track(filePath: "/music/1976.flac", format: .flac, sampleRate: 96_000, bitDepth: 24,
+                  isLossless: true, isHiRes: true, title: "Unloved", year: 1976),
+            Track(filePath: "/music/1975.mp3", format: .mp3, title: "Lossy", year: 1975, isLoved: true)
+        ]
+        let focus = CollectionFocusFilter(decades: [1970], years: [2002], formats: [.flac],
+                                          sampleRatesHz: [96_000], bitDepths: [24], onlyHiRes: true, onlyLoved: true)
+        let playlist = focus.toSmartPlaylist(name: "Favourite Masters")
+        try await database.upsertTracks(tracks)
+        let store = MobileLibraryStore(database: database, inMemory: true)
+        try await store.upsertSmartPlaylist(playlist)
+        let fetched = try await database.fetchSmartPlaylist(id: playlist.id)
+        let saved = try XCTUnwrap(fetched)
+        XCTAssertEqual(saved.name, "Favourite Masters")
+        let expected = Set(tracks.filter(focus.matches).map(\.id))
+        XCTAssertEqual(expected, Set([tracks[0].id, tracks[1].id]))
+        let evaluated = SmartPlaylistEvaluator().evaluate(saved, tracks: tracks)
+        XCTAssertEqual(Set(evaluated.map(\.id)), expected)
+        XCTAssertEqual(Set(store.tracks(for: saved).map(\.id)), expected)
+        XCTAssertEqual(store.smartPlaylist(by: playlist.id)?.name, saved.name)
+    }
+
+    @MainActor
+    func testFreshMobileScrobblingHasNoActiveEndpointsOrSubmissions() async throws {
+        let suite = "SonoKeep.scrobble.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fresh = MobileScrobbleSettings.restore(from: defaults)
+        XCTAssertFalse(fresh.configuration.listenBrainzEnabled)
+        XCTAssertFalse(fresh.configuration.lastFMEnabled)
+        XCTAssertTrue(fresh.activeServices.isEmpty)
+        var incomplete = fresh
+        incomplete.configuration.listenBrainzEnabled = true
+        incomplete.configuration.lastFMEnabled = true
+        XCTAssertTrue(incomplete.activeServices.isEmpty)
+        XCTAssertThrowsError(try incomplete.validated())
+
+        let queued = ScrobbleQueueItem(service: .listenBrainz, artist: "Local", title: "Offline", durationSeconds: 200)
+        try await database.enqueueScrobble(queued)
+        let controller = MobilePlaybackController(database: database, userDefaults: defaults, enableSystemIntegration: false)
+        XCTAssertTrue(controller.scrobbleSettings.activeServices.isEmpty)
+        XCTAssertEqual(controller.scrobbleStatusSummary, "Off")
+        await controller.flushPendingScrobblesNow()
+        let pending = try await database.fetchScrobbleQueue()
+        XCTAssertEqual(pending.map(\.id), [queued.id])
+        XCTAssertEqual(pending.first?.retryCount, 0)
     }
 
     // MARK: - Test 1: Content-Hash Deduplication Across Different Filenames

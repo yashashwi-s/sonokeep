@@ -1,8 +1,32 @@
 import SonoKeepCore
 import SwiftUI
 
-/// Root Library screen presenting all 7 library categories (`Albums`, `Artists`, `Songs`,
-/// `Playlists`, `Genres`, `Composers`, `Folders`) plus a Recently Added grid preview.
+public enum MobileCollectionDestination: String, CaseIterable, Hashable, Sendable {
+    case focus = "Years & Formats"
+    case bookmarks = "Bookmarks"
+    case discover = "Sonic Discover"
+    case insights = "Insights & Year in Review"
+
+    var icon: String {
+        switch self {
+        case .focus: "slider.horizontal.3"
+        case .bookmarks: "bookmark"
+        case .discover: "waveform.path.ecg"
+        case .insights: "chart.bar.xaxis"
+        }
+    }
+
+    @MainActor @ViewBuilder
+    func destination(store: MobileLibraryStore) -> some View {
+        switch self {
+        case .focus: MobileYearsAndFormatsView(store: store)
+        case .bookmarks: MobileBookmarksHubView(store: store)
+        case .discover: MobileDiscoverView(store: store)
+        case .insights: MobileInsightsAndYearInReviewView(store: store)
+        }
+    }
+}
+
 public struct MobileLibraryView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
@@ -63,6 +87,16 @@ public struct MobileLibraryView: View {
                     }
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) \(store.categoryCount(for: category) == 1 ? "item" : "items")")
+                }
+            }
+
+            Section("Explore Your Library") {
+                ForEach(MobileCollectionDestination.allCases, id: \.self) { item in
+                    NavigationLink {
+                        item.destination(store: store)
+                    } label: {
+                        Label(item.rawValue, systemImage: item.icon).frame(minHeight: 44)
+                    }
                 }
             }
 

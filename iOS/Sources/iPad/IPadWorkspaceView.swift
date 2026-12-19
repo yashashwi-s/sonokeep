@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoKeepCore
+import SonoKeepMetadata
 
 // MARK: - iPad Sidebar Destination Model
 
@@ -8,6 +9,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     case home
     case search
     case library(MobileLibraryCategory)
+    case collection(MobileCollectionDestination)
     case playlist(UUID)
     case smartPlaylist(UUID)
     case openSubsonic
@@ -21,6 +23,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         switch self {
         case .home: return "home"
         case .search: return "search"
+        case .collection(let item): return "collection:\(item.rawValue)"
         case .library(let category): return "library:\(category.rawValue)"
         case .playlist(let id): return "playlist:\(id.uuidString)"
         case .smartPlaylist(let id): return "smartPlaylist:\(id.uuidString)"
@@ -37,6 +40,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         switch self {
         case .home: return "Home"
         case .search: return "Search"
+        case .collection(let item): return item.rawValue
         case .library(let category): return category.title
         case .playlist: return "Playlist"
         case .smartPlaylist: return "Smart Playlist"
@@ -53,6 +57,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         switch self {
         case .home: return "house"
         case .search: return "magnifyingglass"
+        case .collection(let item): return item.icon
         case .library(let category): return category.systemImage
         case .playlist: return "music.note.list"
         case .smartPlaylist: return "gearshape.2"
@@ -71,7 +76,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
             return .home
         case .search:
             return .search
-        case .library, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal:
+        case .library, .collection, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal:
             return .library
         }
     }
@@ -314,6 +319,12 @@ public struct IPadWorkspaceView<
                 sidebarRow(title: "Search", systemImage: "magnifyingglass", destination: .search)
             }
 
+            Section("Explore Your Library") {
+                ForEach(MobileCollectionDestination.allCases, id: \.self) { item in
+                    sidebarRow(title: item.rawValue, systemImage: item.icon, destination: .collection(item))
+                }
+            }
+
             Section("Explore & Streams") {
                 ForEach([IPadSidebarDestination.openSubsonic, .radio, .listeningJournal]) { item in
                     sidebarRow(title: item.title, systemImage: item.systemImage, destination: item)
@@ -473,6 +484,8 @@ public struct IPadWorkspaceView<
             } else {
                 libraryCategoryContent(category)
             }
+        case .collection(let item):
+            if let library { item.destination(store: library) }
         case .playlist(let playlistID):
             playlistDetailContent(playlistID)
         case .smartPlaylist(let playlistID):
@@ -941,12 +954,29 @@ struct IPadListeningInspector: View {
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileThemePalette) private var palette
     @State private var showingSignalPath = false
+    @State private var booklets: [DigitalBookletAsset] = []
+    @State private var openBooklet: [DigitalBookletAsset]?
+
+    private var album: GroupedAlbum? {
+        guard let track = state.currentTrack else { return nil }
+        return library?.album(containing: track.id)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(workspace.panel.title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(openBooklet == nil ? workspace.panel.title : "Booklet").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
+                if !booklets.isEmpty || openBooklet != nil {
+                    Button {
+                        openBooklet = openBooklet == nil ? booklets : nil
+                    } label: {
+                        Image(systemName: openBooklet == nil ? "book" : "book.fill")
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(openBooklet == nil ? "Open album booklet" : "Close booklet")
+                    .accessibilityAddTraits(openBooklet == nil ? [] : .isSelected)
+                }
                 Button {
                     if workspace.floatingInspector { workspace.floatingInspector = false }
                     else { workspace.inspectorVisible = false }
@@ -959,52 +989,66 @@ struct IPadListeningInspector: View {
             .padding(.leading, 16)
             HStack(spacing: 0) {
                 ForEach(MobileInspectorPanel.allCases) { panel in
-                    Button { workspace.panel = panel } label: {
+                    Button {
+                        openBooklet = nil
+                        workspace.panel = panel
+                    } label: {
                         Image(systemName: panel.icon)
                             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
-                            .background(workspace.panel == panel ? palette.accentSoftFill : Color.clear,
+                            .background(openBooklet == nil && workspace.panel == panel ? palette.accentSoftFill : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 10))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(panel.title)
-                    .accessibilityAddTraits(workspace.panel == panel ? .isSelected : [])
+                    .accessibilityAddTraits(openBooklet == nil && workspace.panel == panel ? .isSelected : [])
                     .help(panel.title)
                 }
             }
             .padding(.horizontal, 22).padding(.bottom, 8)
             Divider()
             Group {
-                switch workspace.panel {
-                case .queue: queue
-                case .lyrics:
-                    if let clock {
-                        IPadClockLyricsBridge(clock: clock, track: state.currentTrack, onSeek: actions.onSeek) { track, time, seek in
-                            IPadDefaultLyricsPanel(track: track, currentTime: time, onSeek: seek,
+                if let openBooklet {
+                    MobileAlbumBookletViewer(assets: openBooklet)
+                } else {
+                    switch workspace.panel {
+                    case .queue: queue
+                    case .lyrics:
+                        if let clock {
+                            IPadClockLyricsBridge(clock: clock, track: state.currentTrack, onSeek: actions.onSeek) { track, time, seek in
+                                IPadDefaultLyricsPanel(track: track, currentTime: time, onSeek: seek,
+                                                       lyrics: state.lyrics, syncedLines: state.syncedLines)
+                            }
+                        } else {
+                            IPadDefaultLyricsPanel(track: state.currentTrack, currentTime: state.currentTime, onSeek: actions.onSeek,
                                                    lyrics: state.lyrics, syncedLines: state.syncedLines)
                         }
-                    } else {
-                        IPadDefaultLyricsPanel(track: state.currentTrack, currentTime: state.currentTime, onSeek: actions.onSeek,
-                                               lyrics: state.lyrics, syncedLines: state.syncedLines)
-                    }
-                case .practice:
-                    if let playback {
-                        MobilePracticePanel(controller: playback)
-                    } else {
-                        ContentUnavailableView("Playback Unavailable", systemImage: "repeat")
-                    }
-                case .signal: signalPath
-                case .credits:
-                    if let track = state.currentTrack {
-                        InspectorCredits(track: track).id(track.id)
-                    } else {
-                        ContentUnavailableView("No Song Selected", systemImage: "person.2")
+                    case .practice:
+                        if let playback {
+                            MobilePracticePanel(controller: playback)
+                        } else {
+                            ContentUnavailableView("Playback Unavailable", systemImage: "repeat")
+                        }
+                    case .signal: signalPath
+                    case .credits:
+                        if let track = state.currentTrack {
+                            InspectorCredits(track: track).id(track.id)
+                        } else {
+                            ContentUnavailableView("No Song Selected", systemImage: "person.2")
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(palette.canvasBackground)
+        .task(id: album?.id ?? state.currentTrack?.id.uuidString) {
+            booklets = []
+            guard let track = state.currentTrack else { return }
+            let found = await MobileAlbumBooklets.discover(for: album?.tracks ?? [track])
+            if !Task.isCancelled { booklets = found }
+        }
+        .onChange(of: workspace.panel) { _, _ in openBooklet = nil }
         .sheet(isPresented: $showingSignalPath) {
             if let playback { SignalPathSheet(controller: playback).mobileSheetTheme() }
         }

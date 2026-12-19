@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoKeepCore
+import SonoKeepIntegrations
 
 // MARK: - Unified Settings State & Callbacks
 
@@ -225,6 +226,8 @@ public struct MobileSettingsView: View {
             storageAndPrivacySection
                 .listRowBackground(customRowBackground)
             if let playback {
+                MobileScrobbleSection(playback: playback)
+                    .listRowBackground(customRowBackground)
                 LockScreenPrivacySection(playback: playback)
                     .listRowBackground(customRowBackground)
             }
@@ -852,5 +855,124 @@ private struct MobileTabBarSettings: View {
         }
         .frame(minHeight: 44)
         .disabled(!MobileTabConfiguration.allowedCount.contains(nextCount))
+    }
+}
+
+
+private struct MobileScrobbleSection: View {
+    @ObservedObject var playback: MobilePlaybackController
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                MobileScrobblePreferences(playback: playback)
+            } label: {
+                LabeledContent("Last.fm & ListenBrainz", value: playback.scrobbleStatusSummary)
+            }
+            if playback.pendingScrobbleCount > 0 {
+                LabeledContent("Pending scrobbles", value: playback.pendingScrobbleCount.formatted())
+            }
+        } header: {
+            Text("Scrobbling (Optional)").textCase(nil)
+        } footer: {
+            Text("Off by default · Zero network unless enabled")
+        }
+    }
+}
+
+private struct MobileScrobblePreferences: View {
+    @ObservedObject var playback: MobilePlaybackController
+    @State private var draft: MobileScrobbleSettings
+    @State private var message: String?
+
+    init(playback: MobilePlaybackController) {
+        self.playback = playback
+        _draft = State(initialValue: playback.scrobbleSettings)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Active services", value: playback.scrobbleStatusSummary)
+            } footer: {
+                Text("Off by default · Zero network unless enabled. Saving an enabled service shares song titles, artists, albums and listening times with that service, including queued listens.")
+            }
+
+            Section {
+                Toggle("ListenBrainz", isOn: $draft.configuration.listenBrainzEnabled)
+                if draft.configuration.listenBrainzEnabled {
+                    TextField("HTTPS server URL", text: $draft.listenBrainzServer)
+                        .keyboardType(.URL)
+                        .onChange(of: draft.listenBrainzServer) { _, _ in
+                            // Never carry a saved token to a different server.
+                            if draft.listenBrainzServer != playback.scrobbleSettings.listenBrainzServer {
+                                draft.configuration.listenBrainzToken = ""
+                            }
+                        }
+                    SecureField("User token", text: $draft.configuration.listenBrainzToken)
+                }
+            } footer: {
+                Text("For a custom ListenBrainz server, enter its HTTPS base URL before entering your token.")
+            }
+
+            Section {
+                Toggle("Last.fm", isOn: $draft.configuration.lastFMEnabled)
+                if draft.configuration.lastFMEnabled {
+                    SecureField("API key", text: $draft.configuration.lastFMAPIKey)
+                    SecureField("API secret", text: $draft.configuration.lastFMAPISecret)
+                    SecureField("Session key", text: $draft.configuration.lastFMSessionKey)
+                }
+            } footer: {
+                Text("Last.fm requires all three keys to sign submissions. Credentials stay in this device’s Keychain.")
+            }
+
+            Section {
+                Button("Save Scrobbling Settings") { save(draft) }
+                    .disabled(draft == playback.scrobbleSettings)
+                if !playback.scrobbleSettings.activeServices.isEmpty {
+                    Button("Turn Off All Scrobbling", role: .destructive) { save(MobileScrobbleSettings()) }
+                }
+                if let message { Text(message).font(.footnote) }
+            } footer: {
+                Text("Changes take effect when you save. Disabling a service removes its credentials and keeps pending listens on this device.")
+            }
+
+            Section("Offline Queue") {
+                LabeledContent("Pending", value: playback.pendingScrobbleCount.formatted())
+                Button {
+                    Task { await playback.flushPendingScrobblesNow() }
+                } label: {
+                    Label(playback.syncingScrobbles ? "Syncing…" : "Sync Pending Scrobbles",
+                          systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(playback.syncingScrobbles || draft != playback.scrobbleSettings ||
+                          !playback.pendingScrobbles.contains { playback.scrobbleSettings.activeServices.contains($0.service) })
+                if let status = playback.scrobbleMessage {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(playback.pendingScrobbles) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title).font(.headline)
+                        Text("\(item.artist) · \(item.service == .lastFM ? "Last.fm" : "ListenBrainz")")
+                        Text(item.playedAt, format: .dateTime.month().day().hour().minute())
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .mobileGroupedListSurface()
+        .navigationTitle("Scrobbling")
+    }
+
+    private func save(_ settings: MobileScrobbleSettings) {
+        do {
+            try playback.updateScrobbleConfiguration(settings.configuration, listenBrainzServer: settings.listenBrainzServer)
+            draft = playback.scrobbleSettings
+            message = "Saved. Scrobbling is \(playback.scrobbleStatusSummary)."
+        } catch {
+            message = error.localizedDescription
+        }
     }
 }

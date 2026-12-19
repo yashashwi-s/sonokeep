@@ -122,6 +122,64 @@ final class MobilePlaybackTests: XCTestCase {
         return sqrt(sumSq / Float(samples.count))
     }
 
+    // MARK: - Local listening reports
+
+    func testMobileHistoryIncludesPlaysBeyondFirst500AndPreviousYear() async throws {
+        let database = try LibraryDatabase(url: tempDir.appendingPathComponent("history.sqlite"))
+        defer { database.closeSynchronously() }
+        let track = makeTrack(url: tempDir.appendingPathComponent("history.wav"), title: "Repeat", durationSeconds: 60)
+        try await database.upsertTrack(track)
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: Date())
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: 3, day: 8, hour: 12)))
+        let previous = try XCTUnwrap(calendar.date(byAdding: .year, value: -1, to: date))
+        for index in 0..<602 {
+            let event = PlayHistoryEntry(
+                trackID: track.id, trackTitle: track.title, artistDisplay: track.artistDisplay, album: track.album,
+                playedAt: index == 0 ? previous : date.addingTimeInterval(Double(index) * 60),
+                durationPlayedSeconds: 60, completed: index != 601
+            )
+            try await database.insertPlayHistoryEntry(event)
+        }
+        let tracks = try await database.fetchAllTracks()
+        let history = try await MobileListeningHistory(database: database, tracks: tracks)
+        let insights = try await history.insights(.allTime)
+        XCTAssertEqual(insights.totalPlays, 601)
+        XCTAssertEqual(insights.topTracks.first?.playCount, 601)
+        XCTAssertEqual(insights.totalListeningSeconds, 601 * 60)
+        XCTAssertTrue(insights.availableYears.contains(year - 1))
+        let review = try await history.yearInReview(year)
+        XCTAssertEqual(review.totalPlayCount, 600)
+        XCTAssertEqual(review.totalListeningHours, 10, accuracy: 0.001)
+        XCTAssertEqual(review.previousYearPlayCount, 1)
+        XCTAssertEqual(review.monthlyPlayCounts[2], 600)
+        XCTAssertEqual(review.topAlbums.first?.playCount, 600)
+    }
+
+    func testLocalReviewPNGOnlyChangesWithTrackTitleWhenVisible() throws {
+        let date = Date()
+        let year = Calendar.current.component(.year, from: date)
+        let event = PlayHistoryEntry(trackID: UUID(), trackTitle: "Private Song", artistDisplay: "Artist",
+                                     album: "Album", playedAt: date, durationPlayedSeconds: 180)
+        func render(_ title: String, hidden: Bool) throws -> Data {
+            var play = event
+            play.trackTitle = title
+            let report = YearInReviewService().computeReport(year: year, playEvents: [play], libraryTracks: [])
+            XCTAssertEqual(report.topTracks.first?.title, title)
+            let png = try XCTUnwrap(YearInReviewCardRenderer.renderPNGData(
+                report: report, options: YearInReviewCardOptions(hideTrackTitles: hidden)
+            ))
+            XCTAssertEqual(Array(png.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            return png
+        }
+        let hidden = try render("Private Song", hidden: true)
+        XCTAssertEqual(hidden, try render("Different Song", hidden: true))
+        XCTAssertNil(hidden.range(of: Data("Private Song".utf8)))
+        let visible = try render("Private Song", hidden: false)
+        XCTAssertNotEqual(visible, hidden)
+        XCTAssertNotEqual(visible, try render("Different Song", hidden: false))
+    }
+
     // MARK: - Navigation, workspace, and filtered search
 
     @MainActor

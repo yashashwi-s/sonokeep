@@ -15,6 +15,7 @@ public struct MobileTagEditorSheet: View {
         case album
         case albumArtists
         case composers
+        case classical(ClassicalTag)
         case genres
         case year
         case trackNumber
@@ -33,7 +34,7 @@ public struct MobileTagEditorSheet: View {
         var id: String { rawValue }
     }
 
-    private enum BatchLyricsMode: String, CaseIterable {
+    private enum BatchEditMode: String, CaseIterable {
         case keep = "Keep Existing"
         case replace = "Replace"
         case clear = "Clear"
@@ -72,8 +73,10 @@ public struct MobileTagEditorSheet: View {
     @State private var plainLyricsText: String
     @State private var syncedLRCText: String
     @State private var lyricsTab: LyricsEditorTab = .plain
-    @State private var plainMode: BatchLyricsMode = .keep
-    @State private var syncedMode: BatchLyricsMode = .keep
+    @State private var classicalModes: [ClassicalTag: BatchEditMode] = [:]
+    @State private var classicalText: [ClassicalTag: String]
+    @State private var plainMode: BatchEditMode = .keep
+    @State private var syncedMode: BatchEditMode = .keep
     @State private var showingClearConfirmation = false
     @State private var importingLRC = false
     @State private var readingLRC = false
@@ -160,12 +163,31 @@ public struct MobileTagEditorSheet: View {
         _plainLyricsText = State(initialValue: initialPlainLyrics)
         _syncedLRCText = State(initialValue: initialSyncedLyrics)
         _lyricsTab = State(initialValue: (initialHasSynced && initialPlainLyrics.isEmpty) ? .synced : .plain)
+        var classical: [ClassicalTag: String] = [:]
+        for tag in ClassicalTag.allCases {
+            classical[tag] = commonString({ tag.value(in: $0) }, key: .classical(tag))
+        }
+        _classicalText = State(initialValue: classical)
         _isMixedField = State(initialValue: mixed)
     }
 
     private var hasUnsavedChanges: Bool {
-        !dirtyFields.isEmpty || replacementArtworkData != nil || removeArtwork
+        !classicalChanges.isEmpty || !dirtyFields.isEmpty || replacementArtworkData != nil || removeArtwork
             || (isBatchEdit && (plainMode != .keep || syncedMode != .keep))
+    }
+
+    private var classicalChanges: [ClassicalTag] {
+        ClassicalTag.allCases.filter { classicalModes[$0, default: .keep] != .keep }
+    }
+
+    private var preview: String {
+        var lines = classicalChanges.map { tag in
+            let value = classicalModes[tag] == .clear ? "Clear" : classicalText[tag, default: ""]
+            return "\(tag.rawValue) → \(value)"
+        }
+        if !clearedFormats.isEmpty { lines.append("Clear \(clearedFormats)") }
+        lines.append("This will also save your other tag changes.")
+        return lines.joined(separator: "\n")
     }
 
     private var clearedFormats: String {
@@ -208,6 +230,7 @@ public struct MobileTagEditorSheet: View {
                 artworkSection
                 coreMetadataSection
                 numberingSection
+                classicalSection
                 lyricsSection
                 syncPolicyFooterSection
             }
@@ -229,26 +252,26 @@ public struct MobileTagEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         focusedField = nil
-                        if isBatchEdit && !clearedFormats.isEmpty {
+                        if !classicalChanges.isEmpty || (isBatchEdit && !clearedFormats.isEmpty) {
                             showingClearConfirmation = true
                         } else {
                             Task { await saveEdits() }
                         }
                     }
                     .fontWeight(.semibold)
-                    .disabled(isSaving || readingLRC || !hasUnsavedChanges || missingReplacement)
+                    .disabled(isSaving || readingLRC || !hasUnsavedChanges || missingReplacement || invalidClassicalReplacement)
                     .confirmationDialog(
-                        "Clear \(clearedFormats) from \(tracks.count) tracks?",
+                        "Review changes to \(tracks.count) \(tracks.count == 1 ? "track" : "tracks")",
                         isPresented: $showingClearConfirmation,
                         titleVisibility: .visible
                     ) {
-                        Button("Clear and Save", role: .destructive) {
+                        Button("Save Changes", role: (clearedFormats.isEmpty && !classicalModes.values.contains(.clear)) ? nil : .destructive) {
                             let confirmed = clearedFormats
                             Task { await saveEdits(confirmedClear: confirmed) }
                         }
                         Button("Keep Editing", role: .cancel) {}
                     } message: {
-                        Text("This will also save your other tag changes.")
+                        Text(preview)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -441,6 +464,68 @@ public struct MobileTagEditorSheet: View {
         }
     }
 
+    private var invalidClassicalReplacement: Bool {
+        classicalChanges.contains { tag in
+            guard classicalModes[tag] == .replace else { return false }
+            let value = classicalText[tag, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+            if tag.numeric { return !(1...999).contains(Int(value) ?? 0) }
+            if tag == .conductor { return MobileLibraryFormatting.parseMultiValueTag(value).isEmpty }
+            return value.isEmpty
+        }
+    }
+
+    private var classicalSection: some View {
+        Section {
+            DisclosureGroup {
+                ForEach(ClassicalTag.allCases, id: \.self) { tag in
+                    classicalField(tag)
+                }
+                if invalidClassicalReplacement {
+                    Text("Enter a value for each replacement. Movement numbers must be between 1 and 999.")
+                        .font(.footnote).foregroundStyle(palette.cautionColor)
+                }
+                Text("Separate conductors with a semicolon. Classical fields are saved on this device.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } label: {
+                Label("Classical", systemImage: "music.quarternote.3").frame(minHeight: 44)
+            }
+        }
+    }
+
+    private func classicalField(_ tag: ClassicalTag) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let mode = classicalModes[tag, default: .keep]
+            if isBatchEdit {
+                Picker(tag.rawValue, selection: Binding(
+                    get: { classicalModes[tag, default: .keep] },
+                    set: { classicalModes[tag] = $0 }
+                )) {
+                    ForEach(BatchEditMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .frame(minHeight: 44)
+            } else {
+                Text(tag.rawValue).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if !isBatchEdit || mode == .replace {
+                TextField(tag.rawValue, text: Binding(
+                    get: { classicalText[tag, default: ""] },
+                    set: { text in
+                        classicalText[tag] = text
+                        if !isBatchEdit {
+                            classicalModes[tag] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .clear : .replace
+                        }
+                    }
+                ))
+                .focused($focusedField, equals: .classical(tag))
+                .keyboardType(tag.numeric ? .numberPad : .default)
+                .frame(minHeight: 44)
+            } else if mode == .keep {
+                let current = isMixedField.contains(.classical(tag)) ? "Multiple Values" : tag.value(in: tracks.first)
+                Text(current.isEmpty ? "Empty" : current).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var lyricsSection: some View {
         Section {
             if isBatchEdit {
@@ -491,9 +576,9 @@ public struct MobileTagEditorSheet: View {
     }
 
     @ViewBuilder
-    private func batchLyricsPicker(_ title: String, mode: Binding<BatchLyricsMode>, format: LyricsEditorTab) -> some View {
+    private func batchLyricsPicker(_ title: String, mode: Binding<BatchEditMode>, format: LyricsEditorTab) -> some View {
         Picker(title, selection: mode) {
-            ForEach(BatchLyricsMode.allCases, id: \.self) { choice in
+            ForEach(BatchEditMode.allCases, id: \.self) { choice in
                 Text(choice.rawValue).tag(choice)
             }
         }
@@ -530,7 +615,7 @@ public struct MobileTagEditorSheet: View {
         Section {
             EmptyView()
         } footer: {
-            Text("Edits are saved on this device and sync back to your Mac under your Mac's Library Only or Safe Tag Writing setting.")
+            Text("Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting.")
         }
     }
 
@@ -765,7 +850,7 @@ public struct MobileTagEditorSheet: View {
     }
 
     private func saveEdits(confirmedClear: String = "") async {
-        guard !isSaving, !readingLRC else { return }
+        guard !isSaving, !readingLRC, !invalidClassicalReplacement else { return }
         guard !isBatchEdit || clearedFormats == confirmedClear else {
             showingClearConfirmation = true
             return
@@ -835,14 +920,87 @@ public struct MobileTagEditorSheet: View {
         isSaving = true
         defer { isSaving = false }
 
+        var savedOtherFields = false
         do {
-            try await store.applyTagEdits(draft, to: tracks.map(\.id))
+            let ids = tracks.map(\.id)
+            try await store.applyTagEdits(draft, to: ids)
+            savedOtherFields = draft.hasChanges
+            if !classicalChanges.isEmpty {
+                var changes: [ClassicalTag: String] = [:]
+                for tag in classicalChanges {
+                    changes[tag] = classicalModes[tag] == .clear ? "" :
+                        classicalText[tag, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                let changedIDs = try await store.database.applyClassicalTags(changes, ids: ids)
+                await store.reload()
+                for id in changedIDs {
+                    if let track = store.track(by: id) { store.onTrackUpdated?(track) }
+                }
+                NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: store)
+            }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onSaved?()
             dismiss()
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
+            errorMessage = savedOtherFields
+                ? "Your other edits were saved, but the classical fields could not be saved. Try again."
+                : UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
+    }
+}
+
+private enum ClassicalTag: String, CaseIterable, Sendable {
+    case work = "Work"
+    case movement = "Movement"
+    case number = "Movement #"
+    case total = "Movement Total"
+    case conductor = "Conductor"
+    case orchestra = "Orchestra"
+
+    var numeric: Bool { self == .number || self == .total }
+
+    func value(in track: Track?) -> String {
+        guard let track else { return "" }
+        return switch self {
+        case .work: track.work ?? ""
+        case .movement: track.movement ?? ""
+        case .number: track.movementNumber.map(String.init) ?? ""
+        case .total: track.movementTotal.map(String.init) ?? ""
+        case .conductor: track.conductorDisplay
+        case .orchestra: track.orchestra ?? ""
+        }
+    }
+}
+
+private extension LibraryDatabase {
+    // SyncTrackTagEdit has no classical fields. Read on the database actor to preserve
+    // other edits, then commit the whole selection in one transaction.
+    func applyClassicalTags(_ changes: [ClassicalTag: String], ids: [UUID]) throws -> [UUID] {
+        let originals = try fetchTracks(ids: ids, includeBlobs: true)
+        guard originals.count == Set(ids).count else { throw CocoaError(.fileNoSuchFile) }
+        var updated: [Track] = []
+        for original in originals {
+            var track = original
+            for (tag, value) in changes {
+                switch tag {
+                case .work: track.work = value.isEmpty ? nil : value
+                case .movement: track.movement = value.isEmpty ? nil : value
+                case .number: track.movementNumber = Int(value)
+                case .total: track.movementTotal = Int(value)
+                case .conductor: track.conductors = MobileLibraryFormatting.parseMultiValueTag(value)
+                case .orchestra: track.orchestra = value.isEmpty ? nil : value
+                }
+            }
+            let fields = Track.diffEditableFields(from: original, to: track)
+            guard !fields.isEmpty else { continue }
+            track.userEditedFields.formUnion(fields)
+            let timestamp = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
+            track.tagsUpdatedAt = timestamp
+            track.dateModified = max(track.dateModified, timestamp)
+            updated.append(track)
+        }
+        try commitAtomicTagEdits(artwork: nil, tracks: updated, changeLogs: [])
+        return updated.map(\.id)
     }
 }
