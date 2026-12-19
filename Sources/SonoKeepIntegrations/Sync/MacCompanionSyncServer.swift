@@ -893,8 +893,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         if !req.tagEdits.isEmpty {
             let writePolicy = await tagWritePolicyProvider()
             for tagEdit in req.tagEdits {
-                guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
-                // Persist mobile-edited cover art bytes into Mac's artwork cache before merging the track row.
+                // Persist mobile-edited cover art bytes into Mac's artwork cache BEFORE track-existence checks,
+                // so deduplicated album cover bytes carried on a deleted track still populate sibling tracks.
                 // Verify SHA-256 matches the declared artwork hash so a client cannot overwrite an existing hash with unrelated bytes.
                 if tagEdit.artworkRemoved != true,
                    let hash = tagEdit.artworkHash, !hash.isEmpty,
@@ -909,6 +909,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                         data: artBytes
                     )
                 }
+                guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
                 let outcome = SyncMergeEngine.mergeTagEdit(
                     local: currentTrack,
                     localOriginDeviceID: serverPeerID,

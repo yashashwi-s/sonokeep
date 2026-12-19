@@ -1018,6 +1018,38 @@ final class MacSyncServerTests: XCTestCase {
         let verifiedArtAfterForge = try await database.fetchArtwork(hash: artHash)
         XCTAssertEqual(verifiedArtAfterForge?.data, jpegBytes, "MacCompanionSyncServer must reject artwork bytes whose SHA-256 does not match artworkHash")
 
+        // Wave F5 Round 2 regression: verified artwork carried on a track deleted on Mac must still persist for sibling tracks
+        let siblingCover = try Self.makeTestJPEG(width: 48, height: 48)
+        let siblingCoverHash = SyncSHA256.hashData(siblingCover)
+        let deletedTrackEdit = SyncTrackTagEdit(
+            trackID: UUID(), // Deleted/missing on Mac
+            userEditedFields: [TrackMetadataField.artwork.rawValue],
+            updatedAt: Date().addingTimeInterval(30),
+            originDeviceID: "iphone-wave-f1-01",
+            artworkHash: siblingCoverHash,
+            artworkRemoved: false,
+            artworkData: siblingCover,
+            artworkMimeType: "image/jpeg",
+            artworkWidth: 48,
+            artworkHeight: 48
+        )
+        let survivingSiblingEdit = SyncTrackTagEdit(
+            trackID: macTrack.id,
+            userEditedFields: [TrackMetadataField.artwork.rawValue],
+            updatedAt: Date().addingTimeInterval(30),
+            originDeviceID: "iphone-wave-f1-01",
+            artworkHash: siblingCoverHash,
+            artworkRemoved: false,
+            artworkData: nil
+        )
+        _ = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-wave-f1-01",
+            tagEdits: [deletedTrackEdit, survivingSiblingEdit]
+        ))
+        let persistedSiblingArt = try await database.fetchArtwork(hash: siblingCoverHash)
+        XCTAssertEqual(persistedSiblingArt?.data, siblingCover, "Deduplicated cover carried on a deleted track must still persist for surviving sibling tracks")
+
         let remainingManual = try await database.fetchManualPlaylist(id: doomedManual.id)
         let remainingSmart = try await database.fetchSmartPlaylist(id: doomedSmart.id)
         let syncedPhoneSmart = try await database.fetchSmartPlaylist(id: newSmartFromPhone.id)

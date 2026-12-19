@@ -1499,18 +1499,25 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
-    /// Sends every queued outbound sub-batch sequentially, automatically splitting or sanitizing
-    /// any oversized batch if a previous build or `payloadTooLarge` error produced a >8 MiB frame.
+    /// Sends every queued outbound sub-batch sequentially, automatically splitting or dropping
+    /// any oversized (>8 MiB) or unencodable batch so sync can never loop or wedge permanently.
     private func drainPendingOutboundQueue(
         session: SyncClientSession,
         peer: inout SyncPeerRecord,
         meta: inout MobilePeerSyncMetadata,
         stats: inout OutboundPushStats
     ) async throws {
-        // Migrate any legacy single-batch persistence slot into the chunk queue (splitting if oversized).
+        let wireMax = Int(SyncWireConstants.maxPayloadLength)
+
+        // Migrate any legacy single-batch persistence slot into the chunk queue.
+        // Preserve its original batchID unchanged whenever it already fits inside the 8 MiB wire ceiling
+        // so an already-delivered-but-unACKed legacy batch deduplicates cleanly on the Mac.
         if let legacyBatch = meta.pendingOutboundBatch {
-            let split = Self.splitOutboundBatch(legacyBatch)
-            meta.pendingOutboundQueue.insert(contentsOf: split, at: 0)
+            let legacyBytes = Self.encodedPayloadByteCount(legacyBatch.payload)
+            let migrated = legacyBytes <= wireMax
+                ? [legacyBatch]
+                : Self.splitOutboundBatch(legacyBatch)
+            meta.pendingOutboundQueue.insert(contentsOf: migrated, at: 0)
             meta.pendingOutboundBatch = nil
             meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
             persistedState.peerMetadata[peer.peerID] = meta
@@ -1521,36 +1528,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
             let head = meta.pendingOutboundQueue[0]
             let encodedCount = Self.encodedPayloadByteCount(head.payload)
-            if encodedCount > Self.maxOutboundBatchJSONBytes {
+            if encodedCount > wireMax {
                 let resplit = Self.splitOutboundBatch(head, maxPayloadBytes: Self.maxOutboundBatchJSONBytes)
-                meta.pendingOutboundQueue.replaceSubrange(0...0, with: resplit)
-                meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
-                persistedState.peerMetadata[peer.peerID] = meta
-                savePersistedState()
-                continue
-            }
-
-            do {
-                let ack = try await session.pushMutations(head.payload)
-                meta.pendingOutboundQueue.removeFirst()
-                try await commitAcknowledgedOutboundBatch(
-                    head,
-                    ack: ack,
-                    peer: &peer,
-                    meta: &meta,
-                    stats: &stats
-                )
-            } catch SyncWireError.payloadTooLarge {
-                // Self-heal instead of permanently wedging sync on an oversized saved batch.
-                let tighterBudget = max(256 * 1024, encodedCount / 2)
-                let resplit = Self.splitOutboundBatch(head, maxPayloadBytes: tighterBudget)
-                let shrunk = resplit.count > 1
-                    || Self.encodedPayloadByteCount(resplit[0].payload) < encodedCount
-                if shrunk {
+                let didShrink = resplit.count > 1
+                    || (resplit.count == 1 && Self.encodedPayloadByteCount(resplit[0].payload) < encodedCount)
+                if didShrink {
                     meta.pendingOutboundQueue.replaceSubrange(0...0, with: resplit)
                 } else {
-                    // Unsplittable single item still exceeded server limit: drop the wedged payload cleanly
-                    // so future syncs, pulls, and downloads continue unobstructed.
+                    // Single unsplittable item still exceeds the 8 MiB SKS2 ceiling (or failed JSON encoding):
+                    // drop it cleanly rather than spinning on the main actor or wedging future syncs.
                     meta.pendingOutboundQueue.removeFirst()
                     if head.upToOutSeq > 0 {
                         peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
@@ -1560,7 +1546,34 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
                 persistedState.peerMetadata[peer.peerID] = meta
                 savePersistedState()
+                continue
             }
+
+            // Pre-validate outgoing frame encoding locally before transmission so a response-side
+            // `SyncWireError.payloadTooLarge` from the Mac can never trigger outbound drop/resplit.
+            do {
+                _ = try SyncFrame.json(msgType: .mutationPush, body: head.payload)
+            } catch SyncWireError.payloadTooLarge, SyncWireError.encodingFailed {
+                meta.pendingOutboundQueue.removeFirst()
+                if head.upToOutSeq > 0 {
+                    peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
+                    try? await database.upsertSyncPeer(peer)
+                }
+                meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
+                persistedState.peerMetadata[peer.peerID] = meta
+                savePersistedState()
+                continue
+            }
+
+            let ack = try await session.pushMutations(head.payload)
+            meta.pendingOutboundQueue.removeFirst()
+            try await commitAcknowledgedOutboundBatch(
+                head,
+                ack: ack,
+                peer: &peer,
+                meta: &meta,
+                stats: &stats
+            )
         }
     }
 
