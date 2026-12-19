@@ -181,8 +181,8 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         }
         sqlite3_close_v2(h)
 
-        // Open with LibraryDatabase -> runs idempotent v3 -> v6 migration
-        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 6)
+        // Open with LibraryDatabase -> runs idempotent v3 -> v7 migration
+        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 7)
         let db = try LibraryDatabase(url: dbURL)
 
         var migrated = try await db.fetchTrack(id: trackID)

@@ -300,7 +300,6 @@ final class UIV2ShellIntegrationTests: XCTestCase {
         XCTAssertFalse(source.contains("CDRipFormat"), "CDRipFormat picker must be removed from PreferencesView")
         XCTAssertFalse(source.contains("Optical Drive"), "Optical Drive UI must be removed from PreferencesView")
         XCTAssertTrue(source.contains("Rip Verification"), "Opt-in Rip Verification pointer should be present")
-        XCTAssertTrue(source.contains("SKThemePreset"), "Theme picker should be present in General preferences")
-        XCTAssertTrue(source.contains("SKTextSize"), "Text Size picker should be present in General preferences")
+        XCTAssertTrue(source.contains("Open Live Customisation Studio"), "Live Customisation Studio entry point should be present in preferences")
     }
 }

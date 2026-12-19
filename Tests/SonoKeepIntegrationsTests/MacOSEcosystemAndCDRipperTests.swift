@@ -204,7 +204,7 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
     // MARK: - Finder & QuickLook & Hotkey Helper Tests
 
     @MainActor
-    func testFinderDragProvidersQuickLookAndHotkeyCombos() {
+    func testFinderDragProvidersQuickLookAndHotkeyCombos() throws {
         let track = Track(
             filePath: "/tmp/sample-track.flac",
             title: "Sample Track",
@@ -219,8 +219,17 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         let ql = QuickLookPreviewController()
         ql.updateSelection(tracks: [track])
         XCTAssertEqual(ql.items.count, 1)
-        XCTAssertEqual(ql.items[0].previewItemURL, URL(fileURLWithPath: "/tmp/sample-track.flac"))
+        let previewURL = try XCTUnwrap(ql.items[0].previewItemURL)
+        // FLAC uses SonoKeep's custom Quick Look HTML preview card (since macOS Quick Look lacks native FLAC card rendering).
+        XCTAssertTrue(
+            previewURL.pathExtension.lowercased() == "html" && previewURL.path.contains("SonoKeepQuickLook"),
+            "FLAC Quick Look should generate a SonoKeepQuickLook HTML preview, got: \(previewURL)"
+        )
         XCTAssertEqual(ql.items[0].previewItemTitle, "Sample Artist - Sample Track")
+
+        let nativeTrack = Track(filePath: "/tmp/sample-track.m4a", format: .aac, title: "Native AAC", artists: ["Sample Artist"])
+        ql.updateSelection(tracks: [nativeTrack])
+        XCTAssertEqual(ql.items[0].previewItemURL, URL(fileURLWithPath: "/tmp/sample-track.m4a"))
 
         let defaultPlayPause = KeyCombo.defaults[.playPause]
         XCTAssertEqual(defaultPlayPause?.displayString, "⌃⌥Space")
