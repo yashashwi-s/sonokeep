@@ -210,7 +210,15 @@ struct MobileLinerPaper: View {
             credit("Composers", value.composers)
             credit("Conductors", value.conductors)
             credit("Performers", value.performers)
-            if let orchestra = value.orchestra { credit("Orchestra", [orchestra]) }
+            if let orchestra = value.orchestra {
+                let normalizedOrchestra = orchestra.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let alreadyInPerformers = value.performers.contains {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedOrchestra
+                }
+                if !alreadyInPerformers {
+                    credit("Orchestra", [orchestra])
+                }
+            }
         }.font(.footnote).lineSpacing(3)
     }
 

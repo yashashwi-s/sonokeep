@@ -1116,7 +1116,18 @@ final class WorkspaceRenderTests: XCTestCase {
         let targetAlbum = state.allTracks.first(where: { $0.album.localizedCaseInsensitiveContains("Symphony") })?.album
             ?? state.allTracks.first(where: { !$0.album.isEmpty })?.album
             ?? "Nocturne Sessions"
-        let albumTracks = state.allTracks.filter { $0.album == targetAlbum }
+        let showcaseDurations: [Double] = [924, 648, 972, 1440]
+        let albumTracks = state.allTracks
+            .filter { $0.album == targetAlbum }
+            .sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }
+            .enumerated()
+            .map { index, track -> Track in
+                var copy = track
+                if index < showcaseDurations.count {
+                    copy.durationSeconds = showcaseDurations[index]
+                }
+                return copy
+            }
         let firstAlbumArtist = albumTracks.first?.albumArtistDisplay ?? "SonoKeep Ensemble"
         let linerDoc = AlbumLinerDocument.build(
             albumTitle: targetAlbum,

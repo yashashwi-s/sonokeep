@@ -1060,7 +1060,7 @@ extension AppState {
 
             // Merge app-wide settings onto destination library's isolated session & Auto-DJ state and verify DB writeability
             let destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
-            try await newDB.savePreferences(makeDiskSafePreferences(destPrefs))
+            try await newDB.savePreferences(makeDiskSafePreferences(destPrefs, scrubSecrets: true))
 
             let newSnapshotsDir = targetDir.appendingPathComponent("TagSnapshots", isDirectory: true)
             try FileManager.default.createDirectory(at: newSnapshotsDir, withIntermediateDirectories: true)

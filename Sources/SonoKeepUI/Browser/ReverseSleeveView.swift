@@ -264,7 +264,15 @@ struct ReverseSleeveView: View {
         if !value.composers.isEmpty { lines.append(String(localized: "Composition") + "  " + value.composers.joined(separator: ", ")) }
         if !value.conductors.isEmpty { lines.append(String(localized: "Conducting") + "  " + value.conductors.joined(separator: ", ")) }
         if !value.performers.isEmpty { lines.append(String(localized: "Performers") + "  " + value.performers.joined(separator: ", ")) }
-        if let orchestra = value.orchestra { lines.append(orchestra) }
+        if let orchestra = value.orchestra {
+            let normalizedOrchestra = orchestra.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let alreadyInPerformers = value.performers.contains {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedOrchestra
+            }
+            if !alreadyInPerformers {
+                lines.append(orchestra)
+            }
+        }
         if includeImprint {
             let imprint = [value.recordLabel, value.catalogNumber, value.year.map(String.init)].compactMap { $0 }
             if !imprint.isEmpty { lines.append(imprint.joined(separator: " · ")) }

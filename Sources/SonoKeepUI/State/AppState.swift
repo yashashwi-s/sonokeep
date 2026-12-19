@@ -128,6 +128,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public static let discogsPersonalToken = "discogs.personalToken"
     }
 
+    internal struct CredentialStoreBridge {
+        var load: (String) -> String?
+        var save: (String, String) throws -> Void
+        var delete: (String) -> Void
+
+        static let keychain = CredentialStoreBridge(
+            load: { KeychainCredentialStore.load(key: $0) },
+            save: { try KeychainCredentialStore.save(key: $0, value: $1) },
+            delete: { KeychainCredentialStore.delete(key: $0) }
+        )
+    }
+
+    internal var credentialStore: CredentialStoreBridge = .keychain
+    internal var unmigratedCredentialKeys: Set<String> = []
+
     internal final class ActiveDatabaseBox: @unchecked Sendable {
         private let lock = NSLock()
         private var _database: LibraryDatabase
@@ -2250,52 +2265,46 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 loadedLayouts = WorkspaceLayout.builtIns
             }
 
+            var shouldPersistPreferences = false
             if !loadedPrefs.hasMigratedBuiltInInspectorDefaults {
                 loadedPrefs.hasMigratedBuiltInInspectorDefaults = true
-                try? await database.savePreferences(loadedPrefs)
+                shouldPersistPreferences = true
             }
 
             if !isUsingInMemoryDatabase {
-                var migratedLegacySecrets = false
-                if let kcAPIKey = KeychainCredentialStore.load(key: CredentialKey.lastFMAPIKey), !kcAPIKey.isEmpty {
-                    loadedPrefs.lastFMAPIKey = kcAPIKey
-                } else if !loadedPrefs.lastFMAPIKey.isEmpty {
-                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMAPIKey, value: loadedPrefs.lastFMAPIKey)
-                    migratedLegacySecrets = true
+                let secretSpecs: [(String, WritableKeyPath<AppPreferences, String>)] = [
+                    (CredentialKey.lastFMAPIKey, \.lastFMAPIKey),
+                    (CredentialKey.lastFMAPISecret, \.lastFMAPISecret),
+                    (CredentialKey.lastFMSessionKey, \.lastFMSessionKey),
+                    (CredentialKey.listenBrainzToken, \.listenBrainzToken),
+                    (CredentialKey.discogsPersonalToken, \.discogsPersonalToken)
+                ]
+                var failedKeys: Set<String> = []
+                var hasScrubbablePlaintext = false
+                for (key, keyPath) in secretSpecs {
+                    let sqliteValue = loadedPrefs[keyPath: keyPath]
+                    if let kcValue = credentialStore.load(key), !kcValue.isEmpty {
+                        loadedPrefs[keyPath: keyPath] = kcValue
+                        if !sqliteValue.isEmpty {
+                            hasScrubbablePlaintext = true
+                        }
+                    } else if !sqliteValue.isEmpty {
+                        do {
+                            try credentialStore.save(key, sqliteValue)
+                            hasScrubbablePlaintext = true
+                        } catch {
+                            failedKeys.insert(key)
+                        }
+                    }
                 }
-                if let kcSecret = KeychainCredentialStore.load(key: CredentialKey.lastFMAPISecret), !kcSecret.isEmpty {
-                    loadedPrefs.lastFMAPISecret = kcSecret
-                } else if !loadedPrefs.lastFMAPISecret.isEmpty {
-                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMAPISecret, value: loadedPrefs.lastFMAPISecret)
-                    migratedLegacySecrets = true
+                self.unmigratedCredentialKeys = failedKeys
+                if hasScrubbablePlaintext {
+                    shouldPersistPreferences = true
                 }
-                if let kcSession = KeychainCredentialStore.load(key: CredentialKey.lastFMSessionKey), !kcSession.isEmpty {
-                    loadedPrefs.lastFMSessionKey = kcSession
-                } else if !loadedPrefs.lastFMSessionKey.isEmpty {
-                    try? KeychainCredentialStore.save(key: CredentialKey.lastFMSessionKey, value: loadedPrefs.lastFMSessionKey)
-                    migratedLegacySecrets = true
-                }
-                if let kcLB = KeychainCredentialStore.load(key: CredentialKey.listenBrainzToken), !kcLB.isEmpty {
-                    loadedPrefs.listenBrainzToken = kcLB
-                } else if !loadedPrefs.listenBrainzToken.isEmpty {
-                    try? KeychainCredentialStore.save(key: CredentialKey.listenBrainzToken, value: loadedPrefs.listenBrainzToken)
-                    migratedLegacySecrets = true
-                }
-                if let kcDiscogs = KeychainCredentialStore.load(key: CredentialKey.discogsPersonalToken), !kcDiscogs.isEmpty {
-                    loadedPrefs.discogsPersonalToken = kcDiscogs
-                } else if !loadedPrefs.discogsPersonalToken.isEmpty {
-                    try? KeychainCredentialStore.save(key: CredentialKey.discogsPersonalToken, value: loadedPrefs.discogsPersonalToken)
-                    migratedLegacySecrets = true
-                }
-                if migratedLegacySecrets {
-                    var scrubbed = loadedPrefs
-                    scrubbed.lastFMAPIKey = ""
-                    scrubbed.lastFMAPISecret = ""
-                    scrubbed.lastFMSessionKey = ""
-                    scrubbed.listenBrainzToken = ""
-                    scrubbed.discogsPersonalToken = ""
-                    try? await database.savePreferences(scrubbed)
-                }
+            }
+
+            if shouldPersistPreferences {
+                try? await database.savePreferences(makeDiskSafePreferences(loadedPrefs))
             }
 
             // Never reopen trapped inside Now Playing (.focus / ...0206) even if upgrading from a Build 4 DB
@@ -7291,7 +7300,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    internal func makeDiskSafePreferences(_ source: AppPreferences) -> AppPreferences {
+    internal func makeDiskSafePreferences(_ source: AppPreferences, scrubSecrets: Bool? = nil) -> AppPreferences {
         var diskPrefs = source
         // Never persist transient or unentitled Theater preview destinations to disk.
         if diskPrefs.lastDestinationKey == SidebarDestination.theater.persistenceKey, !hasStudioPassEntitlement {
@@ -7318,12 +7327,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 diskPrefs.activeLayoutPreset = (fallbackPreset == nil || fallbackPreset == .focus) ? .browser : fallbackPreset!
             }
         }
-        if !isUsingInMemoryDatabase {
-            diskPrefs.lastFMAPIKey = ""
-            diskPrefs.lastFMAPISecret = ""
-            diskPrefs.lastFMSessionKey = ""
-            diskPrefs.listenBrainzToken = ""
-            diskPrefs.discogsPersonalToken = ""
+        let forceAll = (scrubSecrets == true)
+        if forceAll || (scrubSecrets ?? !isUsingInMemoryDatabase) {
+            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMAPIKey) { diskPrefs.lastFMAPIKey = "" }
+            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMAPISecret) { diskPrefs.lastFMAPISecret = "" }
+            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.lastFMSessionKey) { diskPrefs.lastFMSessionKey = "" }
+            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.listenBrainzToken) { diskPrefs.listenBrainzToken = "" }
+            if forceAll || !unmigratedCredentialKeys.contains(CredentialKey.discogsPersonalToken) { diskPrefs.discogsPersonalToken = "" }
         }
         return diskPrefs
     }
@@ -7454,9 +7464,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             for (key, value) in pairs {
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
-                    KeychainCredentialStore.delete(key: key)
+                    credentialStore.delete(key)
+                    unmigratedCredentialKeys.remove(key)
                 } else {
-                    try? KeychainCredentialStore.save(key: key, value: trimmed)
+                    do {
+                        try credentialStore.save(key, trimmed)
+                        unmigratedCredentialKeys.remove(key)
+                    } catch {
+                        unmigratedCredentialKeys.insert(key)
+                    }
                 }
             }
         }

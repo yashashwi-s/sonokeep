@@ -1359,5 +1359,111 @@ final class StudioWorkspaceTests: XCTestCase {
         state.setRightPanelVisible(false, recordUndo: false)
         state.setRightPanelVisible(true, recordUndo: false)
         XCTAssertEqual(state.activeLayout.effectiveStudioExtensions.rightPanelSlots.map(\.content), [.inspector, .meters])
+
+        // Round 2 Blocker 5: Docking-only free change during a Studio Pass preview appears in summary & survives Keep Free Changes
+        state.editLook { $0.skin = .obsidian } // Paid preview
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertTrue(state.freeStudioChangesSummary.isEmpty)
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertTrue(state.freeStudioChangesSummary.contains { $0.contains("Top Edge") }, "Docking edit must appear in Keep Free Changes summary")
+        state.keepFreeStudioChanges()
+        XCTAssertNil(state.studioPreviewPatch)
+        XCTAssertEqual(state.studioAppearance.skin, .studio, "Paid preview skin must be discarded")
+        XCTAssertEqual(state.studioListening.miniPlayerDock, .topEdge, "Free docking edit must be committed by Keep Free Changes")
+    }
+
+    func testSignOffRound2BootstrapCredentialMigrationFailureAndInMemorySwitchScrubbing() async throws {
+        // 1. Bootstrap when Keychain ALREADY holds credentials still scrubs legacy SQLite plaintext
+        let dirExistingKC = FileManager.default.temporaryDirectory.appendingPathComponent("sk-kc-existing-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dirExistingKC, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dirExistingKC) }
+
+        let seedDB1 = try LibraryDatabase(url: dirExistingKC.appendingPathComponent("library.sqlite"))
+        var legacyPrefs1 = AppPreferences()
+        legacyPrefs1.hasMigratedBuiltInInspectorDefaults = false
+        legacyPrefs1.lastFMAPIKey = "stale-sqlite-api"
+        legacyPrefs1.lastFMSessionKey = "stale-sqlite-session"
+        legacyPrefs1.listenBrainzToken = "stale-sqlite-lb"
+        try await seedDB1.savePreferences(legacyPrefs1)
+        await seedDB1.close()
+
+        var mockKC1: [String: String] = [
+            AppState.CredentialKey.lastFMAPIKey: "kc-api",
+            AppState.CredentialKey.lastFMSessionKey: "kc-session",
+            AppState.CredentialKey.listenBrainzToken: "kc-lb"
+        ]
+        let state1 = AppState(appDataDirectory: dirExistingKC, inMemory: false)
+        state1.credentialStore = .init(
+            load: { mockKC1[$0] },
+            save: { mockKC1[$0] = $1 },
+            delete: { mockKC1.removeValue(forKey: $0) }
+        )
+        await state1.bootstrap()
+        XCTAssertEqual(state1.preferences.lastFMAPIKey, "kc-api")
+        XCTAssertEqual(state1.preferences.lastFMSessionKey, "kc-session")
+        XCTAssertEqual(state1.preferences.listenBrainzToken, "kc-lb")
+        let persisted1 = try await state1.database.fetchPreferences()
+        XCTAssertTrue(persisted1.lastFMAPIKey.isEmpty, "Plaintext lastFMAPIKey must be scrubbed even when Keychain already held it")
+        XCTAssertTrue(persisted1.lastFMSessionKey.isEmpty)
+        XCTAssertTrue(persisted1.listenBrainzToken.isEmpty)
+        await state1.database.close()
+
+        // 2. Bootstrap when Keychain save fails preserves unmigrated secret in SQLite while scrubbing succeeded keys
+        let dirFailedKC = FileManager.default.temporaryDirectory.appendingPathComponent("sk-kc-fail-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dirFailedKC, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dirFailedKC) }
+
+        let seedDB2 = try LibraryDatabase(url: dirFailedKC.appendingPathComponent("library.sqlite"))
+        var legacyPrefs2 = AppPreferences()
+        legacyPrefs2.hasMigratedBuiltInInspectorDefaults = false
+        legacyPrefs2.lastFMAPIKey = "must-not-lose-api"
+        legacyPrefs2.listenBrainzToken = "migrates-ok-lb"
+        try await seedDB2.savePreferences(legacyPrefs2)
+        await seedDB2.close()
+
+        struct MockKCError: Error {}
+        var mockKC2: [String: String] = [:]
+        let state2 = AppState(appDataDirectory: dirFailedKC, inMemory: false)
+        state2.credentialStore = .init(
+            load: { mockKC2[$0] },
+            save: { key, val in
+                if key == AppState.CredentialKey.lastFMAPIKey { throw MockKCError() }
+                mockKC2[key] = val
+            },
+            delete: { mockKC2.removeValue(forKey: $0) }
+        )
+        await state2.bootstrap()
+        let persisted2 = try await state2.database.fetchPreferences()
+        XCTAssertEqual(persisted2.lastFMAPIKey, "must-not-lose-api", "Failed Keychain migration must NOT wipe the only copy in SQLite")
+        XCTAssertTrue(persisted2.listenBrainzToken.isEmpty, "Successfully migrated token must be scrubbed from SQLite")
+        XCTAssertEqual(mockKC2[AppState.CredentialKey.listenBrainzToken], "migrates-ok-lb")
+        await state2.database.close()
+
+        // 3. Switching from an in-memory library with credentials to an on-disk library never writes plaintext secrets to disk
+        let memDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-mem-src-\(UUID().uuidString)")
+        let diskDestDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-disk-dest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: memDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: diskDestDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: memDir)
+            try? FileManager.default.removeItem(at: diskDestDir)
+        }
+
+        let destSeedDB = try LibraryDatabase(url: diskDestDir.appendingPathComponent("library.sqlite"))
+        await destSeedDB.close()
+
+        let memState = AppState(appDataDirectory: memDir, inMemory: true)
+        memState.preferences.lastFMAPIKey = "mem-secret-api"
+        memState.preferences.lastFMSessionKey = "mem-secret-session"
+        memState.preferences.listenBrainzToken = "mem-secret-lb"
+        let destEntry = LibraryCatalogEntry(name: "On-Disk Dest", directoryPath: diskDestDir.path)
+        let outcome = await memState.switchLibrary(to: destEntry, stopActivePlayback: true, discardUnsavedEdits: true)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "switchLibrary failed")
+        let diskPersisted = try await memState.database.fetchPreferences()
+        XCTAssertTrue(diskPersisted.lastFMAPIKey.isEmpty, "In-memory to disk switch must scrub lastFMAPIKey before writing SQLite")
+        XCTAssertTrue(diskPersisted.lastFMSessionKey.isEmpty)
+        XCTAssertTrue(diskPersisted.listenBrainzToken.isEmpty)
+        await memState.database.close()
     }
 }

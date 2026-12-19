@@ -1086,6 +1086,9 @@ extension AppState {
 
         let baseListening = preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: false)
         if let l = free.patch.listening {
+            if l.miniPlayerDock != baseListening.miniPlayerDock {
+                items.append("Mini Player: \(l.miniPlayerDock.displayName)")
+            }
             if l.miniPlayerAlwaysOnTop != baseListening.miniPlayerAlwaysOnTop {
                 items.append(l.miniPlayerAlwaysOnTop ? "Mini Player always on top" : "Mini Player normal window level")
             }
