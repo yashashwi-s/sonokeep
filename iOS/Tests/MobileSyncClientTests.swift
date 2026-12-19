@@ -1217,9 +1217,12 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertNotNil(entitledCoord.saved.deletedProfileTombstones[doomedProfile.id], "Undo must preserve deletion tombstone")
         XCTAssertNil(entitledCoord.saved.activeProfileID, "Undo must not re-select a deleted profile")
 
-        // Also verify unentitled undo-after-delete preserves deletion + tombstone, and keepFree preserves activeProfileID on functional-only edits
+        // Also verify unentitled undo-after-delete preserves deletion + tombstone, renameProfile works, and keepFree preserves activeProfileID on functional-only edits
         let freeCoord = MobileAppearanceCoordinator()
         let freeProfile = freeCoord.saveCurrentAsProfile(named: "Free Base", originDeviceID: "iphone-m5")
+        XCTAssertTrue(freeCoord.renameProfile(freeProfile.id, to: "Free Renamed", originDeviceID: "iphone-m5"))
+        XCTAssertEqual(freeCoord.saved.savedProfiles.first?.name, "Free Renamed")
+        XCTAssertFalse(freeCoord.renameProfile(freeProfile.id, to: "   ", originDeviceID: "iphone-m5"))
         freeCoord.edit {
             $0.playerSkin = .vinylTurntable
             $0.meters = true

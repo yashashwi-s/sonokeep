@@ -457,6 +457,28 @@ struct MobileStudioSettings: Codable, Equatable {
         }, forcePreview: !owned && profile.sharedAppearance.usedStudioPassFeatures.contains { $0 != .softCardChrome }, label: profile.name, preservesActiveProfile: true)
     }
 
+    @discardableResult
+    func renameProfile(_ id: UUID, to rawName: String, originDeviceID: String = "mobile") -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = saved.savedProfiles.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        let now = Date()
+        var next = saved
+        next.savedProfiles[idx].name = trimmed
+        next.savedProfiles[idx].updatedAt = now
+        next.savedProfiles[idx].originDeviceID = originDeviceID
+        next.updatedAt = now
+        saved = next
+        if var activeDraft = draft {
+            activeDraft.savedProfiles = next.savedProfiles
+            activeDraft.updatedAt = next.updatedAt
+            draft = activeDraft
+        }
+        return true
+    }
+
     func deleteProfile(_ id: UUID) {
         let now = Date()
         var next = saved

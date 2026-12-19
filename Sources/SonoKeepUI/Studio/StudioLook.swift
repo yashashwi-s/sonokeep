@@ -11,11 +11,12 @@ func studioPicker<T: Hashable & CaseIterable>(
     _ label: String,
     _ value: Binding<T>,
     _ name: KeyPath<T, String>,
+    showPassBadge: Bool = true,
     isStudioPass: @escaping (T) -> Bool
 ) -> some View {
     Picker(label, selection: value) {
         ForEach(Array(T.allCases), id: \.self) { item in
-            Text(item[keyPath: name] + (isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
+            Text(item[keyPath: name] + (showPassBadge && isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
         }
     }
 }
@@ -110,20 +111,21 @@ struct StudioLook: View {
             matching
             Divider()
             DisclosureGroup("Typography & details", isExpanded: $craft) {
+                let showBadge = !state.hasStudioPassEntitlement
                 VStack(alignment: .leading, spacing: 9) {
-                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName) { $0 != a.skin.defaultTypography }
+                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
                     StudioCustomFontsEditor()
                     Divider()
-                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, isStudioPass: \.isStudioPass)
-                    studioPicker("Panel style", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, isStudioPass: \.isStudioPass)
+                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                    studioPicker("Panel style", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                     studioPicker("Alternating rows", binding(\.zebraStyle), \.displayName)
-                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName, isStudioPass: \.isStudioPass)
+                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                     studioPicker("Text Size", Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
                     studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
                 }.padding(.top, 8)
             }
             Divider()
-            DisclosureGroup("Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
+            DisclosureGroup(state.hasStudioPassEntitlement ? "Parent & Overrides" : "Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
                 StudioThemeInheritanceEditor().padding(.top, 8)
             }
             .id("studio-look-inheritance")
@@ -136,7 +138,9 @@ struct StudioLook: View {
 
     private func gallery(_ paid: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(paid ? "Studio Pass" : "Included").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+            Text(paid ? (state.hasStudioPassEntitlement ? "Studio Collection" : "Studio Pass") : "Included")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(p.secondaryInk)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: paid ? 3 : 4), spacing: 8) {
                 ForEach(StudioSkinID.allCases.filter { $0.isStudioPass == paid }) { skin in
                     Button {
@@ -167,7 +171,7 @@ struct StudioLook: View {
                     if a.accentSource == source { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(role.onFill.color) }
                 }.padding(3)
                 .overlay(Circle().stroke(a.accentSource == source ? role.ring.color : .clear, lineWidth: 1.5))
-        }.buttonStyle(.plain).help(source.displayName + (source.isStudioPass ? " · Studio Pass" : ""))
+        }.buttonStyle(.plain).help(source.displayName + (!state.hasStudioPassEntitlement && source.isStudioPass ? " · Studio Pass" : ""))
         .accessibilityLabel(source.displayName).accessibilityAddTraits(a.accentSource == source ? .isSelected : [])
     }
 
@@ -195,13 +199,13 @@ struct StudioLook: View {
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                Text(state.hasStudioPassEntitlement ? "Studio Collection" : "Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                     ForEach(paidSources, id: \.self) { swatch($0) }
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Custom · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
+                Text(state.hasStudioPassEntitlement ? "Custom Color" : "Custom · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
                 HStack {
                     ColorPicker("Custom Color", selection: Binding(get: { rgb.color }, set: { color in
                         if let c = StudioSRGB(ns: NSColor(color)) { custom(c, remember: false); hex = c.hexString }
@@ -242,9 +246,10 @@ struct StudioLook: View {
     }
 
     private var matching: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName, isStudioPass: \.isStudioPassOnMac)
-            studioPicker("Accent Scope", binding(\.accentScope), \.displayName) { $0 == .fullAtmosphere }
+        let showBadge = !state.hasStudioPassEntitlement
+        return VStack(alignment: .leading, spacing: 8) {
+            studioPicker("Match Artwork", binding(\.artworkMatching), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPassOnMac)
+            studioPicker("Accent Scope", binding(\.accentScope), \.displayName, showPassBadge: showBadge) { $0 == .fullAtmosphere }
             if let seed = state.activeArtworkSeed {
                 HStack {
                     Circle().fill(seed.primary.color).frame(width: 16)

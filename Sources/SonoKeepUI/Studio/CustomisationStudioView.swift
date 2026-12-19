@@ -39,6 +39,7 @@ struct CustomisationStudioView: View {
                         case .layout: StudioArranger()
                         case .modes: StudioModes()
                         case .starters: starters
+                        case .profiles: StudioProfilesView()
                         }
                     }.padding(14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -76,7 +77,11 @@ struct CustomisationStudioView: View {
                     HStack {
                         Button("Try setup") { state.trySetup(setup, accent: keepAccent, size: keepSize) }
                         Spacer()
-                        Text(setup.isStudioPass ? "Studio Pass" : "Included").font(.caption)
+                        if !state.hasStudioPassEntitlement {
+                            Text(setup.isStudioPass ? "Studio Pass" : "Included").font(.caption)
+                        } else if !setup.isStudioPass {
+                            Text("Included").font(.caption).foregroundStyle(p.secondaryInk)
+                        }
                     }
                 }.padding(12).background(p.background, in: RoundedRectangle(cornerRadius: 9))
             }
@@ -167,8 +172,9 @@ extension View {
 struct StudioModes: View {
     @EnvironmentObject private var state: AppState
     var body: some View {
+        let unlocked = state.hasStudioPassEntitlement
         VStack(alignment: .leading, spacing: 12) {
-            Text("Theater Mode · Studio Pass").font(.headline)
+            Text(unlocked ? "Theater Mode" : "Theater Mode · Studio Pass").font(.headline)
             StudioSegmentedControl(
                 options: StudioTheaterPresentation.allCases.map { ($0, $0.displayName) },
                 selection: state.listeningBinding(\.theaterPresentation, theater: true)
@@ -197,7 +203,9 @@ struct StudioModes: View {
             .accessibilityLabel("Mini Player position")
             if state.studioListening.miniPlayerDock == .floating {
                 Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
-                    ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
+                    ForEach(StudioMiniPlayerStyle.allCases) {
+                        Text($0.displayName + (!unlocked && $0.isStudioPass ? " · Studio Pass" : "")).tag($0)
+                    }
                 }
             }
             Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
@@ -206,5 +214,255 @@ struct StudioModes: View {
             }
             Button("Toggle Mini Player") { state.toggleMiniPlayer() }
         }
+    }
+}
+
+struct StudioProfilesView: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.skPalette) private var p
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var newProfileName: String = ""
+    @State private var renamingProfileID: UUID?
+    @State private var renameDraft: String = ""
+    @State private var pendingDeleteProfile: StudioProfileDocument?
+
+    private var canSave: Bool {
+        state.studioDraft == nil && !newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("My Profiles").font(.headline)
+                    Spacer()
+                    Text("Included")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(p.secondaryInk)
+                }
+                Text("Save your favorite looks and switch with one click. Profiles sync across paired Mac, iPhone, and iPad over local Wi-Fi — free for everyone.")
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                TextField("Profile name (e.g. Late Night Vinyl)", text: $newProfileName)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { saveCurrentProfile() }
+                Button("Save") { saveCurrentProfile() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.buttonTint)
+                    .disabled(!canSave)
+            }
+
+            if state.studioDraft != nil {
+                Text("Keep or revert your active preview before saving or deleting a profile.")
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            if state.preferences.syncedStudioProfiles.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("No saved profiles yet")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Name your current Studio look above and click Save. Any profiles saved on your iPhone or iPad will also appear here automatically after Wi-Fi sync.")
+                        .font(.caption)
+                        .foregroundStyle(p.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(p.background, in: RoundedRectangle(cornerRadius: 9))
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(state.preferences.syncedStudioProfiles) { profile in
+                        profileCard(profile)
+                    }
+                }
+            }
+        }
+        .controlSize(.small)
+        .alert(
+            "Delete Profile?",
+            isPresented: Binding(
+                get: { pendingDeleteProfile != nil },
+                set: { if !$0 { pendingDeleteProfile = nil } }
+            ),
+            presenting: pendingDeleteProfile
+        ) { profile in
+            Button("Delete", role: .destructive) {
+                state.deleteSyncedStudioProfile(id: profile.id)
+                pendingDeleteProfile = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteProfile = nil
+            }
+        } message: { profile in
+            Text("“\(profile.name)” will be removed on this Mac and on paired iOS devices the next time they sync over Wi-Fi.")
+        }
+    }
+
+    private func saveCurrentProfile() {
+        guard canSave else { return }
+        _ = state.saveCurrentAsSyncedStudioProfile(named: newProfileName)
+        newProfileName = ""
+    }
+
+    private func profileCard(_ profile: StudioProfileDocument) -> some View {
+        let isActive = state.activeStudioProfileID == profile.id
+        let isDark: Bool = {
+            switch profile.sharedAppearance.scheme {
+            case .dark: return true
+            case .light: return false
+            case .automatic: return colorScheme == .dark
+            }
+        }()
+        let resolved = StudioColorResolver.resolve(
+            skin: profile.sharedAppearance.skin,
+            isDark: isDark,
+            accentSource: profile.sharedAppearance.accentSource
+        )
+        let usesPass = !state.hasStudioPassEntitlement
+            && !profile.sharedAppearance.usedStudioPassFeatures.isEmpty
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                // Visual mini look preview swatch
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(resolved.surfaces.canvas.color)
+                        .frame(width: 44, height: 36)
+                        .overlay(
+                            HStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(resolved.surfaces.sidebar.color)
+                                    .frame(width: 12)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Capsule()
+                                        .fill(resolved.surfaces.text.color)
+                                        .frame(width: 18, height: 3)
+                                    Capsule()
+                                        .fill(resolved.surfaces.detail.color)
+                                        .frame(width: 12, height: 2)
+                                }
+                                .padding(.leading, 4)
+                                Spacer(minLength: 0)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(resolved.surfaces.hairline.color, lineWidth: 1)
+                        )
+                    Circle()
+                        .fill(resolved.accent.swatch.color)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().strokeBorder(resolved.surfaces.surface.color, lineWidth: 1.5))
+                        .offset(x: 3, y: 3)
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    if renamingProfileID == profile.id {
+                        HStack(spacing: 6) {
+                            TextField("Profile name", text: $renameDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit { commitRename(profile.id) }
+                            Button("Save") { commitRename(profile.id) }
+                                .buttonStyle(.borderedProminent)
+                                .tint(p.buttonTint)
+                                .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            Button("Cancel") { renamingProfileID = nil }
+                                .buttonStyle(.plain)
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            Text(profile.name)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            if isActive {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(p.accentText)
+                                    .accessibilityLabel("Active profile")
+                            }
+                            Spacer(minLength: 4)
+                            if usesPass {
+                                Text("Preview")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(p.secondaryInk)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(p.surface, in: Capsule())
+                            }
+                        }
+                        Text("\(profile.sharedAppearance.skin.shortName) · \(profile.sharedAppearance.accentSource.displayName)")
+                            .font(.caption)
+                            .foregroundStyle(p.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            HStack(spacing: 6) {
+                if profile.macOverride != nil { devicePill("Mac") }
+                if profile.iPhoneOverride != nil { devicePill("iPhone") }
+                if profile.iPadOverride != nil { devicePill("iPad") }
+                Spacer()
+                if renamingProfileID != profile.id {
+                    Button(isActive ? "Applied" : (usesPass ? "Preview" : "Apply")) {
+                        state.applySyncedStudioProfile(profile)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isActive)
+
+                    Button {
+                        renamingProfileID = profile.id
+                        renameDraft = profile.name
+                    } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Rename profile")
+                    .accessibilityLabel("Rename \(profile.name)")
+
+                    Button {
+                        pendingDeleteProfile = profile
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(p.secondaryInk)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.studioDraft != nil)
+                    .help("Delete profile")
+                    .accessibilityLabel("Delete \(profile.name)")
+                }
+            }
+        }
+        .padding(10)
+        .background(p.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(isActive ? p.selectionBorder : p.hairline, lineWidth: isActive ? 1.5 : 0.75)
+        )
+    }
+
+    private func commitRename(_ id: UUID) {
+        if state.renameSyncedStudioProfile(id: id, to: renameDraft) {
+            renamingProfileID = nil
+            renameDraft = ""
+        }
+    }
+
+    private func devicePill(_ label: String) -> some View {
+        Text(label)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(p.secondaryInk)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(p.surface, in: Capsule())
     }
 }

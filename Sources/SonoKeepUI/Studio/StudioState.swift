@@ -2,7 +2,7 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepSync
 
-enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters" }
+enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters", profiles = "Profiles" }
 enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport", statusBar = "Status Bar" }
 
 struct RememberedRightPanelArrangement: Equatable {
@@ -27,6 +27,9 @@ struct StudioUndoSnapshot {
     var density: SKRowDensity
     var legacy: SKThemePreset
     var accent: SKAccentColor
+    var activeProfileID: UUID?
+    var syncedArtworkFrame: StudioArtworkFrameStyle
+    var syncedWidgetSkin: StudioWidgetSkinStyle
 
     @MainActor init(_ state: AppState) {
         layout = state.activeLayout
@@ -39,6 +42,9 @@ struct StudioUndoSnapshot {
         density = state.preferences.rowDensity
         legacy = state.preferences.themePreset
         accent = state.preferences.accentColor
+        activeProfileID = state.preferences.activeSyncedStudioProfileID
+        syncedArtworkFrame = state.preferences.syncedStudioArtworkFrame
+        syncedWidgetSkin = state.preferences.syncedStudioWidgetSkin
     }
 }
 
@@ -51,6 +57,10 @@ struct StudioDraft: Equatable {
     var columns: [TableColumnConfig]?
     var name: String?
     var theater = false
+    var activeProfileID: UUID? = nil
+    var preservesActiveProfile = false
+    var syncedArtworkFrame: StudioArtworkFrameStyle? = nil
+    var syncedWidgetSkin: StudioWidgetSkinStyle? = nil
     var additions: [String] {
         var result: [String] = []
         var seen = Set<String>()
@@ -732,6 +742,8 @@ extension AppState {
         if !next.accentSource.isStudioPass { next.lastFreeAccent = next.accentSource }
         var draft = currentDraft
         draft.patch.appearance = next
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
         editStudio(draft)
     }
 
@@ -747,13 +759,22 @@ extension AppState {
 
     func editDetails(_ change: (inout StudioDraft) -> Void) {
         var draft = currentDraft
+        let prevAppearance = draft.patch.appearance
         change(&draft)
+        if draft.patch.appearance != prevAppearance {
+            draft.preservesActiveProfile = false
+            draft.activeProfileID = nil
+        }
         editStudio(draft)
     }
 
     public func beginStudioPreview(_ patch: StudioPreviewPatch) {
         var draft = currentDraft
-        if let a = patch.appearance { draft.patch.appearance = a }
+        if let a = patch.appearance {
+            draft.patch.appearance = a
+            draft.preservesActiveProfile = false
+            draft.activeProfileID = nil
+        }
         if let w = patch.workspace { draft.patch.workspace = w }
         if let l = patch.listening { draft.patch.listening = l }
         draft.patch.activeStarterID = patch.activeStarterID
@@ -770,6 +791,8 @@ extension AppState {
         draft.name = setup.displayName
         draft.filters = [.musicBeePowerDesk, .classicalArchive].contains(setup)
         draft.sidebar = setup != .minimalHiFiDeck
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
         if !size { draft.text = .standard }
         editStudio(draft, preview: true)
     }
@@ -855,10 +878,22 @@ extension AppState {
         var free = draft
         let baselineAppearance = preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
         if var a = free.patch.appearance {
+            let originalAppearance = a
             if a.skin.isStudioPass { a.lastFreeSkin = baselineAppearance.skin }
             if a.accentSource.isStudioPass { a.lastFreeAccent = baselineAppearance.accentSource }
             a.recentCustomHexes = baselineAppearance.recentCustomHexes
-            free.patch.appearance = a.resolvedForEntitlement(hasStudioPass: false)
+            let resolvedFree = a.resolvedForEntitlement(hasStudioPass: false)
+            free.patch.appearance = resolvedFree
+            if resolvedFree != originalAppearance {
+                free.preservesActiveProfile = false
+                free.activeProfileID = nil
+            }
+        }
+        if let frame = free.syncedArtworkFrame, frame.isStudioPass {
+            free.syncedArtworkFrame = nil
+        }
+        if let widget = free.syncedWidgetSkin, widget.isStudioPass {
+            free.syncedWidgetSkin = nil
         }
         free.patch.workspace = free.patch.workspace?.resolvedForEntitlement(hasStudioPass: false)
         free.theater = false
@@ -974,6 +1009,7 @@ extension AppState {
         guard hasStudioPassEntitlement || draft.additions.isEmpty else { return }
         let before = StudioUndoSnapshot(self)
         if let a = draft.patch.appearance {
+            let beforeAppearance = preferences.effectiveStudioAppearance
             let persistedToSave: StudioAppearancePreferences
             if hasStudioPassEntitlement {
                 persistedToSave = a
@@ -984,6 +1020,22 @@ extension AppState {
             }
             preferences.studioAppearance = persistedToSave
             preferences.studioAppearanceUpdatedAt = Date()
+            if draft.preservesActiveProfile {
+                if let profileID = draft.activeProfileID,
+                   preferences.syncedStudioProfiles.contains(where: { $0.id == profileID }) {
+                    preferences.activeSyncedStudioProfileID = profileID
+                } else {
+                    preferences.activeSyncedStudioProfileID = nil
+                }
+            } else if persistedToSave != beforeAppearance {
+                preferences.activeSyncedStudioProfileID = nil
+            }
+            if let frame = draft.syncedArtworkFrame, hasStudioPassEntitlement || !frame.isStudioPass {
+                preferences.syncedStudioArtworkFrame = frame
+            }
+            if let widgetSkin = draft.syncedWidgetSkin, hasStudioPassEntitlement || !widgetSkin.isStudioPass {
+                preferences.syncedStudioWidgetSkin = widgetSkin
+            }
             let effective = persistedToSave.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
             preferences.themePreset = effective.skin.legacyFreeTheme
             if case .preset(let preset) = effective.accentSource { preferences.accentColor = preset.legacyFreeAccent }
@@ -1084,6 +1136,15 @@ extension AppState {
             self.preferences.rowDensity = snapshot.density
             self.preferences.themePreset = snapshot.legacy
             self.preferences.accentColor = snapshot.accent
+            self.preferences.syncedStudioArtworkFrame = snapshot.syncedArtworkFrame
+            self.preferences.syncedStudioWidgetSkin = snapshot.syncedWidgetSkin
+            // Preserve the live profile catalog and tombstones across Undo so deleted profiles never resurrect.
+            if let prevProfileID = snapshot.activeProfileID,
+               self.preferences.syncedStudioProfiles.contains(where: { $0.id == prevProfileID }) {
+                self.preferences.activeSyncedStudioProfileID = prevProfileID
+            } else {
+                self.preferences.activeSyncedStudioProfileID = nil
+            }
             self.saveStudioPreferences()
             if recordUndoManager {
                 self.registerStudioUndo(inverse, changedLayout: changedLayout, entryID: nil)
@@ -1159,6 +1220,110 @@ extension AppState {
         }
         saveStudioPreferences()
         return true
+    }
+
+    // MARK: - Mac Synced Studio Profiles (Free for Everyone, Wi-Fi Synced Across Mac / iPhone / iPad)
+
+    public var activeStudioProfileID: UUID? {
+        if let draft = studioDraft {
+            return draft.preservesActiveProfile ? draft.activeProfileID : nil
+        }
+        return preferences.activeSyncedStudioProfileID
+    }
+
+    /// Saves the Mac's current committed look as a cross-device `StudioProfileDocument`.
+    /// Free for all users; syncs automatically with paired iPhone & iPad over local Wi-Fi.
+    @discardableResult
+    public func saveCurrentAsSyncedStudioProfile(
+        named rawName: String,
+        originDeviceID: String = "mac"
+    ) -> StudioProfileDocument {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentLook = hasStudioPassEntitlement
+            ? preferences.effectiveStudioAppearance
+            : preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
+        let currentSeekbar = studioWorkspace.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement).seekbarStyle
+        let macOverride = StudioDeviceOverride(
+            seekbarStyle: currentSeekbar,
+            macDensityName: preferences.rowDensity.rawValue
+        )
+        let now = Date()
+        let profile = StudioProfileDocument(
+            name: trimmed.isEmpty ? currentLook.skin.shortName : trimmed,
+            sharedAppearance: currentLook,
+            artworkFrame: hasStudioPassEntitlement ? preferences.syncedStudioArtworkFrame : .clean,
+            widgetSkin: hasStudioPassEntitlement ? preferences.syncedStudioWidgetSkin : .standard,
+            macOverride: macOverride,
+            updatedAt: now,
+            originDeviceID: originDeviceID
+        )
+        preferences.deletedSyncedStudioProfileTombstones.removeValue(forKey: profile.id)
+        preferences.syncedStudioProfiles.removeAll { $0.id == profile.id }
+        preferences.syncedStudioProfiles.insert(profile, at: 0)
+        preferences.activeSyncedStudioProfileID = profile.id
+        preferences.studioAppearanceUpdatedAt = now
+        saveStudioPreferences()
+        return profile
+    }
+
+    /// Applies a saved cross-device Studio Profile on Mac.
+    /// Free profiles commit immediately; profiles with Studio Pass cosmetics enter reversible Live Preview when unentitled.
+    public func applySyncedStudioProfile(_ profile: StudioProfileDocument) {
+        var look = profile.sharedAppearance
+        look.lastFreeSkin = studioAppearance.lastFreeSkin
+        look.lastFreeAccent = studioAppearance.lastFreeAccent
+
+        var draft = currentDraft
+        draft.patch.appearance = look
+        if let macDensity = profile.macOverride?.macDensityName.flatMap(SKRowDensity.init(rawValue:)) {
+            draft.density = macDensity
+        }
+        if let seekbar = profile.macOverride?.seekbarStyle, seekbar != studioWorkspace.seekbarStyle {
+            var workspace = studioWorkspace
+            workspace.viewMode = studioCenterMode
+            workspace.seekbarStyle = seekbar
+            draft.patch.workspace = workspace
+        }
+        draft.syncedArtworkFrame = profile.artworkFrame
+        draft.syncedWidgetSkin = profile.widgetSkin
+        draft.preservesActiveProfile = true
+        draft.activeProfileID = profile.id
+
+        let needsPreview = !hasStudioPassEntitlement && !draft.additions.isEmpty
+        editStudio(draft, preview: needsPreview)
+    }
+
+    /// Renames a saved cross-device Studio Profile and bumps its LWW timestamp for Wi-Fi sync.
+    @discardableResult
+    public func renameSyncedStudioProfile(id: UUID, to rawName: String, originDeviceID: String = "mac") -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = preferences.syncedStudioProfiles.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        let now = Date()
+        preferences.syncedStudioProfiles[idx].name = trimmed
+        preferences.syncedStudioProfiles[idx].updatedAt = now
+        preferences.syncedStudioProfiles[idx].originDeviceID = originDeviceID
+        preferences.studioAppearanceUpdatedAt = now
+        saveStudioPreferences()
+        return true
+    }
+
+    /// Deletes a saved Studio Profile and writes a sync tombstone so paired devices do not resurrect it.
+    public func deleteSyncedStudioProfile(id: UUID) {
+        let now = Date()
+        preferences.syncedStudioProfiles.removeAll { $0.id == id }
+        preferences.deletedSyncedStudioProfileTombstones[id] = now
+        if preferences.activeSyncedStudioProfileID == id {
+            preferences.activeSyncedStudioProfileID = nil
+        }
+        if studioDraft?.activeProfileID == id {
+            studioDraft?.activeProfileID = nil
+            studioDraft?.preservesActiveProfile = false
+        }
+        preferences.studioAppearanceUpdatedAt = now
+        saveStudioPreferences()
     }
 }
 

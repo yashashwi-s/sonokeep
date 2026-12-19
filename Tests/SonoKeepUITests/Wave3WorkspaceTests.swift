@@ -1125,4 +1125,89 @@ final class Wave3WorkspaceTests: XCTestCase {
         XCTAssertEqual(state.activeLibraryEntry?.trackCount, 1_000)
         XCTAssertTrue(state.allTracks.isEmpty, "Wave 3 operations must NEVER hydrate a virtualized library")
     }
+
+    func testWaveF4MacSyncedStudioProfilesLifecycleTombstonesUndoAndPreviewParity() async throws {
+        let dir = try makeIsolatedDir(prefix: "WaveF4-StudioProfiles")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let state = await makeDiskState(rootDir: dir)
+        state.hasStudioPassEntitlement = false
+
+        // 1. Free-tier Mac user saves current look as a cross-device Studio Profile (100% free)
+        state.editLook {
+            $0.skin = .paper
+            $0.accentSource = .preset(.slateBlue)
+        }
+        let savedProfile = state.saveCurrentAsSyncedStudioProfile(named: "Warm Morning")
+        XCTAssertEqual(savedProfile.name, "Warm Morning")
+        XCTAssertEqual(savedProfile.sharedAppearance.skin, .paper)
+        XCTAssertEqual(savedProfile.sharedAppearance.accentSource, .preset(.slateBlue))
+        XCTAssertEqual(state.preferences.syncedStudioProfiles.count, 1)
+        XCTAssertEqual(state.preferences.activeSyncedStudioProfileID, savedProfile.id)
+        XCTAssertEqual(state.activeStudioProfileID, savedProfile.id)
+        XCTAssertNotNil(savedProfile.macOverride)
+
+        // 2. Renaming updates the profile name and bumps updatedAt
+        let beforeRename = savedProfile.updatedAt
+        try await Task.sleep(for: .milliseconds(15))
+        XCTAssertTrue(state.renameSyncedStudioProfile(id: savedProfile.id, to: "Morning Paper"))
+        XCTAssertEqual(state.preferences.syncedStudioProfiles.first?.name, "Morning Paper")
+        XCTAssertGreaterThan(state.preferences.syncedStudioProfiles.first?.updatedAt ?? .distantPast, beforeRename)
+        XCTAssertFalse(state.renameSyncedStudioProfile(id: savedProfile.id, to: "   "))
+
+        // 3. Direct cosmetic divergence clears activeSyncedStudioProfileID (no stale highlight)
+        state.editLook { $0.accentSource = .preset(.forest) }
+        XCTAssertNil(state.preferences.activeSyncedStudioProfileID, "Manual cosmetic edit must clear active profile selection")
+        XCTAssertNil(state.activeStudioProfileID)
+
+        // 4. Re-applying a free profile commits immediately and restores activeSyncedStudioProfileID
+        let updatedProfile = try XCTUnwrap(state.preferences.syncedStudioProfiles.first)
+        state.applySyncedStudioProfile(updatedProfile)
+        XCTAssertNil(state.studioDraft, "Free profile should commit immediately without entering locked preview")
+        XCTAssertEqual(state.preferences.activeSyncedStudioProfileID, updatedProfile.id)
+        XCTAssertEqual(state.studioAppearance.accentSource, .preset(.slateBlue))
+
+        // 5. Applying a Studio Pass profile while unentitled enters reversible Live Preview cleanly
+        var paidLook = StudioAppearancePreferences.default
+        paidLook.skin = .vinyl
+        paidLook.accentSource = .preset(.amber)
+        let paidProfile = StudioProfileDocument(
+            name: "Late Night Vinyl",
+            sharedAppearance: paidLook,
+            updatedAt: Date(),
+            originDeviceID: "iphone"
+        )
+        state.preferences.syncedStudioProfiles.append(paidProfile)
+        state.applySyncedStudioProfile(paidProfile)
+        XCTAssertNotNil(state.studioDraft, "Studio Pass profile on unentitled Mac must open reversible Live Preview")
+        XCTAssertTrue(state.studioLocked)
+        XCTAssertEqual(state.activeStudioProfileID, paidProfile.id)
+        state.revertStudioPreview()
+        XCTAssertNil(state.studioDraft)
+        XCTAssertEqual(state.preferences.activeSyncedStudioProfileID, updatedProfile.id)
+
+        // 6. Deleting a profile records a tombstone, survives Undo, and blocks stale remote resurrection
+        state.editLook { $0.skin = .graphite }
+        XCTAssertEqual(state.studioAppearance.skin, .graphite)
+        state.deleteSyncedStudioProfile(id: updatedProfile.id)
+        XCTAssertFalse(state.preferences.syncedStudioProfiles.contains { $0.id == updatedProfile.id })
+        XCTAssertNotNil(state.preferences.deletedSyncedStudioProfileTombstones[updatedProfile.id])
+
+        // Undo the Graphite edit: must restore Paper look WITHOUT resurrecting deleted profile!
+        state.undoStudio()
+        XCTAssertEqual(state.studioAppearance.skin, .paper)
+        XCTAssertFalse(state.preferences.syncedStudioProfiles.contains { $0.id == updatedProfile.id }, "Undo must NEVER resurrect a deleted Studio Profile")
+        XCTAssertNotNil(state.preferences.deletedSyncedStudioProfileTombstones[updatedProfile.id], "Undo must preserve deletion tombstone")
+        XCTAssertNil(state.preferences.activeSyncedStudioProfileID, "Undo must NOT re-select a deleted Studio Profile")
+
+        // Stale remote Wi-Fi sync payload carrying the deleted profile must NOT resurrect it
+        let staleRemote = SyncedStudioCustomisation(
+            appearance: updatedProfile.sharedAppearance,
+            updatedAt: Date().addingTimeInterval(-60),
+            originDeviceID: "iphone-stale",
+            activeProfileID: updatedProfile.id,
+            profiles: [updatedProfile]
+        )
+        _ = state.applyRemoteStudioCustomisation(staleRemote)
+        XCTAssertFalse(state.preferences.syncedStudioProfiles.contains { $0.id == updatedProfile.id }, "Tombstone must block stale remote profile resurrection")
+    }
 }

@@ -21,6 +21,8 @@ public struct MobileAppearanceSettingsView: View {
     @Environment(\.nowPlayingLibrary) private var library
     @State private var showingHomeBuilder = false
     @State private var profileName = ""
+    @State private var renamingProfile: StudioProfileDocument?
+    @State private var renameProfileDraft = ""
     @State private var page: StudioPage = .look
 
     private enum StudioPage: String, CaseIterable {
@@ -125,9 +127,28 @@ public struct MobileAppearanceSettingsView: View {
             }
             ForEach(studio.saved.savedProfiles) { profile in
                 profileRow(profile)
-                    .swipeActions {
+                    .swipeActions(edge: .trailing) {
                         if studio.preview == nil {
                             Button("Delete", role: .destructive) { studio.deleteProfile(profile.id) }
+                            Button("Rename") {
+                                renamingProfile = profile
+                                renameProfileDraft = profile.name
+                            }
+                            .tint(palette.accentColor)
+                        }
+                    }
+                    .contextMenu {
+                        Button("Apply Profile", systemImage: "checkmark.circle") {
+                            studio.applyProfile(profile)
+                        }
+                        if studio.preview == nil {
+                            Button("Rename…", systemImage: "pencil") {
+                                renamingProfile = profile
+                                renameProfileDraft = profile.name
+                            }
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                studio.deleteProfile(profile.id)
+                            }
                         }
                     }
             }
@@ -135,6 +156,26 @@ public struct MobileAppearanceSettingsView: View {
             Text("My Profiles · Included")
         } footer: {
             Text("Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device.")
+        }
+        .alert(
+            "Rename Profile",
+            isPresented: Binding(
+                get: { renamingProfile != nil },
+                set: { if !$0 { renamingProfile = nil } }
+            ),
+            presenting: renamingProfile
+        ) { profile in
+            TextField("Profile name", text: $renameProfileDraft)
+            Button("Save") {
+                _ = studio.renameProfile(profile.id, to: renameProfileDraft)
+                renamingProfile = nil
+                renameProfileDraft = ""
+            }
+            Button("Cancel", role: .cancel) {
+                renamingProfile = nil
+            }
+        } message: { _ in
+            Text("The updated profile name will sync with your paired Mac over Wi-Fi.")
         }
     }
 
@@ -150,20 +191,84 @@ public struct MobileAppearanceSettingsView: View {
 
     private func profileRow(_ profile: StudioProfileDocument) -> some View {
         let selected = studio.value.activeProfileID == profile.id
+        let isDark: Bool = {
+            switch profile.sharedAppearance.scheme {
+            case .dark: return true
+            case .light: return false
+            case .automatic: return palette.studio.isDark
+            }
+        }()
+        let sample = StudioColorResolver.resolve(
+            skin: profile.sharedAppearance.skin,
+            isDark: isDark,
+            accentSource: profile.sharedAppearance.accentSource
+        )
+        let usesPass = !studio.owned && !profile.sharedAppearance.usedStudioPassFeatures.isEmpty
+
         return Button { studio.applyProfile(profile) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(profile.name).font(.headline)
-                    HStack(spacing: 5) {
-                        if profile.macOverride != nil { devicePill("Mac") }
-                        if profile.iPhoneOverride != nil { devicePill("iPhone") }
-                        if profile.iPadOverride != nil { devicePill("iPad") }
+            HStack(spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(sample.surfaces.canvas.color)
+                        .frame(width: 44, height: 36)
+                        .overlay(
+                            HStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(sample.surfaces.sidebar.color)
+                                    .frame(width: 12)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Capsule()
+                                        .fill(sample.surfaces.text.color)
+                                        .frame(width: 18, height: 3)
+                                    Capsule()
+                                        .fill(sample.surfaces.detail.color)
+                                        .frame(width: 12, height: 2)
+                                }
+                                .padding(.leading, 4)
+                                Spacer(minLength: 0)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(sample.surfaces.hairline.color, lineWidth: 1)
+                        )
+                    Circle()
+                        .fill(sample.accent.swatch.color)
+                        .frame(width: 13, height: 13)
+                        .overlay(Circle().strokeBorder(sample.surfaces.surface.color, lineWidth: 1.5))
+                        .offset(x: 3, y: 3)
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(profile.name).font(.headline)
+                        if usesPass {
+                            Text("Preview")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(palette.selectionBackground, in: Capsule())
+                        }
+                    }
+                    Text("\(profile.sharedAppearance.skin.shortName) · \(profile.sharedAppearance.accentSource.displayName)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if profile.macOverride != nil || profile.iPhoneOverride != nil || profile.iPadOverride != nil {
+                        HStack(spacing: 5) {
+                            if profile.macOverride != nil { devicePill("Mac") }
+                            if profile.iPhoneOverride != nil { devicePill("iPhone") }
+                            if profile.iPadOverride != nil { devicePill("iPad") }
+                        }
                     }
                 }
                 Spacer()
                 if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.accentColor) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -191,12 +296,12 @@ public struct MobileAppearanceSettingsView: View {
         Section("Match Artwork") {
             Picker("Match Artwork", selection: studio.binding(\.look.artworkMatching)) {
                 ForEach(StudioArtworkMatchingMode.allCases) {
-                    Text($0.displayName + ($0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
+                    Text($0.displayName + (!studio.owned && $0.isStudioPassOnMobile ? " · Studio Pass" : "")).tag($0)
                 }
             }
             Picker("Accent Scope", selection: studio.binding(\.look.accentScope)) {
                 ForEach(StudioAccentScope.allCases) {
-                    Text($0.displayName + ($0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
+                    Text($0.displayName + (!studio.owned && $0 == .fullAtmosphere ? " · Studio Pass" : "")).tag($0)
                 }
             }
             if look.artworkMatching != .off {
@@ -217,7 +322,7 @@ public struct MobileAppearanceSettingsView: View {
             }
             Picker("Shelf Style", selection: studio.binding(\.shelf)) {
                 ForEach(StudioHomeShelfStyle.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : " · Included")).tag($0)
+                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · Included"))).tag($0)
                 }
             }
             Picker("Smart Shelves", selection: studio.binding(\.smart)) {
@@ -231,9 +336,11 @@ public struct MobileAppearanceSettingsView: View {
                         HStack {
                             Text(setup.displayName).fontWeight(.medium)
                             Spacer()
-                            Text(setup.isStudioPass ? "Studio Pass" : "Included")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if !studio.owned {
+                                Text(setup.isStudioPass ? "Studio Pass" : "Included")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Text(setup.mobileSummary(isPad: isPad))
                             .font(.caption)
@@ -263,7 +370,7 @@ public struct MobileAppearanceSettingsView: View {
         Section("Home Screen Widgets") {
             Picker("Widget Skin", selection: studio.binding(\.widgetSkin)) {
                 ForEach(StudioWidgetSkinStyle.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : " · Included")).tag($0)
+                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · Included"))).tag($0)
                 }
             }
             Text(studio.value.widgetSkin.summary).font(.caption).foregroundStyle(.secondary)
@@ -329,7 +436,9 @@ public struct MobileAppearanceSettingsView: View {
                     Spacer()
                     if skin == look.skin { Image(systemName: "checkmark") }
                 }
-                Text(skin.isStudioPass ? "Studio Pass" : "Included").font(.caption)
+                if !studio.owned {
+                    Text(skin.isStudioPass ? "Studio Pass" : "Included").font(.caption)
+                }
             }
             .foregroundStyle(sample.surfaces.text.color).padding(9)
             .background(sample.surfaces.canvas.color, in: RoundedRectangle(cornerRadius: 12))
@@ -348,12 +457,12 @@ public struct MobileAppearanceSettingsView: View {
                             Circle().fill(role.swatch.color).frame(width: 35, height: 35)
                                 .overlay { if source == look.accentSource { Image(systemName: "checkmark").foregroundStyle(role.onFill.color) } }
                             Text(source.displayName).font(.caption)
-                            if source.isStudioPass { Text("Studio Pass").font(.caption2).foregroundStyle(.secondary) }
+                            if !studio.owned && source.isStudioPass { Text("Studio Pass").font(.caption2).foregroundStyle(.secondary) }
                         }.frame(minHeight: 80)
                     }.accessibilityAddTraits(source == look.accentSource ? .isSelected : [])
                 }
             }.buttonStyle(.plain)
-            ColorPicker("Custom · Studio Pass", selection: Binding(get: {
+            ColorPicker(studio.owned ? "Custom Color" : "Custom · Studio Pass", selection: Binding(get: {
                 StudioSRGB(hex: hex)?.color ?? palette.accentButtonFill
             }, set: { color in
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -387,7 +496,7 @@ public struct MobileAppearanceSettingsView: View {
             Picker("Typography", selection: studio.binding(\.look.typographyOverride)) {
                 Text("Skin default").tag(StudioTypographyStyle?.none)
                 ForEach(StudioTypographyStyle.allCases) {
-                    Text($0.displayName + ($0 != look.skin.defaultTypography ? " · Studio Pass" : "")).tag(Optional($0))
+                    Text($0.displayName + (!studio.owned && $0 != look.skin.defaultTypography ? " · Studio Pass" : "")).tag(Optional($0))
                 }
             }
             // Device Custom Fonts (Studio Pass · M12)
@@ -396,7 +505,7 @@ public struct MobileAppearanceSettingsView: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Custom Fonts · Studio Pass")
+                        Text(studio.owned ? "Custom Fonts" : "Custom Fonts · Studio Pass")
                         Text(look.customFonts.isCustom
                              ? [look.customFonts.headings.familyName, look.customFonts.body.familyName, look.customFonts.technical.familyName]
                                 .compactMap { $0 }.joined(separator: " · ")
@@ -416,7 +525,7 @@ public struct MobileAppearanceSettingsView: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Parent Theme Overrides · Studio Pass")
+                        Text(studio.owned ? "Parent Theme Overrides" : "Parent Theme Overrides · Studio Pass")
                         Text(look.themeOverrides.isEmpty
                              ? "Inherits \(look.skin.shortName) defaults"
                              : "Custom overrides on \(look.skin.shortName)")
@@ -456,7 +565,7 @@ public struct MobileAppearanceSettingsView: View {
             Picker("Cover corners", selection: studio.binding(\.look.coverCornerOverride)) {
                 Text("Skin default").tag(StudioCoverCornerStyle?.none)
                 ForEach(StudioCoverCornerStyle.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag(Optional($0))
+                    Text($0.displayName + (!studio.owned && $0.isStudioPass ? " · Studio Pass" : "")).tag(Optional($0))
                 }
             }
             Picker("Alternating rows", selection: studio.binding(\.look.zebraStyle)) {
@@ -464,7 +573,7 @@ public struct MobileAppearanceSettingsView: View {
             }
             Picker("Rating", selection: studio.binding(\.look.ratingGlyph)) {
                 ForEach(StudioRatingGlyph.allCases) {
-                    Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0)
+                    Text($0.displayName + (!studio.owned && $0.isStudioPass ? " · Studio Pass" : "")).tag($0)
                 }
             }
             Toggle("Alphabet Index on Lists", isOn: studio.binding(\.showAlphabetIndex))
