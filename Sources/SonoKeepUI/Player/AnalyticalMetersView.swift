@@ -169,7 +169,8 @@ public struct AnalyticalMetersView: View {
                         history: spectrogramHistory,
                         palette: state.studioAppearance.spectrogramPalette,
                         hasStudioPass: state.hasStudioPassEntitlement || state.studioLocked,
-                        compact: compact
+                        compact: compact,
+                        sampleRate: frame.sampleRate
                     )
 
                 case .loudness:

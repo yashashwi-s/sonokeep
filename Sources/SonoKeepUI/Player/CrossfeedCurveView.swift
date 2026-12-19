@@ -15,11 +15,18 @@ public struct CrossfeedCurveView: View {
     public let cutoffHz: Double
     public let feedLevelDb: Double
     public let isEnabled: Bool
+    public let sampleRate: Double
 
-    public init(cutoffHz: Double, feedLevelDb: Double, isEnabled: Bool) {
+    public init(
+        cutoffHz: Double,
+        feedLevelDb: Double,
+        isEnabled: Bool,
+        sampleRate: Double = CrossfeedFrequencyCurve.defaultSampleRate
+    ) {
         self.cutoffHz = cutoffHz
         self.feedLevelDb = feedLevelDb
         self.isEnabled = isEnabled
+        self.sampleRate = sampleRate
     }
 
     private static let minFreq: Double = CrossfeedFrequencyCurve.minFrequencyHz
@@ -61,7 +68,8 @@ public struct CrossfeedCurveView: View {
         let points = CrossfeedFrequencyCurve.compute(
             cutoffHz: cutoffHz,
             feedLevelDb: feedLevelDb,
-            pointCount: 64
+            pointCount: 64,
+            sampleRate: sampleRate
         )
         let directColor = effectiveActive ? palette.ink : palette.secondaryInk.opacity(0.55)
         let crossColor = effectiveActive ? palette.playerAccent : palette.secondaryInk.opacity(0.45)

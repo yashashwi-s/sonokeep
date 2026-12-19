@@ -561,31 +561,29 @@ public struct WaterfallSpectrogramPanel: View {
     public let palette: LiveSpectrogramPalette
     public let hasStudioPass: Bool
     public let compact: Bool
+    public let sampleRate: Double
 
     public init(
         history: SpectrogramHistoryBuffer,
         palette: LiveSpectrogramPalette = .analyticalMonochrome,
         hasStudioPass: Bool = false,
-        compact: Bool = false
+        compact: Bool = false,
+        sampleRate: Double = 48_000.0
     ) {
         self.history = history
         self.palette = palette
         self.hasStudioPass = hasStudioPass
         self.compact = compact
+        self.sampleRate = sampleRate
     }
 
     private var activePalette: LiveSpectrogramPalette {
         palette.resolved(hasStudioPass: hasStudioPass)
     }
 
-    /// Logarithmic frequency axis ticks matching `AudioTelemetryTap`'s exact 48-band range (`28 Hz ... 20 kHz`).
-    private static let frequencyMarkers: [(label: String, fraction: Double)] = [
-        ("20 kHz", 1.0),
-        ("5 kHz", log(5_000.0 / 28.0) / log(20_000.0 / 28.0)),
-        ("1 kHz", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
-        ("100 Hz", log(100.0 / 28.0) / log(20_000.0 / 28.0)),
-        ("28 Hz", 0.0)
-    ]
+    private var frequencyMarkers: [SpectrogramFrequencyTick] {
+        SpectrogramFrequencyAxis.ticks(sampleRate: sampleRate, compact: compact)
+    }
 
     private static func buildLookupTable(for palette: LiveSpectrogramPalette) -> [Color] {
         let stops: [(pos: Double, r: Double, g: Double, b: Double)] = palette.stops.compactMap { stop in
@@ -645,9 +643,10 @@ public struct WaterfallSpectrogramPanel: View {
 
             HStack(alignment: .top, spacing: 6) {
                 // Left log-frequency gutter aligned to exact vertical log band positions
+                let markers = frequencyMarkers
                 Canvas { context, size in
                     let font = Font.system(size: compact ? 8.5 : 9.5, weight: .medium, design: .monospaced)
-                    for marker in Self.frequencyMarkers {
+                    for marker in markers {
                         let rawY = size.height * CGFloat(1.0 - marker.fraction)
                         let clampedY = min(max(6, rawY), size.height - 6)
                         let label = Text(verbatim: marker.label)
@@ -660,7 +659,7 @@ public struct WaterfallSpectrogramPanel: View {
                 .frame(minHeight: compact ? 116 : 168, maxHeight: compact ? 172 : 280)
                 .accessibilityHidden(true)
 
-                // Horizontal time-scrolling waterfall (oldest left -> newest right; 20 Hz bottom -> 20 kHz top)
+                // Horizontal time-scrolling waterfall (oldest left -> newest right; 28 Hz bottom -> Nyquist/20 kHz top)
                 Canvas { context, size in
                     guard size.width > 8, size.height > 8 else { return }
                     let rect = CGRect(origin: .zero, size: size)
@@ -699,8 +698,8 @@ public struct WaterfallSpectrogramPanel: View {
                             }
                         }
 
-                        // Calibrated subtle reference rules at 100 Hz, 1 kHz, 5 kHz
-                        for marker in Self.frequencyMarkers where marker.fraction > 0.05 && marker.fraction < 0.95 {
+                        // Calibrated subtle reference rules aligned to exact frequency ticks
+                        for marker in markers where marker.fraction > 0.05 && marker.fraction < 0.95 {
                             let y = ((size.height * CGFloat(1.0 - marker.fraction)) * displayScale).rounded() / displayScale
                             layer.fill(
                                 Path(CGRect(x: 0, y: y, width: size.width, height: px)),
@@ -763,6 +762,6 @@ public struct WaterfallSpectrogramPanel: View {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Waterfall spectrogram, \(frames.count) frames, \(resolved.displayName) palette, 20 hertz to 20 kilohertz"))
+        .accessibilityLabel(Text(verbatim: "Waterfall spectrogram, \(frames.count) frames, \(resolved.displayName) palette, 28 hertz to \(Int(SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz"))
     }
 }

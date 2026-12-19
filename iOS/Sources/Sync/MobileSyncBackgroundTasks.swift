@@ -5,7 +5,58 @@ import UIKit
 #endif
 import SonoKeepCore
 
-// MARK: - Idle Timer Abstraction ("Keep screen awake while syncing")
+// MARK: - Unified Reference-Counted Idle Timer Coordinator (Multi-Window & Multi-Feature Safe)
+
+/// Reference-counted owner of `UIApplication.shared.isIdleTimerDisabled` shared across every iOS/iPadOS
+/// keep-awake consumer (Living-Room Display, Wi-Fi Browser Transfer, Drive Mode, and Sync foreground keep-awake).
+/// Prevents any single scene or feature dismissal from disabling keep-awake while another consumer still holds a token.
+@MainActor
+public final class SharedIdleTimerCoordinator {
+    public static let shared = SharedIdleTimerCoordinator()
+
+    private var activeTokens: Set<UUID> = []
+    private var savedOriginalIdleTimerDisabled: Bool?
+
+    public init() {}
+
+    public var isKeepingAwake: Bool { !activeTokens.isEmpty }
+
+    public func acquire(token: UUID) {
+        if activeTokens.isEmpty {
+            #if canImport(UIKit)
+            savedOriginalIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+            #else
+            savedOriginalIdleTimerDisabled = false
+            #endif
+        }
+        activeTokens.insert(token)
+        #if canImport(UIKit)
+        if !UIApplication.shared.isIdleTimerDisabled {
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
+        #endif
+    }
+
+    public func release(token: UUID) {
+        guard activeTokens.remove(token) != nil else { return }
+        if activeTokens.isEmpty, let original = savedOriginalIdleTimerDisabled {
+            #if canImport(UIKit)
+            if UIApplication.shared.isIdleTimerDisabled != original {
+                UIApplication.shared.isIdleTimerDisabled = original
+            }
+            #endif
+            savedOriginalIdleTimerDisabled = nil
+        }
+    }
+
+    public func setKeepAwake(_ enabled: Bool, token: UUID) {
+        if enabled {
+            acquire(token: token)
+        } else {
+            release(token: token)
+        }
+    }
+}
 
 @MainActor
 public protocol MobileIdleTimerControlling: AnyObject {
@@ -14,22 +65,17 @@ public protocol MobileIdleTimerControlling: AnyObject {
 
 @MainActor
 public final class SystemIdleTimerController: MobileIdleTimerControlling {
+    private let token = UUID()
+    private var locallyEnabled = false
+
     public nonisolated init() {}
 
     public var isIdleTimerDisabled: Bool {
-        get {
-            #if canImport(UIKit)
-            UIApplication.shared.isIdleTimerDisabled
-            #else
-            false
-            #endif
-        }
+        get { locallyEnabled }
         set {
-            #if canImport(UIKit)
-            if UIApplication.shared.isIdleTimerDisabled != newValue {
-                UIApplication.shared.isIdleTimerDisabled = newValue
-            }
-            #endif
+            guard locallyEnabled != newValue else { return }
+            locallyEnabled = newValue
+            SharedIdleTimerCoordinator.shared.setKeepAwake(newValue, token: token)
         }
     }
 }

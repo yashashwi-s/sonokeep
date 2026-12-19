@@ -887,7 +887,8 @@ public struct EQAndDSPView: View {
             CrossfeedCurveView(
                 cutoffHz: activeCrossfeed.cutoffHz,
                 feedLevelDb: activeCrossfeed.feedLevelDb,
-                isEnabled: activeCrossfeed != .off
+                isEnabled: activeCrossfeed != .off,
+                sampleRate: appState.playbackEngine.crossfeed.sampleRate
             )
             .padding(.top, 2)
 

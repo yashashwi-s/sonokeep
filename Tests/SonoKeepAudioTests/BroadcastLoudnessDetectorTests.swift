@@ -180,6 +180,32 @@ final class BroadcastLoudnessDetectorTests: XCTestCase {
         XCTAssertEqual(snap.integratedLUFS, -10.0, accuracy: 0.35)
     }
 
+    /// Astra Round 2 Blocker 3 regression: exact block-level gating separates observations inside the
+    /// same 0.01 LU boundary bin for BOTH ITU-R BS.1770-4 Integrated (-10 LU) and EBU Tech 3342 LRA (-20 LU).
+    func testExactBlockGatingSeparatesMixedBoundaryBinForIntegratedAndLRA() {
+        func linearEnergy(lufs: Double) -> Double {
+            pow(10.0, (lufs - BroadcastLoudnessDetector.lufsOffset) / 10.0)
+        }
+
+        // 1. Integrated: 4 observations (-10, -10, -22.789, -22.784 LUFS) -> gammaR ≈ -22.78748 LUFS.
+        // -22.789 is strictly below gammaR (excluded) while -22.784 is above (included) -> exact I = -11.648 LUFS.
+        var integratedGate = BroadcastLoudnessDetector.ExactLoudnessGateBuffer()
+        for lufs in [-10.0, -10.0, -22.789, -22.784] {
+            integratedGate.record(energy: linearEnergy(lufs: lufs))
+        }
+        XCTAssertEqual(integratedGate.integratedLUFS(), -11.648, accuracy: 0.005)
+
+        // 2. LRA: 10 blocks at -10.0, 1 at -30.789 (< gammaR_LRA ≈ -30.7846), 1 at -30.781 (>= gammaR_LRA).
+        // Both sit inside [-30.79, -30.78). Exact gating retains 11 blocks -> rank10 = 1 (-10.0), rank95 = 9 (-10.0) -> LRA = 0.0 LU.
+        var lraGate = BroadcastLoudnessDetector.ExactLoudnessGateBuffer()
+        for _ in 0..<10 {
+            lraGate.record(energy: linearEnergy(lufs: -10.0))
+        }
+        lraGate.record(energy: linearEnergy(lufs: -30.789))
+        lraGate.record(energy: linearEnergy(lufs: -30.781))
+        XCTAssertEqual(lraGate.loudnessRangeLU(), 0.0, accuracy: 0.01)
+    }
+
     /// Astra H2 regression: CrossfeedFrequencyCurve must match measured CrossfeedDSP sine-wave output within 0.15 dB.
     func testCrossfeedFrequencyCurveMatchesMeasuredCrossfeedDSPOutput() {
         let rate = 48_000.0

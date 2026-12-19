@@ -131,7 +131,8 @@ struct MobileReferenceMeterFaces: View {
                                         history: spectrogramHistory,
                                         palette: studio.value.spectrogramPalette,
                                         hasStudioPass: studio.owned || studio.isLockedPreview,
-                                        compact: false
+                                        compact: false,
+                                        sampleRate: frame.sampleRate
                                     )
                                 }
                             }

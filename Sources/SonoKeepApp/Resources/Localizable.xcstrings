@@ -710,7 +710,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonie broadcast"
+            "value": "Sonie EBU R128"
           }
         },
         "ja": {
@@ -4826,7 +4826,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser la sonie intégrée"
+            "value": "Réinitialiser la mesure intégrée"
           }
         },
         "ja": {

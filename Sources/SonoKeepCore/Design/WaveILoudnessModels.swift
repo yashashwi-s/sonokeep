@@ -174,6 +174,29 @@ public struct JogDiscGeometry: Sendable, Hashable {
         return min(maxDuration, max(0.0, current + deltaSeconds))
     }
 
+    /// Returns `true` when the drag segment from `(fromX, fromY)` to `(toX, toY)` (centered at the spindle origin)
+    /// passes within `deadzoneRadius` of `(0, 0)`, so fast gestures crossing the spindle re-anchor cleanly without a ~180° scrub jump.
+    public static func segmentCrossesDeadzone(
+        fromX: Double,
+        fromY: Double,
+        toX: Double,
+        toY: Double,
+        deadzoneRadius: Double
+    ) -> Bool {
+        let r = max(0.0, deadzoneRadius)
+        let rSq = r * r
+        let vx = toX - fromX
+        let vy = toY - fromY
+        let lenSq = vx * vx + vy * vy
+        if lenSq <= 1e-12 {
+            return (fromX * fromX + fromY * fromY) < rSq
+        }
+        let t = min(1.0, max(0.0, -(fromX * vx + fromY * vy) / lenSq))
+        let cx = fromX + t * vx
+        let cy = fromY + t * vy
+        return (cx * cx + cy * cy) < rSq
+    }
+
     /// Formats elapsed seconds as `MM:SS.d` (flooring fractional tenths cleanly).
     public static func formatCounter(_ seconds: Double) -> String {
         let clamped = seconds.isFinite ? max(0.0, seconds) : 0.0
@@ -296,5 +319,92 @@ public enum CrossfeedFrequencyCurve: Sendable {
             return compute(cutoffHz: 0, feedLevelDb: 0, pointCount: pointCount, sampleRate: sampleRate)
         }
         return compute(cutoffHz: preset.cutoffHz, feedLevelDb: preset.feedLevelDb, pointCount: pointCount, sampleRate: sampleRate)
+    }
+}
+
+/// Calibrated logarithmic frequency axis tick for the 48-band waterfall spectrogram matching
+/// `AudioTelemetryTap.ensureBinRanges(sampleRate:halfN:)` (`28 Hz ... min(20 kHz, sampleRate / 2)`).
+public struct SpectrogramFrequencyTick: Sendable, Hashable {
+    public let frequencyHz: Double
+    public let label: String
+    public let compactLabel: String
+    /// Normalized vertical position in `0.0...1.0` (`0.0` = bottom 28 Hz, `1.0` = top Nyquist/20 kHz).
+    public let fraction: Double
+
+    public init(frequencyHz: Double, label: String, compactLabel: String, fraction: Double) {
+        self.frequencyHz = frequencyHz
+        self.label = label
+        self.compactLabel = compactLabel
+        self.fraction = fraction
+    }
+}
+
+public enum SpectrogramFrequencyAxis: Sendable {
+    public static let minFrequencyHz: Double = 28.0
+    public static let maxCeilingHz: Double = 20_000.0
+
+    /// Exact upper frequency bound used by `AudioTelemetryTap` for the given sample rate.
+    public static func maxFrequencyHz(for sampleRate: Double) -> Double {
+        let validRate = (sampleRate.isFinite && sampleRate >= 8_000.0) ? sampleRate : 48_000.0
+        let nyquist = min(maxCeilingHz, validRate * 0.5)
+        return max(minFrequencyHz * 2.0, nyquist)
+    }
+
+    public static func normalizedFraction(for frequencyHz: Double, sampleRate: Double) -> Double {
+        let maxHz = maxFrequencyHz(for: sampleRate)
+        let clamped = min(maxHz, max(minFrequencyHz, frequencyHz))
+        return log(clamped / minFrequencyHz) / log(maxHz / minFrequencyHz)
+    }
+
+    /// Returns calibrated ticks ordered from top (`1.0`) to bottom (`0.0`), filtering interior labels
+    /// that would crowd the Nyquist ceiling at low sample rates (e.g., 8–22.05 kHz).
+    public static func ticks(sampleRate: Double, compact: Bool = false) -> [SpectrogramFrequencyTick] {
+        let maxHz = maxFrequencyHz(for: sampleRate)
+        let topLong = formatHz(maxHz, compact: false)
+        let topShort = formatHz(maxHz, compact: true)
+
+        var result: [SpectrogramFrequencyTick] = [
+            SpectrogramFrequencyTick(frequencyHz: maxHz, label: topLong, compactLabel: topShort, fraction: 1.0)
+        ]
+
+        let candidates: [(Double, String, String)] = compact
+            ? [(1_000.0, "1 kHz", "1k")]
+            : [
+                (5_000.0, "5 kHz", "5k"),
+                (1_000.0, "1 kHz", "1k"),
+                (100.0, "100 Hz", "100")
+            ]
+
+        for (hz, longLabel, shortLabel) in candidates where hz > minFrequencyHz && hz < maxHz {
+            let frac = normalizedFraction(for: hz, sampleRate: sampleRate)
+            if frac >= 0.12 && frac <= 0.88 {
+                result.append(SpectrogramFrequencyTick(
+                    frequencyHz: hz,
+                    label: longLabel,
+                    compactLabel: shortLabel,
+                    fraction: frac
+                ))
+            }
+        }
+
+        result.append(SpectrogramFrequencyTick(
+            frequencyHz: minFrequencyHz,
+            label: "28 Hz",
+            compactLabel: "28 Hz",
+            fraction: 0.0
+        ))
+        return result
+    }
+
+    private static func formatHz(_ hz: Double, compact: Bool) -> String {
+        if hz >= 1_000.0 {
+            let khz = hz / 1_000.0
+            let rounded = khz.rounded()
+            if abs(khz - rounded) < 0.06 {
+                return compact ? "\(Int(rounded))k" : "\(Int(rounded)) kHz"
+            }
+            return compact ? String(format: "%.1fk", khz) : String(format: "%.1f kHz", khz)
+        }
+        return "\(Int(hz.rounded())) Hz"
     }
 }

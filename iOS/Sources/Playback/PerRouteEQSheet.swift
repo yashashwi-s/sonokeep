@@ -259,7 +259,8 @@ public struct PerRouteEQSheet: View {
             MobileCrossfeedCurveView(
                 cutoffHz: crossfeed.cutoffHz,
                 feedLevelDb: crossfeed.feedLevelDb,
-                isEnabled: crossfeedActive
+                isEnabled: crossfeedActive,
+                sampleRate: controller.engine.crossfeedDSP.sampleRate
             )
         }
     }

@@ -17,30 +17,51 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     @Published public private(set) var activeDisplayToken: String = ""
     @Published public private(set) var lastStatusMessage: String?
 
+    private let userDefaults: UserDefaults
     private var server: MacRemoteControlServer?
+    private var serverGeneration: UInt64 = 0
     private var displayTelemetryToken: UUID?
     private weak var displayTelemetryAppState: AppState?
     private var displayTelemetryIdleTask: Task<Void, Never>?
 
-    public init() {
-        if let saved = UserDefaults.standard.string(forKey: Self.tokenDefaultsKey), !saved.isEmpty {
-            self.activeToken = saved
+    internal var currentServerGeneration: UInt64 { serverGeneration }
+
+    public init(userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
+        let savedControl = userDefaults.string(forKey: Self.tokenDefaultsKey)
+        let savedDisplay = userDefaults.string(forKey: Self.displayTokenDefaultsKey)
+        let hasControl = !(savedControl?.isEmpty ?? true)
+        let hasDisplay = !(savedDisplay?.isEmpty ?? true)
+
+        if hasControl && !hasDisplay {
+            // One-time upgrade rotation: pre-split installations shared the control token inside
+            // Living-Room Display launch URLs, so rotate BOTH credentials to revoke `/api/*` access
+            // from any previously distributed display URL or QR code.
+            let rotatedControl = Self.generateDistinctToken(excluding: savedControl!)
+            let freshDisplay = Self.generateDistinctToken(excluding: rotatedControl)
+            self.activeToken = rotatedControl
+            self.activeDisplayToken = freshDisplay
+            userDefaults.set(rotatedControl, forKey: Self.tokenDefaultsKey)
+            userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
         } else {
-            self.activeToken = Self.generateToken()
-            UserDefaults.standard.set(self.activeToken, forKey: Self.tokenDefaultsKey)
-        }
-        if let savedDisplay = UserDefaults.standard.string(forKey: Self.displayTokenDefaultsKey),
-           !savedDisplay.isEmpty,
-           savedDisplay != self.activeToken {
-            self.activeDisplayToken = savedDisplay
-        } else {
-            self.activeDisplayToken = Self.generateDistinctToken(excluding: self.activeToken)
-            UserDefaults.standard.set(self.activeDisplayToken, forKey: Self.displayTokenDefaultsKey)
+            let control = hasControl ? savedControl! : Self.generateToken()
+            if !hasControl {
+                userDefaults.set(control, forKey: Self.tokenDefaultsKey)
+            }
+            self.activeToken = control
+
+            if hasDisplay, savedDisplay! != control {
+                self.activeDisplayToken = savedDisplay!
+            } else {
+                let freshDisplay = Self.generateDistinctToken(excluding: control)
+                self.activeDisplayToken = freshDisplay
+                userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+            }
         }
     }
 
-    private static let tokenDefaultsKey = "audio.sonokeep.remoteControlToken.v1"
-    private static let displayTokenDefaultsKey = "audio.sonokeep.livingRoomDisplayToken.v1"
+    internal static let tokenDefaultsKey = "audio.sonokeep.remoteControlToken.v1"
+    internal static let displayTokenDefaultsKey = "audio.sonokeep.livingRoomDisplayToken.v1"
 
     /// Authenticated launch URL (including read-only display token) for opening or scanning into the Living-Room Web Display.
     public var livingRoomDisplayURL: String? {
@@ -77,13 +98,18 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         let freshDisplay = Self.generateDistinctToken(excluding: fresh)
         activeToken = fresh
         activeDisplayToken = freshDisplay
-        UserDefaults.standard.set(fresh, forKey: Self.tokenDefaultsKey)
-        UserDefaults.standard.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+        userDefaults.set(fresh, forKey: Self.tokenDefaultsKey)
+        userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
     }
 
     /// Registers a lightweight telemetry observer while authenticated Living-Room Display clients are polling,
-    /// and automatically tears it down after inactivity so local meters stay zero-cost when idle.
-    internal func noteDisplayActivity(for appState: AppState, idleTimeoutNanoseconds: UInt64 = 15_000_000_000) {
+    /// guarded by `serverGeneration` so stale callbacks arriving after `stop()` or restart can never reactivate telemetry.
+    internal func noteDisplayActivity(
+        for appState: AppState,
+        generation: UInt64,
+        idleTimeoutNanoseconds: UInt64 = 15_000_000_000
+    ) {
+        guard isRunning, generation == serverGeneration else { return }
         if displayTelemetryAppState !== appState {
             releaseDisplayTelemetrySubscription()
         }
@@ -94,8 +120,8 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         displayTelemetryIdleTask?.cancel()
         displayTelemetryIdleTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: idleTimeoutNanoseconds)
-            guard !Task.isCancelled else { return }
-            self?.releaseDisplayTelemetrySubscription()
+            guard !Task.isCancelled, let self, self.serverGeneration == generation else { return }
+            self.releaseDisplayTelemetrySubscription()
         }
     }
 
@@ -116,13 +142,16 @@ public final class MacRemoteControlCoordinator: ObservableObject {
 
     public func start(appState: AppState, port: UInt16 = RemoteControlConstants.defaultPort) async throws -> UInt16 {
         stop()
+        serverGeneration &+= 1
+        let activeGeneration = serverGeneration
         let token = activeToken.isEmpty ? Self.generateToken() : activeToken
         activeToken = token
         let displayToken = (activeDisplayToken.isEmpty || activeDisplayToken == token)
             ? Self.generateDistinctToken(excluding: token)
             : activeDisplayToken
         activeDisplayToken = displayToken
-        UserDefaults.standard.set(displayToken, forKey: Self.displayTokenDefaultsKey)
+        userDefaults.set(token, forKey: Self.tokenDefaultsKey)
+        userDefaults.set(displayToken, forKey: Self.displayTokenDefaultsKey)
         let appStateBox = WeakAppStateBox(appState)
 
         let handlers = MacRemoteControlHandlers(
@@ -223,7 +252,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             onDisplayActivity: { [weak self] in
                 await MainActor.run {
                     guard let self, let appState = appStateBox.value else { return }
-                    self.noteDisplayActivity(for: appState)
+                    self.noteDisplayActivity(for: appState, generation: activeGeneration)
                 }
             }
         )
@@ -238,6 +267,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     }
 
     public func stop() {
+        serverGeneration &+= 1
         releaseDisplayTelemetrySubscription()
         server?.stop()
         server = nil

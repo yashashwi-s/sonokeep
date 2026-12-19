@@ -8,7 +8,7 @@ struct MobileDriveModeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var keepAwake = false
-    @State private var previousIdleSetting: Bool?
+    @State private var idleTimerToken = UUID()
 
     var body: some View {
         GeometryReader { space in
@@ -58,12 +58,7 @@ struct MobileDriveModeView: View {
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         .onChange(of: keepAwake) { _, enabled in
-            if enabled {
-                previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
-                UIApplication.shared.isIdleTimerDisabled = true
-            } else {
-                restoreIdleSetting()
-            }
+            SharedIdleTimerCoordinator.shared.setKeepAwake(enabled, token: idleTimerToken)
         }
         .onDisappear { restoreIdleSetting() }
     }
@@ -101,10 +96,7 @@ struct MobileDriveModeView: View {
     }
 
     private func restoreIdleSetting() {
-        if let previousIdleSetting {
-            UIApplication.shared.isIdleTimerDisabled = previousIdleSetting
-            self.previousIdleSetting = nil
-        }
+        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
     }
 
     private func skip(forward: Bool) {

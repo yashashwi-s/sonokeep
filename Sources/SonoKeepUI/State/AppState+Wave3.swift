@@ -1069,11 +1069,6 @@ extension AppState {
             // Merge app-wide settings onto destination library's isolated session & Auto-DJ state and verify DB writeability
             // (preserving any raw destination legacy secrets untouched on disk until commit-ready Keychain migration!)
             var destPrefs = Self.applyingAppWidePreferences(from: appWideSnapshot, onto: rawDestPrefs)
-            for (_, keyPath) in Self.credentialFieldSpecs {
-                if destPrefs[keyPath: keyPath].isEmpty, !rawDestPrefs[keyPath: keyPath].isEmpty {
-                    destPrefs[keyPath: keyPath] = rawDestPrefs[keyPath: keyPath]
-                }
-            }
             try await newDB.savePreferences(
                 makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: readOnlyDestLegacy)
             )
@@ -1099,18 +1094,25 @@ extension AppState {
             }
 
             // All fallible destination validation, write probe, and teardown checks have succeeded —
-            // now safely migrate any destination legacy SQLite credentials into Keychain and scrub migrated ones!
+            // now safely migrate any destination legacy SQLite credentials into Keychain and resolve
+            // authoritative credentials (Keychain ALWAYS wins over stale destination SQLite values;
+            // failed legacy migrations fall back to rawDestPrefs so credentials are never lost).
             let destCredentialMigration = migrateLegacyCredentials(on: &rawDestPrefs)
             let destLegacyCredentials = destCredentialMigration.failedLegacy
             for (_, keyPath) in Self.credentialFieldSpecs {
-                if destPrefs[keyPath: keyPath].isEmpty, !rawDestPrefs[keyPath: keyPath].isEmpty {
+                if !rawDestPrefs[keyPath: keyPath].isEmpty {
                     destPrefs[keyPath: keyPath] = rawDestPrefs[keyPath: keyPath]
                 }
             }
+            var credentialScrubWarning: String?
             if destCredentialMigration.hasScrubbablePlaintext {
-                try? await newDB.savePreferences(
-                    makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
-                )
+                do {
+                    try await newDB.savePreferences(
+                        makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
+                    )
+                } catch {
+                    credentialScrubWarning = "Switched to \"\(entry.name)\", but could not clear legacy credentials from SQLite: \(error.localizedDescription)"
+                }
             }
 
             // H7 PHASE B: All fallible destination I/O succeeded! Stop playback, cancel tasks, close `previousDB`,
@@ -1228,7 +1230,11 @@ extension AppState {
             startFolderWatchers()
             startAutoBackupLoop()
             recomputeAutoEQRouting()
-            showToast("Switched Library", detail: "\(updatedEntry.name) (\(updatedEntry.trackCount) tracks)")
+            if let scrubWarning = credentialScrubWarning {
+                showToast("Switched Library (Credential Scrub Warning)", detail: scrubWarning, isError: true)
+            } else {
+                showToast("Switched Library", detail: "\(updatedEntry.name) (\(updatedEntry.trackCount) tracks)")
+            }
             return LibrarySwitchOutcome(succeeded: true, activeLibrary: updatedEntry)
         } catch {
             // Close partially opened destination DB handle; previous DB, live state, session, and secondary windows were NEVER mutated!

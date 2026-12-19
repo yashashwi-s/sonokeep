@@ -3,34 +3,6 @@ import UIKit
 import SonoKeepAudio
 import SonoKeepCore
 
-// MARK: - Multi-Window Safe Idle Timer Coordinator
-
-/// Reference-counted coordinator for `UIApplication.shared.isIdleTimerDisabled` across multiple
-/// iPadOS scenes/windows so closing kiosks in any order always restores the pre-kiosk idle timer state.
-@MainActor
-private final class LivingRoomIdleTimerCoordinator {
-    static let shared = LivingRoomIdleTimerCoordinator()
-
-    private var activeTokens: Set<UUID> = []
-    private var savedOriginalIdleTimerDisabled: Bool?
-
-    func acquire(token: UUID) {
-        if activeTokens.isEmpty {
-            savedOriginalIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
-        }
-        activeTokens.insert(token)
-        UIApplication.shared.isIdleTimerDisabled = true
-    }
-
-    func release(token: UUID) {
-        guard activeTokens.remove(token) != nil else { return }
-        if activeTokens.isEmpty, let original = savedOriginalIdleTimerDisabled {
-            UIApplication.shared.isIdleTimerDisabled = original
-            savedOriginalIdleTimerDisabled = nil
-        }
-    }
-}
-
 // MARK: - Living-Room StandBy Kiosk Display (100% Free, iOS 17+ / iPadOS 17+)
 
 /// Full-screen, zero-chrome Living-Room StandBy Display for an iPad propped beside a stereo/DAC
@@ -962,15 +934,11 @@ public struct MobileLivingRoomDisplayView: View {
     }
 
     private func applyIdleTimerPolicy() {
-        if keepAwake {
-            LivingRoomIdleTimerCoordinator.shared.acquire(token: idleTimerToken)
-        } else {
-            LivingRoomIdleTimerCoordinator.shared.release(token: idleTimerToken)
-        }
+        SharedIdleTimerCoordinator.shared.setKeepAwake(keepAwake, token: idleTimerToken)
     }
 
     private func restoreIdleTimer() {
-        LivingRoomIdleTimerCoordinator.shared.release(token: idleTimerToken)
+        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
     }
 }
 

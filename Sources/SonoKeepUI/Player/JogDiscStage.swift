@@ -218,6 +218,7 @@ private struct JogDiscChassis: View {
     let onStepSeek: (Double) -> Void
 
     @State private var lastDragAngle: Double?
+    @State private var lastDragOffset: CGPoint?
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -287,25 +288,37 @@ private struct JogDiscChassis: View {
                     .onChanged { value in
                         let dx = Double(value.location.x - platterCenterInView.x)
                         let dy = Double(value.location.y - platterCenterInView.y)
-                        // Ignore micro-jitter right at the spindle center and clear the previous angle
-                        // so crossing through the spindle re-anchors smoothly without a ~180° seek jump.
-                        guard hypot(dx, dy) > Double(14 * scale) else {
+                        let deadzone = Double(14 * scale)
+                        // Ignore micro-jitter right at the spindle center and clear the previous anchor
+                        // so crossing through the spindle (even between fast sampled events) never causes a ~180° seek jump.
+                        guard hypot(dx, dy) > deadzone else {
                             lastDragAngle = nil
+                            lastDragOffset = nil
                             return
                         }
                         let angle = atan2(dy, dx)
-                        if let previous = lastDragAngle {
-                            var delta = angle - previous
-                            if delta > .pi { delta -= 2.0 * .pi }
-                            if delta < -.pi { delta += 2.0 * .pi }
-                            if abs(delta) > 0.0005 {
-                                onScrubDelta(delta)
+                        if let previous = lastDragAngle, let prevOffset = lastDragOffset {
+                            if !JogDiscGeometry.segmentCrossesDeadzone(
+                                fromX: Double(prevOffset.x),
+                                fromY: Double(prevOffset.y),
+                                toX: dx,
+                                toY: dy,
+                                deadzoneRadius: deadzone
+                            ) {
+                                var delta = angle - previous
+                                if delta > .pi { delta -= 2.0 * .pi }
+                                if delta < -.pi { delta += 2.0 * .pi }
+                                if abs(delta) > 0.0005 {
+                                    onScrubDelta(delta)
+                                }
                             }
                         }
                         lastDragAngle = angle
+                        lastDragOffset = CGPoint(x: dx, y: dy)
                     }
                     .onEnded { _ in
                         lastDragAngle = nil
+                        lastDragOffset = nil
                         onScrubEnd()
                     }
             )

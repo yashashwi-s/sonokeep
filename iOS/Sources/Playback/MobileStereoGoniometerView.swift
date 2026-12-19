@@ -420,13 +420,14 @@ public struct MobileStereoGoniometerPanel: View {
     }
 }
 
-// MARK: - Rolling Waterfall Spectrogram Panel (48 Log Bands · 20 Hz – 20 kHz)
+// MARK: - Rolling Waterfall Spectrogram Panel (48 Log Bands · 28 Hz – Nyquist/20 kHz)
 
 public struct MobileWaterfallSpectrogramPanel: View {
     public let history: SpectrogramHistoryBuffer
     public let palette: LiveSpectrogramPalette
     public let hasStudioPass: Bool
     public let compact: Bool
+    public let sampleRate: Double
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -435,12 +436,14 @@ public struct MobileWaterfallSpectrogramPanel: View {
         history: SpectrogramHistoryBuffer,
         palette: LiveSpectrogramPalette = .analyticalMonochrome,
         hasStudioPass: Bool = false,
-        compact: Bool = false
+        compact: Bool = false,
+        sampleRate: Double = 48_000.0
     ) {
         self.history = history
         self.palette = palette
         self.hasStudioPass = hasStudioPass
         self.compact = compact
+        self.sampleRate = sampleRate
     }
 
     private var activePalette: LiveSpectrogramPalette {
@@ -477,34 +480,23 @@ public struct MobileWaterfallSpectrogramPanel: View {
                     .lineLimit(1)
             }
 
+            let ticks = SpectrogramFrequencyAxis.ticks(sampleRate: sampleRate, compact: compact)
+            let plotHeight: CGFloat = compact ? 116 : 188
             HStack(spacing: 6) {
-                // Logarithmic frequency axis labels aligned to AudioTelemetryTap's exact 28 Hz ... 20 kHz 48-band scale
-                GeometryReader { axisGeo in
-                    let markers: [(String, Double)] = compact
-                        ? [
-                            ("20k", 1.0),
-                            ("1k", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
-                            ("28 Hz", 0.0)
-                        ]
-                        : [
-                            ("20k", 1.0),
-                            ("5k", log(5_000.0 / 28.0) / log(20_000.0 / 28.0)),
-                            ("1k", log(1_000.0 / 28.0) / log(20_000.0 / 28.0)),
-                            ("100", log(100.0 / 28.0) / log(20_000.0 / 28.0)),
-                            ("28 Hz", 0.0)
-                        ]
-                    let usableH = max(1, axisGeo.size.height - 10)
-                    ZStack(alignment: .topTrailing) {
-                        ForEach(markers, id: \.0) { label, frac in
-                            let y = 5 + CGFloat(1.0 - frac) * usableH
-                            Text(verbatim: label)
-                                .position(x: axisGeo.size.width / 2, y: y)
-                        }
+                // Logarithmic frequency axis labels aligned to exact AudioTelemetryTap 28 Hz ... min(20 kHz, Nyquist) vertical positions
+                Canvas { ctx, size in
+                    let font = Font.system(size: 9, design: .monospaced)
+                    for tick in ticks {
+                        let rawY = size.height * CGFloat(1.0 - tick.fraction)
+                        let clampedY = min(max(5, rawY), size.height - 5)
+                        let label = Text(verbatim: tick.compactLabel)
+                            .font(font)
+                            .foregroundColor(secondaryInk)
+                        ctx.draw(label, at: CGPoint(x: size.width - 1, y: clampedY), anchor: .trailing)
                     }
                 }
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundStyle(secondaryInk)
-                .frame(width: 34)
+                .frame(width: 34, height: plotHeight)
+                .accessibilityHidden(true)
 
                 Canvas { ctx, size in
                     let plotRect = CGRect(origin: .zero, size: size)
@@ -531,17 +523,17 @@ public struct MobileWaterfallSpectrogramPanel: View {
                         }
                     }
 
-                    // Subtle frequency reference hairlines
-                    for frac in [0.25, 0.5, 0.75] {
-                        let y = size.height * CGFloat(frac)
+                    // Frequency reference hairlines aligned to the exact tick positions
+                    for tick in ticks where tick.fraction > 0.05 && tick.fraction < 0.95 {
+                        let y = ((size.height * CGFloat(1.0 - tick.fraction)) * scale).rounded() / scale
                         ctx.fill(
                             Path(CGRect(x: 0, y: y, width: size.width, height: pixel)),
-                            with: .color(Color.white.opacity(0.10))
+                            with: .color(Color.white.opacity(0.11))
                         )
                     }
                     ctx.stroke(Path(plotRect), with: .color(Color.white.opacity(0.20)), lineWidth: pixel)
                 }
-                .frame(height: compact ? 116 : 188)
+                .frame(height: plotHeight)
                 .accessibilityHidden(true)
             }
 
@@ -569,7 +561,7 @@ public struct MobileWaterfallSpectrogramPanel: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Waterfall Spectrogram")
-        .accessibilityValue("\(resolved.displayName), 20 hertz to 20 kilohertz, \(history.count) frames")
+        .accessibilityValue("\(resolved.displayName), 28 hertz to \(Int(SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz, \(history.count) frames")
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -692,7 +684,8 @@ struct MobileInlineAnalyticalLab: View {
                                 history: history,
                                 palette: palette,
                                 hasStudioPass: hasStudioPass,
-                                compact: true
+                                compact: true,
+                                sampleRate: frame.sampleRate
                             )
                         case .loudness:
                             MobileBroadcastLoudnessPanel(

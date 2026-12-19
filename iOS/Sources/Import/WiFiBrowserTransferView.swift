@@ -8,6 +8,7 @@ public struct WiFiBrowserTransferView: View {
     public var showsDoneButton: Bool
     @State private var didCopyAddress = false
     @State private var copyResetTask: Task<Void, Never>?
+    @State private var idleTimerToken = UUID()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -77,7 +78,7 @@ public struct WiFiBrowserTransferView: View {
 
                             Button {
                                 importManager.stopWiFiTransferServer()
-                                UIApplication.shared.isIdleTimerDisabled = false
+                                SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
                             } label: {
                                 Text("Stop")
                             }
@@ -107,7 +108,7 @@ public struct WiFiBrowserTransferView: View {
                             Button("Start") {
                                 Task {
                                     await importManager.startWiFiTransferServer()
-                                    UIApplication.shared.isIdleTimerDisabled = importManager.isWiFiTransferRunning
+                                    SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -188,15 +189,15 @@ public struct WiFiBrowserTransferView: View {
         }
         .task {
             await importManager.startWiFiTransferServer()
-            UIApplication.shared.isIdleTimerDisabled = importManager.isWiFiTransferRunning
+            SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
         }
         .onChange(of: importManager.isWiFiTransferRunning) { _, running in
-            UIApplication.shared.isIdleTimerDisabled = running
+            SharedIdleTimerCoordinator.shared.setKeepAwake(running, token: idleTimerToken)
         }
         .onDisappear {
             copyResetTask?.cancel()
             copyResetTask = nil
-            UIApplication.shared.isIdleTimerDisabled = false
+            SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
             importManager.stopWiFiTransferServer()
         }
     }

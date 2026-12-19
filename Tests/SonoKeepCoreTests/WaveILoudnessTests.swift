@@ -151,4 +151,38 @@ final class WaveILoudnessTests: XCTestCase {
         XCTAssertEqual(off.count, 16)
         XCTAssertTrue(off.allSatisfy { $0.ipsilateralDB == 0 && $0.contralateralDB <= -96 })
     }
+
+    func testJogDiscSegmentDeadzoneNyquistAxisAndCrossfeedSampleRate() {
+        // Fast drag segment crossing directly through center spindle triggers deadzone re-anchor
+        XCTAssertTrue(JogDiscGeometry.segmentCrossesDeadzone(
+            fromX: -45, fromY: 2, toX: 45, toY: -2, deadzoneRadius: 14
+        ))
+        // Rim scrubbing well outside the spindle does not trigger deadzone
+        XCTAssertFalse(JogDiscGeometry.segmentCrossesDeadzone(
+            fromX: 60, fromY: -25, toX: 60, toY: 25, deadzoneRadius: 14
+        ))
+        // Off-center chord missing the circle by a clear margin returns false
+        XCTAssertFalse(JogDiscGeometry.segmentCrossesDeadzone(
+            fromX: -40, fromY: 25, toX: 40, toY: 25, deadzoneRadius: 14
+        ))
+
+        // Waterfall frequency axis matches AudioTelemetryTap's Nyquist ceiling at lower sample rates
+        XCTAssertEqual(SpectrogramFrequencyAxis.maxFrequencyHz(for: 22_050), 11_025, accuracy: 1e-6)
+        let lowRateTicks = SpectrogramFrequencyAxis.ticks(sampleRate: 22_050, compact: false)
+        XCTAssertEqual(lowRateTicks.first?.label, "11 kHz")
+        XCTAssertEqual(lowRateTicks.first?.fraction, 1.0)
+        XCTAssertEqual(lowRateTicks.last?.label, "28 Hz")
+        XCTAssertEqual(lowRateTicks.last?.fraction, 0.0)
+        XCTAssertTrue(lowRateTicks.allSatisfy { $0.frequencyHz <= 11_025.0 })
+
+        let standardTicks = SpectrogramFrequencyAxis.ticks(sampleRate: 48_000, compact: false)
+        XCTAssertEqual(standardTicks.first?.label, "20 kHz")
+        let oneK = try! XCTUnwrap(standardTicks.first(where: { $0.frequencyHz == 1_000.0 }))
+        XCTAssertEqual(oneK.fraction, log(1_000.0 / 28.0) / log(20_000.0 / 28.0), accuracy: 1e-9)
+
+        // Crossfeed digital curve reflects sample rate differences accurately near treble
+        let curve44 = CrossfeedFrequencyCurve.compute(preset: .default, pointCount: 64, sampleRate: 44_100)
+        let curve96 = CrossfeedFrequencyCurve.compute(preset: .default, pointCount: 64, sampleRate: 96_000)
+        XCTAssertNotEqual(curve44.last!.ipsilateralDB, curve96.last!.ipsilateralDB)
+    }
 }

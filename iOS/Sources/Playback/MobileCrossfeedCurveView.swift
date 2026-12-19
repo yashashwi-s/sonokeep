@@ -9,6 +9,7 @@ public struct MobileCrossfeedCurveView: View {
     public let cutoffHz: Double
     public let feedLevelDb: Double
     public let isEnabled: Bool
+    public let sampleRate: Double
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
@@ -24,10 +25,16 @@ public struct MobileCrossfeedCurveView: View {
         (20_000, "20k")
     ]
 
-    public init(cutoffHz: Double, feedLevelDb: Double, isEnabled: Bool) {
+    public init(
+        cutoffHz: Double,
+        feedLevelDb: Double,
+        isEnabled: Bool,
+        sampleRate: Double = CrossfeedFrequencyCurve.defaultSampleRate
+    ) {
         self.cutoffHz = cutoffHz
         self.feedLevelDb = feedLevelDb
         self.isEnabled = isEnabled
+        self.sampleRate = sampleRate
     }
 
     private var active: Bool {
@@ -38,7 +45,8 @@ public struct MobileCrossfeedCurveView: View {
         CrossfeedFrequencyCurve.compute(
             cutoffHz: active ? cutoffHz : 0,
             feedLevelDb: active ? feedLevelDb : 0,
-            pointCount: 64
+            pointCount: 64,
+            sampleRate: sampleRate
         )
     }
 

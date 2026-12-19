@@ -108,6 +108,7 @@ private struct JogDiscDeckView: View, Equatable {
     @State private var isDragging = false
     @State private var dragStartSeconds: Double = 0
     @State private var previousDragAngle: Double? = nil
+    @State private var previousDragOffset: CGPoint? = nil
     @State private var accumulatedDeltaRadians: Double = 0
     @State private var scrubPreviewSeconds: Double = 0
 
@@ -214,24 +215,42 @@ private struct JogDiscDeckView: View, Equatable {
                         guard onSeek != nil, duration > 0 else { return }
                         let dx = Double(value.location.x - platterCenter.x)
                         let dy = Double(value.location.y - platterCenter.y)
-                        guard hypot(dx, dy) >= 18.0 * Double(unit) else {
+                        let deadzone = 18.0 * Double(unit)
+                        guard hypot(dx, dy) >= deadzone else {
                             // Clear anchor inside spindle deadzone so exiting on the opposite side re-anchors smoothly.
                             previousDragAngle = nil
+                            previousDragOffset = nil
                             return
                         }
                         let angle = atan2(dy, dx)
+                        let currentOffset = CGPoint(x: dx, y: dy)
 
                         if !isDragging {
                             isDragging = true
                             dragStartSeconds = time
                             previousDragAngle = angle
+                            previousDragOffset = currentOffset
                             accumulatedDeltaRadians = 0
                             scrubPreviewSeconds = time
                             return
                         }
 
-                        guard let prev = previousDragAngle else {
+                        guard let prev = previousDragAngle, let prevOffset = previousDragOffset else {
                             previousDragAngle = angle
+                            previousDragOffset = currentOffset
+                            return
+                        }
+
+                        if JogDiscGeometry.segmentCrossesDeadzone(
+                            fromX: Double(prevOffset.x),
+                            fromY: Double(prevOffset.y),
+                            toX: dx,
+                            toY: dy,
+                            deadzoneRadius: deadzone
+                        ) {
+                            // Fast drag jumped across the spindle between sampled events — re-anchor without scrubbing.
+                            previousDragAngle = angle
+                            previousDragOffset = currentOffset
                             return
                         }
 
@@ -239,6 +258,7 @@ private struct JogDiscDeckView: View, Equatable {
                         if delta > .pi { delta -= 2.0 * .pi }
                         if delta < -.pi { delta += 2.0 * .pi }
                         previousDragAngle = angle
+                        previousDragOffset = currentOffset
                         accumulatedDeltaRadians += delta
 
                         scrubPreviewSeconds = JogDiscGeometry.seekTarget(
@@ -252,6 +272,7 @@ private struct JogDiscDeckView: View, Equatable {
                         let target = scrubPreviewSeconds
                         isDragging = false
                         previousDragAngle = nil
+                        previousDragOffset = nil
                         accumulatedDeltaRadians = 0
                         onSeek?(target)
                     }

@@ -45,7 +45,7 @@ public struct BroadcastLoudnessDetector: Sendable {
     public static let silenceFloorLUFS: Float = -70.0
     public static let silenceFloorDBTP: Float = -96.0
 
-    private static let lufsOffset = -0.691
+    internal static let lufsOffset = -0.691
     private static let absoluteGateLUFS = -70.0
     private static let absoluteGateLinear = pow(10.0, (-70.0 - (-0.691)) / 10.0)
     private static let histogramMinLUFS = -70.0
@@ -161,23 +161,26 @@ public struct BroadcastLoudnessDetector: Sendable {
         }
     }
 
-    /// Fixed-size 0.1 LU histogram for O(1) memory EBU R128 Integrated & LRA gating.
-    private struct LoudnessHistogram: Sendable {
-        private var counts: [Int]
-        private var energySums: [Double]
+    /// Exact block-level ITU-R BS.1770-4 Integrated & EBU Tech 3342 LRA gating buffer.
+    /// Stores exact per-block linear mean-square powers up to 4 continuous hours (144,000 blocks, ~1.15 MB),
+    /// eliminating boundary-bin approximation error completely, and seamlessly spills to a 0.01 LU fallback
+    /// only if a continuous uninterrupted session exceeds 4 hours without reset.
+    internal struct ExactLoudnessGateBuffer: Sendable {
+        static let maxExactBlocks = 144_000
+        private var exactEnergies: [Double] = []
+        private var overflowCounts: [Int]?
+        private var overflowEnergySums: [Double]?
         private var totalCount: Int = 0
         private var totalEnergySum: Double = 0.0
 
         init() {
-            self.counts = Array(repeating: 0, count: BroadcastLoudnessDetector.histogramBinCount)
-            self.energySums = Array(repeating: 0.0, count: BroadcastLoudnessDetector.histogramBinCount)
+            exactEnergies.reserveCapacity(512)
         }
 
         mutating func reset() {
-            for i in counts.indices {
-                counts[i] = 0
-                energySums[i] = 0.0
-            }
+            exactEnergies.removeAll(keepingCapacity: true)
+            overflowCounts = nil
+            overflowEnergySums = nil
             totalCount = 0
             totalEnergySum = 0.0
         }
@@ -186,11 +189,31 @@ public struct BroadcastLoudnessDetector: Sendable {
             guard energy > BroadcastLoudnessDetector.absoluteGateLinear, energy.isFinite else { return }
             let lufs = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(energy)
             guard lufs > BroadcastLoudnessDetector.absoluteGateLUFS else { return }
-            let bin = Self.binIndex(forLUFS: lufs)
-            counts[bin] += 1
-            energySums[bin] += energy
+
             totalCount += 1
             totalEnergySum += energy
+
+            if overflowCounts == nil {
+                if exactEnergies.count < Self.maxExactBlocks {
+                    exactEnergies.append(energy)
+                    return
+                }
+                // Spill to fixed-memory 0.01 LU histogram only after >4 continuous hours without reset.
+                var counts = Array(repeating: 0, count: BroadcastLoudnessDetector.histogramBinCount)
+                var sums = Array(repeating: 0.0, count: BroadcastLoudnessDetector.histogramBinCount)
+                for e in exactEnergies {
+                    let b = Self.binIndex(forLUFS: BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(e))
+                    counts[b] += 1
+                    sums[b] += e
+                }
+                exactEnergies.removeAll(keepingCapacity: false)
+                overflowCounts = counts
+                overflowEnergySums = sums
+            }
+
+            let bin = Self.binIndex(forLUFS: lufs)
+            overflowCounts![bin] += 1
+            overflowEnergySums![bin] += energy
         }
 
         func integratedLUFS() -> Float {
@@ -198,21 +221,35 @@ public struct BroadcastLoudnessDetector: Sendable {
                 return BroadcastLoudnessDetector.silenceFloorLUFS
             }
             let absMeanEnergy = totalEnergySum / Double(totalCount)
-            let absMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(absMeanEnergy)
-            let relativeThreshold = absMeanLUFS - 10.0
-            let boundaryBin = Self.binIndex(forLUFS: relativeThreshold)
+            // Exact ITU-R BS.1770-4 relative gate (-10 LU): L_j >= gamma_R  <==>  E_j >= E_mean * 10^(-10/10) = E_mean * 0.1
+            let relativePowerThreshold = absMeanEnergy * 0.1
+
+            if let counts = overflowCounts, let energySums = overflowEnergySums {
+                let relativeThresholdLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(relativePowerThreshold)
+                let boundaryBin = Self.binIndex(forLUFS: relativeThresholdLUFS)
+                var gatedCount = 0
+                var gatedEnergySum = 0.0
+                for b in boundaryBin..<BroadcastLoudnessDetector.histogramBinCount {
+                    let c = counts[b]
+                    guard c > 0 else { continue }
+                    if b == boundaryBin {
+                        guard (energySums[b] / Double(c)) >= relativePowerThreshold else { continue }
+                    }
+                    gatedCount += c
+                    gatedEnergySum += energySums[b]
+                }
+                guard gatedCount > 0, gatedEnergySum > 0.0 else {
+                    return BroadcastLoudnessDetector.silenceFloorLUFS
+                }
+                let integrated = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gatedEnergySum / Double(gatedCount))
+                return max(BroadcastLoudnessDetector.silenceFloorLUFS, Float(integrated))
+            }
 
             var gatedCount = 0
             var gatedEnergySum = 0.0
-            for b in boundaryBin..<BroadcastLoudnessDetector.histogramBinCount {
-                let c = counts[b]
-                guard c > 0 else { continue }
-                if b == boundaryBin {
-                    let binMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(energySums[b] / Double(c))
-                    guard binMeanLUFS >= relativeThreshold else { continue }
-                }
-                gatedCount += c
-                gatedEnergySum += energySums[b]
+            for energy in exactEnergies where energy >= relativePowerThreshold {
+                gatedCount += 1
+                gatedEnergySum += energy
             }
             guard gatedCount > 0, gatedEnergySum > 0.0 else {
                 return BroadcastLoudnessDetector.silenceFloorLUFS
@@ -224,46 +261,57 @@ public struct BroadcastLoudnessDetector: Sendable {
         func loudnessRangeLU() -> Float {
             guard totalCount >= 2, totalEnergySum > 0.0 else { return 0.0 }
             let absMeanEnergy = totalEnergySum / Double(totalCount)
-            let absMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(absMeanEnergy)
-            let relativeThreshold = absMeanLUFS - 20.0
-            let boundaryBin = Self.binIndex(forLUFS: relativeThreshold)
+            // Exact EBU Tech 3342 relative gate (-20 LU): L_j >= gamma_R  <==>  E_j >= E_mean * 10^(-20/10) = E_mean * 0.01
+            let relativePowerThreshold = absMeanEnergy * 0.01
 
-            let includeBoundary: Bool = {
-                let c = counts[boundaryBin]
-                guard c > 0 else { return false }
-                let binMeanLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(energySums[boundaryBin] / Double(c))
-                return binMeanLUFS >= relativeThreshold
-            }()
-            let startBin = includeBoundary ? boundaryBin : min(BroadcastLoudnessDetector.histogramBinCount, boundaryBin + 1)
+            if let counts = overflowCounts, let energySums = overflowEnergySums {
+                let relativeThresholdLUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(relativePowerThreshold)
+                let boundaryBin = Self.binIndex(forLUFS: relativeThresholdLUFS)
+                let includeBoundary = counts[boundaryBin] > 0 && (energySums[boundaryBin] / Double(counts[boundaryBin])) >= relativePowerThreshold
+                let startBin = includeBoundary ? boundaryBin : min(BroadcastLoudnessDetector.histogramBinCount, boundaryBin + 1)
 
-            var gatedCount = 0
-            for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {
-                gatedCount += counts[b]
-            }
-            guard gatedCount >= 2 else { return 0.0 }
-
-            let rank10 = Int(floor(0.10 * Double(gatedCount - 1)))
-            let rank95 = Int(floor(0.95 * Double(gatedCount - 1)))
-            var running = 0
-            var p10LUFS = BroadcastLoudnessDetector.histogramMinLUFS
-            var p95LUFS = BroadcastLoudnessDetector.histogramMinLUFS
-            var found10 = false
-
-            for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {
-                let c = counts[b]
-                guard c > 0 else { continue }
-                let nextRunning = running + c
-                let binLUFS = Self.lufs(forBin: b)
-                if !found10 && nextRunning > rank10 {
-                    p10LUFS = binLUFS
-                    found10 = true
+                var gatedCount = 0
+                for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {
+                    gatedCount += counts[b]
                 }
-                if nextRunning > rank95 {
-                    p95LUFS = binLUFS
-                    break
+                guard gatedCount >= 2 else { return 0.0 }
+
+                let rank10 = Int(floor(0.10 * Double(gatedCount - 1)))
+                let rank95 = Int(floor(0.95 * Double(gatedCount - 1)))
+                var running = 0
+                var p10LUFS = BroadcastLoudnessDetector.histogramMinLUFS
+                var p95LUFS = BroadcastLoudnessDetector.histogramMinLUFS
+                var found10 = false
+                for b in startBin..<BroadcastLoudnessDetector.histogramBinCount {
+                    let c = counts[b]
+                    guard c > 0 else { continue }
+                    let nextRunning = running + c
+                    let binLUFS = Self.lufs(forBin: b)
+                    if !found10 && nextRunning > rank10 {
+                        p10LUFS = binLUFS
+                        found10 = true
+                    }
+                    if nextRunning > rank95 {
+                        p95LUFS = binLUFS
+                        break
+                    }
+                    running = nextRunning
                 }
-                running = nextRunning
+                return max(0.0, Float(p95LUFS - p10LUFS))
             }
+
+            var gated: [Double] = []
+            gated.reserveCapacity(exactEnergies.count)
+            for energy in exactEnergies where energy >= relativePowerThreshold {
+                gated.append(energy)
+            }
+            guard gated.count >= 2 else { return 0.0 }
+            gated.sort()
+
+            let rank10 = Int(floor(0.10 * Double(gated.count - 1)))
+            let rank95 = Int(floor(0.95 * Double(gated.count - 1)))
+            let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[rank10])
+            let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[rank95])
             return max(0.0, Float(p95LUFS - p10LUFS))
         }
 
@@ -303,8 +351,8 @@ public struct BroadcastLoudnessDetector: Sendable {
     private var recentWriteIndex: Int = 0
     private var recentFilledCount: Int = 0
 
-    private var integratedHistogram = LoudnessHistogram()
-    private var lraHistogram = LoudnessHistogram()
+    private var integratedGate = ExactLoudnessGateBuffer()
+    private var lraGate = ExactLoudnessGateBuffer()
 
     public init(sampleRate: Double = 48_000.0) {
         let rate = Self.sanitizeSampleRate(sampleRate)
@@ -359,8 +407,8 @@ public struct BroadcastLoudnessDetector: Sendable {
         flushTransientState()
         truePeakLeft.resetPeak()
         truePeakRight.resetPeak()
-        integratedHistogram.reset()
-        lraHistogram.reset()
+        integratedGate.reset()
+        lraGate.reset()
         integratedLUFS = Self.silenceFloorLUFS
         loudnessRangeLU = 0.0
     }
@@ -435,6 +483,8 @@ public struct BroadcastLoudnessDetector: Sendable {
         }
         guard frameCount > 0 else { return }
 
+        var didCommitIntegrated = false
+        var didCommitLRA = false
         for index in 0..<frameCount {
             let (rawL, rawR) = sample(index)
             let l = rawL.isFinite ? Double(rawL) : 0.0
@@ -451,8 +501,16 @@ public struct BroadcastLoudnessDetector: Sendable {
             blockSampleCount += 1
 
             if blockSampleCount == stepSamples {
-                commit100msBlock()
+                let committed = commit100msBlock()
+                didCommitIntegrated = didCommitIntegrated || committed.integrated
+                didCommitLRA = didCommitLRA || committed.lra
             }
+        }
+        if didCommitIntegrated {
+            integratedLUFS = integratedGate.integratedLUFS()
+        }
+        if didCommitLRA {
+            loudnessRangeLU = lraGate.loudnessRangeLU()
         }
     }
 
@@ -465,7 +523,7 @@ public struct BroadcastLoudnessDetector: Sendable {
         frame.truePeakRightDBTP = truePeakRightDBTP
     }
 
-    private mutating func commit100msBlock() {
+    private mutating func commit100msBlock() -> (integrated: Bool, lra: Bool) {
         let blockEnergy = (sumSquareLeft + sumSquareRight) / Double(stepSamples)
         sumSquareLeft = 0.0
         sumSquareRight = 0.0
@@ -484,17 +542,21 @@ public struct BroadcastLoudnessDetector: Sendable {
         let shortTermEnergy = meanRecentEnergy(count: recentFilledCount)
         shortTermLUFS = Self.energyToLUFS(shortTermEnergy)
 
+        var committedIntegrated = false
+        var committedLRA = false
+
         // Integrated EBU R128 gating over full 400 ms overlapping blocks
         if recentFilledCount >= Self.momentaryWindowBlocks {
-            integratedHistogram.record(energy: momentaryEnergy)
-            integratedLUFS = integratedHistogram.integratedLUFS()
+            integratedGate.record(energy: momentaryEnergy)
+            committedIntegrated = true
         }
 
         // EBU Tech 3342 LRA over full 3.0 s overlapping blocks
         if recentFilledCount >= Self.shortTermWindowBlocks {
-            lraHistogram.record(energy: shortTermEnergy)
-            loudnessRangeLU = lraHistogram.loudnessRangeLU()
+            lraGate.record(energy: shortTermEnergy)
+            committedLRA = true
         }
+        return (committedIntegrated, committedLRA)
     }
 
     private func meanRecentEnergy(count: Int) -> Double {

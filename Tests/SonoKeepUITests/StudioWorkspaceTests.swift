@@ -1568,7 +1568,31 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertFalse(failedOutcome.succeeded, "Switch should abort when an active operation starts before commit")
         XCTAssertTrue(failedSwitchKC.isEmpty, "Failed library switch must NEVER write destination legacy credentials into global Keychain")
 
-        // 5. Astra M4 & H3 regressions: Mac waterfall palette Studio Pass live preview/dormant preservation & standalone LAN telemetry observer
+        // 4b. Astra Round 2 Blocker 1 regression: Successful switch with conflicting stale destination SQLite & newer Keychain
+        // MUST preserve Keychain precedence, scrub SQLite, and keep newer Keychain intact across subsequent savePreferences().
+        var conflictKC: [String: String] = [
+            AppState.CredentialKey.lastFMAPIKey: "newer-keychain-api"
+        ]
+        memState.credentialStore = .init(
+            load: { conflictKC[$0] },
+            save: { conflictKC[$0] = $1 },
+            delete: { conflictKC.removeValue(forKey: $0) }
+        )
+        memState.preferences.lastFMAPIKey = "" // Simulate clean RAM before switch so premature SQLite merge would have won
+        let conflictOutcome = await memState.switchLibrary(
+            to: LibraryCatalogEntry(name: "Conflict Dest", directoryPath: failedSwitchDestDir.path),
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        XCTAssertTrue(conflictOutcome.succeeded, conflictOutcome.errorMessage ?? "conflict switch failed")
+        XCTAssertEqual(memState.preferences.lastFMAPIKey, "newer-keychain-api", "Authoritative Keychain credential must beat stale destination SQLite value")
+        let scrubbedConflictDB = try await memState.database.fetchPreferences()
+        XCTAssertTrue(scrubbedConflictDB.lastFMAPIKey.isEmpty, "Stale destination SQLite credential must be scrubbed after successful switch")
+        memState.savePreferences()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(conflictKC[AppState.CredentialKey.lastFMAPIKey], "newer-keychain-api", "Post-switch savePreferences() must never overwrite newer Keychain with stale SQLite value")
+
+        // 5. Astra M4, H1 upgrade rotation & H3 shutdown/timeout regressions
         memState.hasStudioPassEntitlement = false
         memState.editLook(previewLabel: LiveSpectrogramPalette.thermalMastering.displayName) {
             $0.spectrogramPalette = .thermalMastering
@@ -1578,12 +1602,45 @@ final class StudioWorkspaceTests: XCTestCase {
         memState.revertStudioPreview()
         XCTAssertEqual(memState.studioAppearance.spectrogramPalette, .analyticalMonochrome)
 
-        let remoteCoord = MacRemoteControlCoordinator()
+        // Blocker 2: Legacy single-token installation (control token present, display token absent) rotates BOTH credentials once.
+        let suiteName = "sk-remote-upgrade-\(UUID().uuidString)"
+        let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
+        isolatedDefaults.set("LEGC-CONT-ROL1", forKey: MacRemoteControlCoordinator.tokenDefaultsKey)
+        let upgradedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults)
+        XCTAssertNotEqual(upgradedCoord.activeToken, "LEGC-CONT-ROL1", "Upgrading from legacy single-token mode must rotate control token to revoke old display URLs")
+        XCTAssertFalse(upgradedCoord.activeDisplayToken.isEmpty)
+        XCTAssertNotEqual(upgradedCoord.activeDisplayToken, upgradedCoord.activeToken)
+        XCTAssertNotEqual(upgradedCoord.activeDisplayToken, "LEGC-CONT-ROL1")
+        // Second launch with both tokens persisted must preserve both without re-rotating.
+        let relaunchedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults)
+        XCTAssertEqual(relaunchedCoord.activeToken, upgradedCoord.activeToken)
+        XCTAssertEqual(relaunchedCoord.activeDisplayToken, upgradedCoord.activeDisplayToken)
+
+        // Blocker 4: Real inactivity expiration, stop() cleanup, and stale-generation callback rejection
+        _ = try await upgradedCoord.start(appState: memState, port: 0)
+        let gen1 = upgradedCoord.currentServerGeneration
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)
-        remoteCoord.noteDisplayActivity(for: memState, idleTimeoutNanoseconds: 60_000_000_000)
+        upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000)
         XCTAssertTrue(memState.playbackEngine.telemetryTap.distributor.isRunning, "Authenticated display activity must start standalone telemetry observer")
-        remoteCoord.releaseDisplayTelemetrySubscription()
-        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Releasing display subscription must stop telemetry observer when idle")
+        try await Task.sleep(nanoseconds: 140_000_000)
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Inactivity timer expiration must automatically stop telemetry observer")
+
+        upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000_000)
+        XCTAssertTrue(memState.playbackEngine.telemetryTap.distributor.isRunning)
+        upgradedCoord.stop()
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "stop() must release standalone telemetry observer immediately")
+
+        // Late callback from stopped server generation must NEVER reactivate telemetry
+        upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000_000)
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Stale callback after stop() must not reactivate telemetry")
+
+        // Even after restarting on a new generation, a late callback carrying gen1 must still be rejected
+        _ = try await upgradedCoord.start(appState: memState, port: 0)
+        XCTAssertNotEqual(upgradedCoord.currentServerGeneration, gen1)
+        upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000_000)
+        XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Stale callback from previous generation must be rejected after restart")
+        upgradedCoord.stop()
         await memState.database.close()
     }
 }
