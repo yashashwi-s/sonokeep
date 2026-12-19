@@ -88,6 +88,7 @@ private struct NowPlayingStage: View {
     @State private var queueDetent: PresentationDetent = .medium
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     @State private var showingDrive = false
+    @State private var showingLivingRoomDisplay = false
     @State private var showingPractice = false
     @State private var showingLinerNotes = false
     @State private var showingSignalPath = false
@@ -177,6 +178,9 @@ private struct NowPlayingStage: View {
         }
         .fullScreenCover(isPresented: $showingDrive) {
             MobileDriveModeView(controller: controller)
+        }
+        .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
+            MobileLivingRoomDisplayView(controller: controller)
         }
         .sheet(isPresented: $showingPractice) {
             MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
@@ -728,6 +732,7 @@ private struct NowPlayingStage: View {
 
             if controller.currentTrack != nil {
                 Menu {
+                    Button("Living-Room Display", systemImage: "display") { showingLivingRoomDisplay = true }
                     Button("Study / Practice", systemImage: "repeat") { showingPractice = true }
                     Button("Drive Mode", systemImage: "car") { showingDrive = true }
                     Button("Reference Instruments", systemImage: "gauge.with.needle") { showingInstruments = true }

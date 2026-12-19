@@ -1,6 +1,8 @@
+import Darwin
 import Foundation
 import SonoKeepCore
 import SonoKeepIntegrations
+import SonoKeepMetadata
 
 /// Opt-in Local LAN Remote Control Server Coordinator for macOS ("SonoKeep Remote").
 /// Strictly off by default so SonoKeep opens zero sockets unless explicitly enabled by the user.
@@ -25,6 +27,21 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     }
 
     private static let tokenDefaultsKey = "audio.sonokeep.remoteControlToken.v1"
+
+    /// Authenticated launch URL (including token) for opening or scanning into the Living-Room Web Display.
+    public var livingRoomDisplayURL: String? {
+        guard isRunning, activePort > 0, !activeToken.isEmpty else { return nil }
+        let host = Self.localIPv4Address() ?? "127.0.0.1"
+        let encodedToken = activeToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activeToken
+        return "http://\(host):\(activePort)/display?token=\(encodedToken)"
+    }
+
+    /// Clean display URL without the query token for UI labels.
+    public var livingRoomDisplayDisplayURL: String? {
+        guard isRunning, activePort > 0 else { return nil }
+        let host = Self.localIPv4Address() ?? "127.0.0.1"
+        return "http://\(host):\(activePort)/display"
+    }
 
     public static func generateToken() -> String {
         let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
@@ -113,6 +130,37 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                     }
                     return Self.snapshot(from: appState)
                 }
+            },
+            fetchCurrentArtwork: {
+                let target: (hash: String, filePath: String, database: LibraryDatabase, cache: ArtworkImageCache)? = await MainActor.run {
+                    guard let appState = appStateBox.value,
+                          let track = appState.currentTrack,
+                          let hash = Self.nonEmptyOrNil(track.artworkHash) else { return nil }
+                    return (hash, track.filePath, appState.database, appState.artworkCache)
+                }
+                guard let target else { return nil }
+
+                if let cached = await MainActor.run(body: { target.cache.cachedRawData(hash: target.hash) }), !cached.isEmpty {
+                    let mime = Self.sniffArtworkMimeType(data: cached)
+                    return (data: cached, mimeType: mime, etag: target.hash)
+                }
+
+                if let art = try? await target.database.fetchArtwork(hash: target.hash), !art.data.isEmpty {
+                    await MainActor.run { target.cache.store(hash: target.hash, data: art.data) }
+                    let mime = Self.nonEmptyOrNil(art.mimeType) ?? Self.sniffArtworkMimeType(data: art.data)
+                    return (data: art.data, mimeType: mime, etag: target.hash)
+                }
+
+                let filePath = target.filePath
+                let extracted = await Task.detached(priority: .utility) {
+                    try? MetadataIO.extractArtworks(from: URL(fileURLWithPath: filePath)).first
+                }.value
+                if let embedded = extracted, !embedded.data.isEmpty {
+                    await MainActor.run { target.cache.store(hash: target.hash, data: embedded.data) }
+                    let mime = Self.nonEmptyOrNil(embedded.mimeType) ?? Self.sniffArtworkMimeType(data: embedded.data)
+                    return (data: embedded.data, mimeType: mime, etag: target.hash)
+                }
+                return nil
             }
         )
 
@@ -138,6 +186,28 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         let queueItems = appState.queueTrackIDs.prefix(25).compactMap { id in
             appState.allTracks.first(where: { $0.id == id }).map(toQueueItem)
         }
+        let upNextTrack = appState.upcomingQueueItems(limit: 1).first?.track
+
+        let signalPathSummary: String? = {
+            guard let track else { return nil }
+            let src = appState.signalPath.sourceSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+            let out = appState.signalPath.outputSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !src.isEmpty && !out.isEmpty {
+                return "\(src) → \(out)"
+            }
+            if !src.isEmpty { return src }
+            return nonEmptyOrNil(track.formatBadge)
+        }()
+
+        let telemetry = appState.playbackEngine.telemetryTap.distributor.latestSnapshot
+        let hasLiveTelemetry = (track != nil && appState.playbackStatus != .stopped && telemetry.isAvailable)
+        let shortTermLUFS: Double? = (hasLiveTelemetry && telemetry.shortTermLUFS > -69.5)
+            ? Double(telemetry.shortTermLUFS)
+            : nil
+        let phaseCorrelation: Double? = hasLiveTelemetry
+            ? max(-1.0, min(1.0, Double(telemetry.phaseCorrelation)))
+            : nil
+
         return RemoteNowPlayingSnapshot(
             hostName: Host.current().localizedName ?? "SonoKeep Mac",
             trackID: track?.id,
@@ -154,8 +224,88 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             shuffleEnabled: appState.shuffleMode != .off,
             repeatMode: appState.repeatMode.rawValue,
             queue: queueItems,
-            updatedAt: Date()
+            updatedAt: Date(),
+            year: track?.year,
+            signalPathSummary: signalPathSummary,
+            shortTermLUFS: shortTermLUFS,
+            phaseCorrelation: phaseCorrelation,
+            dynamicRangeDR: track?.dynamicRangeDR.map(Double.init),
+            lyricsSyncedLRC: nonEmptyOrNil(track?.lyricsSyncedLRC),
+            lyricsPlain: nonEmptyOrNil(track?.lyricsPlain),
+            upNextTitle: upNextTrack?.displayTitle,
+            upNextArtist: nonEmptyOrNil(upNextTrack?.artistDisplay),
+            artworkHash: nonEmptyOrNil(track?.artworkHash)
         )
+    }
+
+    nonisolated private static func nonEmptyOrNil(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    nonisolated private static func sniffArtworkMimeType(data: Data) -> String {
+        let bytes = [UInt8](data.prefix(12))
+        if bytes.count >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 {
+            return "image/png"
+        }
+        if bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+            return "image/jpeg"
+        }
+        if bytes.count >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46
+            && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50 {
+            return "image/webp"
+        }
+        if bytes.count >= 4 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x38 {
+            return "image/gif"
+        }
+        return "image/jpeg"
+    }
+
+    private static func localIPv4Address() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+
+        var preferredEn0: String?
+        var preferredEnOther: String?
+        var fallback: String?
+
+        var cursor: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let current = cursor {
+            defer { cursor = current.pointee.ifa_next }
+            let flags = Int32(current.pointee.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+            guard isUp, !isLoopback, let addr = current.pointee.ifa_addr else { continue }
+            guard addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+
+            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let result = getnameinfo(
+                addr,
+                socklen_t(addr.pointee.sa_len),
+                &hostname,
+                socklen_t(hostname.count),
+                nil,
+                0,
+                NI_NUMERICHOST
+            )
+            guard result == 0 else { continue }
+            let ip = String(cString: hostname)
+            if ip.hasPrefix("169.254.") || ip == "127.0.0.1" { continue }
+
+            let name = String(cString: current.pointee.ifa_name)
+            if name == "en0" {
+                preferredEn0 = ip
+                break
+            } else if name.hasPrefix("en"), preferredEnOther == nil {
+                preferredEnOther = ip
+            } else if fallback == nil {
+                fallback = ip
+            }
+        }
+        return preferredEn0 ?? preferredEnOther ?? fallback
     }
 
     private static func toQueueItem(_ t: Track) -> RemoteQueueItem {

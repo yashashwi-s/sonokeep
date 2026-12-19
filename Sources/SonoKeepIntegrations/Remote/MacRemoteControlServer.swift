@@ -8,15 +8,18 @@ public struct MacRemoteControlHandlers: Sendable {
     public var fetchStatus: @Sendable () async -> RemoteNowPlayingSnapshot
     public var searchLibrary: @Sendable (_ query: String) async -> [RemoteQueueItem]
     public var executeCommand: @Sendable (_ command: RemoteControlCommandPayload) async -> RemoteNowPlayingSnapshot
+    public var fetchCurrentArtwork: (@Sendable () async -> (data: Data, mimeType: String, etag: String)?)?
 
     public init(
         fetchStatus: @escaping @Sendable () async -> RemoteNowPlayingSnapshot,
         searchLibrary: @escaping @Sendable (_ query: String) async -> [RemoteQueueItem],
-        executeCommand: @escaping @Sendable (_ command: RemoteControlCommandPayload) async -> RemoteNowPlayingSnapshot
+        executeCommand: @escaping @Sendable (_ command: RemoteControlCommandPayload) async -> RemoteNowPlayingSnapshot,
+        fetchCurrentArtwork: (@Sendable () async -> (data: Data, mimeType: String, etag: String)?)? = nil
     ) {
         self.fetchStatus = fetchStatus
         self.searchLibrary = searchLibrary
         self.executeCommand = executeCommand
+        self.fetchCurrentArtwork = fetchCurrentArtwork
     }
 }
 
@@ -187,14 +190,23 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         }
     }
 
-    private func routeRequest(headerText: String, body: Data) async -> (status: Int, body: Data) {
+    private struct HTTPResponse: Sendable {
+        var status: Int
+        var contentType: String?
+        var body: Data
+        var extraHeaders: [(String, String)] = []
+    }
+
+    private static let displayAuthCookieName = "sk_display_auth"
+
+    private func routeRequest(headerText: String, body: Data) async -> HTTPResponse {
         let lines = headerText.components(separatedBy: "\r\n")
         guard let requestLine = lines.first else {
-            return (400, Data(#"{"error":"Malformed request"}"#.utf8))
+            return HTTPResponse(status: 400, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Malformed request"}"#.utf8))
         }
         let parts = requestLine.split(separator: " ")
         guard parts.count >= 2 else {
-            return (400, Data(#"{"error":"Malformed request line"}"#.utf8))
+            return HTTPResponse(status: 400, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Malformed request line"}"#.utf8))
         }
         let method = String(parts[0]).uppercased()
         let rawTarget = String(parts[1])
@@ -208,15 +220,25 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             headers[k] = v
         }
 
-        // Authenticate constant-time bearer token
         let expectedToken = lock.withLock { activeConfig?.sharedToken ?? "" }
-        let provided = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
-        guard RemoteTokenVerifier.matches(provided, expected: expectedToken) else {
-            return (401, Data(#"{"error":"Unauthorized remote token"}"#.utf8))
-        }
-
         let comps = URLComponents(string: "http://localhost" + rawTarget)
         let path = comps?.path ?? rawTarget
+
+        if path == "/display" || path == "/display/state" || path == "/display/artwork" {
+            return await routeDisplayRequest(
+                method: method,
+                path: path,
+                comps: comps,
+                headers: headers,
+                expectedToken: expectedToken
+            )
+        }
+
+        // Authenticate constant-time bearer token for /api/* endpoints
+        let provided = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
+        guard RemoteTokenVerifier.matches(provided, expected: expectedToken) else {
+            return HTTPResponse(status: 401, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Unauthorized remote token"}"#.utf8))
+        }
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -225,47 +247,247 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         case ("GET", "/api/v1/status"):
             let snapshot = await handlers.fetchStatus()
             let data = (try? encoder.encode(snapshot)) ?? Data("{}".utf8)
-            return (200, data)
+            return HTTPResponse(status: 200, contentType: "application/json; charset=utf-8", body: data)
 
         case ("GET", "/api/v1/search"):
             let q = comps?.queryItems?.first(where: { $0.name == "q" })?.value ?? ""
             let results = await handlers.searchLibrary(q)
             let payload = RemoteSearchResponse(query: q, results: results)
             let data = (try? encoder.encode(payload)) ?? Data("{}".utf8)
-            return (200, data)
+            return HTTPResponse(status: 200, contentType: "application/json; charset=utf-8", body: data)
 
         case ("POST", "/api/v1/command"):
             let decoder = JSONDecoder()
             guard let cmd = try? decoder.decode(RemoteControlCommandPayload.self, from: body) else {
-                return (400, Data(#"{"error":"Invalid command JSON"}"#.utf8))
+                return HTTPResponse(status: 400, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Invalid command JSON"}"#.utf8))
             }
             let snapshot = await handlers.executeCommand(cmd)
             let data = (try? encoder.encode(snapshot)) ?? Data("{}".utf8)
-            return (200, data)
+            return HTTPResponse(status: 200, contentType: "application/json; charset=utf-8", body: data)
 
         default:
-            return (404, Data(#"{"error":"Not found"}"#.utf8))
+            return HTTPResponse(status: 404, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Not found"}"#.utf8))
         }
     }
 
-    private func sendHTTPResponse(_ res: (status: Int, body: Data), on connection: NWConnection) {
+    private func routeDisplayRequest(
+        method: String,
+        path: String,
+        comps: URLComponents?,
+        headers: [String: String],
+        expectedToken: String
+    ) async -> HTTPResponse {
+        guard method == "GET" else {
+            return HTTPResponse(
+                status: 405,
+                contentType: "text/plain; charset=utf-8",
+                body: Data("Method Not Allowed".utf8),
+                extraHeaders: [
+                    ("Allow", "GET"),
+                    ("Cache-Control", "no-store"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+        }
+
+        if path == "/display",
+           let queryToken = comps?.queryItems?.first(where: { $0.name == "token" })?.value {
+            guard RemoteTokenVerifier.matches(queryToken, expected: expectedToken) else {
+                return Self.displayUnauthorizedResponse()
+            }
+            let safeToken = Self.sanitizeHeaderValue(expectedToken).replacingOccurrences(of: ";", with: "")
+            return HTTPResponse(
+                status: 302,
+                contentType: "text/plain; charset=utf-8",
+                body: Data(),
+                extraHeaders: [
+                    ("Location", "/display"),
+                    ("Set-Cookie", "\(Self.displayAuthCookieName)=\(safeToken); HttpOnly; SameSite=Strict; Path=/display"),
+                    ("Cache-Control", "no-store"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+        }
+
+        let headerToken = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
+        let cookieToken = Self.cookieValue(named: Self.displayAuthCookieName, from: headers["cookie"])
+        let isAuthorized = RemoteTokenVerifier.matches(headerToken, expected: expectedToken)
+            || RemoteTokenVerifier.matches(cookieToken, expected: expectedToken)
+        guard isAuthorized else {
+            return Self.displayUnauthorizedResponse()
+        }
+
+        switch path {
+        case "/display":
+            return HTTPResponse(
+                status: 200,
+                contentType: "text/html; charset=utf-8",
+                body: LivingRoomDisplayPage.renderStaticHTMLData(),
+                extraHeaders: [
+                    ("Cache-Control", "no-store"),
+                    ("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("X-Frame-Options", "DENY"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+
+        case "/display/state":
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let snapshot = await handlers.fetchStatus()
+            let data = (try? encoder.encode(snapshot)) ?? Data("{}".utf8)
+            return HTTPResponse(
+                status: 200,
+                contentType: "application/json; charset=utf-8",
+                body: data,
+                extraHeaders: [
+                    ("Cache-Control", "no-store"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+
+        case "/display/artwork":
+            guard let art = await handlers.fetchCurrentArtwork?(), !art.data.isEmpty else {
+                return HTTPResponse(
+                    status: 404,
+                    contentType: "text/plain; charset=utf-8",
+                    body: Data("Not Found".utf8),
+                    extraHeaders: [
+                        ("Cache-Control", "no-store"),
+                        ("X-Content-Type-Options", "nosniff"),
+                        ("Referrer-Policy", "no-referrer")
+                    ]
+                )
+            }
+            let cleanETag = Self.sanitizeHeaderValue(art.etag).replacingOccurrences(of: "\"", with: "")
+            let quotedETag = "\"\(cleanETag)\""
+            if !cleanETag.isEmpty, Self.ifNoneMatchMatches(headers["if-none-match"], etag: cleanETag) {
+                return HTTPResponse(
+                    status: 304,
+                    contentType: nil,
+                    body: Data(),
+                    extraHeaders: [
+                        ("ETag", quotedETag),
+                        ("Cache-Control", "private, no-cache"),
+                        ("X-Content-Type-Options", "nosniff"),
+                        ("Referrer-Policy", "no-referrer")
+                    ]
+                )
+            }
+            return HTTPResponse(
+                status: 200,
+                contentType: Self.sanitizedImageMimeType(art.mimeType),
+                body: art.data,
+                extraHeaders: [
+                    ("ETag", quotedETag),
+                    ("Cache-Control", "private, no-cache"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+
+        default:
+            return HTTPResponse(status: 404, contentType: "text/plain; charset=utf-8", body: Data("Not Found".utf8))
+        }
+    }
+
+    private static func displayUnauthorizedResponse() -> HTTPResponse {
+        HTTPResponse(
+            status: 401,
+            contentType: "text/plain; charset=utf-8",
+            body: Data("Unauthorized".utf8),
+            extraHeaders: [
+                ("Cache-Control", "no-store"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Referrer-Policy", "no-referrer")
+            ]
+        )
+    }
+
+    private static func cookieValue(named name: String, from cookieHeader: String?) -> String? {
+        guard let cookieHeader, !cookieHeader.isEmpty else { return nil }
+        for part in cookieHeader.split(separator: ";") {
+            let trimmed = part.trimmingCharacters(in: .whitespaces)
+            guard let eq = trimmed.firstIndex(of: "=") else { continue }
+            let key = String(trimmed[..<eq]).trimmingCharacters(in: .whitespaces)
+            if key == name {
+                var val = String(trimmed[trimmed.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+                if val.hasPrefix("\""), val.hasSuffix("\""), val.count >= 2 {
+                    val = String(val.dropFirst().dropLast())
+                }
+                return val
+            }
+        }
+        return nil
+    }
+
+    private static func ifNoneMatchMatches(_ header: String?, etag: String) -> Bool {
+        guard let header, !header.isEmpty else { return false }
+        for candidate in header.split(separator: ",") {
+            var token = candidate.trimmingCharacters(in: .whitespaces)
+            if token == "*" { return true }
+            if token.hasPrefix("W/") {
+                token = String(token.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            }
+            if token.hasPrefix("\""), token.hasSuffix("\""), token.count >= 2 {
+                token = String(token.dropFirst().dropLast())
+            }
+            if token == etag { return true }
+        }
+        return false
+    }
+
+    private static func sanitizeHeaderValue(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+    }
+
+    private static func sanitizedImageMimeType(_ raw: String) -> String {
+        let lower = sanitizeHeaderValue(raw).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch lower {
+        case "image/jpeg", "image/jpg": return "image/jpeg"
+        case "image/png": return "image/png"
+        case "image/webp": return "image/webp"
+        case "image/gif": return "image/gif"
+        case "image/bmp": return "image/bmp"
+        case "image/tiff": return "image/tiff"
+        case "image/heic": return "image/heic"
+        default: return "application/octet-stream"
+        }
+    }
+
+    private func sendHTTPResponse(_ res: HTTPResponse, on connection: NWConnection) {
         let statusText: String
         switch res.status {
         case 200: statusText = "OK"
+        case 302: statusText = "Found"
+        case 304: statusText = "Not Modified"
         case 400: statusText = "Bad Request"
         case 401: statusText = "Unauthorized"
+        case 405: statusText = "Method Not Allowed"
         default: statusText = "Not Found"
         }
-        let header = [
-            "HTTP/1.1 \(res.status) \(statusText)",
-            "Content-Type: application/json; charset=utf-8",
-            "Content-Length: \(res.body.count)",
-            "Connection: close",
-            "",
-            ""
-        ].joined(separator: "\r\n")
-        var wire = Data(header.utf8)
-        wire.append(res.body)
+        var headerLines: [String] = ["HTTP/1.1 \(res.status) \(statusText)"]
+        if let contentType = res.contentType {
+            headerLines.append("Content-Type: \(contentType)")
+        }
+        if res.status != 304 {
+            headerLines.append("Content-Length: \(res.body.count)")
+        }
+        for (k, v) in res.extraHeaders {
+            headerLines.append("\(Self.sanitizeHeaderValue(k)): \(Self.sanitizeHeaderValue(v))")
+        }
+        headerLines.append("Connection: close")
+        headerLines.append("")
+        headerLines.append("")
+
+        var wire = Data(headerLines.joined(separator: "\r\n").utf8)
+        if res.status != 304 && !res.body.isEmpty {
+            wire.append(res.body)
+        }
         connection.send(content: wire, completion: .contentProcessed { _ in
             connection.cancel()
         })

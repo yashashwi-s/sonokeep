@@ -45,6 +45,16 @@ public struct RemoteNowPlayingSnapshot: Codable, Sendable, Equatable {
     public var repeatMode: String
     public var queue: [RemoteQueueItem]
     public var updatedAt: Date
+    public var year: Int?
+    public var signalPathSummary: String?
+    public var shortTermLUFS: Double?
+    public var phaseCorrelation: Double?
+    public var dynamicRangeDR: Double?
+    public var lyricsSyncedLRC: String?
+    public var lyricsPlain: String?
+    public var upNextTitle: String?
+    public var upNextArtist: String?
+    public var artworkHash: String?
 
     public init(
         hostName: String = "",
@@ -62,7 +72,17 @@ public struct RemoteNowPlayingSnapshot: Codable, Sendable, Equatable {
         shuffleEnabled: Bool = false,
         repeatMode: String = "off",
         queue: [RemoteQueueItem] = [],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        year: Int? = nil,
+        signalPathSummary: String? = nil,
+        shortTermLUFS: Double? = nil,
+        phaseCorrelation: Double? = nil,
+        dynamicRangeDR: Double? = nil,
+        lyricsSyncedLRC: String? = nil,
+        lyricsPlain: String? = nil,
+        upNextTitle: String? = nil,
+        upNextArtist: String? = nil,
+        artworkHash: String? = nil
     ) {
         self.hostName = hostName
         self.trackID = trackID
@@ -80,6 +100,16 @@ public struct RemoteNowPlayingSnapshot: Codable, Sendable, Equatable {
         self.repeatMode = repeatMode
         self.queue = queue
         self.updatedAt = updatedAt
+        self.year = year
+        self.signalPathSummary = signalPathSummary
+        self.shortTermLUFS = shortTermLUFS
+        self.phaseCorrelation = phaseCorrelation
+        self.dynamicRangeDR = dynamicRangeDR
+        self.lyricsSyncedLRC = lyricsSyncedLRC
+        self.lyricsPlain = lyricsPlain
+        self.upNextTitle = upNextTitle
+        self.upNextArtist = upNextArtist
+        self.artworkHash = artworkHash
     }
 }
 

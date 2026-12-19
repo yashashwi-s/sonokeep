@@ -271,6 +271,7 @@ public struct IPadNowPlayingSplitView<
     @Environment(\.mobilePlaybackController) private var playback
     @State private var showingSignalPath = false
     @State private var showingPractice = false
+    @State private var showingLivingRoomDisplay = false
 
     private var practiceMarkers: IPadPracticeMarkers {
         IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
@@ -404,6 +405,11 @@ public struct IPadNowPlayingSplitView<
         .sheet(isPresented: $showingSignalPath) {
             if let controller = playback ?? studio.playback {
                 SignalPathSheet(controller: controller).mobileSheetTheme()
+            }
+        }
+        .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
+            if let controller = playback ?? studio.playback {
+                MobileLivingRoomDisplayView(controller: controller)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
@@ -542,6 +548,18 @@ public struct IPadNowPlayingSplitView<
             Spacer()
 
             if playback != nil || studio.playback != nil {
+                Button { showingLivingRoomDisplay = true } label: {
+                    adaptiveTopBarLabel("Living-Room Display", systemImage: "display",
+                                        showLabels: showLabels && metrics.containerWidth >= 960)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Living-Room Display")
+                .accessibilityHint("Full-screen StandBy display with large artwork, live lyrics, and telemetry.")
+                .help("Living-Room Display")
+
                 Button { showingInstruments = true } label: {
                     Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
                 }
