@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import XCTest
 @testable import SonoKeepAudio
@@ -168,6 +169,37 @@ final class Wave5CriticalListeningTests: XCTestCase {
         XCTAssertEqual(playback.abxGainTrimDb, 0.0, accuracy: 1e-5)
         XCTAssertEqual(playback.currentABXLinearGain, 1.0, accuracy: 1e-5)
         XCTAssertFalse(playback.isPrivateABXAuditionActive)
+    }
+
+    @MainActor
+    func testWaveF5PreloadNextIgnoresQueueTracksDuringPrivateABXAudition() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ABXPreload-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let wavURL = dir.appendingPathComponent("abx_tone.wav")
+        let fmt = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 17_640))
+        buf.frameLength = 17_640
+        if let ch = buf.floatChannelData {
+            for i in 0..<Int(buf.frameLength) {
+                let s = Float(0.25 * sin(2.0 * .pi * 440.0 * Double(i) / 44_100.0))
+                ch[0][i] = s
+                ch[1][i] = s
+            }
+        }
+        let outFile = try AVAudioFile(forWriting: wavURL, settings: fmt.settings)
+        try outFile.write(from: buf)
+        let abxTrack = Track(filePath: wavURL.path, format: .wav, durationSeconds: 0.4, title: "ABX Reference", artists: ["Tester"])
+        let queueTrack = Track(filePath: wavURL.path, format: .wav, durationSeconds: 0.4, title: "Unrelated Queue Track", artists: ["Tester"])
+
+        let playback = AudioPlaybackEngine()
+        defer { playback.stop() }
+        try await playback.playABXAudition(track: abxTrack, startAt: 0, gainTrimDb: -3.0)
+        XCTAssertTrue(playback.isPrivateABXAuditionActive)
+
+        playback.preloadNext(track: queueTrack)
+        XCTAssertNil(playback.nextTrack, "preloadNext must ignore queue tracks while a private ABX audition is active")
     }
 
     func testWaveF3EnhancedLRCWordTimestampsParseCleanTextAndHonorOffset() {

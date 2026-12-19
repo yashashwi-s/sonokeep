@@ -895,10 +895,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             for tagEdit in req.tagEdits {
                 guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
                 // Persist mobile-edited cover art bytes into Mac's artwork cache before merging the track row.
+                // Verify SHA-256 matches the declared artwork hash so a client cannot overwrite an existing hash with unrelated bytes.
                 if tagEdit.artworkRemoved != true,
                    let hash = tagEdit.artworkHash, !hash.isEmpty,
                    let artBytes = tagEdit.artworkData, !artBytes.isEmpty,
-                   artBytes.count <= 2_500_000 {
+                   artBytes.count <= 2_500_000,
+                   SyncSHA256.hashData(artBytes).caseInsensitiveCompare(hash) == .orderedSame {
                     try? await database.saveArtwork(
                         hash: hash,
                         mimeType: tagEdit.artworkMimeType ?? "image/jpeg",

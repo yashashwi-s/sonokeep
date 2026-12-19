@@ -996,6 +996,28 @@ final class MacSyncServerTests: XCTestCase {
         let storedArt = try await database.fetchArtwork(hash: artHash)
         XCTAssertEqual(storedArt?.data, jpegBytes)
 
+        // Wave F5 regression: mismatched SHA-256 artwork payload must be rejected and never poison an existing artwork hash
+        let forgedBytes = Data([0x00, 0x01, 0x02, 0x03, 0x04])
+        let forgedEdit = SyncTrackTagEdit(
+            trackID: macTrack.id,
+            userEditedFields: [TrackMetadataField.artwork.rawValue],
+            updatedAt: Date().addingTimeInterval(20),
+            originDeviceID: "iphone-wave-f1-01",
+            artworkHash: artHash,
+            artworkRemoved: false,
+            artworkData: forgedBytes,
+            artworkMimeType: "image/jpeg",
+            artworkWidth: 16,
+            artworkHeight: 16
+        )
+        _ = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-wave-f1-01",
+            tagEdits: [forgedEdit]
+        ))
+        let verifiedArtAfterForge = try await database.fetchArtwork(hash: artHash)
+        XCTAssertEqual(verifiedArtAfterForge?.data, jpegBytes, "MacCompanionSyncServer must reject artwork bytes whose SHA-256 does not match artworkHash")
+
         let remainingManual = try await database.fetchManualPlaylist(id: doomedManual.id)
         let remainingSmart = try await database.fetchSmartPlaylist(id: doomedSmart.id)
         let syncedPhoneSmart = try await database.fetchSmartPlaylist(id: newSmartFromPhone.id)

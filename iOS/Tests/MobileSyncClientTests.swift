@@ -1368,4 +1368,75 @@ final class MobileSyncClientTests: XCTestCase {
         let afterRescan = try XCTUnwrap(fetchedAfterRescan)
         XCTAssertEqual(afterRescan.title, "Unsynced Phone Title", "Mac rescan without tagsUpdatedAt must never overwrite pending phone tag edits")
     }
+
+    func testWaveF5OutboundBatchDeduplicatesSharedArtworkAndSplitsOversizedPayloadsUnder8MiB() throws {
+        // 1. 12-track album sharing the same 700 KB cover must deduplicate inline artworkData to 1 copy (~0.93 MB) instead of ~11 MB
+        let sharedCover = Data(repeating: 0xAB, count: 700_000)
+        let sharedHash = SyncSHA256.hashData(sharedCover)
+        let albumEdits: [SyncTrackTagEdit] = (0..<12).map { idx in
+            SyncTrackTagEdit(
+                trackID: UUID(),
+                userEditedFields: [TrackMetadataField.artwork.rawValue],
+                updatedAt: Date(),
+                originDeviceID: "iphone-f5",
+                title: "Album Track \(idx + 1)",
+                artworkHash: sharedHash,
+                artworkRemoved: false,
+                artworkData: sharedCover,
+                artworkMimeType: "image/jpeg",
+                artworkWidth: 1200,
+                artworkHeight: 1200
+            )
+        }
+        let albumBatch = MobilePendingOutboundBatch(
+            payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: "iphone-f5", tagEdits: albumEdits),
+            pushedBaselineByTrackID: [:],
+            statChangeIDs: [],
+            upToOutSeq: 42,
+            studioUpdatedAt: nil
+        )
+        let albumChunks = MobileSyncManager.splitOutboundBatch(albumBatch)
+        XCTAssertEqual(albumChunks.count, 1, "12-track album with one shared 700 KB cover must deduplicate into a single sub-batch")
+        let attachedCount = albumChunks[0].payload.tagEdits.filter { $0.artworkData != nil }.count
+        XCTAssertEqual(attachedCount, 1, "Artwork bytes must only be attached once per unique hash")
+        XCTAssertTrue(albumChunks[0].payload.tagEdits.allSatisfy { $0.artworkHash == sharedHash })
+        XCTAssertNoThrow(try SyncFrame.json(msgType: .mutationPush, body: albumChunks[0].payload))
+
+        // 2. Three distinct 2.2 MB covers (~8.8 MB JSON total > 8 MiB SKS2 limit) must split into sequential sub-batches <= 5.5 MB each
+        let distinctEdits: [SyncTrackTagEdit] = (0..<3).map { idx in
+            let bytes = Data(repeating: UInt8(0x20 + idx), count: 2_200_000)
+            return SyncTrackTagEdit(
+                trackID: UUID(),
+                userEditedFields: [TrackMetadataField.artwork.rawValue],
+                updatedAt: Date(),
+                originDeviceID: "iphone-f5",
+                title: "Distinct Cover \(idx + 1)",
+                artworkHash: SyncSHA256.hashData(bytes),
+                artworkRemoved: false,
+                artworkData: bytes,
+                artworkMimeType: "image/jpeg",
+                artworkWidth: 2000,
+                artworkHeight: 2000
+            )
+        }
+        let oversizedBatch = MobilePendingOutboundBatch(
+            payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: "iphone-f5", tagEdits: distinctEdits),
+            pushedBaselineByTrackID: [:],
+            statChangeIDs: [UUID()],
+            upToOutSeq: 99,
+            studioUpdatedAt: nil
+        )
+        let splitChunks = MobileSyncManager.splitOutboundBatch(oversizedBatch)
+        XCTAssertEqual(splitChunks.count, 3, "Three distinct 2.2 MB covers (~2.93 MB JSON each) must split into 3 byte-bounded sub-batches")
+        for (i, chunk) in splitChunks.enumerated() {
+            let frame = try SyncFrame.json(msgType: .mutationPush, body: chunk.payload)
+            XCTAssertLessThanOrEqual(frame.payload.count, MobileSyncManager.maxOutboundBatchJSONBytes)
+            if i < splitChunks.count - 1 {
+                XCTAssertEqual(chunk.upToOutSeq, 0, "Intermediate sub-batches must not advance peer.lastOutSeq prematurely")
+            } else {
+                XCTAssertEqual(chunk.upToOutSeq, 99, "Final sub-batch must carry the full upToOutSeq watermark")
+                XCTAssertEqual(chunk.statChangeIDs.count, 1)
+            }
+        }
+    }
 }

@@ -365,6 +365,17 @@ final class MobileImportTests: XCTestCase {
         let (_, queryPinResp) = try await session.upload(for: queryPinReq, from: wav1Bytes)
         XCTAssertEqual((queryPinResp as? HTTPURLResponse)?.statusCode, 401)
 
+        // 1d. GET /status MUST ignore X-SonoKeep-PIN and NEVER issue Set-Cookie (prevents unthrottled PIN guessing)
+        var statusPinReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/status")!)
+        statusPinReq.httpMethod = "GET"
+        statusPinReq.setValue(sessionPIN, forHTTPHeaderField: "X-SonoKeep-PIN")
+        let (statusPinData, statusPinResp) = try await session.data(for: statusPinReq)
+        let httpStatusPin = try XCTUnwrap(statusPinResp as? HTTPURLResponse)
+        XCTAssertEqual(httpStatusPin.statusCode, 200)
+        XCTAssertNil(httpStatusPin.value(forHTTPHeaderField: "Set-Cookie"), "GET /status must never mint a session cookie from X-SonoKeep-PIN")
+        let statusPinJSON = try XCTUnwrap(try JSONSerialization.jsonObject(with: statusPinData) as? [String: Any])
+        XCTAssertEqual((statusPinJSON["recentUploads"] as? [[String: Any]])?.count, 0)
+
         var uploadReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/upload?filename=Loopback%20Song.wav")!)
         uploadReq.httpMethod = "POST"
         uploadReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")

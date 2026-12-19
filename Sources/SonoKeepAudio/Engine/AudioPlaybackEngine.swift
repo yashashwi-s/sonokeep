@@ -3307,6 +3307,14 @@ public final class AudioPlaybackEngine: ObservableObject {
     /// Preloads `track` on a background queue for 0-sample gapless transition or smart crossfade.
     /// Refuses gapless handoff when sample rate or DoP status differs so `play()` switches hardware cleanly.
     public func preloadNext(track: Track?) {
+        // Never preload queue tracks into an active private ABX blind audition stream.
+        if isPrivateABXAuditionActive {
+            nextTrack = nil
+            feederLock.lock()
+            activeFeeder?.setNext(track: nil, decoder: nil)
+            feederLock.unlock()
+            return
+        }
         nextTrack = track
         guard let track else {
             feederLock.lock()
@@ -3348,7 +3356,9 @@ public final class AudioPlaybackEngine: ObservableObject {
                 if (tiSettings.sweetFadesEnabled || tiSettings.skipSilenceEnabled),
                    !nextDec.format.isDoP,
                    !protectedBypass,
-                   let fromTrack = capturedCurrentTrack {
+                   let fromTrack = capturedCurrentTrack,
+                   fromTrack.cueSheetPath == nil,
+                   track.cueSheetPath == nil {
                     let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
                         at: URL(fileURLWithPath: fromTrack.filePath),
                         silenceThresholdDb: tiSettings.silenceThresholdDb

@@ -310,6 +310,15 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         return max(0, avail - Self.storageSafetyReserveBytes)
     }
 
+    /// Cookie-only authorization check for read-only `/status` polling.
+    /// Never evaluates `X-SonoKeep-PIN` and never issues `Set-Cookie`, preventing unthrottled PIN guessing via `/status`.
+    private func hasValidSessionCookie(head: ParsedHTTPRequestHead) -> Bool {
+        guard let cookieToken = Self.extractSessionCookie(from: head) else { return false }
+        return lock.withLock {
+            _sessionTokens.contains(where: { Self.constantTimeEqual($0, cookieToken) })
+        }
+    }
+
     private func authorizeRequest(head: ParsedHTTPRequestHead, clientIP: String, recordFailures: Bool) -> AuthDecision {
         let now = Date()
         return lock.withLock {
@@ -500,18 +509,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 )
 
             case ("GET", "/status"):
-                let clientIP = Self.clientIPAddress(for: connection)
-                let auth = authorizeRequest(head: head, clientIP: clientIP, recordFailures: false)
-                let authorized: Bool
-                let extraHeaders: [(String, String)]
-                switch auth {
-                case .authorized(let cookie):
-                    authorized = true
-                    extraHeaders = cookie.map { [("Set-Cookie", $0)] } ?? []
-                case .unauthorized, .lockedOut:
-                    authorized = false
-                    extraHeaders = []
-                }
+                let authorized = hasValidSessionCookie(head: head)
                 let items: [[String: Any]]
                 if authorized {
                     let snapshot = lock.withLock { recentRecords.prefix(50).map { $0 } }
@@ -537,7 +535,6 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     reasonPhrase: "OK",
                     contentType: "application/json; charset=utf-8",
                     body: data,
-                    extraHeaders: extraHeaders,
                     on: connection
                 )
 

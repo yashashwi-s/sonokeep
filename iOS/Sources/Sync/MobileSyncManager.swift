@@ -173,7 +173,7 @@ private struct MobilePersistedSyncState: Codable, Sendable {
     var lastSyncReceipt: MobileLastSyncReceipt? = nil
 }
 
-private struct MobilePendingOutboundBatch: Codable, Sendable {
+internal struct MobilePendingOutboundBatch: Codable, Sendable {
     let payload: SyncMutationPushMessage
     let pushedBaselineByTrackID: [UUID: Int]
     let statChangeIDs: [UUID]
@@ -187,8 +187,29 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var lastSyncedScope: SyncScopeConfiguration?
     var pendingOutboundBatchID: UUID?
     var pendingOutboundBatch: MobilePendingOutboundBatch?
+    var pendingOutboundQueue: [MobilePendingOutboundBatch] = []
     var syncedTrackIDs: Set<UUID> = []
     var lastSyncedStudioAppearanceAt: Date?
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope
+        case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scopeUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .scopeUpdatedAt)
+        hasUnpushedScopeChange = try c.decodeIfPresent(Bool.self, forKey: .hasUnpushedScopeChange) ?? false
+        lastSyncedScope = try c.decodeIfPresent(SyncScopeConfiguration.self, forKey: .lastSyncedScope)
+        pendingOutboundBatchID = try c.decodeIfPresent(UUID.self, forKey: .pendingOutboundBatchID)
+        pendingOutboundBatch = try c.decodeIfPresent(MobilePendingOutboundBatch.self, forKey: .pendingOutboundBatch)
+        pendingOutboundQueue = try c.decodeIfPresent([MobilePendingOutboundBatch].self, forKey: .pendingOutboundQueue) ?? []
+        syncedTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .syncedTrackIDs) ?? []
+        lastSyncedStudioAppearanceAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedStudioAppearanceAt)
+    }
 }
 
 // MARK: - MobileSyncManager (`MobileSyncControlling`)
@@ -1115,6 +1136,323 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var studioSynced: Bool = false
     }
 
+    /// Safe per-frame JSON payload ceiling (5.5 MB), leaving >2.8 MB margin below the 8 MiB `SyncWireConstants.maxPayloadLength`.
+    internal static let maxOutboundBatchJSONBytes: Int = 5_500_000
+
+    private static func encodedPayloadByteCount(_ message: SyncMutationPushMessage) -> Int {
+        (try? SyncFrame.makeJSONEncoder().encode(message).count) ?? Int.max
+    }
+
+    /// Deduplicates identical artwork blobs by hash across tag edits and splits oversized batches
+    /// into byte-bounded sequential sub-batches so a large album edit can never exceed the 8 MiB SKS2 frame cap.
+    internal static func splitOutboundBatch(
+        _ batch: MobilePendingOutboundBatch,
+        maxPayloadBytes: Int = maxOutboundBatchJSONBytes
+    ) -> [MobilePendingOutboundBatch] {
+        let budget = max(64 * 1024, min(maxPayloadBytes, Int(SyncWireConstants.maxPayloadLength) - 64 * 1024))
+        let src = batch.payload
+
+        // 1. Deduplicate inline artworkData by normalized artworkHash across tagEdits (first track carries bytes).
+        var seenArtHashes = Set<String>()
+        let dedupedTagEdits: [SyncTrackTagEdit] = src.tagEdits.map { edit in
+            guard edit.artworkRemoved != true,
+                  let hash = edit.artworkHash?.lowercased(), !hash.isEmpty,
+                  let data = edit.artworkData, !data.isEmpty else {
+                return edit
+            }
+            if seenArtHashes.insert(hash).inserted {
+                return edit
+            }
+            return SyncTrackTagEdit(
+                trackID: edit.trackID,
+                userEditedFields: edit.userEditedFields,
+                updatedAt: edit.updatedAt,
+                originDeviceID: edit.originDeviceID,
+                title: edit.title,
+                artists: edit.artists,
+                album: edit.album,
+                albumArtists: edit.albumArtists,
+                genres: edit.genres,
+                composers: edit.composers,
+                year: edit.year,
+                trackNumber: edit.trackNumber,
+                trackTotal: edit.trackTotal,
+                discNumber: edit.discNumber,
+                discTotal: edit.discTotal,
+                comment: edit.comment,
+                grouping: edit.grouping,
+                lyricsPlain: edit.lyricsPlain,
+                lyricsSyncedLRC: edit.lyricsSyncedLRC,
+                isCompilation: edit.isCompilation,
+                customFields: edit.customFields,
+                artworkHash: edit.artworkHash,
+                artworkRemoved: edit.artworkRemoved,
+                artworkData: nil,
+                artworkMimeType: edit.artworkMimeType,
+                artworkWidth: edit.artworkWidth,
+                artworkHeight: edit.artworkHeight
+            )
+        }
+
+        let dedupedPayload = SyncMutationPushMessage(
+            batchID: src.batchID,
+            originDeviceID: src.originDeviceID,
+            playDeltas: src.playDeltas,
+            ratingUpdates: src.ratingUpdates,
+            lovedUpdates: src.lovedUpdates,
+            playlistSnapshots: src.playlistSnapshots,
+            tagEdits: dedupedTagEdits,
+            studioCustomisation: src.studioCustomisation,
+            deletedManualPlaylistIDs: src.deletedManualPlaylistIDs,
+            smartPlaylists: src.smartPlaylists,
+            deletedSmartPlaylistIDs: src.deletedSmartPlaylistIDs
+        )
+        let dedupedBatch = MobilePendingOutboundBatch(
+            payload: dedupedPayload,
+            pushedBaselineByTrackID: batch.pushedBaselineByTrackID,
+            statChangeIDs: batch.statChangeIDs,
+            upToOutSeq: batch.upToOutSeq,
+            studioUpdatedAt: batch.studioUpdatedAt
+        )
+        if encodedPayloadByteCount(dedupedPayload) <= budget {
+            return [dedupedBatch]
+        }
+
+        var chunks: [MobilePendingOutboundBatch] = []
+        var statIDsRemaining = batch.statChangeIDs
+        var remainingBaselines = batch.pushedBaselineByTrackID
+
+        func flushPlayDeltas(_ items: [SyncPlayCountDelta]) {
+            guard !items.isEmpty else { return }
+            var current: [SyncPlayCountDelta] = []
+            func emit(_ slice: [SyncPlayCountDelta], attachStats: Bool) {
+                var baselines: [UUID: Int] = [:]
+                for d in slice {
+                    if let base = remainingBaselines.removeValue(forKey: d.trackID) {
+                        baselines[d.trackID] = base
+                    }
+                }
+                let attachedStatIDs = attachStats ? statIDsRemaining : []
+                if attachStats { statIDsRemaining = [] }
+                let msg = SyncMutationPushMessage(
+                    batchID: UUID(),
+                    originDeviceID: src.originDeviceID,
+                    playDeltas: slice
+                )
+                chunks.append(MobilePendingOutboundBatch(
+                    payload: msg,
+                    pushedBaselineByTrackID: baselines,
+                    statChangeIDs: attachedStatIDs,
+                    upToOutSeq: 0,
+                    studioUpdatedAt: nil
+                ))
+            }
+            for item in items {
+                let candidate = current + [item]
+                let probe = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playDeltas: candidate)
+                if !current.isEmpty && encodedPayloadByteCount(probe) > budget {
+                    emit(current, attachStats: false)
+                    current = [item]
+                } else {
+                    current = candidate
+                }
+            }
+            if !current.isEmpty {
+                emit(current, attachStats: true)
+            }
+        }
+
+        // Pack non-tag lightweight metadata (ratings, loved, playlists, deletes, studio) into byte-bounded chunks.
+        func flushNonTagMetadata() {
+            let fullMeta = SyncMutationPushMessage(
+                batchID: UUID(),
+                originDeviceID: src.originDeviceID,
+                ratingUpdates: src.ratingUpdates,
+                lovedUpdates: src.lovedUpdates,
+                playlistSnapshots: src.playlistSnapshots,
+                studioCustomisation: src.studioCustomisation,
+                deletedManualPlaylistIDs: src.deletedManualPlaylistIDs,
+                smartPlaylists: src.smartPlaylists,
+                deletedSmartPlaylistIDs: src.deletedSmartPlaylistIDs
+            )
+            let hasAny = !src.ratingUpdates.isEmpty
+                || !src.lovedUpdates.isEmpty
+                || !src.playlistSnapshots.isEmpty
+                || !src.deletedManualPlaylistIDs.isEmpty
+                || !src.smartPlaylists.isEmpty
+                || !src.deletedSmartPlaylistIDs.isEmpty
+                || src.studioCustomisation != nil
+            guard hasAny else { return }
+
+            if encodedPayloadByteCount(fullMeta) <= budget {
+                chunks.append(MobilePendingOutboundBatch(
+                    payload: fullMeta,
+                    pushedBaselineByTrackID: [:],
+                    statChangeIDs: [],
+                    upToOutSeq: 0,
+                    studioUpdatedAt: batch.studioUpdatedAt
+                ))
+                return
+            }
+
+            // Fall back to category-by-category chunking when non-tag metadata itself exceeds budget.
+            func emitArray<T>(_ items: [T], build: ([T]) -> SyncMutationPushMessage) {
+                guard !items.isEmpty else { return }
+                var cur: [T] = []
+                for item in items {
+                    let cand = cur + [item]
+                    if !cur.isEmpty && encodedPayloadByteCount(build(cand)) > budget {
+                        chunks.append(MobilePendingOutboundBatch(payload: build(cur), pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil))
+                        cur = [item]
+                    } else {
+                        cur = cand
+                    }
+                }
+                if !cur.isEmpty {
+                    chunks.append(MobilePendingOutboundBatch(payload: build(cur), pushedBaselineByTrackID: [:], statChangeIDs: [], upToOutSeq: 0, studioUpdatedAt: nil))
+                }
+            }
+
+            emitArray(src.ratingUpdates) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, ratingUpdates: $0) }
+            emitArray(src.lovedUpdates) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, lovedUpdates: $0) }
+            emitArray(src.playlistSnapshots) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, playlistSnapshots: $0) }
+            emitArray(src.deletedManualPlaylistIDs) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, deletedManualPlaylistIDs: $0) }
+            emitArray(src.smartPlaylists) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, smartPlaylists: $0) }
+            emitArray(src.deletedSmartPlaylistIDs) { SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, deletedSmartPlaylistIDs: $0) }
+            if let studio = src.studioCustomisation {
+                chunks.append(MobilePendingOutboundBatch(
+                    payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, studioCustomisation: studio),
+                    pushedBaselineByTrackID: [:],
+                    statChangeIDs: [],
+                    upToOutSeq: 0,
+                    studioUpdatedAt: batch.studioUpdatedAt
+                ))
+            }
+        }
+
+        // Ensure a single SyncTrackTagEdit can always fit below the SKS2 frame ceiling.
+        func fitSingleTagEdit(_ edit: SyncTrackTagEdit) -> SyncTrackTagEdit {
+            let probe = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: [edit])
+            if encodedPayloadByteCount(probe) <= budget {
+                return edit
+            }
+            // Strip oversized inline artwork bytes while preserving artworkHash & all metadata/lyrics.
+            let withoutArt = SyncTrackTagEdit(
+                trackID: edit.trackID,
+                userEditedFields: edit.userEditedFields,
+                updatedAt: edit.updatedAt,
+                originDeviceID: edit.originDeviceID,
+                title: edit.title,
+                artists: edit.artists,
+                album: edit.album,
+                albumArtists: edit.albumArtists,
+                genres: edit.genres,
+                composers: edit.composers,
+                year: edit.year,
+                trackNumber: edit.trackNumber,
+                trackTotal: edit.trackTotal,
+                discNumber: edit.discNumber,
+                discTotal: edit.discTotal,
+                comment: edit.comment,
+                grouping: edit.grouping,
+                lyricsPlain: edit.lyricsPlain,
+                lyricsSyncedLRC: edit.lyricsSyncedLRC,
+                isCompilation: edit.isCompilation,
+                customFields: edit.customFields,
+                artworkHash: edit.artworkHash,
+                artworkRemoved: edit.artworkRemoved,
+                artworkData: nil,
+                artworkMimeType: edit.artworkMimeType,
+                artworkWidth: edit.artworkWidth,
+                artworkHeight: edit.artworkHeight
+            )
+            let probeNoArt = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: [withoutArt])
+            if encodedPayloadByteCount(probeNoArt) <= budget {
+                return withoutArt
+            }
+            // Pathological multi-megabyte lyrics fallback so a single corrupt blob can never permanently wedge sync.
+            return SyncTrackTagEdit(
+                trackID: edit.trackID,
+                userEditedFields: edit.userEditedFields.filter { $0 != TrackMetadataField.lyrics.rawValue },
+                updatedAt: edit.updatedAt,
+                originDeviceID: edit.originDeviceID,
+                title: edit.title,
+                artists: edit.artists,
+                album: edit.album,
+                albumArtists: edit.albumArtists,
+                genres: edit.genres,
+                composers: edit.composers,
+                year: edit.year,
+                trackNumber: edit.trackNumber,
+                trackTotal: edit.trackTotal,
+                discNumber: edit.discNumber,
+                discTotal: edit.discTotal,
+                comment: edit.comment,
+                grouping: edit.grouping,
+                lyricsPlain: nil,
+                lyricsSyncedLRC: nil,
+                isCompilation: edit.isCompilation,
+                customFields: edit.customFields,
+                artworkHash: edit.artworkHash,
+                artworkRemoved: edit.artworkRemoved,
+                artworkData: nil,
+                artworkMimeType: edit.artworkMimeType,
+                artworkWidth: edit.artworkWidth,
+                artworkHeight: edit.artworkHeight
+            )
+        }
+
+        flushPlayDeltas(src.playDeltas)
+        flushNonTagMetadata()
+
+        var currentTags: [SyncTrackTagEdit] = []
+        for rawEdit in dedupedTagEdits {
+            let safeEdit = fitSingleTagEdit(rawEdit)
+            let candidate = currentTags + [safeEdit]
+            let probe = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: candidate)
+            if !currentTags.isEmpty && encodedPayloadByteCount(probe) > budget {
+                chunks.append(MobilePendingOutboundBatch(
+                    payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: currentTags),
+                    pushedBaselineByTrackID: [:],
+                    statChangeIDs: [],
+                    upToOutSeq: 0,
+                    studioUpdatedAt: nil
+                ))
+                currentTags = [safeEdit]
+            } else {
+                currentTags = candidate
+            }
+        }
+        if !currentTags.isEmpty {
+            chunks.append(MobilePendingOutboundBatch(
+                payload: SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: currentTags),
+                pushedBaselineByTrackID: [:],
+                statChangeIDs: [],
+                upToOutSeq: 0,
+                studioUpdatedAt: nil
+            ))
+        }
+
+        guard !chunks.isEmpty else {
+            return [dedupedBatch]
+        }
+
+        // Attach remaining baselines, statChangeIDs, and the final `upToOutSeq` watermark strictly to the final chunk
+        // so partial failures never advance `peer.lastOutSeq` ahead of unsent sub-batches.
+        let lastIdx = chunks.count - 1
+        let tail = chunks[lastIdx]
+        var mergedBaselines = tail.pushedBaselineByTrackID
+        for (k, v) in remainingBaselines { mergedBaselines[k] = v }
+        chunks[lastIdx] = MobilePendingOutboundBatch(
+            payload: tail.payload,
+            pushedBaselineByTrackID: mergedBaselines,
+            statChangeIDs: tail.statChangeIDs + statIDsRemaining,
+            upToOutSeq: batch.upToOutSeq,
+            studioUpdatedAt: tail.studioUpdatedAt
+        )
+        return chunks
+    }
+
     private func commitAcknowledgedOutboundBatch(
         _ batch: MobilePendingOutboundBatch,
         ack: SyncMutationAckMessage,
@@ -1129,15 +1467,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await database.clearPlayStatChanges(ids: batch.statChangeIDs)
         }
         meta.pendingOutboundBatch = nil
-        meta.pendingOutboundBatchID = nil
+        meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
         persistedState.peerMetadata[peer.peerID] = meta
         savePersistedState()
 
-        peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-        try? await database.upsertSyncPeer(peer)
+        if batch.upToOutSeq > 0 {
+            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
+            try? await database.upsertSyncPeer(peer)
+        }
 
         if !ack.alreadyApplied {
             let p = batch.payload
@@ -1159,6 +1499,71 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
+    /// Sends every queued outbound sub-batch sequentially, automatically splitting or sanitizing
+    /// any oversized batch if a previous build or `payloadTooLarge` error produced a >8 MiB frame.
+    private func drainPendingOutboundQueue(
+        session: SyncClientSession,
+        peer: inout SyncPeerRecord,
+        meta: inout MobilePeerSyncMetadata,
+        stats: inout OutboundPushStats
+    ) async throws {
+        // Migrate any legacy single-batch persistence slot into the chunk queue (splitting if oversized).
+        if let legacyBatch = meta.pendingOutboundBatch {
+            let split = Self.splitOutboundBatch(legacyBatch)
+            meta.pendingOutboundQueue.insert(contentsOf: split, at: 0)
+            meta.pendingOutboundBatch = nil
+            meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
+            persistedState.peerMetadata[peer.peerID] = meta
+            savePersistedState()
+        }
+
+        while !meta.pendingOutboundQueue.isEmpty {
+            try Task.checkCancellation()
+            let head = meta.pendingOutboundQueue[0]
+            let encodedCount = Self.encodedPayloadByteCount(head.payload)
+            if encodedCount > Self.maxOutboundBatchJSONBytes {
+                let resplit = Self.splitOutboundBatch(head, maxPayloadBytes: Self.maxOutboundBatchJSONBytes)
+                meta.pendingOutboundQueue.replaceSubrange(0...0, with: resplit)
+                meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
+                persistedState.peerMetadata[peer.peerID] = meta
+                savePersistedState()
+                continue
+            }
+
+            do {
+                let ack = try await session.pushMutations(head.payload)
+                meta.pendingOutboundQueue.removeFirst()
+                try await commitAcknowledgedOutboundBatch(
+                    head,
+                    ack: ack,
+                    peer: &peer,
+                    meta: &meta,
+                    stats: &stats
+                )
+            } catch SyncWireError.payloadTooLarge {
+                // Self-heal instead of permanently wedging sync on an oversized saved batch.
+                let tighterBudget = max(256 * 1024, encodedCount / 2)
+                let resplit = Self.splitOutboundBatch(head, maxPayloadBytes: tighterBudget)
+                let shrunk = resplit.count > 1
+                    || Self.encodedPayloadByteCount(resplit[0].payload) < encodedCount
+                if shrunk {
+                    meta.pendingOutboundQueue.replaceSubrange(0...0, with: resplit)
+                } else {
+                    // Unsplittable single item still exceeded server limit: drop the wedged payload cleanly
+                    // so future syncs, pulls, and downloads continue unobstructed.
+                    meta.pendingOutboundQueue.removeFirst()
+                    if head.upToOutSeq > 0 {
+                        peer.lastOutSeq = max(peer.lastOutSeq, head.upToOutSeq)
+                        try? await database.upsertSyncPeer(peer)
+                    }
+                }
+                meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
+                persistedState.peerMetadata[peer.peerID] = meta
+                savePersistedState()
+            }
+        }
+    }
+
     private func pushOutboundMutations(
         session: SyncClientSession,
         peer: inout SyncPeerRecord
@@ -1166,17 +1571,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var stats = OutboundPushStats()
         var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
 
-        // 0. If a previous outbound batch never received its ACK, resend the exact saved payload unchanged
+        // 0. If any prior outbound sub-batch never received its ACK, drain the exact persisted queue first
         // before building any new batch so retries never silently discard newer plays, ratings, or edits (H2).
-        if let pendingBatch = meta.pendingOutboundBatch {
-            let ack = try await session.pushMutations(pendingBatch.payload)
-            try await commitAcknowledgedOutboundBatch(
-                pendingBatch,
-                ack: ack,
-                peer: &peer,
-                meta: &meta,
-                stats: &stats
-            )
+        if meta.pendingOutboundBatch != nil || !meta.pendingOutboundQueue.isEmpty {
+            try await drainPendingOutboundQueue(session: session, peer: &peer, meta: &meta, stats: &stats)
         }
 
         // Paginate through the entire local change_log beyond `peer.lastOutSeq` so >10k edits are never skipped.
@@ -1329,9 +1727,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             )
         }
 
-        // Hydrate full lyrics blobs & artwork bytes for edited tracks so lightweight rows never wipe Mac lyrics or drop cover edits.
+        // Hydrate full lyrics blobs & deduplicated artwork bytes for edited tracks so lightweight rows
+        // never wipe Mac lyrics, drop cover edits, or duplicate an album cover across 12 tracks.
         var tagEdits: [SyncTrackTagEdit] = []
         tagEdits.reserveCapacity(tagEditTrackIDs.count)
+        var attachedArtworkHashes = Set<String>()
         for id in tagEditTrackIDs {
             guard let t = tracksByID[id], !t.userEditedFields.isEmpty else { continue }
             var plainLyrics = t.lyricsPlain
@@ -1351,12 +1751,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 if let hash = t.artworkHash, !hash.isEmpty, t.hasFrontCover {
                     artHash = hash
                     artRemoved = false
-                    if let cached = try? await database.fetchArtwork(hash: hash),
+                    let normalizedHash = hash.lowercased()
+                    if !attachedArtworkHashes.contains(normalizedHash),
+                       let cached = try? await database.fetchArtwork(hash: hash),
                        !cached.data.isEmpty, cached.data.count <= 2_500_000 {
                         artData = cached.data
                         artMime = cached.mimeType
                         artWidth = cached.width
                         artHeight = cached.height
+                        attachedArtworkHashes.insert(normalizedHash)
                     }
                 } else {
                     artRemoved = true
@@ -1443,7 +1846,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             return stats
         }
 
-        // Persist the exact batch payload before sending so retries after drop resend identical bytes unchanged.
+        // Split into byte-bounded sub-batches (<= 5.5 MB JSON each) and persist the queue before sending
+        // so retries after disconnect resend identical chunks unchanged and never exceed the 8 MiB SKS2 frame cap.
         let batchID = UUID()
         let push = SyncMutationPushMessage(
             batchID: batchID,
@@ -1458,26 +1862,21 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             smartPlaylists: smartPlaylistsToPush,
             deletedSmartPlaylistIDs: deletedSmartList
         )
-        let pendingBatch = MobilePendingOutboundBatch(
+        let fullBatch = MobilePendingOutboundBatch(
             payload: push,
             pushedBaselineByTrackID: pushedBaselineByTrackID,
             statChangeIDs: statChangeIDs,
             upToOutSeq: scannedUpToSeq,
             studioUpdatedAt: outboundStudio?.updatedAt
         )
-        meta.pendingOutboundBatchID = batchID
-        meta.pendingOutboundBatch = pendingBatch
+        let subBatches = Self.splitOutboundBatch(fullBatch)
+        meta.pendingOutboundBatch = nil
+        meta.pendingOutboundQueue = subBatches
+        meta.pendingOutboundBatchID = subBatches.first?.payload.batchID
         persistedState.peerMetadata[peer.peerID] = meta
         savePersistedState()
 
-        let ack = try await session.pushMutations(push)
-        try await commitAcknowledgedOutboundBatch(
-            pendingBatch,
-            ack: ack,
-            peer: &peer,
-            meta: &meta,
-            stats: &stats
-        )
+        try await drainPendingOutboundQueue(session: session, peer: &peer, meta: &meta, stats: &stats)
         return stats
     }
 
