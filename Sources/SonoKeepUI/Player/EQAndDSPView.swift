@@ -15,7 +15,14 @@ final class EQConsoleEditSession: ObservableObject {
         case suppressed
     }
 
+    enum ContinuousDragState: Equatable {
+        case idle
+        case active(transaction: EQEditTransactionIdentity)
+        case suppressed
+    }
+
     private(set) var sliderState: SliderGestureState = .idle
+    private(set) var preampGraphicDragState: ContinuousDragState = .idle
     private var deferredPersistTask: Task<Void, Never>?
     private(set) var deferredTransaction: EQEditTransactionIdentity?
     private var deferredBaseline: (preampDb: Double, graphicGains: [Double])?
@@ -23,6 +30,7 @@ final class EQConsoleEditSession: ObservableObject {
 
     var hasActiveSlider: Bool {
         if case .active = sliderState { return true }
+        if case .active = preampGraphicDragState { return true }
         return false
     }
 
@@ -87,7 +95,17 @@ final class EQConsoleEditSession: ObservableObject {
         }
     }
 
-    /// Applies a preamp or graphic fader change only when unprotected, binding deferred persistence to `transaction`.
+    /// Captures gesture ownership at preamp or graphic fader drag start, independent of debounce timers.
+    func beginPreampOrGraphicDrag(transaction: EQEditTransactionIdentity, isProtected: Bool) {
+        guard !isProtected else {
+            preampGraphicDragState = .suppressed
+            return
+        }
+        preampGraphicDragState = .active(transaction: transaction)
+    }
+
+    /// Processes a continuous preamp or graphic fader movement. Requires an active, matching drag transaction;
+    /// cancelled drags remain suppressed until lift (even if a prior debounce on the original route already fired).
     @discardableResult
     func applyPreampOrGraphicEdit(
         preampDb: Double,
@@ -100,34 +118,90 @@ final class EQConsoleEditSession: ObservableObject {
         currentProtected: @escaping @MainActor () -> Bool,
         commit: @escaping @MainActor (Double, [Double]) -> Void
     ) -> Bool {
-        guard !isProtected else {
+        switch preampGraphicDragState {
+        case .idle, .suppressed:
+            return false
+        case .active(let ownerTx):
+            guard !isProtected, ownerTx == transaction else {
+                cancelDeferredPersist(engine: engine)
+                preampGraphicDragState = .suppressed
+                return false
+            }
+            if let existingTx = deferredTransaction, existingTx != ownerTx {
+                cancelDeferredPersist(engine: engine)
+            }
+            if deferredTransaction == nil {
+                deferredBaseline = (engine.preampDb, engine.graphicGainsDb)
+                deferredTransaction = ownerTx
+            }
+            engine.preampDb = preampDb
+            engine.graphicGainsDb = graphicGains
+            deferredLastPreview = (preampDb, graphicGains)
+
+            deferredPersistTask?.cancel()
+            deferredPersistTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: debounce) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                guard !currentProtected(),
+                      self.preampGraphicDragState == .active(transaction: ownerTx),
+                      self.deferredTransaction == ownerTx,
+                      currentTransaction() == ownerTx else {
+                    self.cancelDeferredPersist(engine: engine)
+                    return
+                }
+                self.clearDeferredTracking()
+                commit(preampDb, graphicGains)
+            }
+            return true
+        }
+    }
+
+    /// Completes a preamp or graphic fader drag on lift. Suppressed drags reset cleanly to `.idle` with zero writes.
+    @discardableResult
+    func endPreampOrGraphicDrag(
+        preampDb: Double,
+        graphicGains: [Double],
+        transaction: EQEditTransactionIdentity,
+        isProtected: Bool,
+        engine: EqualizerDSP,
+        commit: (Double, [Double]) -> Void
+    ) -> Bool {
+        let current = preampGraphicDragState
+        preampGraphicDragState = .idle
+        switch current {
+        case .idle, .suppressed:
             cancelDeferredPersist(engine: engine)
             return false
+        case .active(let ownerTx):
+            guard !isProtected, ownerTx == transaction else {
+                cancelDeferredPersist(engine: engine)
+                return false
+            }
+            guard let pendingTx = deferredTransaction else { return false }
+            guard pendingTx == ownerTx else {
+                cancelDeferredPersist(engine: engine)
+                return false
+            }
+            clearDeferredTracking()
+            commit(preampDb, graphicGains)
+            return true
         }
-        if let existingTx = deferredTransaction, existingTx != transaction {
-            cancelDeferredPersist(engine: engine)
-        }
-        if deferredTransaction == nil {
-            deferredBaseline = (engine.preampDb, engine.graphicGainsDb)
-            deferredTransaction = transaction
-        }
+    }
+
+    /// Applies a discrete (non-drag) preamp or graphic action (keyboard arrow, double-click reset, VoiceOver).
+    @discardableResult
+    func applyDiscretePreampOrGraphicEdit(
+        preampDb: Double,
+        graphicGains: [Double],
+        isProtected: Bool,
+        engine: EqualizerDSP,
+        commit: (Double, [Double]) -> Void
+    ) -> Bool {
+        guard !isProtected, preampGraphicDragState == .idle else { return false }
+        clearDeferredTracking()
         engine.preampDb = preampDb
         engine.graphicGainsDb = graphicGains
-        deferredLastPreview = (preampDb, graphicGains)
-
-        deferredPersistTask?.cancel()
-        deferredPersistTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: debounce) } catch { return }
-            guard let self, !Task.isCancelled else { return }
-            guard !currentProtected(),
-                  self.deferredTransaction == transaction,
-                  currentTransaction() == transaction else {
-                self.cancelDeferredPersist(engine: engine)
-                return
-            }
-            self.clearDeferredTracking()
-            commit(preampDb, graphicGains)
-        }
+        commit(preampDb, graphicGains)
         return true
     }
 
@@ -139,8 +213,9 @@ final class EQConsoleEditSession: ObservableObject {
         engine: EqualizerDSP,
         commit: (Double, [Double]) -> Void
     ) {
-        guard let ownerTx = deferredTransaction else { return }
-        guard !isProtected, ownerTx == transaction else {
+        guard case .active(let ownerTx) = preampGraphicDragState,
+              let pendingTx = deferredTransaction else { return }
+        guard !isProtected, ownerTx == transaction, pendingTx == transaction else {
             cancelDeferredPersist(engine: engine)
             return
         }
@@ -149,12 +224,15 @@ final class EQConsoleEditSession: ObservableObject {
     }
 
     /// Handles track, route, device, sample-rate, preset, or protection ownership changes mid-edit.
-    /// Restores any interrupted engine preview still owned by this session, suppresses continued slider events
-    /// until lift, and cancels deferred preamp/graphic persistence.
+    /// Restores any interrupted engine preview still owned by this session, suppresses continued parametric,
+    /// preamp, and graphic drag events until lift (even after an earlier debounce fired), and cancels pending writes.
     func handleOwnershipChange(engine: EqualizerDSP, resync: () -> Void) {
         if case .active(let start, _, let lastPreview) = sliderState {
             restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
             sliderState = .suppressed
+        }
+        if case .active = preampGraphicDragState {
+            preampGraphicDragState = .suppressed
         }
         cancelDeferredPersist(engine: engine)
         resync()
@@ -165,11 +243,13 @@ final class EQConsoleEditSession: ObservableObject {
             restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
         }
         sliderState = .idle
+        preampGraphicDragState = .idle
         cancelDeferredPersist(engine: engine)
     }
 
     func clearForExplicitPresetChange() {
         sliderState = .idle
+        preampGraphicDragState = .idle
         clearDeferredTracking()
     }
 
@@ -547,8 +627,26 @@ public struct EQAndDSPView: View {
                     in: -12.0...12.0,
                     step: 0.5,
                     onEditingChanged: { editing in
-                        if !editing {
-                            flushPendingEQPersist()
+                        if editing {
+                            editSession.beginPreampOrGraphicDrag(
+                                transaction: sliderTransactionIdentity,
+                                isProtected: isProtectedOrBlind
+                            )
+                        } else {
+                            let committed = editSession.endPreampOrGraphicDrag(
+                                preampDb: preampDb,
+                                graphicGains: graphicGains,
+                                transaction: sliderTransactionIdentity,
+                                isProtected: isProtectedOrBlind,
+                                engine: appState.playbackEngine.equalizer
+                            ) { committedPreamp, committedGains in
+                                preampDb = committedPreamp
+                                graphicGains = committedGains
+                                persistLiveEQPresetNow()
+                            }
+                            if !committed {
+                                syncLocalStateFromEngine()
+                            }
                         }
                     }
                 )
@@ -557,13 +655,9 @@ public struct EQAndDSPView: View {
                 .accessibilityLabel("Equalizer preamp")
                 .accessibilityValue(String(format: "%+.1f decibels", preampDb))
                 .accessibilityAdjustableAction { direction in
-                    guard !isProtectedOrBlind else { return }
                     let delta: Double = (direction == .increment) ? 0.5 : -0.5
                     let next = max(-12.0, min(12.0, preampDb + delta))
-                    preampDb = next
-                    appState.playbackEngine.equalizer.preampDb = next
-                    curveRevision &+= 1
-                    persistLiveEQPresetNow()
+                    applyDiscretePreampOrGraphic(preamp: next, gains: graphicGains)
                 }
                 .accessibilityAction(named: "Reset to 0 decibels") {
                     resetPreampToZero()
@@ -601,8 +695,34 @@ public struct EQAndDSPView: View {
                         range: -12.0...12.0,
                         isActive: appState.activeAutoEQRoute.effectiveEQEnabled,
                         trackHeight: compact ? 96 : 128,
-                        onCommit: {
-                            flushPendingEQPersist()
+                        onDragStateChanged: { dragging in
+                            if dragging {
+                                editSession.beginPreampOrGraphicDrag(
+                                    transaction: sliderTransactionIdentity,
+                                    isProtected: isProtectedOrBlind
+                                )
+                            } else {
+                                let committed = editSession.endPreampOrGraphicDrag(
+                                    preampDb: preampDb,
+                                    graphicGains: graphicGains,
+                                    transaction: sliderTransactionIdentity,
+                                    isProtected: isProtectedOrBlind,
+                                    engine: appState.playbackEngine.equalizer
+                                ) { committedPreamp, committedGains in
+                                    preampDb = committedPreamp
+                                    graphicGains = committedGains
+                                    persistLiveEQPresetNow()
+                                }
+                                if !committed {
+                                    syncLocalStateFromEngine()
+                                }
+                            }
+                        },
+                        onDiscreteValueChange: { newGain in
+                            guard index < graphicGains.count else { return }
+                            var nextGains = graphicGains
+                            nextGains[index] = newGain
+                            applyDiscretePreampOrGraphic(preamp: preampDb, gains: nextGains)
                         }
                     )
                 }
@@ -684,12 +804,7 @@ public struct EQAndDSPView: View {
     }
 
     private func resetPreampToZero() {
-        guard !isProtectedOrBlind else { return }
-        editSession.clearForExplicitPresetChange()
-        preampDb = 0.0
-        appState.playbackEngine.equalizer.preampDb = 0.0
-        curveRevision &+= 1
-        persistLiveEQPresetNow()
+        applyDiscretePreampOrGraphic(preamp: 0.0, gains: graphicGains)
     }
 
     // MARK: - Parametric EQ Bands
@@ -1299,6 +1414,22 @@ public struct EQAndDSPView: View {
         syncLocalStateFromEngine()
     }
 
+    private func applyDiscretePreampOrGraphic(preamp: Double, gains: [Double]) {
+        let applied = editSession.applyDiscretePreampOrGraphicEdit(
+            preampDb: preamp,
+            graphicGains: gains,
+            isProtected: isProtectedOrBlind,
+            engine: appState.playbackEngine.equalizer
+        ) { committedPreamp, committedGains in
+            preampDb = committedPreamp
+            graphicGains = committedGains
+            persistLiveEQPresetNow()
+        }
+        if applied {
+            curveRevision &+= 1
+        }
+    }
+
     private func applyLivePreampOrGraphic(preamp: Double, gains: [Double]) {
         let applied = editSession.applyPreampOrGraphicEdit(
             preampDb: preamp,
@@ -1472,7 +1603,8 @@ private struct VerticalEQFader: View {
     let range: ClosedRange<Double>
     let isActive: Bool
     let trackHeight: CGFloat
-    let onCommit: () -> Void
+    let onDragStateChanged: (Bool) -> Void
+    let onDiscreteValueChange: (Double) -> Void
 
     @State private var isDragging: Bool = false
     @FocusState private var isFocused: Bool
@@ -1533,7 +1665,10 @@ private struct VerticalEQFader: View {
                             if NSApp.currentEvent?.clickCount == 2 && abs(drag.translation.height) < 3 {
                                 return
                             }
-                            isDragging = true
+                            if !isDragging {
+                                isDragging = true
+                                onDragStateChanged(true)
+                            }
                             let ratio = 1.0 - Double(drag.location.y / h)
                             let clamped = max(0.0, min(1.0, ratio))
                             let raw = range.lowerBound + clamped * (range.upperBound - range.lowerBound)
@@ -1541,11 +1676,15 @@ private struct VerticalEQFader: View {
                             value = abs(snapped) < 0.25 ? 0.0 : snapped
                         }
                         .onEnded { drag in
-                            if NSApp.currentEvent?.clickCount == 2 && abs(drag.translation.height) < 3 {
-                                value = 0.0
+                            if NSApp.currentEvent?.clickCount == 2 && abs(drag.translation.height) < 3 && !isDragging {
+                                onDiscreteValueChange(0.0)
+                                return
                             }
+                            let wasDragging = isDragging
                             isDragging = false
-                            onCommit()
+                            if wasDragging {
+                                onDragStateChanged(false)
+                            }
                         }
                 )
             }
@@ -1567,13 +1706,13 @@ private struct VerticalEQFader: View {
         .focused($isFocused)
         .focusEffectDisabledIfAvailable()
         .onKeyPressIfAvailable(.upArrow) {
-            value = min(range.upperBound, ((value + 0.5) * 2.0).rounded() / 2.0)
-            onCommit()
+            let next = min(range.upperBound, ((value + 0.5) * 2.0).rounded() / 2.0)
+            onDiscreteValueChange(next)
             return .handled
         }
         .onKeyPressIfAvailable(.downArrow) {
-            value = max(range.lowerBound, ((value - 0.5) * 2.0).rounded() / 2.0)
-            onCommit()
+            let next = max(range.lowerBound, ((value - 0.5) * 2.0).rounded() / 2.0)
+            onDiscreteValueChange(next)
             return .handled
         }
         .help("\(spokenLabel): \(String(format: "%+.1f dB", value)). Double-click or use arrow keys to adjust.")
@@ -1582,12 +1721,11 @@ private struct VerticalEQFader: View {
         .accessibilityValue(String(format: "%+.1f decibels", value))
         .accessibilityAdjustableAction { direction in
             let delta: Double = (direction == .increment) ? 1.0 : -1.0
-            value = max(range.lowerBound, min(range.upperBound, value + delta))
-            onCommit()
+            let next = max(range.lowerBound, min(range.upperBound, value + delta))
+            onDiscreteValueChange(next)
         }
         .accessibilityAction(named: "Reset to 0 decibels") {
-            value = 0.0
-            onCommit()
+            onDiscreteValueChange(0.0)
         }
     }
 }

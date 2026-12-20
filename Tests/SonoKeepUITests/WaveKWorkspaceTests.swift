@@ -320,10 +320,12 @@ final class WaveKWorkspaceTests: XCTestCase {
         XCTAssertEqual(session.sliderState, .idle)
 
         // 2. Route replacement during 200 ms deferred preamp/graphic persistence cancels pending write
+        //    AND suppresses continued preamp/graphic movement + lift on Route B (zero engine write or commit into B!)
         var activeTx = txA
         var deferredCommits = 0
         var gains = Array(repeating: 0.0, count: 10)
         gains[3] = 5.5
+        session.beginPreampOrGraphicDrag(transaction: txA, isProtected: false)
         XCTAssertTrue(session.applyPreampOrGraphicEdit(
             preampDb: -2.0,
             graphicGains: gains,
@@ -337,18 +339,102 @@ final class WaveKWorkspaceTests: XCTestCase {
         ))
         XCTAssertTrue(session.hasPendingDeferredPersist)
 
-        // Route switches before the 60 ms timer fires
+        // Route switches to B before the 60 ms timer fires while mouse is still held down
         activeTx = txB
         session.handleOwnershipChange(engine: state.playbackEngine.equalizer) {}
         XCTAssertFalse(session.hasPendingDeferredPersist)
+        XCTAssertEqual(session.preampGraphicDragState, .suppressed)
         XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6, "Interrupted deferred preamp must restore baseline")
         XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6, "Interrupted deferred graphic gain must restore baseline")
 
-        // Wait past the original 60 ms debounce and verify zero late commits occurred
-        try await Task.sleep(for: .milliseconds(120))
-        XCTAssertEqual(deferredCommits, 0, "Cancelled deferred persistence must never commit into the new route")
+        // Continued preamp/graphic movement on Route B from the SAME physical drag MUST be suppressed!
+        var gainsB = Array(repeating: 0.0, count: 10)
+        gainsB[3] = 8.0
+        XCTAssertFalse(session.applyPreampOrGraphicEdit(
+            preampDb: -4.5,
+            graphicGains: gainsB,
+            transaction: txB,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(20),
+            currentTransaction: { activeTx },
+            currentProtected: { false },
+            commit: { _, _ in deferredCommits += 1 }
+        ), "Continued preamp/graphic drag after ownership change must be suppressed until lift")
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6)
 
-        // 3. Protected/ABX playback rejects preamp/graphic engine mutation before touching DSP
+        // Lifting the mouse on B resets cleanly to .idle without committing into B
+        XCTAssertFalse(session.endPreampOrGraphicDrag(
+            preampDb: -4.5,
+            graphicGains: gainsB,
+            transaction: txB,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer
+        ) { _, _ in deferredCommits += 1 })
+        XCTAssertEqual(session.preampGraphicDragState, .idle)
+
+        // Wait past debounce timers and verify zero commits occurred on B
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(deferredCommits, 0, "Cancelled preamp/graphic drag must never commit into Route B")
+
+        // 3. Even AFTER an earlier debounce already fired on A, an ownership switch mid-drag still suppresses
+        //    continued movement and lift on B!
+        activeTx = txA
+        var routeACommits = 0
+        var routeBCommits = 0
+        session.beginPreampOrGraphicDrag(transaction: txA, isProtected: false)
+        XCTAssertTrue(session.applyPreampOrGraphicEdit(
+            preampDb: -1.5,
+            graphicGains: gains,
+            transaction: txA,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(25),
+            currentTransaction: { activeTx },
+            currentProtected: { false },
+            commit: { _, _ in
+                if activeTx == txA { routeACommits += 1 } else { routeBCommits += 1 }
+            }
+        ))
+        try await Task.sleep(for: .milliseconds(55))
+        XCTAssertEqual(routeACommits, 1, "Initial debounce on Route A should fire normally")
+        XCTAssertFalse(session.hasPendingDeferredPersist)
+        XCTAssertEqual(session.preampGraphicDragState, .active(transaction: txA), "Drag remains owned by A even after debounce fires")
+
+        // Now switch to Route B (which loads B's flat baseline) while mouse is STILL held down
+        activeTx = txB
+        state.playbackEngine.equalizer.preampDb = 0.0
+        state.playbackEngine.equalizer.graphicGainsDb = Array(repeating: 0.0, count: 10)
+        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) {}
+        XCTAssertEqual(session.preampGraphicDragState, .suppressed)
+
+        // Continued drag and lift on B MUST NOT mutate B's engine or commit into B
+        XCTAssertFalse(session.applyPreampOrGraphicEdit(
+            preampDb: 6.0,
+            graphicGains: gainsB,
+            transaction: txB,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(20),
+            currentTransaction: { activeTx },
+            currentProtected: { false },
+            commit: { _, _ in routeBCommits += 1 }
+        ))
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6)
+        XCTAssertFalse(session.endPreampOrGraphicDrag(
+            preampDb: 6.0,
+            graphicGains: gainsB,
+            transaction: txB,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer
+        ) { _, _ in routeBCommits += 1 })
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(routeBCommits, 0, "Continued drag and lift on B after post-debounce switch must never commit into B")
+
+        // 4. Protected/ABX playback rejects preamp/graphic drag start and engine mutation
+        session.beginPreampOrGraphicDrag(transaction: makeTx(trackID: trackB, protected: true), isProtected: true)
         XCTAssertFalse(session.applyPreampOrGraphicEdit(
             preampDb: 4.0,
             graphicGains: gains,
@@ -358,10 +444,10 @@ final class WaveKWorkspaceTests: XCTestCase {
             debounce: .milliseconds(20),
             currentTransaction: { makeTx(trackID: trackB, protected: true) },
             currentProtected: { true },
-            commit: { _, _ in deferredCommits += 1 }
+            commit: { _, _ in routeBCommits += 1 }
         ))
         XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
-        XCTAssertEqual(deferredCommits, 0)
+        XCTAssertEqual(routeBCommits, 0)
     }
 
     func testH3NilTrackTransitionRetainsPredecessorAndDrainsDecoderABeforeOpeningB() async throws {
