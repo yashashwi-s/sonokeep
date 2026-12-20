@@ -863,6 +863,13 @@ public final class EqualizerDSP: @unchecked Sendable {
 
     private var _configVersion: UInt64 = 0
 
+    /// Monotonic DSP configuration revision incremented on every mutation or preset application.
+    public var configurationVersion: UInt64 {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return _configVersion
+    }
+
     /// Captures all staged EQ configuration fields and the monotonic revision under one lock.
     public func captureAtomicConfiguration() -> AtomicConfigurationSnapshot {
         os_unfair_lock_lock(&configLock)

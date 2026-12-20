@@ -86,7 +86,7 @@ struct MasteringEQDeck: View {
     @State private var draft: [EQBand]?
     @State private var previewTask: Task<Void, Never>?
     @State private var wheelTask: Task<Void, Never>?
-    @State private var lastPreview: [EQBand]?
+    @State private var lastPreviewVersion: UInt64?
     @State private var inViewport = true
     @FocusState private var focused: Bool
 
@@ -328,7 +328,7 @@ struct MasteringEQDeck: View {
                 return
             }
             eq.parametricBands = draft
-            lastPreview = draft
+            lastPreviewVersion = eq.configurationVersion
             previewTask = nil
         }
     }
@@ -339,10 +339,10 @@ struct MasteringEQDeck: View {
         clearDraft()
         if let result, result != bands, !protected, txMatches {
             commit(result)
-        } else if result != nil || lastPreview != nil {
+        } else if result != nil || lastPreviewVersion != nil {
             restorePreview()
         }
-        lastPreview = nil
+        lastPreviewVersion = nil
     }
 
     private func clearDraft() {
@@ -356,14 +356,16 @@ struct MasteringEQDeck: View {
     }
 
     private func restorePreview() {
-        // A newly routed preset may already have replaced the transient engine state.
-        if let lastPreview, eq.parametricBands == lastPreview { eq.parametricBands = bands }
+        // Restore only while the engine still holds this gesture's exact preview revision.
+        if let version = lastPreviewVersion, eq.configurationVersion == version {
+            eq.parametricBands = bands
+        }
     }
 
     private func cancel() {
         clearDraft()
         restorePreview()
-        lastPreview = nil
+        lastPreviewVersion = nil
     }
 
     private func edit(_ id: UUID, _ update: (inout EQBand) -> Void) {

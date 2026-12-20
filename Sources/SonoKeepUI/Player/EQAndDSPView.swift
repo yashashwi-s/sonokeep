@@ -11,7 +11,7 @@ import SonoKeepAudio
 final class EQConsoleEditSession: ObservableObject {
     enum SliderGestureState: Equatable {
         case idle
-        case active(start: [EQBand], transaction: EQEditTransactionIdentity, lastPreview: [EQBand]?)
+        case active(start: [EQBand], transaction: EQEditTransactionIdentity, previewVersion: UInt64?)
         case suppressed
     }
 
@@ -26,7 +26,8 @@ final class EQConsoleEditSession: ObservableObject {
     private var deferredPersistTask: Task<Void, Never>?
     private(set) var deferredTransaction: EQEditTransactionIdentity?
     private var deferredBaseline: (preampDb: Double, graphicGains: [Double])?
-    private var deferredLastPreview: (preampDb: Double, graphicGains: [Double])?
+    private var deferredPreviewVersion: UInt64?
+    private var lastSelfPromotedTransaction: EQEditTransactionIdentity?
 
     var hasActiveSlider: Bool {
         if case .active = sliderState { return true }
@@ -43,7 +44,7 @@ final class EQConsoleEditSession: ObservableObject {
             sliderState = .suppressed
             return
         }
-        sliderState = .active(start: bands, transaction: transaction, lastPreview: nil)
+        sliderState = .active(start: bands, transaction: transaction, previewVersion: nil)
     }
 
     /// Processes a continuous slider drag tick. Requires an active, matching transaction; cancelled or idle drags
@@ -58,14 +59,14 @@ final class EQConsoleEditSession: ObservableObject {
         switch sliderState {
         case .idle, .suppressed:
             return false
-        case .active(let start, let ownerTx, let lastPreview):
+        case .active(let start, let ownerTx, let previewVersion):
             guard !isProtected, ownerTx == transaction else {
-                restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+                restoreParametricPreviewIfOwned(start: start, previewVersion: previewVersion, engine: engine)
                 sliderState = .suppressed
                 return false
             }
             engine.parametricBands = nextBands
-            sliderState = .active(start: start, transaction: ownerTx, lastPreview: nextBands)
+            sliderState = .active(start: start, transaction: ownerTx, previewVersion: engine.configurationVersion)
             return true
         }
     }
@@ -84,9 +85,9 @@ final class EQConsoleEditSession: ObservableObject {
         switch current {
         case .idle, .suppressed:
             return false
-        case .active(let start, let ownerTx, let lastPreview):
+        case .active(let start, let ownerTx, let previewVersion):
             guard !isProtected, ownerTx == transaction else {
-                restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+                restoreParametricPreviewIfOwned(start: start, previewVersion: previewVersion, engine: engine)
                 return false
             }
             guard finalBands != start else { return false }
@@ -97,6 +98,7 @@ final class EQConsoleEditSession: ObservableObject {
 
     /// Captures gesture ownership at preamp or graphic fader drag start, independent of debounce timers.
     func beginPreampOrGraphicDrag(transaction: EQEditTransactionIdentity, isProtected: Bool) {
+        lastSelfPromotedTransaction = nil
         guard !isProtected else {
             preampGraphicDragState = .suppressed
             return
@@ -106,6 +108,8 @@ final class EQConsoleEditSession: ObservableObject {
 
     /// Processes a continuous preamp or graphic fader movement. Requires an active, matching drag transaction;
     /// cancelled drags remain suppressed until lift (even if a prior debounce on the original route already fired).
+    /// When the debounce promotes a built-in preset to a custom preset on the same route, ownership seamlessly
+    /// rebinds to the promoted transaction without freezing the ongoing drag.
     @discardableResult
     func applyPreampOrGraphicEdit(
         preampDb: Double,
@@ -136,7 +140,7 @@ final class EQConsoleEditSession: ObservableObject {
             }
             engine.preampDb = preampDb
             engine.graphicGainsDb = graphicGains
-            deferredLastPreview = (preampDb, graphicGains)
+            deferredPreviewVersion = engine.configurationVersion
 
             deferredPersistTask?.cancel()
             deferredPersistTask = Task { @MainActor [weak self] in
@@ -151,6 +155,20 @@ final class EQConsoleEditSession: ObservableObject {
                 }
                 self.clearDeferredTracking()
                 commit(preampDb, graphicGains)
+                // Rebind ongoing drag ownership if our own commit promoted a built-in preset to custom.
+                let postCommitTx = currentTransaction()
+                if postCommitTx != ownerTx,
+                   !currentProtected(),
+                   !postCommitTx.protected,
+                   postCommitTx.trackID == ownerTx.trackID,
+                   postCommitTx.deviceUID == ownerTx.deviceUID,
+                   postCommitTx.sampleRate == ownerTx.sampleRate,
+                   postCommitTx.active == ownerTx.active,
+                   case .active(let currentOwner) = self.preampGraphicDragState,
+                   currentOwner == ownerTx {
+                    self.preampGraphicDragState = .active(transaction: postCommitTx)
+                    self.lastSelfPromotedTransaction = postCommitTx
+                }
             }
             return true
         }
@@ -168,6 +186,7 @@ final class EQConsoleEditSession: ObservableObject {
     ) -> Bool {
         let current = preampGraphicDragState
         preampGraphicDragState = .idle
+        lastSelfPromotedTransaction = nil
         switch current {
         case .idle, .suppressed:
             cancelDeferredPersist(engine: engine)
@@ -224,11 +243,28 @@ final class EQConsoleEditSession: ObservableObject {
     }
 
     /// Handles track, route, device, sample-rate, preset, or protection ownership changes mid-edit.
-    /// Restores any interrupted engine preview still owned by this session, suppresses continued parametric,
-    /// preamp, and graphic drag events until lift (even after an earlier debounce fired), and cancels pending writes.
-    func handleOwnershipChange(engine: EqualizerDSP, resync: () -> Void) {
-        if case .active(let start, _, let lastPreview) = sliderState {
-            restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+    /// Preserves ongoing drag ownership when the change matches our own just-committed preset promotion,
+    /// otherwise restores any preview still matching its recorded DSP revision and suppresses continued
+    /// drags until lift.
+    func handleOwnershipChange(
+        newTransaction: EQEditTransactionIdentity,
+        engine: EqualizerDSP,
+        resync: () -> Void
+    ) {
+        if let promoted = lastSelfPromotedTransaction,
+           promoted == newTransaction,
+           case .active(let ownerTx) = preampGraphicDragState,
+           ownerTx == promoted {
+            lastSelfPromotedTransaction = nil
+            if case .active(let start, _, let previewVersion) = sliderState {
+                restoreParametricPreviewIfOwned(start: start, previewVersion: previewVersion, engine: engine)
+                sliderState = .suppressed
+            }
+            return
+        }
+        lastSelfPromotedTransaction = nil
+        if case .active(let start, _, let previewVersion) = sliderState {
+            restoreParametricPreviewIfOwned(start: start, previewVersion: previewVersion, engine: engine)
             sliderState = .suppressed
         }
         if case .active = preampGraphicDragState {
@@ -239,32 +275,34 @@ final class EQConsoleEditSession: ObservableObject {
     }
 
     func cancelAllOnDisappear(engine: EqualizerDSP) {
-        if case .active(let start, _, let lastPreview) = sliderState {
-            restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+        if case .active(let start, _, let previewVersion) = sliderState {
+            restoreParametricPreviewIfOwned(start: start, previewVersion: previewVersion, engine: engine)
         }
         sliderState = .idle
         preampGraphicDragState = .idle
+        lastSelfPromotedTransaction = nil
         cancelDeferredPersist(engine: engine)
     }
 
     func clearForExplicitPresetChange() {
         sliderState = .idle
         preampGraphicDragState = .idle
+        lastSelfPromotedTransaction = nil
         clearDeferredTracking()
     }
 
     private func cancelDeferredPersist(engine: EqualizerDSP) {
         deferredPersistTask?.cancel()
         deferredPersistTask = nil
-        if let baseline = deferredBaseline, let last = deferredLastPreview {
-            if abs(engine.preampDb - last.preampDb) < 1e-6 && engine.graphicGainsDb == last.graphicGains {
-                engine.preampDb = baseline.preampDb
-                engine.graphicGainsDb = baseline.graphicGains
-            }
+        if let baseline = deferredBaseline,
+           let expectedVersion = deferredPreviewVersion,
+           engine.configurationVersion == expectedVersion {
+            engine.preampDb = baseline.preampDb
+            engine.graphicGainsDb = baseline.graphicGains
         }
         deferredTransaction = nil
         deferredBaseline = nil
-        deferredLastPreview = nil
+        deferredPreviewVersion = nil
     }
 
     private func clearDeferredTracking() {
@@ -272,11 +310,11 @@ final class EQConsoleEditSession: ObservableObject {
         deferredPersistTask = nil
         deferredTransaction = nil
         deferredBaseline = nil
-        deferredLastPreview = nil
+        deferredPreviewVersion = nil
     }
 
-    private func restoreParametricPreviewIfOwned(start: [EQBand], lastPreview: [EQBand]?, engine: EqualizerDSP) {
-        if let lastPreview, engine.parametricBands == lastPreview {
+    private func restoreParametricPreviewIfOwned(start: [EQBand], previewVersion: UInt64?, engine: EqualizerDSP) {
+        if let previewVersion, engine.configurationVersion == previewVersion {
             engine.parametricBands = start
         }
     }
@@ -368,8 +406,8 @@ public struct EQAndDSPView: View {
             flushPendingEQPersist()
             editSession.cancelAllOnDisappear(engine: appState.playbackEngine.equalizer)
         }
-        .onChange(of: sliderTransactionIdentity) { _, _ in
-            editSession.handleOwnershipChange(engine: appState.playbackEngine.equalizer) {
+        .onChange(of: sliderTransactionIdentity) { _, newTx in
+            editSession.handleOwnershipChange(newTransaction: newTx, engine: appState.playbackEngine.equalizer) {
                 syncLocalStateFromEngine()
             }
         }
@@ -1504,7 +1542,7 @@ public struct EQAndDSPView: View {
 
     private func commitDeckEdit(_ next: [EQBand]) {
         guard !isProtectedOrBlind else {
-            editSession.handleOwnershipChange(engine: appState.playbackEngine.equalizer) {
+            editSession.handleOwnershipChange(newTransaction: sliderTransactionIdentity, engine: appState.playbackEngine.equalizer) {
                 syncLocalStateFromEngine()
             }
             return

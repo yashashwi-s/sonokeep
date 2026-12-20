@@ -271,183 +271,329 @@ final class WaveKWorkspaceTests: XCTestCase {
 
         let state = AppState(appDataDirectory: dir, inMemory: true)
         state.setManualFallbackEQ(presetID: "flat", enabled: true)
-        let originalBand = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.0, filterType: .peaking, isEnabled: true)
-        state.playbackEngine.equalizer.parametricBands = [originalBand]
 
-        let session = EQConsoleEditSession()
-        let trackA = UUID()
-        let trackB = UUID()
-        func makeTx(trackID: UUID, route: ResolvedAutoEQRoute? = nil, protected: Bool = false) -> EQEditTransactionIdentity {
-            EQEditTransactionIdentity(
-                trackID: trackID,
-                route: route ?? state.activeAutoEQRoute,
-                deviceUID: nil,
-                sampleRate: 48_000,
+        func liveTx() -> EQEditTransactionIdentity {
+            let protected = state.playbackEngine.protectedOutputDSPStatus.isBypassed || state.isABXBlindSessionActive
+            return EQEditTransactionIdentity(
+                trackID: state.currentTrack?.id,
+                route: state.activeAutoEQRoute,
+                deviceUID: state.activeOutputDevice?.uid,
+                sampleRate: state.playbackEngine.equalizer.sampleRate,
                 presetID: state.activeEQPreset.id,
                 presetRevision: 0,
                 protected: protected,
-                active: !protected
+                active: !protected && state.playbackEngine.equalizer.isEnabled && state.activeAutoEQRoute.effectiveEQEnabled
             )
         }
 
-        // 1. Start slider drag on Track A -> preview +6 dB -> Track B starts with SAME band IDs
-        let txA = makeTx(trackID: trackA)
-        session.beginParametricSlider(bands: [originalBand], transaction: txA, isProtected: false)
+        // 1. Real AppState-backed: Parametric slider drag on Track A -> non-DSP ownership change (ABX blind lock)
+        //    still holds our exact preview revision -> rollback MUST restore originalBand & suppress until lift.
+        let originalBand = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.0, filterType: .peaking, isEnabled: true)
         var previewBand = originalBand
         previewBand.gainDb = 6.0
+        var continuedBand = originalBand
+        continuedBand.gainDb = 9.0
+
+        let paramBasePreset = EQPreset(
+            id: "user-param-base",
+            name: "Param Base",
+            preampDb: 0.0,
+            graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: [originalBand],
+            isBuiltIn: false
+        )
+        let paramCollisionPreset = EQPreset(
+            id: "user-param-collision",
+            name: "Param Collision",
+            preampDb: 0.0,
+            graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: [previewBand],
+            isBuiltIn: false
+        )
+        state.eqPresets.append(contentsOf: [paramBasePreset, paramCollisionPreset])
+        state.setManualFallbackEQ(presetID: paramBasePreset.id, enabled: true)
+
+        let trackA = Track(filePath: "/Users/music/a.flac", format: .flac, title: "A", genres: ["Jazz"])
+        let trackB = Track(filePath: "/Users/music/b.flac", format: .flac, title: "B", genres: ["Electronic"])
+        state.currentTrack = trackA
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand])
+
+        let session = EQConsoleEditSession()
+        let txA = liveTx()
+        session.beginParametricSlider(bands: [originalBand], transaction: txA, isProtected: false)
         XCTAssertTrue(session.updateParametricSlider(nextBands: [previewBand], transaction: txA, isProtected: false, engine: state.playbackEngine.equalizer))
         XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [previewBand])
 
-        // Ownership changes to Track B (same preset, same band ID!)
+        // Ownership changes without rewriting DSP (ABX blind lock) -> configurationVersion still matches previewVersion -> restores originalBand!
+        state.isABXBlindSessionActive = true
+        let txProtected = liveTx()
         var resynced = false
-        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) { resynced = true }
+        session.handleOwnershipChange(newTransaction: txProtected, engine: state.playbackEngine.equalizer) { resynced = true }
         XCTAssertTrue(resynced)
         XCTAssertEqual(session.sliderState, .suppressed)
-        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand], "Interrupted drag must restore original bands")
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand])
+        state.isABXBlindSessionActive = false
 
-        // Continued drag events from the same physical gesture MUST be suppressed (never fall through to immediate commit!)
-        let txB = makeTx(trackID: trackB)
-        var continuedBand = originalBand
-        continuedBand.gainDb = 9.0
-        XCTAssertFalse(session.updateParametricSlider(nextBands: [continuedBand], transaction: txB, isProtected: false, engine: state.playbackEngine.equalizer))
+        XCTAssertFalse(session.updateParametricSlider(nextBands: [continuedBand], transaction: txA, isProtected: false, engine: state.playbackEngine.equalizer))
         XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand])
 
         var commitCount = 0
-        XCTAssertFalse(session.endParametricSlider(finalBands: [continuedBand], transaction: txB, isProtected: false, engine: state.playbackEngine.equalizer) { _ in
+        XCTAssertFalse(session.endParametricSlider(finalBands: [continuedBand], transaction: txA, isProtected: false, engine: state.playbackEngine.equalizer) { _ in
             commitCount += 1
         })
-        XCTAssertEqual(commitCount, 0, "Lift after cancelled drag must NOT commit into Track B")
+        XCTAssertEqual(commitCount, 0)
         XCTAssertEqual(session.sliderState, .idle)
 
-        // 2. Route replacement during 200 ms deferred preamp/graphic persistence cancels pending write
-        //    AND suppresses continued preamp/graphic movement + lift on Route B (zero engine write or commit into B!)
-        var activeTx = txA
-        var deferredCommits = 0
-        var gains = Array(repeating: 0.0, count: 10)
-        gains[3] = 5.5
-        session.beginPreampOrGraphicDrag(transaction: txA, isProtected: false)
+        // 1b. Parametric revision-owned rollback safety (value-collision case via real Auto-EQ routing):
+        //     Track A routes to paramBasePreset ([originalBand]) and previews [previewBand].
+        //     Track B routes to paramCollisionPreset ([previewBand]) via real `$currentTrack` routing BEFORE cancellation.
+        //     Rollback must see configurationVersion advanced and leave Route B's [previewBand] intact (never restore [originalBand])!
+        state.preferences.autoEQRouting.genreRules = [
+            GenreEQRule(genreName: "Jazz", presetID: paramBasePreset.id, isEnabled: true),
+            GenreEQRule(genreName: "Electronic", presetID: paramCollisionPreset.id, isEnabled: true)
+        ]
+        state.currentTrack = trackA
+        state.recomputeAutoEQRouting()
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand])
+        let txParamA = liveTx()
+        session.beginParametricSlider(bands: [originalBand], transaction: txParamA, isProtected: false)
+        XCTAssertTrue(session.updateParametricSlider(nextBands: [previewBand], transaction: txParamA, isProtected: false, engine: state.playbackEngine.equalizer))
+        state.currentTrack = trackB
+        state.recomputeAutoEQRouting()
+        let txParamB = liveTx()
+        session.handleOwnershipChange(newTransaction: txParamB, engine: state.playbackEngine.equalizer) {}
+        XCTAssertEqual(session.sliderState, .suppressed)
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [previewBand],
+                       "Parametric rollback must check DSP configurationVersion and never overwrite Route B on value collision")
+        XCTAssertFalse(session.updateParametricSlider(nextBands: [continuedBand], transaction: txParamB, isProtected: false, engine: state.playbackEngine.equalizer))
+        XCTAssertFalse(session.endParametricSlider(finalBands: [continuedBand], transaction: txParamB, isProtected: false, engine: state.playbackEngine.equalizer) { _ in
+            commitCount += 1
+        })
+        XCTAssertEqual(commitCount, 0)
+        XCTAssertEqual(session.sliderState, .idle)
+
+        // 2. Revision-owned rollback safety (value-collision case):
+        //    Route A starts at -3.0 dB, previews 0.0 dB; Route B loads built-in Flat (also 0.0 dB!) via real routing
+        //    BEFORE cancellation runs. Rollback must see DSP configurationVersion advanced and NOT overwrite B with -3.0 dB!
+        let customRouteAPreset = EQPreset(
+            id: "user-route-a",
+            name: "Route A Warm",
+            preampDb: -3.0,
+            graphicGainsDb: Array(repeating: -3.0, count: 10),
+            parametricBands: [],
+            isBuiltIn: false
+        )
+        state.eqPresets.append(customRouteAPreset)
+        state.preferences.autoEQRouting.genreRules = [
+            GenreEQRule(genreName: "Jazz", presetID: customRouteAPreset.id, isEnabled: true),
+            GenreEQRule(genreName: "Electronic", presetID: "flat", isEnabled: true)
+        ]
+        state.currentTrack = trackA
+        state.recomputeAutoEQRouting()
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, -3.0, accuracy: 1e-6)
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[0], -3.0, accuracy: 1e-6)
+
+        let txRouteA = liveTx()
+        session.beginPreampOrGraphicDrag(transaction: txRouteA, isProtected: false)
+        let zeroGains = Array(repeating: 0.0, count: 10)
         XCTAssertTrue(session.applyPreampOrGraphicEdit(
-            preampDb: -2.0,
-            graphicGains: gains,
-            transaction: txA,
+            preampDb: 0.0,
+            graphicGains: zeroGains,
+            transaction: txRouteA,
             isProtected: false,
             engine: state.playbackEngine.equalizer,
-            debounce: .milliseconds(60),
-            currentTransaction: { activeTx },
-            currentProtected: { false },
-            commit: { _, _ in deferredCommits += 1 }
+            debounce: .milliseconds(80),
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
         ))
-        XCTAssertTrue(session.hasPendingDeferredPersist)
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
 
-        // Route switches to B before the 60 ms timer fires while mouse is still held down
-        activeTx = txB
-        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) {}
-        XCTAssertFalse(session.hasPendingDeferredPersist)
+        // Now switch to Track B (Route B loads built-in "flat" -> 0.0 dB, exact same value as A's last preview,
+        // but EqualizerDSP.apply(preset:) increments configurationVersion!)
+        state.currentTrack = trackB
+        state.recomputeAutoEQRouting()
+        let txRouteB = liveTx()
+        session.handleOwnershipChange(newTransaction: txRouteB, engine: state.playbackEngine.equalizer) {}
         XCTAssertEqual(session.preampGraphicDragState, .suppressed)
-        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6, "Interrupted deferred preamp must restore baseline")
-        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6, "Interrupted deferred graphic gain must restore baseline")
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6,
+                       "Rollback must check DSP configurationVersion and NEVER overwrite Route B's 0 dB preset with Route A's -3 dB baseline")
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[0], 0.0, accuracy: 1e-6)
 
-        // Continued preamp/graphic movement on Route B from the SAME physical drag MUST be suppressed!
+        // Continued drag & lift on B are strictly suppressed
         var gainsB = Array(repeating: 0.0, count: 10)
         gainsB[3] = 8.0
         XCTAssertFalse(session.applyPreampOrGraphicEdit(
             preampDb: -4.5,
             graphicGains: gainsB,
-            transaction: txB,
+            transaction: txRouteB,
             isProtected: false,
             engine: state.playbackEngine.equalizer,
             debounce: .milliseconds(20),
-            currentTransaction: { activeTx },
-            currentProtected: { false },
-            commit: { _, _ in deferredCommits += 1 }
-        ), "Continued preamp/graphic drag after ownership change must be suppressed until lift")
-        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
-        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6)
-
-        // Lifting the mouse on B resets cleanly to .idle without committing into B
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
+        ))
         XCTAssertFalse(session.endPreampOrGraphicDrag(
             preampDb: -4.5,
             graphicGains: gainsB,
-            transaction: txB,
+            transaction: txRouteB,
             isProtected: false,
             engine: state.playbackEngine.equalizer
-        ) { _, _ in deferredCommits += 1 })
-        XCTAssertEqual(session.preampGraphicDragState, .idle)
-
-        // Wait past debounce timers and verify zero commits occurred on B
+        ) { preamp, gains in
+            state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+        })
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(deferredCommits, 0, "Cancelled preamp/graphic drag must never commit into Route B")
+        XCTAssertEqual(state.activeEQPreset.id, "flat", "Route B's built-in flat preset must stay untouched")
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
 
-        // 3. Even AFTER an earlier debounce already fired on A, an ownership switch mid-drag still suppresses
-        //    continued movement and lift on B!
-        activeTx = txA
-        var routeACommits = 0
-        var routeBCommits = 0
-        session.beginPreampOrGraphicDrag(transaction: txA, isProtected: false)
+        // 3. Real routed built-in -> custom preset promotion on first debounce MUST rebind ownership (no self-freeze!),
+        //    while a subsequent external route change STILL suppresses continued movement and lift on Route B!
+        let jazzRule = GenreEQRule(genreName: "Jazz", presetID: "jazz", isEnabled: true)
+        let elecRule = GenreEQRule(genreName: "Electronic", presetID: "electronic", isEnabled: true)
+        state.preferences.autoEQRouting.genreRules = [jazzRule, elecRule]
+        state.currentTrack = trackA
+        state.recomputeAutoEQRouting()
+        XCTAssertEqual(state.activeEQPreset.id, "jazz")
+
+        let txJazzInitial = liveTx()
+        var jazzGains1 = state.playbackEngine.equalizer.graphicGainsDb
+        jazzGains1[2] = 4.0
+        session.beginPreampOrGraphicDrag(transaction: txJazzInitial, isProtected: false)
         XCTAssertTrue(session.applyPreampOrGraphicEdit(
-            preampDb: -1.5,
-            graphicGains: gains,
-            transaction: txA,
+            preampDb: -1.0,
+            graphicGains: jazzGains1,
+            transaction: txJazzInitial,
             isProtected: false,
             engine: state.playbackEngine.equalizer,
             debounce: .milliseconds(25),
-            currentTransaction: { activeTx },
-            currentProtected: { false },
-            commit: { _, _ in
-                if activeTx == txA { routeACommits += 1 } else { routeBCommits += 1 }
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
             }
         ))
-        try await Task.sleep(for: .milliseconds(55))
-        XCTAssertEqual(routeACommits, 1, "Initial debounce on Route A should fire normally")
-        XCTAssertFalse(session.hasPendingDeferredPersist)
-        XCTAssertEqual(session.preampGraphicDragState, .active(transaction: txA), "Drag remains owned by A even after debounce fires")
 
-        // Now switch to Route B (which loads B's flat baseline) while mouse is STILL held down
-        activeTx = txB
-        state.playbackEngine.equalizer.preampDb = 0.0
-        state.playbackEngine.equalizer.graphicGainsDb = Array(repeating: 0.0, count: 10)
-        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) {}
+        // Wait for the real first debounce to promote built-in "jazz" -> "custom-genre-<uuid>"
+        try await Task.sleep(for: .milliseconds(60))
+        let txJazzPromoted = liveTx()
+        XCTAssertTrue(txJazzPromoted.presetID.hasPrefix("custom-genre-"), "Real debounce must promote built-in jazz to custom genre preset")
+        XCTAssertNotEqual(txJazzPromoted, txJazzInitial)
+
+        // Simulate SwiftUI `.onChange(of: sliderTransactionIdentity)` delivering the promoted transaction
+        session.handleOwnershipChange(newTransaction: txJazzPromoted, engine: state.playbackEngine.equalizer) {}
+        XCTAssertEqual(session.preampGraphicDragState, .active(transaction: txJazzPromoted),
+                       "Own built-in -> custom promotion must rebind ongoing drag instead of suppressing it")
+
+        // Continued drag on the SAME gesture MUST work cleanly after promotion!
+        var jazzGains2 = jazzGains1
+        jazzGains2[2] = 6.5
+        XCTAssertTrue(session.applyPreampOrGraphicEdit(
+            preampDb: -1.5,
+            graphicGains: jazzGains2,
+            transaction: txJazzPromoted,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(80),
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
+        ))
+        XCTAssertTrue(session.endPreampOrGraphicDrag(
+            preampDb: -1.5,
+            graphicGains: jazzGains2,
+            transaction: txJazzPromoted,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer
+        ) { preamp, gains in
+            state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+        })
+        XCTAssertEqual(state.activeEQPreset.graphicGainsDb[2], 6.5, accuracy: 1e-6)
+        XCTAssertEqual(state.activeEQPreset.preampDb, -1.5, accuracy: 1e-6)
+
+        // Now start a second drag on Jazz, let its debounce fire, THEN externally switch to Electronic (Track B):
+        // suppression MUST engage and leave Electronic's built-in preset & DSP completely untouched!
+        let txJazzCustom = liveTx()
+        var jazzGains3 = jazzGains2
+        jazzGains3[2] = 7.5
+        session.beginPreampOrGraphicDrag(transaction: txJazzCustom, isProtected: false)
+        XCTAssertTrue(session.applyPreampOrGraphicEdit(
+            preampDb: -2.0,
+            graphicGains: jazzGains3,
+            transaction: txJazzCustom,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(25),
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
+        ))
+        try await Task.sleep(for: .milliseconds(60))
+
+        // External track + route change to Electronic while mouse is STILL held down
+        state.currentTrack = trackB
+        state.recomputeAutoEQRouting()
+        let elecInitialPreamp = state.playbackEngine.equalizer.preampDb
+        let elecInitialGains = state.playbackEngine.equalizer.graphicGainsDb
+        let txElec = liveTx()
+        session.handleOwnershipChange(newTransaction: txElec, engine: state.playbackEngine.equalizer) {}
         XCTAssertEqual(session.preampGraphicDragState, .suppressed)
 
-        // Continued drag and lift on B MUST NOT mutate B's engine or commit into B
+        // Continued drag & lift on Electronic must NOT mutate Electronic's DSP or preset
         XCTAssertFalse(session.applyPreampOrGraphicEdit(
-            preampDb: 6.0,
+            preampDb: 5.0,
             graphicGains: gainsB,
-            transaction: txB,
+            transaction: txElec,
             isProtected: false,
             engine: state.playbackEngine.equalizer,
             debounce: .milliseconds(20),
-            currentTransaction: { activeTx },
-            currentProtected: { false },
-            commit: { _, _ in routeBCommits += 1 }
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
         ))
-        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
-        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6)
         XCTAssertFalse(session.endPreampOrGraphicDrag(
-            preampDb: 6.0,
+            preampDb: 5.0,
             graphicGains: gainsB,
-            transaction: txB,
+            transaction: txElec,
             isProtected: false,
             engine: state.playbackEngine.equalizer
-        ) { _, _ in routeBCommits += 1 })
+        ) { preamp, gains in
+            state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+        })
         try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(routeBCommits, 0, "Continued drag and lift on B after post-debounce switch must never commit into B")
+        XCTAssertEqual(state.activeEQPreset.id, "electronic")
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, elecInitialPreamp, accuracy: 1e-6)
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb, elecInitialGains)
 
         // 4. Protected/ABX playback rejects preamp/graphic drag start and engine mutation
-        session.beginPreampOrGraphicDrag(transaction: makeTx(trackID: trackB, protected: true), isProtected: true)
+        state.isABXBlindSessionActive = true
+        let txABX = liveTx()
+        session.beginPreampOrGraphicDrag(transaction: txABX, isProtected: true)
         XCTAssertFalse(session.applyPreampOrGraphicEdit(
             preampDb: 4.0,
-            graphicGains: gains,
-            transaction: makeTx(trackID: trackB, protected: true),
+            graphicGains: gainsB,
+            transaction: txABX,
             isProtected: true,
             engine: state.playbackEngine.equalizer,
             debounce: .milliseconds(20),
-            currentTransaction: { makeTx(trackID: trackB, protected: true) },
-            currentProtected: { true },
-            commit: { _, _ in routeBCommits += 1 }
+            currentTransaction: { liveTx() },
+            currentProtected: { state.isABXBlindSessionActive },
+            commit: { preamp, gains in
+                state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)
+            }
         ))
-        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
-        XCTAssertEqual(routeBCommits, 0)
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, elecInitialPreamp, accuracy: 1e-6)
+        state.isABXBlindSessionActive = false
     }
 
     func testH3NilTrackTransitionRetainsPredecessorAndDrainsDecoderABeforeOpeningB() async throws {
