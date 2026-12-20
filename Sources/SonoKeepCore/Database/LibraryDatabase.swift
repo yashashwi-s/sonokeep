@@ -427,6 +427,13 @@ public actor LibraryDatabase {
             if !tableExists(handle, name: "track_practice_loops") {
                 try executeRaw(handle, sql: practiceLoopsSchema)
             }
+            // Wave L side tables: each table is checked individually so upgraded v7 users get them.
+            if !tableExists(handle, name: "track_harmonic_analysis")
+                || !tableExists(handle, name: "album_sessions")
+                || !tableExists(handle, name: "physical_editions")
+                || !tableExists(handle, name: "physical_edition_links") {
+                try executeRaw(handle, sql: waveLSchema)
+            }
             if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
                 || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
@@ -884,6 +891,8 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_track_bookmarks_path ON track_bookmarks(track_path);
 
         \(practiceLoopsSchema)
+
+        \(waveLSchema)
 
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,

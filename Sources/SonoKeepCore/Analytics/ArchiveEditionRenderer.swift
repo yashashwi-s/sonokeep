@@ -773,3 +773,238 @@ public enum ArchiveEditionRenderer {
         ctx.restoreGState()
     }
 }
+
+// MARK: - Wave L3 "Heard in Full" Index Layout (Swiss typographic yearly index, 100% Free in Standard)
+
+/// Editorial export layouts produced by `ArchiveEditionRenderer`.
+public enum ArchiveEditionLayout: String, Codable, Sendable, CaseIterable, Hashable {
+    /// K4 artwork grid.
+    case albumGrid
+    /// Wave L3 yearly "Heard in Full" index (date · album · duration · signal path).
+    case heardInFullIndex
+
+    public var displayName: String {
+        switch self {
+        case .albumGrid: return "Archive Edition"
+        case .heardInFullIndex: return "Heard in Full Index"
+        }
+    }
+}
+
+/// One line of the "Heard in Full" index. Never carries file paths.
+public struct HeardInFullIndexEntry: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public var id: UUID
+    public var date: Date
+    public var albumTitle: String
+    public var albumArtist: String
+    public var durationSeconds: Double
+    public var signalPathSummary: String?
+
+    public init(id: UUID = UUID(), date: Date, albumTitle: String, albumArtist: String, durationSeconds: Double, signalPathSummary: String? = nil) {
+        self.id = id
+        self.date = date
+        self.albumTitle = albumTitle
+        self.albumArtist = albumArtist
+        self.durationSeconds = durationSeconds
+        self.signalPathSummary = signalPathSummary
+    }
+
+    /// Builds an entry from a ledger record (dated by session start).
+    public init(record: AlbumSessionRecord) {
+        self.init(
+            id: record.id,
+            date: record.startedAt,
+            albumTitle: record.albumTitle,
+            albumArtist: record.albumArtist,
+            durationSeconds: record.listenedSeconds,
+            signalPathSummary: record.signalPathSummary
+        )
+    }
+
+    /// Entries for every record heard in full, oldest first.
+    public static func entries(from records: [AlbumSessionRecord]) -> [HeardInFullIndexEntry] {
+        records.filter(\.heardInFull).map(HeardInFullIndexEntry.init(record:)).sorted {
+            if $0.date != $1.date { return $0.date < $1.date }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+    }
+
+    /// `"42:17"` or `"1:12:05"`.
+    public static func formatDuration(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds.isFinite ? seconds : 0).rounded())
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+}
+
+/// Fixed pixel grid of the Heard in Full index page.
+public struct HeardInFullIndexGeometry: Sendable, Equatable {
+    public static let margin: Int = 132
+    public static let headerRuleY: Int = 144
+    public static let columnHeaderY: Int = 172
+    public static let firstRowY: Int = 228
+    public static let rowHeight: Int = 46
+    public static let footerHeight: Int = 132
+
+    public let format: ArchiveEditionFormat
+    public let width: Int
+    public let height: Int
+
+    public init(format: ArchiveEditionFormat) {
+        self.format = format
+        self.width = format.pixelWidth
+        self.height = format.pixelHeight
+    }
+
+    public var contentWidth: Int { width - Self.margin * 2 }
+
+    /// Rows that fit above the footer colophon.
+    public var maxVisibleRows: Int {
+        max(1, (height - Self.footerHeight - Self.firstRowY) / Self.rowHeight)
+    }
+
+    /// Column x positions: date, album, duration (right edge), signal path.
+    public var dateX: Int { Self.margin }
+    public var albumX: Int { Self.margin + 200 }
+    public var durationRightX: Int { Self.margin + 1_420 }
+    public var signalPathX: Int { Self.margin + 1_480 }
+    public var rightX: Int { width - Self.margin }
+}
+
+extension ArchiveEditionRenderer {
+    /// Renders the yearly "Heard in Full" index as an 8-bit sRGB image.
+    /// The Standard finish is free; paid liner treatments only change paper and ink.
+    public static func renderHeardInFullIndex(
+        year: Int,
+        entries: [HeardInFullIndexEntry],
+        treatment: StudioLinerTreatment = .standard,
+        format: ArchiveEditionFormat = .portrait,
+        hasStudioPass: Bool = false,
+        timeZone: TimeZone = .current
+    ) throws -> CGImage? {
+        try Task.checkCancellation()
+        let resolvedTreatment = (!hasStudioPass && treatment.isStudioPass) ? .standard : treatment
+        let geometry = HeardInFullIndexGeometry(format: format)
+        let theme = PrintTheme.resolved(for: resolvedTreatment)
+        let sorted = entries.sorted {
+            if $0.date != $1.date { return $0.date < $1.date }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(
+            data: nil,
+            width: geometry.width,
+            height: geometry.height,
+            bitsPerComponent: 8,
+            bytesPerRow: geometry.width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        ctx.translateBy(x: 0, y: CGFloat(geometry.height))
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+
+        ctx.setFillColor(theme.paper)
+        ctx.fill(CGRect(x: 0, y: 0, width: geometry.width, height: geometry.height))
+
+        let margin = CGFloat(HeardInFullIndexGeometry.margin)
+        let rightX = CGFloat(geometry.rightX)
+        let contentWidth = CGFloat(geometry.contentWidth)
+
+        // Header: editorial title + tabular summary.
+        let totalSeconds = sorted.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
+        let meta = "\(sorted.count) \(sorted.count == 1 ? "ALBUM" : "ALBUMS") · \(HeardInFullIndexEntry.formatDuration(totalSeconds))"
+        drawText(ctx: ctx, text: "Heard in Full · \(year)", x: margin, y: 66, fontSize: 54, style: .editorialSerif, color: theme.primaryInk, maxWidth: contentWidth * 0.6)
+        drawRightAlignedText(ctx: ctx, text: meta, rightX: rightX, y: 92, fontSize: 22, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth * 0.38)
+        ctx.setFillColor(theme.keyline)
+        ctx.fill(CGRect(x: margin, y: CGFloat(HeardInFullIndexGeometry.headerRuleY), width: contentWidth, height: 1.5))
+
+        // Column heads (small caps rendered as tracked capitals).
+        let headY = CGFloat(HeardInFullIndexGeometry.columnHeaderY)
+        drawText(ctx: ctx, text: "DATE", x: CGFloat(geometry.dateX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawText(ctx: ctx, text: "ALBUM", x: CGFloat(geometry.albumX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawRightAlignedText(ctx: ctx, text: "DURATION", rightX: CGFloat(geometry.durationRightX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawText(ctx: ctx, text: "SIGNAL PATH", x: CGFloat(geometry.signalPathX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        ctx.fill(CGRect(x: margin, y: headY + 34, width: contentWidth, height: 1))
+
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.timeZone = timeZone
+        dateFormatter.dateFormat = "dd MMM"
+
+        if sorted.isEmpty {
+            drawText(
+                ctx: ctx,
+                text: "No albums heard in full in \(year).",
+                x: CGFloat(geometry.albumX),
+                y: CGFloat(HeardInFullIndexGeometry.firstRowY),
+                fontSize: 26,
+                style: .editorialSerif,
+                color: theme.secondaryInk,
+                maxWidth: contentWidth - 200
+            )
+        }
+
+        let maxRows = geometry.maxVisibleRows
+        let overflow = sorted.count > maxRows
+        let visibleCount = overflow ? maxRows - 1 : sorted.count
+        let albumWidth = CGFloat(geometry.durationRightX - geometry.albumX - 160)
+        let signalWidth = rightX - CGFloat(geometry.signalPathX)
+
+        for (index, entry) in sorted.prefix(visibleCount).enumerated() {
+            try Task.checkCancellation()
+            let y = CGFloat(HeardInFullIndexGeometry.firstRowY + index * HeardInFullIndexGeometry.rowHeight)
+            drawText(ctx: ctx, text: dateFormatter.string(from: entry.date).uppercased(), x: CGFloat(geometry.dateX), y: y, fontSize: 22, style: .mono, color: theme.accentInk)
+            let artist = entry.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            let albumLine = artist.isEmpty ? entry.albumTitle : "\(entry.albumTitle) — \(artist)"
+            drawText(ctx: ctx, text: albumLine, x: CGFloat(geometry.albumX), y: y - 2, fontSize: 26, style: .editorialSerif, color: theme.primaryInk, maxWidth: albumWidth)
+            drawRightAlignedText(ctx: ctx, text: HeardInFullIndexEntry.formatDuration(entry.durationSeconds), rightX: CGFloat(geometry.durationRightX), y: y, fontSize: 22, style: .mono, color: theme.primaryInk)
+            if let path = entry.signalPathSummary, !path.isEmpty {
+                drawText(ctx: ctx, text: path, x: CGFloat(geometry.signalPathX), y: y, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: signalWidth)
+            }
+            ctx.setFillColor(theme.keyline)
+            ctx.fill(CGRect(x: margin, y: y + CGFloat(HeardInFullIndexGeometry.rowHeight) - 10, width: contentWidth, height: 1))
+        }
+
+        if overflow {
+            let y = CGFloat(HeardInFullIndexGeometry.firstRowY + visibleCount * HeardInFullIndexGeometry.rowHeight)
+            drawText(ctx: ctx, text: "+ \(sorted.count - visibleCount) more", x: CGFloat(geometry.albumX), y: y, fontSize: 22, style: .mono, color: theme.secondaryInk)
+        }
+
+        // Colophon (no watermark).
+        let footerY = CGFloat(geometry.height - HeardInFullIndexGeometry.footerHeight + 40)
+        ctx.setFillColor(theme.keyline)
+        ctx.fill(CGRect(x: margin, y: footerY, width: contentWidth, height: 1.5))
+        drawText(ctx: ctx, text: "SONOKEEP · HEARD IN FULL INDEX · \(year) · COMPUTED ON DEVICE", x: margin, y: footerY + 18, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth)
+
+        return ctx.makeImage()
+    }
+
+    /// PNG export of `renderHeardInFullIndex`. The PNG description never embeds album text or paths.
+    public static func renderHeardInFullIndexPNGData(
+        year: Int,
+        entries: [HeardInFullIndexEntry],
+        treatment: StudioLinerTreatment = .standard,
+        format: ArchiveEditionFormat = .portrait,
+        hasStudioPass: Bool = false,
+        timeZone: TimeZone = .current
+    ) throws -> Data? {
+        guard let image = try renderHeardInFullIndex(
+            year: year,
+            entries: entries,
+            treatment: treatment,
+            format: format,
+            hasStudioPass: hasStudioPass,
+            timeZone: timeZone
+        ) else {
+            return nil
+        }
+        return encodePNG(image: image, description: "SonoKeep Heard in Full Index (\(year))")
+    }
+}

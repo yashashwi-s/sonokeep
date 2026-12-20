@@ -412,7 +412,7 @@ public struct AutoDJEngine: Sendable {
         let labels: Set<String>
         let avgYear: Double?
         let avgBPM: Double?
-        let camelotKeys: [CamelotKey]
+        let camelotKeys: [HarmonicKey]
 
         static func from(tracks: [Track]) -> SonicProfile {
             var genres = Set<String>()
@@ -423,7 +423,7 @@ public struct AutoDJEngine: Sendable {
             var labels = Set<String>()
             var years: [Double] = []
             var bpms: [Double] = []
-            var keys: [CamelotKey] = []
+            var keys: [HarmonicKey] = []
 
             for t in tracks {
                 for g in t.genres { let n = normalizeTokenStatic(g); if !n.isEmpty { genres.insert(n) } }
@@ -435,7 +435,7 @@ public struct AutoDJEngine: Sendable {
                 if let label = t.recordLabel { let n = normalizeTokenStatic(label); if !n.isEmpty { labels.insert(n) } }
                 if let y = t.year, y > 0 { years.append(Double(y)) }
                 if let bpm = t.bpm, bpm > 0 { bpms.append(Double(bpm)) }
-                if let keyStr = t.musicalKey, let ck = CamelotKey.parse(keyStr) {
+                if let keyStr = t.musicalKey, let ck = HarmonicKey.parse(keyStr) {
                     keys.append(ck)
                 }
             }
@@ -518,10 +518,10 @@ public struct AutoDJEngine: Sendable {
 
         if !profile.camelotKeys.isEmpty,
            let keyStr = candidate.musicalKey,
-           let candKey = CamelotKey.parse(keyStr) {
+           let candKey = HarmonicKey.parse(keyStr) {
             var bestKeyScore = 0.0
             for pk in profile.camelotKeys {
-                let s = candKey.compatibilityScore(with: pk)
+                let s = candKey.autoDJCompatibilityScore(with: pk)
                 if s > bestKeyScore {
                     bestKeyScore = s
                 }
@@ -765,81 +765,16 @@ public struct AutoDJEngine: Sendable {
 
 // MARK: - Harmonic Key (Camelot Wheel) Compatibility
 
-private struct CamelotKey: Equatable {
-    let number: Int // 1...12
-    let isMajor: Bool // true = B, false = A
-
-    func compatibilityScore(with other: CamelotKey) -> Double {
-        if self == other {
-            return 10.0
+private extension HarmonicKey {
+    /// Historic Auto-DJ key weights, kept bit-for-bit: same key 10, relative major/minor 7.5,
+    /// adjacent fifth (±1 in the same mode) 7. The Wave L `+2` energy lift and clashes score 0 here.
+    func autoDJCompatibilityScore(with other: HarmonicKey) -> Double {
+        switch compatibility(with: other) {
+        case .exact: return 10.0
+        case .relative: return 7.5
+        case .adjacentFifth: return 7.0
+        case .energyLift, .clash: return 0.0
         }
-        // Relative major/minor (same number, A <-> B)
-        if self.number == other.number {
-            return 7.5
-        }
-        // Adjacent fifth (+1 or -1 mod 12 on same mode)
-        let diff = (self.number - other.number + 12) % 12
-        if self.isMajor == other.isMajor && (diff == 1 || diff == 11) {
-            return 7.0
-        }
-        return 0.0
-    }
-
-    private static let table: [String: CamelotKey] = [
-        "C": CamelotKey(number: 8, isMajor: true),
-        "G": CamelotKey(number: 9, isMajor: true),
-        "D": CamelotKey(number: 10, isMajor: true),
-        "A": CamelotKey(number: 11, isMajor: true),
-        "E": CamelotKey(number: 12, isMajor: true),
-        "B": CamelotKey(number: 1, isMajor: true),
-        "CB": CamelotKey(number: 1, isMajor: true),
-        "F#": CamelotKey(number: 2, isMajor: true),
-        "GB": CamelotKey(number: 2, isMajor: true),
-        "C#": CamelotKey(number: 3, isMajor: true),
-        "DB": CamelotKey(number: 3, isMajor: true),
-        "AB": CamelotKey(number: 4, isMajor: true),
-        "G#": CamelotKey(number: 4, isMajor: true),
-        "EB": CamelotKey(number: 5, isMajor: true),
-        "D#": CamelotKey(number: 5, isMajor: true),
-        "BB": CamelotKey(number: 6, isMajor: true),
-        "A#": CamelotKey(number: 6, isMajor: true),
-        "F": CamelotKey(number: 7, isMajor: true),
-
-        "AM": CamelotKey(number: 8, isMajor: false),
-        "EM": CamelotKey(number: 9, isMajor: false),
-        "BM": CamelotKey(number: 10, isMajor: false),
-        "F#M": CamelotKey(number: 11, isMajor: false),
-        "GBM": CamelotKey(number: 11, isMajor: false),
-        "C#M": CamelotKey(number: 12, isMajor: false),
-        "DBM": CamelotKey(number: 12, isMajor: false),
-        "G#M": CamelotKey(number: 1, isMajor: false),
-        "ABM": CamelotKey(number: 1, isMajor: false),
-        "D#M": CamelotKey(number: 2, isMajor: false),
-        "EBM": CamelotKey(number: 2, isMajor: false),
-        "BBM": CamelotKey(number: 3, isMajor: false),
-        "A#M": CamelotKey(number: 3, isMajor: false),
-        "FM": CamelotKey(number: 4, isMajor: false),
-        "CM": CamelotKey(number: 5, isMajor: false),
-        "GM": CamelotKey(number: 6, isMajor: false),
-        "DM": CamelotKey(number: 7, isMajor: false)
-    ]
-
-    static func parse(_ raw: String) -> CamelotKey? {
-        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "MAJOR", with: "")
-            .replacingOccurrences(of: "MAJ", with: "")
-            .replacingOccurrences(of: "MINOR", with: "M")
-            .replacingOccurrences(of: "MIN", with: "M")
-
-        // Camelot notation: 1A...12B
-        if let last = s.last, last == "A" || last == "B",
-           let num = Int(s.dropLast()), (1...12).contains(num) {
-            return CamelotKey(number: num, isMajor: last == "B")
-        }
-
-        // Standard pitch notation
-        return Self.table[s]
     }
 }
 

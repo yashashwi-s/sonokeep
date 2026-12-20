@@ -160,6 +160,10 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     public let longestStreakEnd: Date?
     /// Tracks replayed most from albums the listener otherwise rarely plays.
     public let hiddenGems: [YearInReviewTrackItem]
+    /// Wave L3: number of album sessions heard in full during the year.
+    public var albumsHeardInFullCount: Int = 0
+    /// Wave L3: the album sessions heard in full during the year, oldest first.
+    public var albumsHeardInFull: [AlbumSessionRecord] = []
 
     public var isUnlocked: Bool {
         totalListeningHours >= Self.unlockThresholdHours
@@ -181,8 +185,52 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
         if longestStreakDays > 0 {
             parts.append("Longest streak: \(longestStreakDays) days.")
         }
+        if albumsHeardInFullCount > 0 {
+            parts.append("Albums heard in full: \(albumsHeardInFullCount).")
+        }
         parts.append(peakSummary + ".")
         return parts.joined(separator: " ")
+    }
+}
+
+extension YearInReviewReport {
+    enum CodingKeys: String, CodingKey {
+        case year, totalListeningSeconds, totalListeningHours, totalPlayCount, previousYearPlayCount
+        case playCountDeltaPercent, newAlbumsAddedCount, topArtists, topAlbums, topTracks
+        case peakListeningHeatmap, peakWeekdayIndex, peakHour, peakSummary, monthlyPlayCounts
+        case monthlyListeningHours, purity, averageDR14, longestStreakDays, longestStreakStart
+        case longestStreakEnd, hiddenGems, albumsHeardInFullCount, albumsHeardInFull
+    }
+
+    /// Backward-compatible decoding: reports encoded before Wave L decode with zero albums heard in full.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            year: try c.decode(Int.self, forKey: .year),
+            totalListeningSeconds: try c.decode(Double.self, forKey: .totalListeningSeconds),
+            totalListeningHours: try c.decode(Double.self, forKey: .totalListeningHours),
+            totalPlayCount: try c.decode(Int.self, forKey: .totalPlayCount),
+            previousYearPlayCount: try c.decode(Int.self, forKey: .previousYearPlayCount),
+            playCountDeltaPercent: try c.decodeIfPresent(Double.self, forKey: .playCountDeltaPercent),
+            newAlbumsAddedCount: try c.decode(Int.self, forKey: .newAlbumsAddedCount),
+            topArtists: try c.decode([YearInReviewArtistItem].self, forKey: .topArtists),
+            topAlbums: try c.decode([YearInReviewAlbumItem].self, forKey: .topAlbums),
+            topTracks: try c.decode([YearInReviewTrackItem].self, forKey: .topTracks),
+            peakListeningHeatmap: try c.decode([[Int]].self, forKey: .peakListeningHeatmap),
+            peakWeekdayIndex: try c.decode(Int.self, forKey: .peakWeekdayIndex),
+            peakHour: try c.decode(Int.self, forKey: .peakHour),
+            peakSummary: try c.decode(String.self, forKey: .peakSummary),
+            monthlyPlayCounts: try c.decode([Int].self, forKey: .monthlyPlayCounts),
+            monthlyListeningHours: try c.decode([Double].self, forKey: .monthlyListeningHours),
+            purity: try c.decode(AudioPurityBreakdown.self, forKey: .purity),
+            averageDR14: try c.decodeIfPresent(Double.self, forKey: .averageDR14),
+            longestStreakDays: try c.decode(Int.self, forKey: .longestStreakDays),
+            longestStreakStart: try c.decodeIfPresent(Date.self, forKey: .longestStreakStart),
+            longestStreakEnd: try c.decodeIfPresent(Date.self, forKey: .longestStreakEnd),
+            hiddenGems: try c.decode([YearInReviewTrackItem].self, forKey: .hiddenGems),
+            albumsHeardInFullCount: try c.decodeIfPresent(Int.self, forKey: .albumsHeardInFullCount) ?? 0,
+            albumsHeardInFull: try c.decodeIfPresent([AlbumSessionRecord].self, forKey: .albumsHeardInFull) ?? []
+        )
     }
 }
 
@@ -203,12 +251,14 @@ public struct YearInReviewService: Sendable {
     ) async throws -> YearInReviewReport {
         let events = try await database.fetchPlayHistory(limit: 500_000)
         let tracks = try await database.fetchAllTracks()
+        let sessions = (try? await database.fetchAlbumSessions(year: year, heardInFullOnly: true, calendar: calendar)) ?? []
         return computeReport(
             year: year,
             playEvents: events,
             libraryTracks: tracks,
             verdictsByTrackID: verdictsByTrackID,
-            calendar: calendar
+            calendar: calendar,
+            albumSessions: sessions
         )
     }
 
@@ -222,7 +272,8 @@ public struct YearInReviewService: Sendable {
         topArtistLimit: Int = 5,
         topAlbumLimit: Int = 5,
         topTrackLimit: Int = 10,
-        hiddenGemLimit: Int = 5
+        hiddenGemLimit: Int = 5,
+        albumSessions: [AlbumSessionRecord] = []
     ) -> YearInReviewReport {
         let tracksByID = Dictionary(uniqueKeysWithValues: libraryTracks.map { ($0.id, $0) })
 
@@ -452,6 +503,14 @@ public struct YearInReviewService: Sendable {
 
         let avgDR = drCount > 0 ? (drWeightedSum / Double(drCount)) : nil
 
+        // Wave L3: album sessions heard in full that started during the target year.
+        let heardInFull = albumSessions
+            .filter { $0.heardInFull && calendar.component(.year, from: $0.startedAt) == year }
+            .sorted { lhs, rhs in
+                if lhs.startedAt != rhs.startedAt { return lhs.startedAt < rhs.startedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+
         // Longest streak of consecutive days with >= 1 play
         let streak = computeLongestStreak(dayComponents: playedDayKeys, calendar: calendar)
 
@@ -518,7 +577,9 @@ public struct YearInReviewService: Sendable {
             longestStreakDays: streak.days,
             longestStreakStart: streak.start,
             longestStreakEnd: streak.end,
-            hiddenGems: Array(hiddenGems)
+            hiddenGems: Array(hiddenGems),
+            albumsHeardInFullCount: heardInFull.count,
+            albumsHeardInFull: heardInFull
         )
     }
 
