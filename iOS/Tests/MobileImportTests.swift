@@ -876,27 +876,61 @@ final class MobileImportTests: XCTestCase {
         XCTAssertFalse(preReadyServer.isRunning)
         XCTAssertNil(preReadyServer.listeningPort)
 
-        // Round 5 regression: Concurrent replacement start() atomically tears down & cancels the superseded pending listener's gate
+        // Round 5/6 regression: Deterministically coordinate a concurrent replacement start() so attempt 1 MUST fail
+        // with CancellationError while attempt 2 binds cleanly and tears down on stop().
         let raceServer = WiFiBrowserTransferServer(
             stagingDirectory: tempDir.appendingPathComponent("RaceStaging", isDirectory: true),
             onFileReceived: { _, _ in .imported(title: "Unused", artist: "Unused") }
         )
+        final class ReplacementTaskBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var task: Task<WiFiBrowserTransferServer.StartInfo, Error>?
+            func store(_ newTask: Task<WiFiBrowserTransferServer.StartInfo, Error>) {
+                lock.withLock { task = newTask }
+            }
+            func load() -> Task<WiFiBrowserTransferServer.StartInfo, Error>? {
+                lock.withLock { task }
+            }
+        }
+        let replacementBox = ReplacementTaskBox()
+        let replacementRegistered = DispatchSemaphore(value: 0)
+        final class SyncResultBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var timedOut = false
+            func markTimedOut() { lock.withLock { timedOut = true } }
+            var didTimeOut: Bool { lock.withLock { timedOut } }
+        }
+        let syncBox = SyncResultBox()
         let firstCancelled = AttemptCounter()
         raceServer.onBeforeListenerStartForTesting = { [weak raceServer] in
-            if firstCancelled.increment() == 1 {
-                // Launch a superseding start on port 0 while attempt 1 is pending pre-readiness
-                Task { [weak raceServer] in
-                    _ = try? await raceServer?.start(preferredPort: 0)
+            let count = firstCancelled.increment()
+            if count == 1 {
+                let replacement = Task.detached { [weak raceServer] () throws -> WiFiBrowserTransferServer.StartInfo in
+                    guard let raceServer else { throw CancellationError() }
+                    return try await raceServer.start(preferredPort: 0)
                 }
+                replacementBox.store(replacement)
+                if replacementRegistered.wait(timeout: .now() + 2.0) == .timedOut {
+                    syncBox.markTimedOut()
+                }
+            } else if count == 2 {
+                // Attempt 2 has already run teardownAndBumpEpoch() and cancelled attempt 1's pending gate.
+                replacementRegistered.signal()
             }
         }
         do {
             _ = try await raceServer.start(preferredPort: WiFiBrowserTransferServer.defaultPort)
-            // If the superseding Task had not yet acquired lock before attempt 1 became ready, stop cleanly
+            XCTFail("Attempt 1 superseded by concurrent replacement start() must throw CancellationError")
         } catch is CancellationError {
-            // Expected cancellation of superseded attempt 1 without hanging
+            // Expected cancellation of superseded attempt 1
         }
+        XCTAssertFalse(syncBox.didTimeOut, "Replacement listener must synchronize before the 2-second test timeout")
         raceServer.onBeforeListenerStartForTesting = nil
+        let replacementTask = try XCTUnwrap(replacementBox.load())
+        let replacementInfo = try await replacementTask.value
+        XCTAssertGreaterThan(replacementInfo.port, 0)
+        XCTAssertEqual(replacementInfo.port, raceServer.listeningPort, "Replacement start must own the active listeningPort")
+        XCTAssertTrue(raceServer.isRunning)
         raceServer.stop()
         XCTAssertFalse(raceServer.isRunning)
         XCTAssertNil(raceServer.listeningPort)
