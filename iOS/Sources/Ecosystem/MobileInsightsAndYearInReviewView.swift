@@ -52,6 +52,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     @State private var loadError: String?
     @State private var hasPlays = false
     @State private var retry = 0
+    @State private var showingEdition = false
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -96,9 +97,28 @@ public struct MobileInsightsAndYearInReviewView: View {
         .navigationTitle("Insights & Year in Review")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingEdition = true } label: {
+                    Label("Archive Edition", systemImage: "square.and.arrow.up").frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(store.groupedAlbums.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showingEdition) {
+            MobileArchiveEditionSheet(albums: store.groupedAlbums, store: store, initialSelection: reviewSelection)
+                .mobileSheetTheme()
+        }
         .task(id: [store.searchIndexVersion, retry]) { await load() }
         .task(id: selection) { await updateReport() }
         .refreshable { await load() }
+    }
+
+    private var reviewSelection: [String]? {
+        guard mode == .review, let review, review.year == year else { return nil }
+        return review.topAlbums.compactMap { ranked in
+            ranked.trackIDs.lazy.compactMap { store.album(containing: $0)?.id }.first
+        }
     }
 
     private func load() async {

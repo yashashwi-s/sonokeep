@@ -80,6 +80,40 @@ public final class MobilePlaybackClock: ObservableObject {
     }
 }
 
+/// Only waveform consumers observe this object. Neither cache hits nor completed
+/// decodes publish a playback-controller change.
+@MainActor
+public final class MobileWaveformState: ObservableObject {
+    @Published public private(set) var envelope: WaveformEnvelope?
+    @Published public private(set) var trackID: UUID?
+    private let cache = SpectralWaveformCache(maxBytes: 32 * 1024 * 1024)
+    private var revision: UInt64 = 0
+    private var analysis: Task<Void, Never>?
+
+    fileprivate func load(_ track: Track?) {
+        revision &+= 1
+        let request = revision
+        let previous = analysis
+        previous?.cancel()
+        envelope = nil
+        trackID = track?.id
+        guard let track, !track.filePath.isEmpty else { return }
+        analysis = Task(priority: .utility) { [weak self, cache] in
+            // Drain the previous decoder even during rapid gapless skips.
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let result = try? await WaveformAnalyzer().analyzeSpectral(
+                for: track, cache: cache, bins: SpectralWaveformLayout.canonicalAnalysisBuckets
+            )
+            guard !Task.isCancelled, let self, self.revision == request, self.trackID == track.id else { return }
+            self.envelope = result
+            self.analysis = nil
+        }
+    }
+
+    deinit { analysis?.cancel() }
+}
+
 /// Central `@MainActor` playback controller for SonoKeep on iPhone and iPad.
 ///
 /// Owns:
@@ -119,7 +153,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public let clock = MobilePlaybackClock()
 
-    @Published public private(set) var currentTrack: Track?
+    public let waveform = MobileWaveformState()
+    @Published public private(set) var currentTrack: Track? {
+        didSet {
+            if oldValue?.id != currentTrack?.id || oldValue?.filePath != currentTrack?.filePath
+                || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
+                || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds
+                || oldValue?.dateModified != currentTrack?.dateModified || oldValue?.fileSize != currentTrack?.fileSize {
+                waveform.load(currentTrack)
+            }
+        }
+    }
     @Published public private(set) var isPlaying: Bool = false
     public var currentTime: Double {
         get { clock.currentTime }

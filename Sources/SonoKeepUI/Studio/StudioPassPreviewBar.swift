@@ -163,6 +163,8 @@ struct StudioPassPreviewBar: View {
 }
 
 struct StudioPassSheet: View {
+    let previewItems: [String]?
+    init(previewItems: [String]? = nil) { self.previewItems = previewItems }
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = StudioPassManager.shared
@@ -172,7 +174,7 @@ struct StudioPassSheet: View {
             Text("Your preview includes").foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(state.studioDraft?.additions ?? [], id: \.self) { Label($0, systemImage: "checkmark") }
+                    ForEach(previewItems ?? state.studioDraft?.additions ?? [], id: \.self) { Label($0, systemImage: "checkmark") }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: 190)
             Text("Cosmetics only · One-time purchase across Mac, iPhone, and iPad (Family Shareable). Syncs your customisations over Wi-Fi. Playback, library tools, navigation, and sync stay free.")

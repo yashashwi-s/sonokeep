@@ -122,7 +122,21 @@ public struct AlbumsGridView: View {
 
     @State private var filter: MobileAlbumReleaseFilter
     @State private var sortOption: MobileAlbumSortOption
-    @State private var archive = false
+    private enum Presentation: String, CaseIterable {
+        case grid = "Grid"
+        case archive = "Chromatic Archive"
+        case rack = "Record Rack"
+
+        var icon: String {
+            switch self {
+            case .grid: "square.grid.2x2"
+            case .archive: "swatchpalette"
+            case .rack: "books.vertical"
+            }
+        }
+    }
+    @State private var presentation = Presentation.grid
+    @State private var showEdition = false
     @State private var archiveRevision = 0
     @State private var search = ""
     @State private var cachedAlbums: [GroupedAlbum] = []
@@ -146,7 +160,7 @@ public struct AlbumsGridView: View {
     }
 
     private var gridQuery: AlbumGridQuery {
-        AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion, search: archive ? search : "")
+        AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion, search: search)
     }
 
     private var gridColumns: [GridItem] {
@@ -192,18 +206,26 @@ public struct AlbumsGridView: View {
     public var body: some View {
         let items = cachedAlbums
         Group {
-            if archive {
+            switch presentation {
+            case .archive:
                 VStack(spacing: 4) {
                     releaseTypeFilterBar
                     MobileChromaticArchive(albums: items, store: store, revision: archiveRevision)
                 }
-                .searchable(text: $search, prompt: "Search")
-            } else {
+            case .rack:
+                VStack(spacing: 4) {
+                    releaseTypeFilterBar
+                    MobileRecordRackView(albums: items, store: store, revision: archiveRevision,
+                                         anchors: studio.value.showAlphabetIndex ? albumAnchors : [],
+                                         activeLetter: $activeAlphabetLetter, pendingID: $pendingScrollAlbumID)
+                }
+            case .grid:
                 grid(items)
             }
         }
         .background(palette.canvasBackground)
-        .navigationTitle(archive ? Text("Chromatic Archive") : Text("Albums"))
+        .searchable(text: $search, prompt: "Search albums or artists")
+        .navigationTitle(presentation == .grid ? "Albums" : presentation.rawValue)
         .task(id: gridQuery) {
             let request = gridQuery
             let allAlbums = store.groupedAlbums
@@ -226,12 +248,31 @@ public struct AlbumsGridView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { archive.toggle() } label: {
-                    Image(systemName: archive ? "square.grid.2x2" : "swatchpalette")
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                Menu {
+                    Picker("View", selection: $presentation) {
+                        ForEach(Presentation.allCases, id: \.self) { mode in
+                            Label(mode.rawValue, systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    if presentation == .rack {
+                        Picker("Shelf Finish", selection: studio.listeningChoice(\.linerTreatment)) {
+                            ForEach(StudioLinerTreatment.allCases) { finish in
+                                mobileChoiceLabel(finish.displayName, paid: finish.isStudioPass, owned: studio.owned).tag(finish)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: presentation.icon).frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(archive ? Text("Grid") : Text("Chromatic Archive"))
-                if !archive && studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
+                .accessibilityLabel("Album view")
+                .accessibilityValue(presentation.rawValue)
+                if presentation != .archive {
+                    Button { showEdition = true } label: {
+                        Label("Archive Edition", systemImage: "square.and.arrow.up").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(items.isEmpty)
+                }
+                if presentation != .archive && studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: albumAnchors,
                         activeLetter: activeAlphabetLetter
@@ -243,7 +284,7 @@ public struct AlbumsGridView: View {
                     }
                 }
 
-                if !archive {
+                if presentation != .archive {
                     Menu {
                         Picker("Sort By", selection: $sortOption) {
                             ForEach(MobileAlbumSortOption.allCases) { option in
@@ -257,6 +298,9 @@ public struct AlbumsGridView: View {
                     .accessibilityLabel("Sort albums")
                 }
             }
+        }
+        .sheet(isPresented: $showEdition) {
+            MobileArchiveEditionSheet(albums: items, store: store).mobileSheetTheme()
         }
         .sheet(item: $albumToEditTags) { album in
             MobileTagEditorSheet(tracks: album.tracks, store: store)

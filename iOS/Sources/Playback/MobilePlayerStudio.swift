@@ -238,6 +238,7 @@ struct MobileTimelineChoices: View {
 
     var body: some View {
         Section("Timeline") {
+            MobileWaveformPicker()
             ForEach(StudioSeekbarStyle.allCases) { style in
                 Button {
                     studio.edit { $0.timeline = style }
@@ -370,9 +371,13 @@ struct StudioTimeline: View {
         case 1: "1×"
         case 0.5: "½×"
         case 0.25: "¼×"
-        default: "Fine"
+        default: "⅒×"
         }
     }
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var hitHeight: CGFloat { isPad ? 48 : 44 }
+    private var paper: WaveKReferencePalette { .resolved(isDark: palette.studio.isDark) }
 
     var body: some View {
         GeometryReader { geo in
@@ -381,29 +386,29 @@ struct StudioTimeline: View {
             ZStack(alignment: .leading) {
                 track(width: width, x: x)
                 markers(width: width)
+                let wave = studio.value.timeline == .waveformBar
                 Capsule()
-                    .fill(palette.primaryInk)
-                    .overlay(Capsule().stroke(palette.canvasBackground, lineWidth: 1.5))
+                    .fill(wave ? paper.primaryInk.color : palette.primaryInk)
+                    .overlay(Capsule().stroke(wave ? paper.instrumentPaper.color : palette.canvasBackground, lineWidth: 1.5))
                     .frame(width: 14, height: dragging ? 34 : 26)
                     .offset(x: x - 7)
             }
-            .frame(width: width, height: 44, alignment: .leading)
+            .frame(width: width, height: hitHeight, alignment: .leading)
             .padding(.horizontal, 9)
             .contentShape(Rectangle())
             .gesture(scrub(width: width))
             .overlay {
-                if dragging {
-                    Text("Fine Scrubbing · \(speedLabel)")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .offset(y: -38)
-                        .allowsHitTesting(false)
+                if dragging, let playback = studio.playback {
+                    MobileSpectralScrubLoupe(
+                        state: playback.waveform, progress: fraction(value), seconds: value,
+                        speed: speedLabel, isPad: isPad, timelineWidth: width
+                    )
+                    .allowsHitTesting(false)
                 }
             }
         }
-        .frame(height: 44)
+        .frame(height: hitHeight)
+        .zIndex(dragging ? 1 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityHint("Drag away from the timeline while scrubbing for finer control.")
         .onChange(of: dragging) { _, active in
@@ -415,9 +420,10 @@ struct StudioTimeline: View {
     @ViewBuilder
     private func track(width: CGFloat, x: CGFloat) -> some View {
         let style = studio.value.timeline
-        let peaks = studio.playback?.currentTrack?.waveformPeaks ?? []
-        if style == .waveformBar && !peaks.isEmpty {
-            WaveBars(values: peaks, fraction: fraction(value))
+        if style == .waveformBar, let playback = studio.playback {
+            MobileWaveformStrip(state: playback.waveform, fallback: playback.currentTrack?.waveformPeaks ?? [],
+                                progress: fraction(value))
+                .frame(height: isPad ? 36 : 32)
         } else {
             if style == .miniSpectrum { MobileSpectrum() }
             Capsule().fill(palette.separator)
@@ -429,19 +435,30 @@ struct StudioTimeline: View {
     }
 
     private func markers(width: CGFloat) -> some View {
-        Canvas { context, _ in
+        let ink = studio.value.timeline == .waveformBar ? paper.primaryInk.color : palette.primaryInk
+        return Canvas { context, size in
+            let top: CGFloat = 6
+            let height = size.height - 2 * top
             if let a = abLoopStart, let b = abLoopEnd, b > a {
                 let x = width * fraction(a)
-                let rect = CGRect(x: x, y: 9, width: width * fraction(b) - x, height: 26)
-                context.fill(Path(rect), with: .color(palette.playerAccent.opacity(0.22)))
+                let wash = CGRect(x: x, y: top, width: width * fraction(b) - x, height: height)
+                context.fill(Path(wash), with: .color(ink.opacity(0.08)))
             }
-            for point in [abLoopStart, abLoopEnd].compactMap({ $0 }) {
+            for (index, point) in [abLoopStart, abLoopEnd].enumerated() {
+                guard let point else { continue }
                 let x = width * fraction(point)
-                context.fill(Path(CGRect(x: x - 1.5, y: 8, width: 3, height: 28)), with: .color(palette.primaryInk))
+                let end = x + (index == 0 ? 5 : -5)
+                var bracket = Path()
+                bracket.move(to: CGPoint(x: end, y: top))
+                bracket.addLine(to: CGPoint(x: x, y: top))
+                bracket.addLine(to: CGPoint(x: x, y: top + height))
+                bracket.addLine(to: CGPoint(x: end, y: top + height))
+                context.stroke(bracket, with: .color(ink), lineWidth: 2)
             }
             for point in bookmarkPositions where bounds.contains(point) {
-                let rect = CGRect(x: width * fraction(point) - 2.5, y: 1, width: 5, height: 5)
-                context.fill(Path(ellipseIn: rect), with: .color(palette.primaryInk))
+                let x = width * fraction(point)
+                context.fill(Path(ellipseIn: CGRect(x: x - 2.5, y: 0, width: 5, height: 5)), with: .color(palette.primaryInk))
+                context.fill(Path(CGRect(x: x - 0.5, y: 4, width: 1, height: 6)), with: .color(ink))
             }
         }
     }

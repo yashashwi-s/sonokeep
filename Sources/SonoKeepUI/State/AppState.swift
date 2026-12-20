@@ -1277,6 +1277,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // MARK: - Playback Mirror & Media State
     @Published public var currentTrack: Track? {
         didSet {
+            if !isSecondaryWindow, oldValue?.id != currentTrack?.id
+                || oldValue?.filePath != currentTrack?.filePath
+                || oldValue?.dateModified != currentTrack?.dateModified
+                || oldValue?.fileSize != currentTrack?.fileSize
+                || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
+                || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds {
+                playbackProgress.loadSpectralWaveform(for: currentTrack)
+            }
             if oldValue?.id != currentTrack?.id || oldValue?.artworkHash != currentTrack?.artworkHash {
                 refreshStudioArtwork()
             }

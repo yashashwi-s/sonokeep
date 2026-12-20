@@ -456,6 +456,8 @@ struct FloatingPlayerView: View {
 }
 
 private struct MiniPlayerTimelineView: View {
+    @State private var cueMarkers: [Double] = []
+    @EnvironmentObject private var state: AppState
     @ObservedObject var progress: PlaybackProgressState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -470,13 +472,25 @@ private struct MiniPlayerTimelineView: View {
 
     var body: some View {
         VStack(spacing: 2) {
+            let envelope = progress.spectralWaveformEnvelope
             WaveformSeekbarView(
-                peaks: progress.currentWaveform,
+                peaks: envelope?.peaks ?? progress.currentWaveform,
+                rms: envelope?.rms ?? [],
+                spectralBins: envelope?.spectralBins,
+                presentation: state.studioAppearance.waveformPresentation,
+                archivalPreset: state.studioAppearance.waveformInkPreset,
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
-                onSeek: onSeek
+                cueMarkerProgresses: cueMarkers,
+                bookmarks: state.currentTrackBookmarks,
+                abLoop: state.abLoop,
+                onSeek: onSeek,
+                onSelectBookmark: { bookmark in Task { await state.jumpToBookmark(bookmark) } }
             )
             .frame(height: 18)
+            .onChange(of: state.currentTrack?.id, initial: true) { _, _ in
+                cueMarkers = state.waveformCueMarkers()
+            }
             .opacity(isIdle ? 0.35 : 1.0)
             .disabled(isIdle)
             .allowsHitTesting(!isIdle)

@@ -1539,4 +1539,417 @@ final class WorkspaceRenderTests: XCTestCase {
             dark: true
         )
     }
+
+    /// Captures real Retina Mac renders of Wave K ("The Listening Archive"):
+    /// K1 Spectral Waveform + 4× Scrub Loupe, K2 Mastering EQ Deck (Light & Dark),
+    /// K3 Record Rack (Light & Dark), and K4 Archive Editions Sheet.
+    func testRenderWaveKShowcase() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SONOKEEP_K_RENDER_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set SONOKEEP_K_RENDER_DIR to render Wave K visual QA captures.")
+        }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("k-render-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        _ = NSApplication.shared
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+
+        let state = AppState(appDataDirectory: scratch, inMemory: true)
+        state.preferences.hasCompletedOnboarding = true
+        state.hasStudioPassEntitlement = true
+        var look = state.studioAppearance
+        look.waveformPresentation = .referenceSpectral
+        state.preferences.studioAppearance = look
+        await state.loadDemoLibrary()
+
+        // Generate real 3-segment PCM (60 Hz bass -> 1 kHz mid -> 8 kHz treble) through real SpectralWaveformAccumulator
+        let sr = 48_000.0
+        let totalFrames = Int(sr * 3.0)
+        var acc = SpectralWaveformAccumulator(sampleRate: sr, channels: 2, targetBuckets: 192, totalKnownFrames: Int64(totalFrames))
+        var pcm = [Float](repeating: 0, count: totalFrames * 2)
+        var peaks = [Float](repeating: 0, count: 192)
+        var rms = [Float](repeating: 0, count: 192)
+        for i in 0..<totalFrames {
+            let frac = Double(i) / Double(totalFrames)
+            let freq: Double = frac < 0.33 ? 65.0 : (frac < 0.67 ? 880.0 : 7_500.0)
+            let env = Float(0.35 + 0.55 * abs(sin(frac * .pi * 9.0)))
+            let s = env * Float(sin(2.0 * .pi * freq * Double(i) / sr))
+            pcm[i * 2] = s
+            pcm[i * 2 + 1] = s
+            let b = min(191, Int(frac * 192.0))
+            peaks[b] = max(peaks[b], abs(s))
+            rms[b] = max(rms[b], abs(s) * 0.68)
+        }
+        pcm.withUnsafeBufferPointer { acc.consumeInterleaved($0, frameCount: totalFrames) }
+        let spectralBins = acc.finalize()
+
+        func capture<V: View>(_ view: V, name: String, width: CGFloat, height: CGFloat, dark: Bool) async throws {
+            let palette = SKTokens.palette(
+                appearance: state.studioAppearance,
+                dark: dark,
+                seed: state.activeArtworkSeed,
+                increaseContrast: false
+            )
+            let scheme: ColorScheme = dark ? .dark : .light
+            let root = view
+                .environmentObject(state)
+                .environment(\.skPalette, palette)
+                .environment(\.skTextSize, state.preferences.textSize)
+                .environment(\.skRowDensity, state.preferences.rowDensity)
+                .environment(\.colorScheme, scheme)
+                .environment(\.controlActiveState, .key)
+                .tint(palette.accentText)
+                .frame(width: width, height: height)
+            let host = NSHostingView(rootView: root)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
+            let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(350))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let backingScale = window.backingScaleFactor
+            XCTAssertEqual(bitmap.pixelsWide, Int((width * backingScale).rounded()), "\(name) width pixel mismatch")
+            XCTAssertEqual(bitmap.pixelsHigh, Int((height * backingScale).rounded()), "\(name) height pixel mismatch")
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent(name + ".png"))
+            XCTAssertGreaterThan(png.count, 5_000, "\(name) appears blank")
+        }
+
+        // 1. K1 Spectral Waveform + 4× Scrub Loupe + A-B Loop + Bookmarks (Dark)
+        let firstTrack = state.allTracks.first
+        let trackID = firstTrack?.id ?? UUID()
+        let trackPath = firstTrack?.filePath ?? "/tmp/demo.flac"
+        let sampleBookmarks: [TrackBookmark] = [
+            TrackBookmark(trackID: trackID, trackPath: trackPath, positionSeconds: 28, name: "Bass Intro"),
+            TrackBookmark(trackID: trackID, trackPath: trackPath, positionSeconds: 122, name: "Piano Bridge"),
+            TrackBookmark(trackID: trackID, trackPath: trackPath, positionSeconds: 205, name: "Cymbal Coda")
+        ]
+        let sampleLoop = ABLoopState(pointASeconds: 82, pointBSeconds: 158)
+
+        let spectralShowcase = VStack(alignment: .leading, spacing: 24) {
+            Text("SPECTRAL WAVEFORM · 4TH-ORDER LINKWITZ–RILEY (160 Hz / 2.5 kHz)")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(WaveKReferencePalette.dark.secondaryInk.color)
+
+            HStack(spacing: 24) {
+                SpectralScrubLoupe(
+                    peaks: peaks,
+                    rms: rms,
+                    bins: spectralBins,
+                    progress: 0.16,
+                    duration: 240,
+                    printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
+                )
+                SpectralScrubLoupe(
+                    peaks: peaks,
+                    rms: rms,
+                    bins: spectralBins,
+                    progress: 0.50,
+                    duration: 240,
+                    printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
+                )
+                SpectralScrubLoupe(
+                    peaks: peaks,
+                    rms: rms,
+                    bins: spectralBins,
+                    progress: 0.84,
+                    duration: 240,
+                    printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
+                )
+            }
+
+            WaveformSeekbarView(
+                peaks: peaks,
+                rms: rms,
+                spectralBins: spectralBins,
+                presentation: .referenceSpectral,
+                archivalPreset: nil,
+                style: .waveformBar,
+                currentTime: 118,
+                duration: 240,
+                cueMarkerProgresses: [0.33, 0.67],
+                bookmarks: sampleBookmarks,
+                abLoop: sampleLoop,
+                onSeek: { _ in }
+            )
+            .frame(height: 36)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .background(WaveKReferencePalette.dark.instrumentPaper.color)
+
+        try await capture(
+            spectralShowcase,
+            name: "k_01_spectral_waveform_and_loupe_dark",
+            width: 1100,
+            height: 360,
+            dark: true
+        )
+
+        // 2 & 3. K2 Hero Mastering EQ Deck (Light & Dark, ACTIVE 5 filters + Headphone correction + real live spectrum + Phase)
+        let eqTap = AudioTelemetryTap()
+        eqTap.registerObserver()
+        defer { eqTap.unregisterObserver() }
+        let eqBlock = 2048
+        var eqLeft = [Float](repeating: 0, count: eqBlock)
+        var eqRight = [Float](repeating: 0, count: eqBlock)
+        for i in 0..<eqBlock {
+            let t = Double(i) / sr
+            let sL = Float(
+                sin(2 * .pi * 62 * t) * 0.24 +
+                sin(2 * .pi * 165 * t) * 0.20 +
+                sin(2 * .pi * 440 * t) * 0.16 +
+                sin(2 * .pi * 1_250 * t) * 0.14 +
+                sin(2 * .pi * 3_400 * t) * 0.12 +
+                sin(2 * .pi * 8_800 * t) * 0.08 +
+                sin(2 * .pi * 13_500 * t) * 0.05
+            )
+            let sR = Float(
+                sin(2 * .pi * 62 * t + 0.2) * 0.22 +
+                sin(2 * .pi * 165 * t - 0.3) * 0.19 +
+                sin(2 * .pi * 440 * t + 0.4) * 0.17 +
+                sin(2 * .pi * 1_250 * t - 0.2) * 0.13 +
+                sin(2 * .pi * 3_400 * t + 0.5) * 0.11 +
+                sin(2 * .pi * 8_800 * t - 0.4) * 0.07 +
+                sin(2 * .pi * 13_500 * t + 0.3) * 0.04
+            )
+            eqLeft[i] = sL
+            eqRight[i] = sR
+        }
+        for _ in 0..<8 {
+            eqLeft.withUnsafeBufferPointer { lBuf in
+                eqRight.withUnsafeBufferPointer { rBuf in
+                    eqTap.pushAudioThread(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: eqBlock, sampleRate: sr, isDoP: false)
+                }
+            }
+        }
+        let eqLiveTelemetry = eqTap.pollFrame(isPlaying: true)
+        XCTAssertTrue(eqLiveTelemetry.isAvailable, "EQ showcase telemetry should be available")
+
+        let eqBands: [EQBand] = [
+            EQBand(frequencyHz: 38, gainDb: 0.0, q: 0.707, filterType: .highPass, isEnabled: true),
+            EQBand(frequencyHz: 115, gainDb: 3.5, q: 0.85, filterType: .lowShelf, isEnabled: true),
+            EQBand(frequencyHz: 620, gainDb: -2.8, q: 2.1, filterType: .peaking, isEnabled: true),
+            EQBand(frequencyHz: 3_400, gainDb: 4.2, q: 1.4, filterType: .peaking, isEnabled: true),
+            EQBand(frequencyHz: 11_500, gainDb: 2.4, q: 0.75, filterType: .highShelf, isEnabled: true)
+        ]
+        let masteringPreset = EQPreset(
+            id: "wavek-mastering-showcase",
+            name: "Studio Mastering Reference",
+            preampDb: -1.5,
+            graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: eqBands,
+            isBuiltIn: false
+        )
+        state.saveEQPreset(masteringPreset)
+        if let firstProfile = HeadphoneProfile.builtIns.first {
+            state.preferences.activeHeadphoneProfileID = firstProfile.id
+        }
+        state.setEQEnabled(true)
+        await state.applyPreferencesToEngines()
+        let selectedBand = eqBands[3].id
+
+        let eqLight = MasteringEQDeck(
+            selected: .constant(selectedBand),
+            expanded: .constant(true),
+            bands: eqBands,
+            revision: 1,
+            commit: { _ in },
+            initialPhase: false,
+            capturedTelemetry: eqLiveTelemetry
+        )
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WaveKReferencePalette.light.instrumentPaper.color)
+
+        try await capture(
+            eqLight,
+            name: "k_02_mastering_eq_light",
+            width: 1120,
+            height: 540,
+            dark: false
+        )
+
+        let eqDark = MasteringEQDeck(
+            selected: .constant(selectedBand),
+            expanded: .constant(true),
+            bands: eqBands,
+            revision: 2,
+            commit: { _ in },
+            initialPhase: true,
+            capturedTelemetry: eqLiveTelemetry
+        )
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WaveKReferencePalette.dark.instrumentPaper.color)
+
+        try await capture(
+            eqDark,
+            name: "k_03_mastering_eq_dark",
+            width: 1120,
+            height: 620,
+            dark: true
+        )
+
+        // 4 & 5. K3 Record Rack (Light & Dark) — seed rich curated archival catalog across multiple shelves
+        func makeCoverPNG(bg: (CGFloat, CGFloat, CGFloat), accent: (CGFloat, CGFloat, CGFloat), stripe: Bool) -> Data? {
+            let size = 240
+            guard let ctx = CGContext(
+                data: nil,
+                width: size,
+                height: size,
+                bitsPerComponent: 8,
+                bytesPerRow: size * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            ctx.setFillColor(red: bg.0, green: bg.1, blue: bg.2, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            ctx.setFillColor(red: accent.0, green: accent.1, blue: accent.2, alpha: 1)
+            if stripe {
+                ctx.fill(CGRect(x: 0, y: 84, width: size, height: 52))
+                ctx.fillEllipse(in: CGRect(x: 132, y: 122, width: 78, height: 78))
+            } else {
+                ctx.fill(CGRect(x: 24, y: 24, width: size - 48, height: size - 48))
+                ctx.setFillColor(red: bg.0, green: bg.1, blue: bg.2, alpha: 1)
+                ctx.fillEllipse(in: CGRect(x: 64, y: 64, width: 112, height: 112))
+            }
+            guard let img = ctx.makeImage() else { return nil }
+            let rep = NSBitmapImageRep(cgImage: img)
+            return rep.representation(using: .png, properties: [:])
+        }
+
+        let curatedAlbums: [(artist: String, album: String, year: Int, tracks: Int, hiRes: Bool, lossless: Bool, sr: Int, bd: Int, bg: (CGFloat, CGFloat, CGFloat), fg: (CGFloat, CGFloat, CGFloat))] = [
+            ("Bill Evans Trio", "Waltz for Debby", 1961, 10, true, true, 96_000, 24, (0.14, 0.24, 0.36), (0.86, 0.72, 0.44)),
+            ("Miles Davis", "Kind of Blue (Mono)", 1959, 6, true, true, 192_000, 24, (0.09, 0.14, 0.24), (0.62, 0.75, 0.88)),
+            ("John Coltrane", "A Love Supreme", 1965, 4, true, true, 96_000, 24, (0.12, 0.11, 0.10), (0.86, 0.82, 0.75)),
+            ("Ryuichi Sakamoto", "Async", 2017, 14, true, true, 96_000, 24, (0.78, 0.74, 0.67), (0.28, 0.26, 0.24)),
+            ("Glenn Gould", "Goldberg Variations (1981)", 1982, 32, true, true, 96_000, 24, (0.22, 0.16, 0.14), (0.82, 0.64, 0.42)),
+            ("Keith Jarrett", "The Köln Concert", 1975, 4, false, true, 44_100, 16, (0.88, 0.85, 0.79), (0.18, 0.22, 0.26)),
+            ("Nina Simone", "Pastel Blues", 1965, 9, false, true, 44_100, 16, (0.58, 0.22, 0.18), (0.92, 0.84, 0.72)),
+            ("Brian Eno", "Ambient 1: Music for Airports", 1978, 4, false, true, 44_100, 16, (0.80, 0.84, 0.82), (0.22, 0.36, 0.34)),
+            ("Nils Frahm", "All Melody", 2018, 12, true, true, 96_000, 24, (0.24, 0.34, 0.29), (0.78, 0.68, 0.50)),
+            ("Talk Talk", "Spirit of Eden", 1988, 6, true, true, 96_000, 24, (0.48, 0.36, 0.24), (0.88, 0.78, 0.58)),
+            ("Boards of Canada", "Music Has the Right to Children", 1998, 18, false, true, 44_100, 16, (0.24, 0.48, 0.52), (0.86, 0.54, 0.32)),
+            ("Björk", "Vespertine", 2001, 12, false, true, 44_100, 16, (0.84, 0.86, 0.90), (0.16, 0.20, 0.32)),
+            ("坂本龍一", "1996 (Chamber Works)", 1996, 16, true, true, 88_200, 24, (0.64, 0.30, 0.22), (0.94, 0.88, 0.80)),
+            ("Joni Mitchell", "Blue", 1971, 10, true, true, 192_000, 24, (0.10, 0.22, 0.44), (0.76, 0.84, 0.94)),
+            ("Nick Drake", "Pink Moon", 1972, 11, false, true, 44_100, 16, (0.72, 0.46, 0.38), (0.18, 0.16, 0.22)),
+            ("Herbie Hancock", "Maiden Voyage", 1965, 5, true, true, 96_000, 24, (0.16, 0.36, 0.42), (0.88, 0.72, 0.36)),
+            ("Arvo Pärt", "Tabula Rasa", 1984, 6, true, true, 96_000, 24, (0.74, 0.72, 0.68), (0.26, 0.28, 0.32)),
+            ("Ahmad Jamal", "At the Pershing: But Not for Me", 1958, 8, false, true, 44_100, 16, (0.52, 0.18, 0.24), (0.92, 0.82, 0.62)),
+            ("Stereolab", "Dots and Loops", 1997, 10, false, true, 44_100, 16, (0.34, 0.46, 0.26), (0.90, 0.84, 0.38)),
+            ("Fela Kuti", "Expensive Shit", 1975, 2, false, false, 44_100, 16, (0.68, 0.38, 0.14), (0.16, 0.14, 0.12)),
+            ("Sade", "Love Deluxe", 1992, 9, false, true, 44_100, 16, (0.26, 0.18, 0.28), (0.86, 0.76, 0.70)),
+            ("Debussy · Michelangeli", "Images & Children's Corner", 1971, 12, true, true, 96_000, 24, (0.36, 0.42, 0.48), (0.92, 0.88, 0.76))
+        ]
+        var extraTracks: [Track] = []
+        for (idx, item) in curatedAlbums.enumerated() {
+            let artHash = String(format: "wavek_showcase_art_%02d", idx)
+            if let png = makeCoverPNG(bg: item.bg, accent: item.fg, stripe: idx.isMultiple(of: 2)) {
+                try await state.database.saveArtwork(hash: artHash, mimeType: "image/png", width: 240, height: 240, data: png)
+                state.artworkCache.store(hash: artHash, data: png)
+            }
+            for t in 1...item.tracks {
+                extraTracks.append(
+                    Track(
+                        filePath: "/Users/archive/\(item.artist)/\(item.album)/\(String(format: "%02d", t)) Track.flac",
+                        format: item.lossless ? .flac : .mp3,
+                        codecName: item.lossless ? "FLAC" : "MP3",
+                        sampleRate: item.sr,
+                        bitDepth: item.bd,
+                        channels: 2,
+                        durationSeconds: Double(210 + (t * 17) % 180),
+                        isLossless: item.lossless,
+                        isHiRes: item.hiRes,
+                        artworkHash: artHash,
+                        title: "Track \(t)",
+                        artists: [item.artist],
+                        album: item.album,
+                        albumArtists: [item.artist],
+                        genres: ["Archive"],
+                        trackNumber: t,
+                        discNumber: 1,
+                        year: item.year,
+                        playCount: max(1, 30 - idx)
+                    )
+                )
+            }
+        }
+        try await state.database.upsertTracks(extraTracks)
+        await state.reloadTracksFromDatabase()
+
+        let gridModel = AlbumGridViewModel()
+        await gridModel.loadNow(appState: state, query: AlbumGridQueryState())
+        let cards = gridModel.albums
+        let rackSnap = await RecordRackSnapshot.make(
+            albums: cards,
+            width: 1020,
+            sort: .artist,
+            alphabet: true
+        )
+        let firstAlbumID = cards.first(where: { $0.album == "Waltz for Debby" })?.id ?? cards.first?.id
+
+        let rackLight = RecordRackView(
+            model: gridModel,
+            rack: .constant(rackSnap),
+            selectedID: .constant(firstAlbumID),
+            sort: .artist,
+            select: { _ in },
+            open: { _ in },
+            flip: { _ in }
+        )
+        .background(WaveKReferencePalette.light.instrumentPaper.color)
+
+        try await capture(
+            rackLight,
+            name: "k_04_record_rack_light",
+            width: 1360,
+            height: 760,
+            dark: false
+        )
+
+        let rackDark = RecordRackView(
+            model: gridModel,
+            rack: .constant(rackSnap),
+            selectedID: .constant(firstAlbumID),
+            sort: .artist,
+            select: { _ in },
+            open: { _ in },
+            flip: { _ in }
+        )
+        .background(WaveKReferencePalette.dark.instrumentPaper.color)
+
+        try await capture(
+            rackDark,
+            name: "k_05_record_rack_dark",
+            width: 1360,
+            height: 760,
+            dark: true
+        )
+
+        // 6. K4 Archive Editions Sheet (Light, full 3×3 live preview & active Standard export)
+        let archiveSheet = ArchiveEditionSheet(albums: cards, selectedID: firstAlbumID)
+            .background(WaveKReferencePalette.light.instrumentPaper.color)
+
+        try await capture(
+            archiveSheet,
+            name: "k_06_archive_edition_sheet",
+            width: 1060,
+            height: 820,
+            dark: false
+        )
+    }
 }

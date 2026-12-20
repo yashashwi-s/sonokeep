@@ -1,0 +1,530 @@
+import AppKit
+import SwiftUI
+import SonoKeepAudio
+import SonoKeepCore
+
+private typealias Plot = EQPlotGeometry
+
+private struct EQDeckConfiguration: Equatable {
+    var settings: EQSettings
+    let profile: HeadphoneProfile?
+    let rate: Double
+    let selected: UUID?
+    let revision: Int
+
+    nonisolated func response() async -> (EQResponseSnapshot, [Double]) {
+        let snapshot = EQResponseSnapshotBuilder.evaluate(
+            settings: settings, sampleRate: rate, sampleCount: Plot.macSampleCount,
+            headphoneProfile: profile, revision: UInt64(truncatingIfNeeded: revision)
+        )
+        guard settings.isEnabled, let band = settings.parametricBands.first(where: { $0.id == selected }),
+              band.isEnabled else { return (snapshot, []) }
+        return (snapshot, EQResponseSnapshotBuilder.singleBandCurve(
+            band: band, frequenciesHz: snapshot.frequenciesHz, sampleRate: rate
+        ))
+    }
+}
+
+struct MasteringEQDeck: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+    @Binding var selected: UUID?
+    @Binding var expanded: Bool
+    let bands: [EQBand]
+    let revision: Int
+    let commit: ([EQBand]) -> Void
+    let capturedTelemetry: AudioMeterSnapshot?
+
+    @State private var phase: Bool
+
+    init(
+        selected: Binding<UUID?>,
+        expanded: Binding<Bool>,
+        bands: [EQBand],
+        revision: Int,
+        commit: @escaping ([EQBand]) -> Void,
+        initialPhase: Bool = false,
+        capturedTelemetry: AudioMeterSnapshot? = nil
+    ) {
+        self._selected = selected
+        self._expanded = expanded
+        self.bands = bands
+        self.revision = revision
+        self.commit = commit
+        self.capturedTelemetry = capturedTelemetry
+        self._phase = State(initialValue: initialPhase)
+    }
+    @State private var snapshot = EQResponseSnapshot.flat()
+    @State private var filter: [Double] = []
+    @State private var startBand: EQBand?
+    @State private var draft: [EQBand]?
+    @State private var previewTask: Task<Void, Never>?
+    @State private var wheelTask: Task<Void, Never>?
+    @State private var lastPreview: [EQBand]?
+    @State private var inViewport = true
+    @FocusState private var focused: Bool
+
+    private var eq: EqualizerDSP { state.playbackEngine.equalizer }
+    private var rate: Double { eq.sampleRate }
+    private var protected: Bool { state.playbackEngine.protectedOutputDSPStatus.isBypassed || state.isABXBlindSessionActive }
+    private var active: Bool { !protected && eq.isEnabled && state.activeAutoEQRoute.effectiveEQEnabled }
+    private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var displayed: [EQBand] { draft ?? bands }
+    private var index: Int? { displayed.firstIndex { $0.id == selected } }
+    private var configuration: EQDeckConfiguration {
+        let profile = protected ? nil : eq.headphoneProfile
+        let settings = EQSettings(isEnabled: active, preampDb: eq.preampDb, graphicGainsDb: eq.graphicGainsDb,
+                                  parametricBands: displayed, headphoneProfileID: profile?.id)
+        return EQDeckConfiguration(settings: settings, profile: profile, rate: rate,
+                                   selected: selected, revision: revision)
+    }
+
+    var body: some View {
+        let config = configuration
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Text("Mastering EQ").font(.system(size: 13, weight: .semibold))
+                Text(active ? "Combined response" : "EQ bypassed")
+                    .foregroundStyle(ref.secondaryInk.color)
+                Spacer()
+                Toggle("Phase", isOn: $phase).toggleStyle(.checkbox)
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Label(expanded ? "Compact" : "Expand", systemImage: expanded
+                          ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                }
+            }.padding(.horizontal, 12).padding(.vertical, 8)
+            if protected {
+                Text(state.isABXBlindSessionActive ? "Blind comparison · Response hidden" : "Protected output · DSP bypassed")
+                    .padding(.horizontal, 12).foregroundStyle(ref.terracottaLow.color)
+            }
+            plot
+            if phase, !protected {
+                EQDeckChart(snapshot: snapshot, filter: [], bands: [], selected: nil, ref: ref,
+                            scale: scale, phase: true, active: active)
+                    .frame(height: 64)
+                    .accessibilityLabel("Phase, plus or minus 180 degrees")
+            }
+            if !protected, snapshot.headphoneCorrectionDb != nil {
+                HStack(spacing: 6) {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: 4))
+                        path.addLine(to: CGPoint(x: 30, y: 4))
+                    }.stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 30, height: 8)
+                    Text("Headphone correction")
+                }.foregroundStyle(ref.steelReference.color).padding(.horizontal, 12)
+            }
+            Text(readout).font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(ref.terracottaLow.color).padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .controlSize(.small).font(.system(size: 11, weight: .medium))
+        .foregroundStyle(ref.primaryInk.color)
+        .frame(minWidth: expanded ? 720 : 420, maxWidth: .infinity)
+        .background(ref.instrumentPaper.color)
+        .overlay(Rectangle().strokeBorder(focused ? ref.terracottaLow.color : ref.secondaryInk.color, lineWidth: 1 / scale))
+        .task(id: config) {
+            guard !Task.isCancelled else { return }
+            let result = await config.response()
+            guard !Task.isCancelled else { return }
+            (snapshot, filter) = result
+        }
+        .onChange(of: bands, initial: true) { _, new in
+            cancel()
+            if !new.contains(where: { $0.id == selected }) { selected = new.first?.id }
+        }
+        .onChange(of: state.activeAutoEQRoute) { _, _ in cancel() }
+        .onChange(of: state.activeOutputDevice?.uid) { _, _ in cancel() }
+        .onChange(of: rate) { _, _ in cancel() }
+        .onChange(of: active) { _, _ in cancel() }
+        .onChange(of: state.preferences.activeHeadphoneProfileID) { _, _ in cancel() }
+        .onChange(of: protected) { _, _ in cancel() }
+        .onDisappear { cancel() }
+    }
+
+    private var readout: String {
+        guard !protected else { return "Editing unavailable" }
+        guard let index else { return "Double-click to add a peaking filter" }
+        let band = displayed[index]
+        let gain = Plot.supportsGainAdjustment(band.filterType) ? String(format: "%+.1f dB", band.gainDb) : "Gain locked"
+        return String(format: "%02d   %.1f Hz   %@   Q %.2f", index + 1, band.frequencyHz, gain, band.q)
+            + (band.isEnabled ? "" : "   Off")
+    }
+
+    private var plot: some View {
+        GeometryReader { proxy in
+            let region = EQDeckChart.region(proxy.size, phase: false)
+            ZStack(alignment: .topLeading) {
+                EQDeckSpectrum(ref: ref, observing: inViewport && !protected, protected: protected, captured: capturedTelemetry)
+                EQDeckChart(snapshot: protected ? .flat() : snapshot, filter: active ? filter : [],
+                            bands: protected ? [] : displayed, selected: selected,
+                            ref: ref, scale: scale, phase: false, active: active)
+                if !protected {
+                    EQPointerSurface(
+                        down: { location, clicks in down(location, clicks, region) },
+                        drag: { delta, fine in drag(delta, fine, region) },
+                        up: { if startBand != nil { finish() } },
+                        scroll: { delta in scroll(delta) },
+                        menu: { location in menu(at: location, region) }
+                    )
+                }
+            }
+        }
+        .frame(height: expanded ? 300 : 200)
+        .onGeometryChange(for: Bool.self) { proxy in
+            guard let bounds = proxy.bounds(of: .scrollView(axis: .vertical)) else { return true }
+            return bounds.intersects(CGRect(origin: .zero, size: proxy.size))
+        } action: { inViewport = $0 }
+        .focusable().focused($focused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { key in
+            guard !protected, index != nil else { return .ignored }
+            let direction = key.key == .leftArrow || key.key == .downArrow ? -1.0 : 1.0
+            let step = key.modifiers.contains(.shift) ? direction / 10 : direction
+            if key.modifiers.contains(.option) { adjust(q: step) }
+            else if key.key == .leftArrow || key.key == .rightArrow { adjust(hz: step) }
+            else { adjust(db: step) }
+            return .handled
+        }
+        .onExitCommand { cancel() }
+        .help("Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Mastering EQ. Output spectrum · Mono sum")
+        .accessibilityValue(readout)
+        .accessibilityAction(named: "Increase frequency") { adjust(hz: 1) }
+        .accessibilityAction(named: "Decrease frequency") { adjust(hz: -1) }
+        .accessibilityAction(named: "Increase gain") { adjust(db: 1) }
+        .accessibilityAction(named: "Decrease gain") { adjust(db: -1) }
+        .accessibilityAction(named: "Increase Q") { adjust(q: 1) }
+        .accessibilityAction(named: "Decrease Q") { adjust(q: -1) }
+    }
+
+    private func hit(_ point: CGPoint, _ rect: CGRect, cycle: Bool) -> UUID? {
+        func resolve(_ candidates: [EQBand], after id: UUID?) -> UUID? {
+            Plot.hitTestBand(pointX: point.x - rect.minX, pointY: point.y - rect.minY,
+                             plotWidth: rect.width, plotHeight: rect.height, bands: candidates,
+                             selectedBandID: id, hitRadius: 10)
+        }
+        if !cycle, let index, let current = resolve([displayed[index]], after: nil) { return current }
+        return resolve(displayed, after: cycle ? selected : nil)
+    }
+
+    private func down(_ point: CGPoint, _ clicks: Int, _ rect: CGRect) {
+        focused = true
+        finish()
+        if let id = hit(point, rect, cycle: clicks == 1) {
+            selected = id
+            guard let band = bands.first(where: { $0.id == id }) else { return }
+            if clicks == 2 {
+                if Plot.supportsGainAdjustment(band.filterType) { edit(id) { $0.gainDb = 0 } }
+            } else { startBand = band }
+        } else if clicks == 2, rect.contains(point),
+                  bands.count < EqualizerDSP.maxActiveBands - EqualizerDSP.graphicBandCount {
+            let hz = Plot.frequencyHz(forNormalizedX: (point.x - rect.minX) / rect.width, sampleRate: rate)
+            let db = Plot.gainDb(forNormalizedY: (point.y - rect.minY) / rect.height)
+            let band = EQBand(frequencyHz: hz, gainDb: db)
+            selected = band.id
+            commit(bands + [band])
+        }
+    }
+
+    private func drag(_ delta: CGSize, _ fine: Bool, _ rect: CGRect) {
+        guard let band = startBand, let i = bands.firstIndex(where: { $0.id == band.id }) else { return }
+        let factor = fine ? 0.1 : 1.0
+        let x = Plot.normalizedX(forFrequencyHz: band.frequencyHz) + factor * delta.width / rect.width
+        var next = bands
+        next[i].frequencyHz = Plot.frequencyHz(forNormalizedX: x, sampleRate: rate)
+        if Plot.supportsGainAdjustment(band.filterType) {
+            let y = Plot.normalizedY(forGainDb: band.gainDb) + factor * delta.height / rect.height
+            next[i].gainDb = Plot.gainDb(forNormalizedY: y)
+        }
+        preview(next)
+    }
+
+    private func scroll(_ delta: Double) {
+        guard let index, startBand == nil else { return }
+        var next = displayed
+        next[index].q = Plot.adjustedQ(currentQ: next[index].q, scrollDelta: delta)
+        preview(next)
+        wheelTask?.cancel()
+        wheelTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(220))
+            if !Task.isCancelled { finish() }
+        }
+    }
+
+    private func preview(_ next: [EQBand]) {
+        draft = next
+        guard active, previewTask == nil else { return }
+        previewTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled, let draft, active else { return }
+            eq.parametricBands = draft
+            lastPreview = draft
+            previewTask = nil
+        }
+    }
+
+    private func finish() {
+        let result = draft
+        clearDraft()
+        if let result, result != bands, !protected { commit(result) }
+        else if result != nil { restorePreview() }
+        lastPreview = nil
+    }
+
+    private func clearDraft() {
+        previewTask?.cancel()
+        wheelTask?.cancel()
+        previewTask = nil
+        wheelTask = nil
+        startBand = nil
+        draft = nil
+    }
+
+    private func restorePreview() {
+        // A newly routed preset may already have replaced the transient engine state.
+        if let lastPreview, eq.parametricBands == lastPreview { eq.parametricBands = bands }
+    }
+
+    private func cancel() {
+        clearDraft()
+        restorePreview()
+        lastPreview = nil
+    }
+
+    private func edit(_ id: UUID, _ update: (inout EQBand) -> Void) {
+        guard !protected, let i = displayed.firstIndex(where: { $0.id == id }) else { return }
+        var next = displayed
+        update(&next[i])
+        draft = next
+        finish()
+    }
+
+    private func adjust(hz: Double = 0, db: Double = 0, q: Double = 0) {
+        guard let selected else { return }
+        edit(selected) { band in
+            if hz != 0 { band.frequencyHz = Plot.clampFrequency(band.frequencyHz * pow(2, hz / 12), sampleRate: rate) }
+            if db != 0, Plot.supportsGainAdjustment(band.filterType) { band.gainDb = Plot.clampGainDb(band.gainDb + db) }
+            if q != 0 { band.q = Plot.adjustedQ(currentQ: band.q, scrollDelta: q) }
+        }
+    }
+
+    private func menu(at point: CGPoint, _ rect: CGRect) -> [EQMenuCommand] {
+        guard let id = hit(point, rect, cycle: false), let band = displayed.first(where: { $0.id == id }) else { return [] }
+        selected = id
+        let filters: [(String, EQFilterType)] = [("Peaking", .peaking), ("Low Shelf", .lowShelf),
+                                                 ("High Shelf", .highShelf), ("High Pass", .highPass), ("Low Pass", .lowPass)]
+        var items = filters.map { name, type in
+            EQMenuCommand(name, checked: type == band.filterType) { edit(id) { $0.filterType = type } }
+        }
+        items.append(EQMenuCommand(band.isEnabled ? "Disable" : "Enable") { edit(id) { $0.isEnabled.toggle() } })
+        items.append(EQMenuCommand("Delete Filter") { cancel(); commit(bands.filter { $0.id != id }) })
+        return items
+    }
+}
+
+private struct EQMenuCommand {
+    let name: String
+    let checked: Bool
+    let action: () -> Void
+    init(_ name: String, checked: Bool = false, action: @escaping () -> Void) {
+        self.name = name
+        self.checked = checked
+        self.action = action
+    }
+}
+
+/// Local AppKit event handling leaves ordinary scroll events with the surrounding console.
+private struct EQPointerSurface: NSViewRepresentable {
+    let down: (CGPoint, Int) -> Void
+    let drag: (CGSize, Bool) -> Void
+    let up: () -> Void
+    let scroll: (Double) -> Void
+    let menu: (CGPoint) -> [EQMenuCommand]
+
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) { view.events = self }
+
+    final class Surface: NSView {
+        var events: EQPointerSurface?
+        var origin = CGPoint.zero
+        var commands: [EQMenuCommand] = []
+        override var isFlipped: Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) { rightMouseDown(with: event); return }
+            origin = convert(event.locationInWindow, from: nil)
+            events?.down(origin, event.clickCount)
+        }
+        override func mouseDragged(with event: NSEvent) {
+            let point = convert(event.locationInWindow, from: nil)
+            events?.drag(CGSize(width: point.x - origin.x, height: point.y - origin.y), event.modifierFlags.contains(.shift))
+        }
+        override func mouseUp(with event: NSEvent) { events?.up() }
+        override func scrollWheel(with event: NSEvent) {
+            guard event.modifierFlags.contains(.option) else { super.scrollWheel(with: event); return }
+            if event.scrollingDeltaY != 0 { events?.scroll(event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.12 : 1)) }
+        }
+        override func rightMouseDown(with event: NSEvent) {
+            commands = events?.menu(convert(event.locationInWindow, from: nil)) ?? []
+            guard !commands.isEmpty else { return }
+            let menu = NSMenu()
+            for (i, command) in commands.enumerated() {
+                let item = menu.addItem(withTitle: command.name, action: #selector(performCommand(_:)), keyEquivalent: "")
+                item.tag = i
+                item.state = command.checked ? .on : .off
+                item.target = self
+            }
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            commands.removeAll()
+        }
+        @objc private func performCommand(_ item: NSMenuItem) { commands[item.tag].action() }
+    }
+}
+
+// Keep 30 Hz frames local to this layer. The response and filter table only observe edits.
+private struct EQDeckSpectrum: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var state: AppState
+    @State private var telemetry = AudioMeterSnapshot.silent
+    let ref: WaveKReferencePalette
+    let observing: Bool
+    let protected: Bool
+    let captured: AudioMeterSnapshot?
+
+    private var activeTelemetry: AudioMeterSnapshot { captured ?? telemetry }
+
+    var body: some View {
+        let current = activeTelemetry
+        ZStack(alignment: .topLeading) {
+            Canvas { context, size in
+                guard current.isAvailable, !protected else { return }
+                let rect = EQDeckChart.region(size, phase: false)
+                let upper = min(20_000, current.sampleRate * 0.5)
+                for (i, value) in current.spectrum48.prefix(48).enumerated() where value > 0 {
+                    // Match AudioTelemetryTap's 28 Hz lower limit and independent −72...0 dBFS scale.
+                    let hz = 28 * pow(upper / 28, (Double(i) + 0.5) / 48)
+                    let x = rect.minX + rect.width * Plot.normalizedX(forFrequencyHz: hz)
+                    let height = rect.height * CGFloat(value)
+                    let bar = CGRect(x: x - 1, y: rect.maxY - height, width: 2, height: height)
+                    context.fill(Path(bar), with: .color(ref.steelReference.color.opacity(0.48)))
+                }
+            }
+            if !protected {
+                Text(current.isAvailable ? "Output spectrum · Mono sum" : current.unavailableReason ?? "Output spectrum unavailable")
+                    .lineLimit(1)
+                    .foregroundStyle(current.isAvailable ? ref.steelReference.color : ref.terracottaLow.color)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+                    .background(current.isAvailable ? Color.clear : ref.terracottaLow.color.opacity(0.08))
+            }
+        }
+        .modifier(TelemetrySubscription(active: observing && captured == nil, interval: reduceMotion ? 0.25 : 0) { telemetry = $0 })
+        .onChange(of: state.currentTrack?.id) { _, _ in telemetry = .silent }
+    }
+}
+
+private struct EQDeckChart: View {
+    let snapshot: EQResponseSnapshot
+    let filter: [Double]
+    let bands: [EQBand]
+    let selected: UUID?
+    let ref: WaveKReferencePalette
+    let scale: CGFloat
+    let phase: Bool
+    let active: Bool
+
+    static func region(_ size: CGSize, phase: Bool) -> CGRect {
+        CGRect(x: 50, y: phase ? 7 : 28, width: max(1, size.width - 72),
+               height: max(1, size.height - (phase ? 14 : 54)))
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let rect = Self.region(size, phase: phase)
+            drawGrid(&context, rect)
+            if phase {
+                for segment in Plot.continuousPhaseSegments(phaseDegrees: snapshot.phaseDegrees) {
+                    curve(&context, rect, snapshot.phaseDegrees, segment, ref.primaryInk.color, 1.5)
+                }
+            } else {
+                let db = snapshot.magnitudeDb
+                curve(&context, rect, db, db.indices, ref.primaryInk.color, 2)
+                if let correction = snapshot.headphoneCorrectionDb {
+                    curve(&context, rect, correction, correction.indices, ref.steelReference.color, 1, dash: [5, 3])
+                }
+                curve(&context, rect, filter, filter.indices, ref.terracottaLow.color, 1.5)
+                for (i, band) in bands.enumerated() where band.id != selected {
+                    node(&context, rect, band, i, selected: false)
+                }
+                if let i = bands.firstIndex(where: { $0.id == selected }) {
+                    node(&context, rect, bands[i], i, selected: true)
+                }
+            }
+        }
+    }
+
+    private func drawGrid(_ context: inout GraphicsContext, _ rect: CGRect) {
+        let pixel = 1 / scale
+        let ink = ref.secondaryInk.color
+        let font = Font.system(size: 10, weight: .medium, design: .monospaced)
+        let ticks = Plot.visibleFrequencyTicks(plotWidth: rect.width)
+        for tick in ticks {
+            let x = ((rect.minX + tick.normalizedX * rect.width) * scale).rounded() / scale
+            context.fill(Path(CGRect(x: x, y: rect.minY, width: pixel, height: rect.height)), with: .color(ink.opacity(0.36)))
+            if !phase {
+                context.draw(Text(tick.label).font(font).foregroundColor(ink), at: CGPoint(x: x, y: rect.maxY + 14))
+            }
+        }
+        let values: [Double] = phase ? [180, 0, -180] : Plot.standardGainTicksDb
+        for value in values {
+            let fraction = phase ? Plot.normalizedY(forPhaseDegrees: value) : Plot.normalizedY(forGainDb: value)
+            let y = ((rect.minY + fraction * rect.height) * scale).rounded() / scale
+            context.fill(Path(CGRect(x: rect.minX, y: y, width: rect.width, height: pixel)),
+                         with: .color(ink.opacity(value == 0 ? 1 : 0.36)))
+            let label = (value > 0 ? "+" : "") + String(Int(value)) + (phase ? "°" : "")
+            context.draw(Text(label).font(font).foregroundColor(ink), at: CGPoint(x: rect.minX - 10, y: y), anchor: .trailing)
+        }
+        if !phase {
+            context.draw(Text("dB/Hz").font(font).foregroundColor(ink),
+                         at: CGPoint(x: rect.minX - 10, y: rect.maxY + 14), anchor: .trailing)
+        }
+    }
+
+    private func curve(_ context: inout GraphicsContext, _ rect: CGRect, _ values: [Double],
+                       _ indices: Range<Int>, _ ink: Color, _ width: CGFloat, dash: [CGFloat] = []) {
+        var path = Path()
+        for i in indices {
+            let x = Plot.normalizedX(forFrequencyHz: snapshot.frequenciesHz[i])
+            let y = phase ? Plot.normalizedY(forPhaseDegrees: values[i]) : (18 - values[i]) / 36
+            let point = CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+            if i == indices.lowerBound { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        var clipped = context
+        clipped.clip(to: Path(rect.insetBy(dx: -1, dy: -1)))
+        clipped.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: width, lineJoin: .round, dash: dash))
+    }
+
+    private func node(_ context: inout GraphicsContext, _ rect: CGRect, _ band: EQBand, _ index: Int, selected: Bool) {
+        let db = Plot.supportsGainAdjustment(band.filterType) ? band.gainDb : 0
+        let x = rect.minX + rect.width * Plot.normalizedX(forFrequencyHz: band.frequencyHz)
+        let y = rect.minY + rect.height * Plot.normalizedY(forGainDb: db)
+        let ink = selected ? ref.terracottaLow.color : ref.primaryInk.color
+        if selected, active, band.isEnabled,
+           let nearest = snapshot.frequenciesHz.indices.min(by: {
+               abs(snapshot.frequenciesHz[$0] - band.frequencyHz) < abs(snapshot.frequenciesHz[$1] - band.frequencyHz)
+           }) {
+            let composite = rect.minY + rect.height * Plot.normalizedY(forGainDb: snapshot.magnitudeDb[nearest])
+            context.fill(Path(CGRect(x: x, y: min(y, composite), width: 1 / scale, height: abs(y - composite))),
+                         with: .color(ink))
+        }
+        let dot = Path(ellipseIn: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
+        let filled = active && band.isEnabled
+        context.fill(dot, with: .color(filled ? ink : ref.instrumentPaper.color))
+        context.stroke(dot, with: .color(ink), lineWidth: 1 / scale)
+        let font = Font.system(size: index < 9 ? 9 : (index < 99 ? 7 : 6), weight: .semibold, design: .monospaced)
+        context.draw(Text(String(index + 1)).font(font).foregroundColor(filled ? ref.instrumentPaper.color : ink),
+                     at: CGPoint(x: x, y: y))
+    }
+}

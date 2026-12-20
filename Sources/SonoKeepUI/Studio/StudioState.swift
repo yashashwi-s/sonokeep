@@ -1026,6 +1026,9 @@ extension AppState {
                 items.append("\(corners.displayName) cover corners")
             }
             if a.zebraStyle != baseApp.zebraStyle { items.append("Alternating rows: \(a.zebraStyle.displayName)") }
+            if a.waveformPresentation != baseApp.waveformPresentation {
+                items.append("Waveform: \(a.waveformPresentation.displayName)")
+            }
         }
 
         if free.text != preferences.textSize { items.append("Text size: \(free.text.displayName)") }

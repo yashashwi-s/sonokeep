@@ -181,6 +181,7 @@ public struct YearInReviewView: View {
     @State private var availableYears: [Int]
     @State private var report: YearInReviewReport?
     @State private var isLoading: Bool = false
+    @State private var showEdition = false
     @State private var showExportSheet: Bool = false
     @State private var loadTask: Task<Void, Never>?
 
@@ -249,6 +250,9 @@ public struct YearInReviewView: View {
                 await loadReportAsync(for: selectedYear)
             }
         }
+        .sheet(isPresented: $showEdition) {
+            ArchiveEditionSheet(review: report).skThemedPresentation(appState: appState)
+        }
         .sheet(isPresented: $showExportSheet) {
             if let report {
                 YearInReviewExportSheet(
@@ -299,6 +303,8 @@ public struct YearInReviewView: View {
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
 
+            Button("Archive Edition…") { showEdition = true }
+                .controlSize(.small).disabled(isLoading)
             if let report, YearInReviewGate.isUnlocked(report: report) {
                 Button("Export Card…") {
                     showExportSheet = true

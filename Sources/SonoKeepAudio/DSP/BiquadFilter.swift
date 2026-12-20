@@ -144,6 +144,32 @@ public struct BiquadCoefficients: Sendable, Equatable {
         let mag = magnitudeResponse(atFrequencyHz: freq, sampleRate: sampleRate)
         return 20.0 * log10(max(mag, 1e-12))
     }
+
+    /// Evaluates exact complex transfer function `H(e^{jω})` returning magnitude in dB and phase in radians (`-π...π`).
+    public func complexResponse(atFrequencyHz freq: Double, sampleRate: Double) -> (magnitudeDb: Double, phaseRadians: Double) {
+        guard sampleRate > 0, freq >= 0 else { return (0.0, 0.0) }
+        if isIdentity { return (0.0, 0.0) }
+        let w = 2.0 * Double.pi * freq / sampleRate
+        let cosW = cos(w)
+        let sinW = sin(w)
+        let cos2W = cos(2.0 * w)
+        let sin2W = sin(2.0 * w)
+
+        let numRe = b0 + b1 * cosW + b2 * cos2W
+        let numIm = -b1 * sinW - b2 * sin2W
+        let denRe = 1.0 + a1 * cosW + a2 * cos2W
+        let denIm = -a1 * sinW - a2 * sin2W
+
+        let numMagSq = numRe * numRe + numIm * numIm
+        let denMagSq = denRe * denRe + denIm * denIm
+        guard denMagSq > 1e-30 else { return (0.0, 0.0) }
+
+        let mag = sqrt(numMagSq / denMagSq)
+        let magDb = 20.0 * log10(max(mag, 1e-12))
+        // arg(num / den) = atan2(numIm, numRe) - atan2(denIm, denRe)
+        let phase = atan2(numIm, numRe) - atan2(denIm, denRe)
+        return (magDb, phase)
+    }
 }
 
 /// Direct Form II Transposed mono biquad filter with double-precision internal state.

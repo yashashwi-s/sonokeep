@@ -1870,6 +1870,34 @@ public enum StudioIPadArrangement: String, Codable, CaseIterable, Sendable, Hash
     }
 }
 
+/// Free waveform seekbar presentation mode (Wave K1).
+/// Both `.monochrome` and `.referenceSpectral` are 100% free across Mac, iPhone, and iPad;
+/// unknown or missing persisted values safely default to `.monochrome`.
+public enum WaveformPresentation: String, Codable, Sendable, CaseIterable, Hashable {
+    case monochrome
+    case referenceSpectral
+
+    public var displayName: String {
+        switch self {
+        case .monochrome: return "Monochrome"
+        case .referenceSpectral: return "Reference Spectral"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .monochrome: return "Classic peak & RMS silhouette"
+        case .referenceSpectral: return "3-band low / mid / high frequency ink"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        self = WaveformPresentation(rawValue: raw) ?? .monochrome
+    }
+}
+
 // MARK: - Versioned Preferences Bundles (Stored Alongside Legacy Keys)
 
 public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
@@ -1895,6 +1923,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     public var linerTreatment: StudioLinerTreatment
     public var lyricsTreatment: StudioLyricsTreatment
     public var spectrogramPalette: LiveSpectrogramPalette
+    /// Free waveform presentation mode (`.monochrome` default for legacy upgrades; `.referenceSpectral` 100% free).
+    public var waveformPresentation: WaveformPresentation
 
     public static let `default` = StudioAppearancePreferences()
 
@@ -1919,7 +1949,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         meterFace: StudioMeterFace = .standard,
         linerTreatment: StudioLinerTreatment = .standard,
         lyricsTreatment: StudioLyricsTreatment = .standard,
-        spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome
+        spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome,
+        waveformPresentation: WaveformPresentation = .monochrome
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1942,6 +1973,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.linerTreatment = linerTreatment
         self.lyricsTreatment = lyricsTreatment
         self.spectrogramPalette = spectrogramPalette
+        self.waveformPresentation = waveformPresentation
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1949,7 +1981,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
              typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
              ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
              customFonts, themeOverrides, stageStyle, meterFace, linerTreatment, lyricsTreatment,
-             spectrogramPalette
+             spectrogramPalette, waveformPresentation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1975,7 +2007,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
             meterFace: try c.decodeIfPresent(StudioMeterFace.self, forKey: .meterFace) ?? .standard,
             linerTreatment: try c.decodeIfPresent(StudioLinerTreatment.self, forKey: .linerTreatment) ?? .standard,
             lyricsTreatment: try c.decodeIfPresent(StudioLyricsTreatment.self, forKey: .lyricsTreatment) ?? .standard,
-            spectrogramPalette: try c.decodeIfPresent(LiveSpectrogramPalette.self, forKey: .spectrogramPalette) ?? .analyticalMonochrome
+            spectrogramPalette: try c.decodeIfPresent(LiveSpectrogramPalette.self, forKey: .spectrogramPalette) ?? .analyticalMonochrome,
+            waveformPresentation: try c.decodeIfPresent(WaveformPresentation.self, forKey: .waveformPresentation) ?? .monochrome
         )
     }
 
@@ -2054,6 +2087,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         }
         if editedFree.zebraStyle != baselineFree.zebraStyle {
             merged.zebraStyle = editedFree.zebraStyle
+        }
+        if editedFree.waveformPresentation != baselineFree.waveformPresentation {
+            merged.waveformPresentation = editedFree.waveformPresentation
         }
         // Stage, meter, liner and lyrics have only one free choice (.standard).
         // Keep all four stored choices dormant even when editing a resolved free profile.

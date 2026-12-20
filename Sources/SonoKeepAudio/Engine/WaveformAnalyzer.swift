@@ -2,18 +2,43 @@ import Foundation
 import Accelerate
 import SonoKeepCore
 
-/// Extracted normalized peak and RMS amplitude envelopes for waveform seekbar rendering.
+/// Extracted normalized peak, RMS, and optional 3-band Linkwitz–Riley spectral energy envelopes.
 public struct WaveformEnvelope: Codable, Sendable, Equatable {
     public let peaks: [Float]
     public let rms: [Float]
     public let sampleRate: Double
     public let durationSeconds: Double
+    public let spectralBins: [SpectralWaveformBin]?
+    public let spectralVersion: Int?
 
-    public init(peaks: [Float], rms: [Float], sampleRate: Double, durationSeconds: Double) {
+    public init(
+        peaks: [Float],
+        rms: [Float],
+        sampleRate: Double,
+        durationSeconds: Double,
+        spectralBins: [SpectralWaveformBin]? = nil,
+        spectralVersion: Int? = nil
+    ) {
         self.peaks = peaks
         self.rms = rms
         self.sampleRate = sampleRate
         self.durationSeconds = durationSeconds
+        self.spectralBins = spectralBins
+        self.spectralVersion = spectralVersion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case peaks, rms, sampleRate, durationSeconds, spectralBins, spectralVersion
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.peaks = try c.decode([Float].self, forKey: .peaks)
+        self.rms = try c.decode([Float].self, forKey: .rms)
+        self.sampleRate = try c.decode(Double.self, forKey: .sampleRate)
+        self.durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
+        self.spectralBins = try c.decodeIfPresent([SpectralWaveformBin].self, forKey: .spectralBins)
+        self.spectralVersion = try c.decodeIfPresent(Int.self, forKey: .spectralVersion)
     }
 }
 
@@ -30,8 +55,12 @@ public final class WaveformAnalyzer: Sendable {
         return envelope.peaks
     }
 
-    /// Extracts both normalized peak and RMS envelopes for a `Track`.
-    public func analyze(for track: Track, bins: Int = defaultBinCount) async throws -> WaveformEnvelope {
+    /// Extracts both normalized peak, RMS, and optional 3-band spectral envelopes for a `Track`.
+    public func analyze(
+        for track: Track,
+        bins: Int = defaultBinCount,
+        includeSpectral: Bool = false
+    ) async throws -> WaveformEnvelope {
         let url = URL(fileURLWithPath: track.filePath)
         let fmt = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
         return try await analyze(
@@ -39,28 +68,53 @@ public final class WaveformAnalyzer: Sendable {
             format: fmt,
             startSeconds: track.cueStartSeconds,
             endSeconds: track.cueEndSeconds,
-            bins: bins
+            bins: bins,
+            includeSpectral: includeSpectral
         )
     }
 
-    /// Extracts normalized peak and RMS envelopes for an audio URL and optional CUE sub-window.
+    /// Extracts canonical 1,536-bucket spectral waveform envelope using the bounded disposable disk cache when available.
+    public func analyzeSpectral(
+        for track: Track,
+        cache: SpectralWaveformCache? = nil,
+        bins: Int = SpectralWaveformLayout.canonicalAnalysisBuckets
+    ) async throws -> WaveformEnvelope {
+        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: bins)
+        if let cached = cache?.load(for: key) {
+            return cached
+        }
+        let envelope = try await analyze(for: track, bins: bins, includeSpectral: true)
+        try Task.checkCancellation()
+        cache?.store(envelope, for: key)
+        return envelope
+    }
+
+    /// Extracts normalized peak, RMS, and optional 3-band spectral envelopes for an audio URL and optional CUE sub-window.
+    /// Explicitly propagates structured-concurrency cancellation into detached decoding work.
     public func analyze(
         url: URL,
         format: AudioFormat? = nil,
         startSeconds: Double? = nil,
         endSeconds: Double? = nil,
-        bins: Int = defaultBinCount
+        bins: Int = defaultBinCount,
+        includeSpectral: Bool = false
     ) async throws -> WaveformEnvelope {
         let targetBins = max(1, bins)
-        return try await Task.detached(priority: .utility) {
+        let work = Task.detached(priority: .utility) {
             try Self.analyzeSync(
                 url: url,
                 format: format,
                 startSeconds: startSeconds,
                 endSeconds: endSeconds,
-                bins: targetBins
+                bins: targetBins,
+                includeSpectral: includeSpectral
             )
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
     }
 
     private static func analyzeSync(
@@ -68,7 +122,8 @@ public final class WaveformAnalyzer: Sendable {
         format: AudioFormat?,
         startSeconds: Double?,
         endSeconds: Double?,
-        bins: Int
+        bins: Int,
+        includeSpectral: Bool
     ) throws -> WaveformEnvelope {
         let decoder = try AudioDecoderFactory.open(
             url: url,
@@ -85,6 +140,14 @@ public final class WaveformAnalyzer: Sendable {
         let chunkFrames = 8192
         var interleaved = [Float](repeating: 0, count: chunkFrames * channels)
         var monoMag = [Float](repeating: 0, count: chunkFrames)
+        var spectralAccum: SpectralWaveformAccumulator? = includeSpectral
+            ? SpectralWaveformAccumulator(
+                sampleRate: fmt.sampleRate,
+                channels: channels,
+                targetBuckets: bins,
+                totalKnownFrames: fmt.totalFrames > 0 ? fmt.totalFrames : nil
+            )
+            : nil
 
         if fmt.totalFrames > 0 {
             let totalFrames = Double(fmt.totalFrames)
@@ -100,6 +163,13 @@ public final class WaveformAnalyzer: Sendable {
                     try decoder.readFrames(into: buf.baseAddress!, maxFrames: chunkFrames)
                 }
                 guard framesRead > 0 else { break }
+
+                // Process original signed PCM independently per channel BEFORE absolute-value peak reduction!
+                if spectralAccum != nil {
+                    interleaved.withUnsafeBufferPointer { buf in
+                        spectralAccum?.consumeInterleaved(buf, frameCount: framesRead)
+                    }
+                }
 
                 // Collapse channels to per-frame mono magnitude for vDSP peak/RMS calculations
                 if channels == 1 {
@@ -154,12 +224,15 @@ public final class WaveformAnalyzer: Sendable {
 
             normalizeEnvelope(&peakBins)
             normalizeEnvelope(&rmsBins)
+            let spectralBins = spectralAccum?.finalize()
 
             return WaveformEnvelope(
                 peaks: peakBins,
                 rms: rmsBins,
                 sampleRate: fmt.sampleRate,
-                durationSeconds: Double(globalFrame) / max(1.0, fmt.sampleRate)
+                durationSeconds: Double(globalFrame) / max(1.0, fmt.sampleRate),
+                spectralBins: spectralBins,
+                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
             )
         } else {
             // Unknown total frame length (e.g., streaming container without length header):
@@ -174,6 +247,12 @@ public final class WaveformAnalyzer: Sendable {
                     try decoder.readFrames(into: buf.baseAddress!, maxFrames: chunkFrames)
                 }
                 guard framesRead > 0 else { break }
+
+                if spectralAccum != nil {
+                    interleaved.withUnsafeBufferPointer { buf in
+                        spectralAccum?.consumeInterleaved(buf, frameCount: framesRead)
+                    }
+                }
 
                 for i in 0..<framesRead {
                     let base = i * channels
@@ -200,12 +279,15 @@ public final class WaveformAnalyzer: Sendable {
             var rmsBins = resampleBins(chunkRMS, to: bins)
             normalizeEnvelope(&peakBins)
             normalizeEnvelope(&rmsBins)
+            let spectralBins = spectralAccum?.finalize()
 
             return WaveformEnvelope(
                 peaks: peakBins,
                 rms: rmsBins,
                 sampleRate: fmt.sampleRate,
-                durationSeconds: Double(totalFramesRead) / max(1.0, fmt.sampleRate)
+                durationSeconds: Double(totalFramesRead) / max(1.0, fmt.sampleRate),
+                spectralBins: spectralBins,
+                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
             )
         }
     }

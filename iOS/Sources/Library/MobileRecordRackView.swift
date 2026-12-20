@@ -1,0 +1,335 @@
+import SwiftUI
+import SonoKeepCore
+
+private struct RackLayoutKey: Equatable {
+    let revision: Int
+    let width: Int
+    let surface: RecordRackSurface
+}
+
+private struct RackLayout {
+    var items: [RecordRackItem] = []
+    var shelves: [RecordRackShelfRow] = []
+
+    static func make(_ albums: [GroupedAlbum], key: RackLayoutKey) async -> Self {
+        var items: [RecordRackItem] = []
+        items.reserveCapacity(albums.count)
+        for album in albums {
+            guard !Task.isCancelled else { return Self() }
+            items.append(RecordRackItem(id: album.id, title: album.title, artist: album.albumArtist,
+                                        year: album.year, trackCount: album.trackCount, discCount: album.discCount,
+                                        artworkHash: album.artworkHash, isLossless: album.isLossless,
+                                        isHiRes: album.isHiRes, representativeTrackID: album.tracks.first?.id))
+        }
+        var rows = RecordRackLayout.partitionShelves(items: items, availableWidth: Double(key.width),
+                                                     surface: key.surface, horizontalPadding: 0)
+        // Keep the physical spine widths, but reserve distinct 44 pt hit areas on iPad.
+        if key.surface == .iPad {
+            let gap = Int(RecordRackLayout.spineGap)
+            let capacity = max(1, (key.width + gap) / (44 + gap))
+            if rows.contains(where: { $0.itemRange.count > capacity }) {
+                rows = stride(from: 0, to: items.count, by: capacity).map { first in
+                    RecordRackShelfRow(index: first / capacity, itemRange: first..<min(items.count, first + capacity))
+                }
+            }
+        }
+        return Self(items: items, shelves: rows)
+    }
+}
+
+struct MobileRecordRackView: View {
+    let albums: [GroupedAlbum]
+    let store: MobileLibraryStore
+    let revision: Int
+    let anchors: [AlphabetIndexAnchor]
+    @Binding var activeLetter: String?
+    @Binding var pendingID: String?
+    @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.displayScale) private var scale
+    @Environment(\.mobileLayoutMetrics) private var metrics
+    @State private var layout = RackLayout()
+    @State private var loaded: RackLayoutKey?
+    @State private var visible = Set<Int>()
+    @State private var signatures = [String: ArtworkArchiveSignature]()
+    @State private var selection: String?
+    @State private var destination: String?
+    @State private var reverse: GroupedAlbum?
+    @GestureState private var browsing = false
+
+    private var surface: RecordRackSurface { UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone }
+    private var finish: RecordRackShelfFinish {
+        .resolved(treatment: studio.value.look.linerTreatment,
+                  hasStudioPass: studio.owned || studio.preview != nil, isDark: theme.studio.isDark)
+    }
+
+    private struct Window: Equatable {
+        let layout: RackLayoutKey?
+        let rows: Set<Int>
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            GeometryReader { space in
+                let key = RackLayoutKey(revision: revision, width: max(1, Int(space.size.width) - 24), surface: surface)
+                shelves
+                    .task(id: key) {
+                        guard key != loaded, key.width > 1 else { return }
+                        let result = await RackLayout.make(albums, key: key)
+                        guard !Task.isCancelled else { return }
+                        if let selection, !result.items.contains(where: { $0.id == selection }) { self.selection = nil }
+                        layout = result
+                        loaded = key
+                    }
+                    .task(id: Window(layout: loaded, rows: visible)) { await loadWindow() }
+                    .onChange(of: visible.min()) { _, top in
+                        guard let top, layout.shelves.indices.contains(top) else { return }
+                        let first = layout.shelves[top].itemRange.lowerBound
+                        activeLetter = anchors.last(where: { $0.firstRowIndex <= first })?.letter
+                    }
+                    .overlay {
+                        if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
+                        else if loaded == nil { ProgressView("Arranging records…") }
+                    }
+            }
+            if !anchors.isEmpty && !type.isAccessibilitySize {
+                MobileAlphabetIndexRail(anchors: anchors, activeLetter: activeLetter) { anchor in
+                    activeLetter = anchor.letter
+                    if albums.indices.contains(anchor.firstRowIndex) { pendingID = albums[anchor.firstRowIndex].id }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let selection, let album = store.album(by: selection) { inspection(album) }
+        }
+        .navigationDestination(item: $destination) { AlbumDetailView(albumID: $0, store: store) }
+        .sheet(item: $reverse) { MobileReverseSleeveView(album: $0, store: store) }
+    }
+
+    private var shelves: some View {
+        // Lazy rows can outlive a search or rotation. Keep their ranges paired with the same snapshot.
+        let snapshot = layout
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    ForEach(snapshot.shelves) { row in
+                        shelf(row, items: snapshot.items)
+                            .id(row.index)
+                            .onAppear { visible.insert(row.index) }
+                            .onDisappear { visible.remove(row.index) }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 16)
+            }
+            .onChange(of: pendingID) { _, id in
+                guard let id else { return }
+                scroll(to: id, proxy: proxy)
+                pendingID = nil
+            }
+            .onChange(of: loaded) { _, _ in
+                if let selection { scroll(to: selection, proxy: proxy) }
+                else { proxy.scrollTo(0, anchor: .top) }
+            }
+        }
+    }
+
+    private func scroll(to id: String, proxy: ScrollViewProxy) {
+        if let index = layout.items.firstIndex(where: { $0.id == id }),
+           let row = layout.shelves.first(where: { $0.itemRange.contains(index) }) {
+            proxy.scrollTo(row.index, anchor: .center)
+        }
+    }
+
+    private func loadWindow() async {
+        // One cancellable scan over only the visible and immediately adjacent rows.
+        let rows = Set(visible.flatMap { [$0 - 1, $0, $0 + 1] })
+        var batch: [GroupedAlbum] = []
+        for row in rows.sorted() where layout.shelves.indices.contains(row) {
+            for i in layout.shelves[row].itemRange {
+                if let album = store.album(by: layout.items[i].id) { batch.append(album) }
+            }
+        }
+        let result = await MobileArchiveIndex.signatures(for: batch, database: store.database, cache: store.artworkCache)
+        if !Task.isCancelled { signatures = result }
+    }
+
+    private func width(_ item: RecordRackItem) -> CGFloat {
+        RecordRackLayout.spineWidth(trackCount: item.trackCount, discCount: item.discCount, surface: surface)
+    }
+
+    private func shelf(_ row: RecordRackShelfRow, items: [RecordRackItem]) -> some View {
+        let edge = finish
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: RecordRackLayout.spineGap) {
+                ForEach(row.itemRange, id: \.self) { index in
+                    spine(items[index])
+                }
+            }
+            .padding(.top, surface.selectedLift)
+            .contentShape(Rectangle())
+            .highPriorityGesture(browse(row))
+            Rectangle().fill(edge.railFace.color)
+                .frame(height: surface.shelfEdgeHeight)
+                .overlay(alignment: .top) { edge.railTop.color.frame(height: 1 / scale) }
+                .overlay(alignment: .bottom) { edge.railShadow.color.frame(height: 1 / scale) }
+        }
+    }
+
+    private func browse(_ row: RecordRackShelfRow) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.32, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($browsing) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag?) = value,
+                      abs(drag.translation.width) >= abs(drag.translation.height),
+                      layout.items.indices.contains(row.itemRange.lowerBound),
+                      row.itemRange.upperBound <= layout.items.count else { return }
+                var x = drag.location.x
+                for index in row.itemRange {
+                    let item = layout.items[index]
+                    x -= max(44, width(item)) + RecordRackLayout.spineGap
+                    if x <= 0 || index == row.itemRange.upperBound - 1 {
+                        if selection != item.id { selection = item.id }
+                        break
+                    }
+                }
+            }
+    }
+
+    private func spine(_ item: RecordRackItem) -> some View {
+        let selected = selection == item.id
+        let sig = signatures[item.id]
+        let palette = RecordRackLayout.spinePalette(
+            signature: sig?.classification == .missingArtwork ? nil : sig,
+            isDark: theme.studio.isDark
+        )
+        let ink = palette.primaryInk.color
+        let detail = palette.secondaryInk.contrastRatio(against: palette.paper) >= 4.5 ? palette.secondaryInk.color : ink
+        let w = CGFloat(width(item))
+        let h = CGFloat(surface.spineHeight)
+        let status = item.isHiRes ? "High resolution" : (item.isLossless ? "Lossless" : "")
+        let accessibilitySummary = [item.title, item.artist, status].filter { !$0.isEmpty }.joined(separator: ", ")
+
+        return Button {
+            guard !browsing else { return }
+            if selected { destination = item.id } else { selection = item.id }
+        } label: {
+            spineFace(item: item, palette: palette, ink: ink, detail: detail, width: w, height: h, selected: selected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityValue("\(item.trackCount) tracks, \(item.discCount) discs")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(selected ? "Open album" : "Inspect sleeve")
+        .accessibilityAction(named: "Play") {
+            if let album = store.album(by: item.id) { store.playAlbum(album) }
+        }
+        .accessibilityAction(named: "Reverse Sleeve") {
+            reverse = store.album(by: item.id)
+        }
+    }
+
+    @ViewBuilder
+    private func spineFace(
+        item: RecordRackItem,
+        palette: RecordRackSpinePalette,
+        ink: Color,
+        detail: Color,
+        width w: CGFloat,
+        height h: CGFloat,
+        selected: Bool
+    ) -> some View {
+        let hairline: CGFloat = 1.0 / max(1.0, scale)
+        let liftOffset: CGFloat = (selected && !reduced) ? -CGFloat(surface.selectedLift) : 0
+        let borderColor: Color = selected ? ink : palette.edgeBorder.color
+        let borderWidth: CGFloat = selected ? 2 : hairline
+
+        ZStack {
+            Rectangle().fill(palette.paper.color)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ink)
+                Text(item.artist)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(detail)
+            }
+            .lineLimit(1)
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .frame(width: max(20, h - 38), height: w, alignment: .leading)
+            .rotationEffect(.degrees(90))
+            .offset(y: -6)
+
+            if item.isLossless || item.isHiRes {
+                VStack {
+                    Spacer()
+                    Circle()
+                        .fill(palette.statusDot.color)
+                        .frame(width: 6, height: 6)
+                        .padding(2)
+                        .overlay(Circle().stroke(ink, lineWidth: item.isHiRes ? 1 : 0))
+                        .padding(.bottom, 8)
+                }
+            }
+
+            Rectangle().strokeBorder(borderColor, lineWidth: borderWidth)
+            if selected && reduced {
+                Rectangle().inset(by: 4).stroke(ink, lineWidth: 1)
+            }
+        }
+        .frame(width: w, height: h)
+        .offset(y: liftOffset)
+        .animation(reduced ? nil : .easeOut(duration: 0.16), value: selected)
+        .frame(minWidth: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func inspection(_ album: GroupedAlbum) -> some View {
+        let size = min(surface.sleeveInspectionSize, max(80, Double(metrics.containerWidth) - 192))
+        let summary = MobileLibraryFormatting.formatSummary(for: album)
+        let details = [album.year.map(String.init), summary].compactMap { $0 }.filter { !$0.isEmpty }
+        return HStack(spacing: 12) {
+            Button { destination = album.id } label: {
+                MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath,
+                                   size: size, cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
+                    .frame(width: size, height: size).clipped()
+            }
+            .accessibilityLabel("Open Album")
+            VStack(alignment: .leading, spacing: 0) {
+                Text(album.title).font(.headline).lineLimit(2)
+                Text(album.albumArtist).font(.subheadline).lineLimit(1)
+                if !type.isAccessibilitySize {
+                    Text(details.joined(separator: " · "))
+                        .font(.caption.monospacedDigit()).lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    Button { store.playAlbum(album) } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Label("Play", systemImage: "play.fill").fixedSize()
+                            Image(systemName: "play.fill")
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Play")
+                    Button { reverse = album } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Reverse Sleeve")
+                    Button { selection = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Close inspection")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+        .foregroundStyle(theme.primaryInk)
+        .background(theme.canvasBackground)
+        .overlay(alignment: .top) { theme.separator.frame(height: 1 / scale) }
+    }
+}

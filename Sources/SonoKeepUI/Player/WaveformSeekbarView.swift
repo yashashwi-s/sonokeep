@@ -1,11 +1,20 @@
 import SwiftUI
 import SonoKeepCore
 
-/// High-DPI interactive monochrome/accent waveform seekbar with drag scrubbing,
+/// High-DPI interactive monochrome/spectral waveform seekbar with drag scrubbing,
 /// subtle hover crosshair + monospaced timestamp tooltip, CUE boundary hairlines,
 /// A-B loop region & bracket markers, flat-bar fallback, and VoiceOver adjustable scrubbing.
 public struct WaveformSeekbarView: View {
     public let peaks: [Float]
+    let rms: [Float]
+    let spectralBins: [SpectralWaveformBin]?
+    let presentation: WaveformPresentation
+    let archivalPreset: StudioAccentPresetID?
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var scheme
+    private var printStyle: SpectralWaveformPrint {
+        .init(scale: displayScale, dark: scheme == .dark, presentation: presentation, archivalPreset: archivalPreset)
+    }
     let style: StudioSeekbarStyle
     let spectrum: [Float]
     public let currentTime: Double
@@ -81,6 +90,10 @@ public struct WaveformSeekbarView: View {
 
     public init(
         peaks: [Float],
+        rms: [Float] = [],
+        spectralBins: [SpectralWaveformBin]? = nil,
+        presentation: WaveformPresentation = .monochrome,
+        archivalPreset: StudioAccentPresetID? = nil,
         style: StudioSeekbarStyle = .waveformBar,
         spectrum: [Float] = [],
         currentTime: Double,
@@ -92,6 +105,10 @@ public struct WaveformSeekbarView: View {
         onSelectBookmark: ((TrackBookmark) -> Void)? = nil
     ) {
         self.peaks = peaks
+        self.rms = rms
+        self.spectralBins = spectralBins
+        self.presentation = presentation
+        self.archivalPreset = archivalPreset
         self.style = style
         self.spectrum = spectrum
         self.currentTime = currentTime
@@ -182,7 +199,14 @@ public struct WaveformSeekbarView: View {
                     }
                 }
 
-                if let cluster = hoveredCluster, !isDragging, duration > 0 {
+                if isDragging, duration > 0, !peaks.isEmpty {
+                    let center = width < 168 ? width / 2 : SpectralWaveformLayout.clampedLoupeCenterX(
+                        anchorX: activeProgress * width, loupeWidth: 168, containerWidth: width, edgePadding: 0
+                    )
+                    SpectralScrubLoupe(peaks: peaks, rms: rms, bins: spectralBins, progress: activeProgress,
+                                       duration: duration, printStyle: printStyle)
+                        .position(x: center, y: geometry.frame(in: .global).minY > 76 ? -40 : geometry.size.height + 40)
+                } else if let cluster = hoveredCluster, !isDragging, duration > 0 {
                     let rawX = cluster.centerX
                     let clampedX = min(max(rawX, 58), max(58, width - 58))
                     let midY = max(9, geometry.size.height * 0.5)
@@ -230,7 +254,8 @@ public struct WaveformSeekbarView: View {
                 }
             }
         }
-        .frame(minHeight: 16, idealHeight: 20, maxHeight: 26)
+        .frame(minHeight: 16, idealHeight: 20, maxHeight: 32)
+        .zIndex(isDragging ? 1 : 0)
         .overlay(
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .strokeBorder(isFocused && duration > 0 ? palette.playerAccent : Color.clear, lineWidth: 1.25)
@@ -274,6 +299,9 @@ public struct WaveformSeekbarView: View {
 
         let playheadX = CGFloat(activeProgress) * width
 
+        if !peaks.isEmpty {
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(printStyle.reference.instrumentPaper.color))
+        }
         drawABLoopOverlay(in: &context, size: size)
 
         if style == .miniSpectrum && spectrum.count == 24 {
@@ -288,14 +316,14 @@ public struct WaveformSeekbarView: View {
         } else if peaks.isEmpty {
             drawFallbackProgressBar(in: &context, size: size, playheadX: playheadX)
         } else {
-            drawWaveformBars(in: &context, size: size, playheadX: playheadX)
+            drawWaveformBars(in: &context, size: size)
         }
 
         drawCueMarkers(in: &context, size: size)
         drawBookmarkMarkers(in: &context, size: size, clusters: bookmarkClusters)
         drawABLoopBrackets(in: &context, size: size)
 
-        if let indicatorProgress = isDragging ? activeProgress : hoverProgress, duration > 0 {
+        if let indicatorProgress = isDragging ? activeProgress : hoverProgress, duration > 0, peaks.isEmpty || !isDragging {
             let x = CGFloat(indicatorProgress) * width
             var line = Path()
             line.move(to: CGPoint(x: x, y: 1))
@@ -308,62 +336,11 @@ public struct WaveformSeekbarView: View {
         }
     }
 
-    private func drawWaveformBars(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
-        let width = size.width
-        let height = size.height
-        let barWidth: CGFloat = 2.0
-        let barGap: CGFloat = 1.5
-        let pitch = barWidth + barGap
-        let barCount = max(12, Int((width + barGap) / pitch))
-        let resampled = resamplePeaks(peaks, to: barCount)
-
-        let baselineY = height * 0.64
-        let upperMax = max(3, baselineY - 1.5)
-        let lowerMax = max(1.5, height - baselineY - 1.5)
-
-        let playedUpper = GraphicsContext.Shading.color(palette.playerAccent)
-        let playedLower = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.38))
-        let hoverUpper = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.35))
-        let hoverLower = GraphicsContext.Shading.color(palette.playerAccent.opacity(0.16))
-        let unplayedUpper = GraphicsContext.Shading.color(palette.ink.opacity(0.20))
-        let unplayedLower = GraphicsContext.Shading.color(palette.ink.opacity(0.09))
-
-        let hoverX: CGFloat? = hoverProgress.map { CGFloat($0) * width }
-
-        for idx in 0..<barCount {
-            let x = CGFloat(idx) * pitch
-            let centerX = x + barWidth * 0.5
-            let rawPeak = CGFloat(max(0.0, min(1.0, resampled[idx])))
-            let shaped = max(0.08, pow(rawPeak, 0.78))
-
-            let upperH = max(1.5, shaped * upperMax)
-            let lowerH = max(1.0, shaped * lowerMax)
-
-            let upperPath = Path(CGRect(x: x, y: baselineY - upperH, width: barWidth, height: upperH))
-            let lowerPath = Path(CGRect(x: x, y: baselineY + 0.5, width: barWidth, height: lowerH))
-
-            if centerX <= playheadX {
-                context.fill(upperPath, with: playedUpper)
-                context.fill(lowerPath, with: playedLower)
-            } else if let hx = hoverX, !isDragging, hx > playheadX, centerX <= hx {
-                context.fill(upperPath, with: hoverUpper)
-                context.fill(lowerPath, with: hoverLower)
-            } else {
-                context.fill(upperPath, with: unplayedUpper)
-                context.fill(lowerPath, with: unplayedLower)
-            }
-        }
-
-        if duration > 0 && playheadX > 0.5 && playheadX < width - 0.5 {
-            var playhead = Path()
-            playhead.move(to: CGPoint(x: playheadX, y: 1.5))
-            playhead.addLine(to: CGPoint(x: playheadX, y: height - 1.5))
-            context.stroke(
-                playhead,
-                with: .color(palette.playerAccent),
-                lineWidth: 1.0
-            )
-        }
+    private func drawWaveformBars(in context: inout GraphicsContext, size: CGSize) {
+        let columns = SpectralWaveformLayout.columns(
+            peaks: peaks, rms: rms, spectralBins: spectralBins, targetColumns: max(1, Int(size.width / printStyle.pitch))
+        )
+        printStyle.draw(columns, in: &context, size: size, progress: activeProgress, measuredRMS: rms.count == peaks.count)
     }
 
     private func drawFallbackProgressBar(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
@@ -423,14 +400,14 @@ public struct WaveformSeekbarView: View {
     private func drawCueMarkers(in context: inout GraphicsContext, size: CGSize) {
         guard !cueMarkerProgresses.isEmpty else { return }
         for marker in cueMarkerProgresses where marker > 0.002 && marker < 0.998 {
-            let x = CGFloat(marker) * size.width
+            let x = (CGFloat(marker) * size.width * displayScale).rounded() / displayScale + 0.5 / displayScale
             var tick = Path()
             tick.move(to: CGPoint(x: x, y: 1.5))
             tick.addLine(to: CGPoint(x: x, y: size.height - 1.5))
             context.stroke(
                 tick,
-                with: .color(palette.ink.opacity(0.35)),
-                style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])
+                with: .color(printStyle.reference.secondaryInk.color),
+                lineWidth: 1 / displayScale
             )
         }
     }
@@ -447,8 +424,8 @@ public struct WaveformSeekbarView: View {
             stem.addLine(to: CGPoint(x: x, y: size.height - 1.5))
             context.stroke(
                 stem,
-                with: .color(isHovered ? palette.playerAccent : palette.ink.opacity(0.68)),
-                lineWidth: isHovered ? 1.5 : 1.0
+                with: .color(isHovered ? printStyle.reference.terracottaLow.color : printStyle.reference.primaryInk.color),
+                lineWidth: isHovered ? 1.5 : 1 / displayScale
             )
 
             // Geometric bookmark cap (diamond for grouped clusters, crisp notch flag for single bookmarks)
@@ -466,7 +443,7 @@ public struct WaveformSeekbarView: View {
                 cap.addLine(to: CGPoint(x: x, y: 0.5 + capSize * 1.45))
                 cap.closeSubpath()
             }
-            context.fill(cap, with: .color(isHovered ? palette.playerAccent : palette.ink))
+            context.fill(cap, with: .color(isHovered ? printStyle.reference.terracottaLow.color : printStyle.reference.primaryInk.color))
         }
     }
 
@@ -481,8 +458,8 @@ public struct WaveformSeekbarView: View {
 
         let loopRect = CGRect(x: startX, y: 1, width: endX - startX, height: max(1, size.height - 2))
         context.fill(
-            Path(roundedRect: loopRect, cornerRadius: 1.5),
-            with: .color(palette.playerAccent.opacity(0.14))
+            Path(loopRect),
+            with: .color(printStyle.reference.primaryInk.color.opacity(0.08))
         )
     }
 
@@ -504,7 +481,7 @@ public struct WaveformSeekbarView: View {
             leftBracket.addLine(to: CGPoint(x: x + arm, y: bottomY))
             context.stroke(
                 leftBracket,
-                with: .color(palette.ink.opacity(0.75)),
+                with: .color(printStyle.reference.primaryInk.color),
                 lineWidth: 1.0
             )
         }
@@ -519,31 +496,13 @@ public struct WaveformSeekbarView: View {
             rightBracket.addLine(to: CGPoint(x: x - arm, y: bottomY))
             context.stroke(
                 rightBracket,
-                with: .color(palette.ink.opacity(0.75)),
+                with: .color(printStyle.reference.primaryInk.color),
                 lineWidth: 1.0
             )
         }
     }
 
     // MARK: - Helpers
-
-    private func resamplePeaks(_ source: [Float], to count: Int) -> [Float] {
-        guard !source.isEmpty, count > 0 else { return [] }
-        if source.count == count { return source }
-        var output = [Float](repeating: 0, count: count)
-        let ratio = Double(source.count) / Double(count)
-        for i in 0..<count {
-            let start = Int(Double(i) * ratio)
-            let end = max(start + 1, min(source.count, Int(Double(i + 1) * ratio)))
-            var peak: Float = 0
-            for j in start..<end {
-                let v = abs(source[j])
-                if v > peak { peak = v }
-            }
-            output[i] = peak
-        }
-        return output
-    }
 
     private func clampedUnit(_ value: Double) -> Double {
         guard value.isFinite else { return 0 }

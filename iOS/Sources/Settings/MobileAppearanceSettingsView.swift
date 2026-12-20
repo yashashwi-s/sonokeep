@@ -1113,3 +1113,18 @@ private struct MobileThemeOverridesEditorView: View {
         .frame(minHeight: 44)
     }
 }
+
+struct MobileWaveformPicker: View {
+    @Environment(\.mobileStudio) private var studio
+
+    var body: some View {
+        Picker("Waveform", selection: studio.waveformPresentation) {
+            ForEach(WaveformPresentation.allCases, id: \.self) { mode in
+                Text(mode.displayName).tag(mode)
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
+        .accessibilityHint("Selects the interactive waveform timeline.")
+    }
+}

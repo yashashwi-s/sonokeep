@@ -207,7 +207,15 @@ public struct AlbumGridView: View {
 
     @StateObject private var viewModel = AlbumGridViewModel()
     @State private var focusedAlbumID: String?
-    @State private var archive = false
+    private enum BrowserMode: String, CaseIterable {
+        case grid = "Grid"
+        case archive = "Chromatic Archive"
+        case rack = "Record Rack"
+    }
+    @State private var mode: BrowserMode = .grid
+    @State private var rack = RecordRackSnapshot()
+    @State private var showEdition = false
+    private var archive: Bool { mode == .archive }
     @State private var archiveOrder = ArchiveOrder()
     @State private var reverseAlbum: AlbumSummaryCardModel?
     @State private var activeAlphabetLetter: String?
@@ -313,7 +321,7 @@ public struct AlbumGridView: View {
         let libraryRevision: Int
     }
 
-    private nonisolated static func computeAlbumAlphabetAnchors(
+    nonisolated static func computeAlbumAlphabetAnchors(
         albums: [AlbumSummaryCardModel],
         sortOption: AlbumGridSortOption
     ) -> [AlphabetIndexAnchor] {
@@ -341,7 +349,11 @@ public struct AlbumGridView: View {
                 emptyState
             } else if archive {
                 ChromaticArchiveView(model: viewModel, order: $archiveOrder, selectedID: $focusedAlbumID,
-                                     columnCount: $currentColumnCount, select: selectSleeve, flip: flipSleeve)
+                                     columnCount: $currentColumnCount, select: selectSleeve, flip: flipSleeve,
+                                     edition: { showEdition = true })
+            } else if mode == .rack {
+                RecordRackView(model: viewModel, rack: $rack, selectedID: $focusedAlbumID, sort: sortOption,
+                               select: selectSleeve, open: openRackAlbum, flip: flipSleeve)
             } else {
                 GeometryReader { geo in
                     let horizontalPadding: CGFloat = 16
@@ -536,6 +548,11 @@ public struct AlbumGridView: View {
             }
         }
         .background(palette.background)
+        .sheet(isPresented: $showEdition) {
+            ArchiveEditionSheet(albums: archive && !archiveOrder.albums.isEmpty ? archiveOrder.albums : viewModel.albums,
+                                selectedID: focusedAlbumID)
+                .skThemedPresentation(appState: appState)
+        }
         .sheet(item: $reverseAlbum) { album in
             ReverseSleeveSheet(album: album)
         }
@@ -572,8 +589,10 @@ public struct AlbumGridView: View {
         .onKeyPress(characters: .alphanumerics, phases: .down) { press in
             handleTypeSelect(press)
         }
-        .onChange(of: archive) { _, enabled in
-            if !enabled { archiveOrder = ArchiveOrder() }
+        .onChange(of: mode) { _, next in
+            if next != .archive { archiveOrder = ArchiveOrder() }
+            if next != .rack { rack = RecordRackSnapshot() }
+            isGridFocused = true
         }
         .onDisappear {
             typeSelectResetTask?.cancel()
@@ -620,7 +639,17 @@ public struct AlbumGridView: View {
         reverseAlbum = album
     }
 
+    private func openRackAlbum(_ album: AlbumSummaryCardModel) {
+        selectSleeve(album)
+        mode = .grid
+        viewModel.scheduleExpandAlbum(album, appState: appState)
+    }
+
     private func navigateGrid(_ direction: AlbumGridNavigator.Direction) -> KeyPress.Result {
+        if mode == .rack {
+            focusedAlbumID = rack.move(from: focusedAlbumID, direction: direction)
+            return .handled
+        }
         let albums = archive ? archiveOrder.albums : viewModel.albums
         guard !albums.isEmpty else { return .ignored }
         isGridFocused = true
@@ -680,6 +709,11 @@ public struct AlbumGridView: View {
     }
 
     private func handleReturnKey() -> KeyPress.Result {
+        if mode == .rack, let id = focusedAlbumID, let i = rack.indices[id],
+           viewModel.albums.indices.contains(i), viewModel.albums[i].id == id {
+            openRackAlbum(viewModel.albums[i])
+            return .handled
+        }
         if archive {
             guard let id = focusedAlbumID, let index = archiveOrder.indices[id] else { return .ignored }
             flipSleeve(archiveOrder.albums[index])
@@ -825,7 +859,8 @@ public struct AlbumGridView: View {
         }) ?? viewModel.albums.firstIndex(where: { $0.album.caseInsensitiveCompare(pending.album) == .orderedSame }) {
             let match = viewModel.albums[idx]
             focusedAlbumID = match.id
-            if archive { flipSleeve(match) }
+            if mode == .rack { selectSleeve(match) }
+            else if archive { flipSleeve(match) }
             else { viewModel.scheduleExpandAlbum(match, appState: appState) }
             appState.pendingAlbumSelection = nil
         }
@@ -848,23 +883,35 @@ public struct AlbumGridView: View {
 
             Spacer(minLength: 8)
 
-            Toggle(isOn: $archive) {
-                ViewThatFits(in: .horizontal) {
-                    Label("Chromatic Archive", systemImage: "square.grid.3x3.fill").fixedSize()
-                    Image(systemName: "square.grid.3x3.fill")
-                }
-            }
-            .toggleStyle(.button).controlSize(.small)
-            .help("Chromatic Archive").accessibilityLabel("Chromatic Archive")
+            ViewThatFits(in: .horizontal) {
+                Picker("Album browser", selection: $mode) {
+                    ForEach(BrowserMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                Menu(mode.rawValue) {
+                    Picker("Album browser", selection: $mode) {
+                        ForEach(BrowserMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                }.fixedSize()
+            }.controlSize(.small)
 
             if !archive {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
+                if mode == .grid {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            albumSortMenu
+                            albumSizeSlider
+                        }
                         albumSortMenu
-                        albumSizeSlider
                     }
-                    albumSortMenu
+                } else { albumSortMenu }
+                Button { showEdition = true } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Archive Edition…", systemImage: "square.grid.3x3").fixedSize()
+                        Image(systemName: "square.grid.3x3")
+                    }
                 }
+                .help("Archive Edition…").accessibilityLabel("Archive Edition…")
+                .controlSize(.small).disabled(viewModel.albums.isEmpty)
             }
         }
         .padding(.horizontal, 12)

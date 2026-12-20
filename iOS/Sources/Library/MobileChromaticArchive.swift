@@ -3,7 +3,34 @@ import SonoKeepCore
 
 /// The cache owns local file access and downsampling. Keep only one extraction in flight
 /// and commit small batches so a cancelled scan can resume from the persistent index.
-private enum MobileArchiveIndex {
+enum MobileArchiveIndex {
+    /// Small rack windows and edition selections use the same persistent signature index as the wall.
+    /// Keep path-only covers transient and leave failed reads eligible for a later retry.
+    static func signatures(for albums: [GroupedAlbum], database: LibraryDatabase,
+                           cache: MobileArtworkCache) async -> [String: ArtworkArchiveSignature] {
+        let hashes = Set(albums.compactMap(\.artworkHash).filter { !$0.isEmpty })
+        var known = (try? await database.fetchArtworkArchiveSignatures(hashes: Array(hashes))) ?? [:]
+        var result: [String: ArtworkArchiveSignature] = [:]
+        var batch: [ArtworkArchiveSignature] = []
+        for album in albums {
+            guard !Task.isCancelled else { return [:] }
+            let hash = album.artworkHash ?? ""
+            if let found = known[hash] {
+                result[album.id] = found
+            } else if let image = await cache.loadImage(artworkHash: album.artworkHash,
+                trackFilePath: album.tracks.first?.filePath, maxPixelSize: 48)?.cgImage {
+                let entry = ArtworkArchiveExtractor.extract(from: image, artworkHash: hash)
+                result[album.id] = entry
+                if !hash.isEmpty {
+                    known[hash] = entry
+                    batch.append(entry)
+                }
+            }
+        }
+        if !batch.isEmpty { try? await database.upsertArtworkArchiveSignatures(batch) }
+        return result
+    }
+
     struct Wall {
         var sleeves: [GroupedAlbum] = []
         var missing: [GroupedAlbum] = []
@@ -82,6 +109,7 @@ struct MobileChromaticArchive: View {
     @State private var lastRevision: Int?
     @State private var busy = false
     @State private var browsing = false
+    @State private var showEdition = false
     @State private var gallery = false
     @State private var compact = false
     @State private var selection: String?
@@ -124,6 +152,7 @@ struct MobileChromaticArchive: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button("Archive Edition", systemImage: "square.and.arrow.up") { showEdition = true }
                     Picker("Spacing", selection: $gallery) {
                         Text("Contact Sheet").tag(false)
                         Text("Gallery").tag(true)
@@ -162,6 +191,10 @@ struct MobileChromaticArchive: View {
             if let id { browsing = true; selection = id }
         }
         .navigationDestination(item: $destination) { AlbumDetailView(albumID: $0, store: store) }
+        .sheet(isPresented: $showEdition) {
+            MobileArchiveEditionSheet(albums: wall.sleeves + wall.pending + wall.missing, store: store)
+                .mobileSheetTheme()
+        }
         .sheet(item: $reverse) { MobileReverseSleeveView(album: $0, store: store) }
     }
 

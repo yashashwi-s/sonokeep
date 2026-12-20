@@ -12,6 +12,9 @@ public struct PerRouteEQSheet: View {
     @State private var tab: Page
     @State private var draft: EQSettings?
     @State private var editingProfile: Profile?
+    @State private var selectedBand: UUID?
+    @State private var previewTask: Task<Void, Never>?
+    @State private var expanded = false
 
     private enum Page: String, CaseIterable {
         case equalizer = "Equalizer"
@@ -22,6 +25,10 @@ public struct PerRouteEQSheet: View {
     private struct Profile: Hashable {
         let route: AudioOutputRouteKind
         let device: String?
+        let output: AudioOutputRouteKind
+        let outputName: String
+        let rate: Double
+        let bypassed: Bool
     }
 
     public init(controller: MobilePlaybackController) {
@@ -39,7 +46,15 @@ public struct PerRouteEQSheet: View {
     private var activeDeviceName: String? {
         selectedRoute == activeRoute && controller.hasDeviceEQOverride(for: outputName) ? outputName : nil
     }
-    private var profile: Profile { Profile(route: selectedRoute, device: activeDeviceName) }
+    private var profile: Profile {
+        Profile(route: selectedRoute, device: activeDeviceName, output: activeRoute, outputName: outputName,
+                rate: controller.telemetry.outputSampleRateHz, bypassed: controller.isEQBypassedForCompare)
+    }
+    private var bypassed: Bool { selectedRoute == activeRoute && controller.isEQBypassedForCompare }
+    private var rate: Double {
+        let rate = controller.telemetry.outputSampleRateHz
+        return rate.isFinite && rate >= 8_000 ? rate : 48_000
+    }
     private var currentSettings: EQSettings {
         if editingProfile == profile, let draft { return draft }
         return controller.perRouteEQ.settings(for: selectedRoute, deviceName: activeDeviceName)
@@ -61,10 +76,10 @@ public struct PerRouteEQSheet: View {
                         responseSection.id(profile)
                         if tab == .equalizer {
                             presetSection
-                            graphicSection
+                            graphicSection.id(profile)
                             if selectedRoute.supportsHeadphoneDSP { headphoneSection }
                         } else {
-                            parametricSection
+                            parametricSection.id(profile)
                         }
                         Section {
                             Button("Reset \(activeDeviceName ?? selectedRoute.displayName) to Flat", role: .destructive) {
@@ -81,18 +96,46 @@ public struct PerRouteEQSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .onChange(of: profile) { _, _ in endEdit() }
+            .onChange(of: profile) { old, new in
+                cancelEdit()
+                if old.route != new.route || old.device != new.device { selectedBand = nil }
+                if old.output != new.output || old.outputName != new.outputName || old.route != new.route {
+                    if controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
+                }
+            }
             .onChange(of: tab) { _, _ in
                 endEdit()
                 if tab == .lab && controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
             }
         }
         .onDisappear {
+            guard !expanded else { return }
             endEdit()
             if controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
         }
         .presentationBackground(.regularMaterial)
-        .mobilePresentationSizingForm()
+        .mobilePresentationSizingPage()
+        .fullScreenCover(isPresented: $expanded) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        comparison
+                        deck.id(profile)
+                        addFilter
+                    }
+                    .padding(20)
+                }
+                .onChange(of: profile) { _, _ in cancelEdit() }
+                .navigationTitle("Mastering EQ")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { endEdit(); expanded = false }
+                    }
+                }
+            }
+            .mobileSheetTheme()
+        }
     }
 
     private var pagePicker: some View {
@@ -132,19 +175,33 @@ public struct PerRouteEQSheet: View {
 
     private var responseSection: some View {
         let settings = currentSettings
-        let rate = controller.telemetry.outputSampleRateHz
-        let advice = EqualizerDSP.peakBoostAndRecommendedPreamp(for: settings, sampleRate: rate)
+        // The deck evaluates the live curve off the main actor. Revisit headroom on commit.
+        let advice = draft == nil && !bypassed
+            ? EqualizerDSP.peakBoostAndRecommendedPreamp(for: settings, sampleRate: rate) : nil
         return Section {
             VStack(spacing: 6) {
                 comparison
-                EQResponseGraph(settings: settings, sampleRate: rate, onEdit: editingChanged, setGain: setGain)
+                if tab == .parametric {
+                    if !expanded { deck }
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        Button { endEdit(); expanded = true } label: {
+                            Label("Expand Mastering EQ", systemImage: "arrow.up.left.and.arrow.down.right")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } else {
+                    EQResponseGraph(settings: bypassed ? .flat : settings, sampleRate: rate,
+                                    onEdit: editingChanged, setGain: setGain)
+                }
             }
-            if advice.peakPositiveDb > 0.4 {
+            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            if let advice, advice.peakPositiveDb > 0.4 {
                 // The DSP recommendation covers the user filters. Account for residual
                 // positive gain from a headphone profile without ever increasing the level.
                 let preamp = settings.isEnabled ? settings.preampDb : 0
                 let netLimit = ((preamp - advice.peakPositiveDb) * 2).rounded(.down) / 2
-                let recommended = max(-12, min(advice.recommendedPreampDb, netLimit))
+                let recommended = max(-18, min(advice.recommendedPreampDb, netLimit))
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(formatDb(advice.peakPositiveDb)) peak boost may engage the limiter.",
                           systemImage: "exclamationmark.triangle")
@@ -207,7 +264,7 @@ public struct PerRouteEQSheet: View {
                     Text("Custom").tag(currentSettings.presetID)
                 }
             }
-            SoundSlider("Preamp", value: setting(\.preampDb, custom: true), in: -12...12,
+            SoundSlider("Preamp", value: setting(\.preampDb, custom: true), in: -18...18,
                         step: 0.5, format: formatDb, onEdit: editingChanged)
         }
         .disabled(!currentSettings.isEnabled)
@@ -225,7 +282,7 @@ public struct PerRouteEQSheet: View {
                     SoundSlider(frequencyName(index), value: Binding(
                         get: { graphicGain(currentSettings, index) },
                         set: { setGain(index, $0) }
-                    ), in: -12...12, step: 0.5, format: formatDb, onEdit: editingChanged)
+                    ), in: -18...18, step: 0.5, format: formatDb, onEdit: editingChanged)
                 }
             }
             .disabled(!currentSettings.isEnabled)
@@ -265,34 +322,71 @@ public struct PerRouteEQSheet: View {
         }
     }
 
-    private var parametricSection: some View {
-        Section("Parametric Filters") {
-            Button {
-                change {
-                    $0.isEnabled = true
-                    $0.parametricBands.append(EQBand(frequencyHz: 1_000))
-                }
-            } label: {
-                Label("Add Band", systemImage: "plus")
+    private var deck: some View {
+        let owner = profile
+        return MobileMasteringEQDeck(
+            controller: controller, settings: currentSettings, sampleRate: rate,
+            active: selectedRoute == activeRoute, bypassed: bypassed, selection: $selectedBand,
+            setBands: { bands in
+                guard owner == profile, !bypassed, bands != currentSettings.parametricBands else { return }
+                change { $0.parametricBands = bands }
+            },
+            edit: { editing in
+                guard owner == profile else { return }
+                editingChanged(editing)
+            },
+            cancel: cancelEdit
+        )
+    }
+
+    private var addFilter: some View {
+        Button {
+            let band = EQBand(frequencyHz: 1_000)
+            change {
+                $0.isEnabled = true
+                $0.parametricBands.append(band)
             }
-            .disabled(currentSettings.parametricBands.count >= EqualizerDSP.maxActiveBands - 10)
-            ForEach(currentSettings.parametricBands) { band in
-                ParametricFilterRow(band: Binding(
-                    get: { currentSettings.parametricBands.first { $0.id == band.id } ?? band },
-                    set: { updated in
-                        change { settings in
-                            guard let index = settings.parametricBands.firstIndex(where: { $0.id == band.id }) else { return }
-                            settings.parametricBands[index] = updated
-                        }
-                    }
-                ), onEdit: editingChanged)
-            }
-            .onDelete { indices in change { $0.parametricBands.remove(atOffsets: indices) } }
+            selectedBand = band.id
+        } label: {
+            Label("Add Band", systemImage: "plus").frame(minHeight: 44)
         }
+        .disabled(bypassed || currentSettings.parametricBands.count >= EqualizerDSP.maxActiveBands - 10)
+    }
+
+    private var parametricSection: some View {
+        let bands = currentSettings.parametricBands
+        return Section("Parametric Filters") {
+            addFilter
+            ForEach(Array(bands.enumerated()), id: \.element.id) { i, band in
+                Button {
+                    selectedBand = band.id
+                } label: {
+                    HStack {
+                        Text("\(i + 1)").monospacedDigit()
+                        VStack(alignment: .leading) {
+                            Text(band.filterType.mobileFilterName)
+                            Text("\(band.frequencyHz.formatted()) Hz · Q \(band.q.formatted())")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if !band.isEnabled { Text("Off").font(.caption) }
+                        if (selectedBand ?? bands.first?.id) == band.id { Image(systemName: "checkmark") }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .onDelete { indices in
+                change { $0.parametricBands.remove(atOffsets: indices) }
+                selectedBand = nil
+            }
+        }
+        .disabled(bypassed)
     }
 
     private func setting<T>(_ path: WritableKeyPath<EQSettings, T>, custom: Bool = false) -> Binding<T> {
-        Binding(get: { currentSettings[keyPath: path] }, set: { value in
+        let owner = profile
+        return Binding(get: { currentSettings[keyPath: path] }, set: { value in
+            guard owner == profile else { return }
             change(custom: custom) { $0[keyPath: path] = value }
         })
     }
@@ -315,8 +409,14 @@ public struct PerRouteEQSheet: View {
         if let editingProfile {
             guard editingProfile == profile else { return }
             draft = updated
-            if selectedRoute == activeRoute && !controller.isEQBypassedForCompare {
-                controller.engine.applyEQSettings(updated)
+            guard selectedRoute == activeRoute, !controller.isEQBypassedForCompare, previewTask == nil else { return }
+            // Stage the newest draft at most once per frame. Persistence happens only on lift.
+            previewTask = Task { @MainActor in
+                do { try await Task.sleep(for: .milliseconds(17)) } catch { return }
+                previewTask = nil
+                guard self.editingProfile == editingProfile, editingProfile == profile, let draft,
+                      !controller.isEQBypassedForCompare else { return }
+                controller.engine.applyEQSettings(draft)
             }
         } else {
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
@@ -328,11 +428,27 @@ public struct PerRouteEQSheet: View {
         else { endEdit() }
     }
 
+    private func cancelEdit() {
+        previewTask?.cancel()
+        previewTask = nil
+        if draft != nil {
+            controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+        }
+        draft = nil
+        editingProfile = nil
+    }
+
     private func endEdit() {
+        previewTask?.cancel()
+        previewTask = nil
         defer { draft = nil; editingProfile = nil }
         guard let draft, let editingProfile else { return }
         if profile == editingProfile {
-            controller.updateEQSettings(draft, for: selectedRoute, deviceName: activeDeviceName)
+            if draft != controller.perRouteEQ.settings(for: selectedRoute, deviceName: activeDeviceName) {
+                controller.updateEQSettings(draft, for: selectedRoute, deviceName: activeDeviceName)
+            } else {
+                controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+            }
         } else {
             // An output change interrupted the drag. Never write its preview into another profile.
             controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
@@ -374,38 +490,48 @@ private struct SoundSlider: View {
     var body: some View {
         VStack(spacing: 0) {
             LabeledContent(title, value: format(value)).font(.subheadline.monospacedDigit())
-            Slider(value: $value, in: range, step: step, onEditingChanged: onEdit)
+            Slider(value: Binding(
+                get: { min(range.upperBound, max(range.lowerBound, value)) },
+                set: { value = min(range.upperBound, max(range.lowerBound, $0)) }
+            ), in: range, step: step, onEditingChanged: onEdit)
                 .frame(minHeight: 44)
                 .accessibilityLabel(title)
                 .accessibilityValue(format(value))
+                .accessibilityAdjustableAction { direction in
+                    let delta = direction == .increment ? step : -step
+                    value = min(range.upperBound, max(range.lowerBound, value + delta))
+                }
         }
     }
 }
 
-private struct ParametricFilterRow: View {
+struct ParametricFilterRow: View {
     @Binding var band: EQBand
+    let sampleRate: Double
     let onEdit: (Bool) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Enable Band", isOn: $band.isEnabled)
+        let upper = EQPlotGeometry.maxEditableFrequencyHz(sampleRate: sampleRate)
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Enable Band", isOn: $band.isEnabled).frame(minHeight: 44)
             Picker("Filter", selection: $band.filterType) {
-                Text("Peaking").tag(EQFilterType.peaking)
-                Text("Low Shelf").tag(EQFilterType.lowShelf)
-                Text("High Shelf").tag(EQFilterType.highShelf)
-                Text("Low Pass").tag(EQFilterType.lowPass)
-                Text("High Pass").tag(EQFilterType.highPass)
+                ForEach(EQFilterType.allCases, id: \.self) { type in
+                    Text(type.mobileFilterName).tag(type)
+                }
             }
+            .pickerStyle(.menu).frame(minHeight: 44)
             SoundSlider("Frequency", value: Binding(
-                get: { log10(max(20, min(20_000, band.frequencyHz)) / 20) },
-                set: { band.frequencyHz = (20 * pow(10, $0)).rounded() }
-            ), in: 0...3, step: 0.001, format: { "\(Int((20 * pow(10, $0)).rounded())) Hz" }, onEdit: onEdit)
-            SoundSlider("Gain", value: $band.gainDb, in: -12...12, step: 0.1, format: formatDb, onEdit: onEdit)
-                .disabled(band.filterType == .lowPass || band.filterType == .highPass)
-            SoundSlider("Q", value: $band.q, in: 0.3...10, step: 0.05,
+                get: { EQPlotGeometry.normalizedX(forFrequencyHz: band.frequencyHz) },
+                set: { band.frequencyHz = EQPlotGeometry.frequencyHz(forNormalizedX: $0, sampleRate: sampleRate) }
+            ), in: 0...EQPlotGeometry.normalizedX(forFrequencyHz: upper), step: 0.0001,
+                        format: { _ in "\(band.frequencyHz.formatted(.number.precision(.fractionLength(0...1)))) Hz" },
+                        onEdit: onEdit)
+            if EQPlotGeometry.supportsGainAdjustment(band.filterType) {
+                SoundSlider("Gain", value: $band.gainDb, in: -18...18, step: 0.1, format: formatDb, onEdit: onEdit)
+            }
+            SoundSlider("Q", value: $band.q, in: 0.1...16, step: 0.05,
                         format: { String(format: "%.2f", $0) }, onEdit: onEdit)
         }
-        .padding(.vertical, 6)
     }
 }
 
@@ -560,7 +686,7 @@ private struct EQResponseGraph: View {
         }
 
         func x(_ hz: Double) -> CGFloat { rect.minX + rect.width * log10(hz / 20) / 3 }
-        func y(_ db: Double) -> CGFloat { rect.midY - rect.height * min(12, max(-12, db)) / 24 }
+        func y(_ db: Double) -> CGFloat { rect.midY - rect.height * EQPlotGeometry.clampGainDb(db) / 36 }
 
         func nearest(to touch: CGFloat) -> Int {
             let frequencies = EQPreset.graphicFrequenciesHz
@@ -594,7 +720,7 @@ private struct EQResponseGraph: View {
 
     private func drawGrid(in context: inout GraphicsContext, plot: Plot) {
         let rect = plot.rect
-        for db in [-12, -6, 0, 6, 12] {
+        for db in [-18, -9, 0, 9, 18] {
             let y = plot.y(Double(db))
             let line = CGRect(x: rect.minX, y: y, width: rect.width, height: db == 0 ? 1.2 : 0.5)
             context.fill(Path(line), with: .color(palette.separator))
@@ -645,8 +771,8 @@ private struct EQResponseGraph: View {
                     startingGain = graphicGain(settings, index)
                     onEdit(true)
                 }
-                let gain = startingGain - Double(drag.translation.height / plot.rect.height) * 24
-                let next = max(-12, min(12, (gain * 10).rounded() / 10))
+                let gain = startingGain - Double(drag.translation.height / plot.rect.height) * 36
+                let next = EQPlotGeometry.clampGainDb((gain * 10).rounded() / 10)
                 if next != graphicGain(settings, index) { setGain(index, next) }
             }
             .onEnded { _ in finish() }

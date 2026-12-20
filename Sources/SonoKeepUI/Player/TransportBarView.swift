@@ -86,10 +86,10 @@ public struct TransportBarView: View {
         }
         .frame(height: height)
         .onAppear {
-            recomputeCueMarkers()
+            cueMarkers = appState.waveformCueMarkers()
         }
         .onChange(of: appState.currentTrack?.id) { _, _ in
-            recomputeCueMarkers()
+            cueMarkers = appState.waveformCueMarkers()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback Transport Bar")
@@ -923,32 +923,6 @@ public struct TransportBarView: View {
         }
     }
 
-    private func recomputeCueMarkers() {
-        guard let track = appState.currentTrack,
-              track.cueStartSeconds == nil,
-              track.effectiveDurationSeconds > 0 else {
-            cueMarkers = []
-            return
-        }
-        let duration = track.effectiveDurationSeconds
-        let path = track.filePath
-        var starts: [Double] = []
-        for candidate in appState.allTracks {
-            if candidate.filePath == path, let start = candidate.cueStartSeconds {
-                starts.append(start)
-            }
-        }
-        guard starts.count > 1 else {
-            cueMarkers = []
-            return
-        }
-        starts.sort()
-        cueMarkers = starts
-            .dropFirst()
-            .map { $0 / duration }
-            .filter { $0 > 0.005 && $0 < 0.995 }
-    }
-
     private func artistAlbumLine(for track: Track) -> String {
         let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
         if track.album.isEmpty { return artist }
@@ -1131,8 +1105,13 @@ private struct TransportTimelineView: View {
                     .frame(width: 46, alignment: .trailing)
             }
 
+            let envelope = progress.spectralWaveformEnvelope
             WaveformSeekbarView(
-                peaks: style == .waveformBar ? progress.currentWaveform : [],
+                peaks: style == .waveformBar ? (envelope?.peaks ?? progress.currentWaveform) : [],
+                rms: envelope?.rms ?? [],
+                spectralBins: envelope?.spectralBins,
+                presentation: state.studioAppearance.waveformPresentation,
+                archivalPreset: state.studioAppearance.waveformInkPreset,
                 style: style, spectrum: bands,
                 currentTime: progress.currentTimeSeconds,
                 duration: effectiveDuration,
@@ -1527,5 +1506,31 @@ internal struct PlayerStarRatingControl: View {
             starSize: starSize,
             onRate: onRate
         )
+    }
+}
+
+extension AppState {
+    func waveformCueMarkers() -> [Double] {
+        guard let track = currentTrack,
+              track.cueStartSeconds == nil,
+              track.effectiveDurationSeconds > 0 else {
+            return []
+        }
+        let duration = track.effectiveDurationSeconds
+        let path = track.filePath
+        var starts: [Double] = []
+        for candidate in allTracks {
+            if candidate.filePath == path, let start = candidate.cueStartSeconds {
+                starts.append(start)
+            }
+        }
+        guard starts.count > 1 else {
+            return []
+        }
+        starts.sort()
+        return starts
+            .dropFirst()
+            .map { $0 / duration }
+            .filter { $0 > 0.005 && $0 < 0.995 }
     }
 }

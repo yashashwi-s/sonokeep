@@ -19,6 +19,10 @@ public struct EQAndDSPView: View {
     @State private var graphicGains: [Double] = Array(repeating: 0.0, count: 10)
     @State private var preampDb: Double = 0.0
     @State private var parametricBands: [EQBand] = []
+    @State private var sliderStart: [EQBand]?
+    @State private var selectedFilter: UUID?
+    @State private var deckExpanded = false
+    @Environment(\.undoManager) private var undoManager
     @State private var curveRevision: Int = 0
     @State private var popoverTab: PopoverDSPTab = .equalizer
     @State private var showSavePresetSheet: Bool = false
@@ -68,9 +72,12 @@ public struct EQAndDSPView: View {
             syncLocalStateFromEngine()
         }
         .onDisappear {
+            cancelSliderPreview()
             flushPendingEQPersist()
         }
-        .onChange(of: appState.activeEQPreset.id) { _ in
+        .onChange(of: appState.activeOutputDevice?.uid) { _, _ in cancelSliderPreview() }
+        .onChange(of: appState.activeAutoEQRoute) { _, _ in cancelSliderPreview() }
+        .onChange(of: appState.activeEQPreset) { _, _ in
             if !hasUnflushedEQEdits {
                 syncLocalStateFromEngine()
             }
@@ -133,9 +140,10 @@ public struct EQAndDSPView: View {
                     case .equalizer:
                         graphicEQSection(compact: true)
                     case .parametric:
-                        headphoneProfileSection(compact: true)
-                        hairline
+                        equalizerToggleControl
                         parametricEQSection(compact: true)
+                        hairline
+                        headphoneProfileSection(compact: true)
                     case .dynamics:
                         replayGainSection
                         hairline
@@ -147,7 +155,7 @@ public struct EQAndDSPView: View {
             .frame(maxHeight: 420)
         }
         .padding(12)
-        .frame(width: 420)
+        .frame(width: popoverTab == .parametric ? (deckExpanded ? 752 : 452) : 420)
         .background(palette.background)
     }
 
@@ -208,11 +216,9 @@ public struct EQAndDSPView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     switch appState.eqConsoleTab {
                     case .equalizer:
-                        graphicEQSection(compact: false)
-
-                        hairline
-
                         parametricEQSection(compact: false)
+                        hairline
+                        graphicEQSection(compact: false)
 
                         hairline
 
@@ -307,14 +313,6 @@ public struct EQAndDSPView: View {
                     isInlineSavingPreset = false
                 }
             }
-
-            FrequencyResponseCurveCanvas(
-                equalizer: appState.playbackEngine.equalizer,
-                isEffectivelyActive: appState.activeAutoEQRoute.effectiveEQEnabled || appState.playbackEngine.equalizer.headphoneProfile != nil,
-                parametricBands: appState.activeAutoEQRoute.effectiveEQEnabled ? parametricBands : [],
-                revision: curveRevision
-            )
-            .frame(height: compact ? 92 : 128)
 
             HStack(spacing: 8) {
                 Text("Preamp")
@@ -480,7 +478,13 @@ public struct EQAndDSPView: View {
     // MARK: - Parametric EQ Bands
 
     private func parametricEQSection(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let blocked = appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
+        return VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: deckExpanded) {
+                MasteringEQDeck(selected: $selectedFilter, expanded: $deckExpanded,
+                                bands: parametricBands, revision: curveRevision, commit: commitDeckEdit)
+                    .containerRelativeFrame(.horizontal) { width, _ in max(width, deckExpanded ? 720 : 420) }
+            }
             HStack {
                 Text("Parametric EQ")
                     .font(.subheadline.weight(.semibold))
@@ -490,6 +494,7 @@ public struct EQAndDSPView: View {
                 } label: {
                     Label("Add Band", systemImage: "plus")
                 }
+                .disabled(blocked || parametricBands.count >= EqualizerDSP.maxActiveBands - EqualizerDSP.graphicBandCount)
                 .controlSize(.small)
             }
 
@@ -501,6 +506,7 @@ public struct EQAndDSPView: View {
                 VStack(spacing: 4) {
                     ForEach(Array(parametricBands.enumerated()), id: \.element.id) { index, band in
                         parametricBandRow(index: index, band: band, compact: compact)
+                            .disabled(blocked)
                     }
                 }
             }
@@ -511,6 +517,16 @@ public struct EQAndDSPView: View {
         let usesGain = (band.filterType != .lowPass && band.filterType != .highPass)
 
         return HStack(spacing: 6) {
+            Button {
+                selectedFilter = band.id
+            } label: {
+                Text(String(index + 1)).monospacedDigit().frame(minWidth: 16)
+            }
+            .controlSize(.small)
+            .buttonStyle(.bordered)
+            .tint(selectedFilter == band.id ? palette.playerAccent : nil)
+            .accessibilityLabel("Select filter \(index + 1)")
+            .accessibilityAddTraits(selectedFilter == band.id ? .isSelected : [])
             Toggle("Enable band \(index + 1)", isOn: Binding(
                 get: { band.isEnabled },
                 set: { enabled in
@@ -544,7 +560,7 @@ public struct EQAndDSPView: View {
                         get: { band.frequencyHz },
                         set: { val in
                             updateParametricBand(at: index, immediatePersist: true) {
-                                $0.frequencyHz = max(20.0, min(20_000.0, val))
+                                $0.frequencyHz = EQPlotGeometry.clampFrequency(val, sampleRate: appState.playbackEngine.equalizer.sampleRate)
                             }
                         }
                     ),
@@ -620,8 +636,12 @@ public struct EQAndDSPView: View {
                     ),
                     in: -18.0...18.0,
                     onEditingChanged: { editing in
-                        if !editing {
+                        if editing {
                             flushPendingEQPersist()
+                            sliderStart = parametricBands
+                        } else if sliderStart != nil {
+                            commitDeckEdit(parametricBands)
+                            sliderStart = nil
                         }
                     }
                 )
@@ -1023,6 +1043,7 @@ public struct EQAndDSPView: View {
     // MARK: - Engine Sync & Full Persistence
 
     private func syncLocalStateFromEngine() {
+        sliderStart = nil
         let eq = appState.playbackEngine.equalizer
         let gains = eq.graphicGainsDb
         graphicGains = gains.count == 10 ? gains : Array(repeating: 0.0, count: 10)
@@ -1114,34 +1135,55 @@ public struct EQAndDSPView: View {
         appState.showToast("Deleted EQ Preset", detail: target.name)
     }
 
+    private func cancelSliderPreview() {
+        guard let start = sliderStart else { return }
+        let eq = appState.playbackEngine.equalizer
+        if eq.parametricBands == parametricBands { eq.parametricBands = start }
+        syncLocalStateFromEngine()
+    }
+
+    private func commitDeckEdit(_ next: [EQBand]) {
+        guard next != (sliderStart ?? parametricBands), !appState.playbackEngine.protectedOutputDSPStatus.isBypassed,
+              !appState.isABXBlindSessionActive else { return }
+        flushPendingEQPersist()
+        let previous = appState.activeEQPreset
+        parametricBands = next
+        persistLiveEQPresetNow()
+        let saved = appState.activeEQPreset
+        if saved != previous, let manager = undoManager ?? appState.undoManager {
+            appState.registerDeckUndo(previous, redo: saved, manager: manager)
+        }
+        syncLocalStateFromEngine()
+    }
+
     private func addParametricBand() {
         let defaultFreqs: [Double] = [80, 250, 1000, 3200, 8000, 12000]
-        let freq = defaultFreqs[parametricBands.count % defaultFreqs.count]
+        let freq = EQPlotGeometry.clampFrequency(defaultFreqs[parametricBands.count % defaultFreqs.count],
+                                                sampleRate: appState.playbackEngine.equalizer.sampleRate)
         let newBand = EQBand(frequencyHz: freq, gainDb: 0.0, q: 1.41, filterType: .peaking, isEnabled: true)
-        parametricBands.append(newBand)
-        appState.playbackEngine.equalizer.parametricBands = parametricBands
-        curveRevision &+= 1
-        persistLiveEQPresetNow()
+        selectedFilter = newBand.id
+        commitDeckEdit(parametricBands + [newBand])
     }
 
     private func updateParametricBand(at index: Int, immediatePersist: Bool, mutate: (inout EQBand) -> Void) {
         guard parametricBands.indices.contains(index) else { return }
-        mutate(&parametricBands[index])
-        appState.playbackEngine.equalizer.parametricBands = parametricBands
-        curveRevision &+= 1
-        if immediatePersist {
-            persistLiveEQPresetNow()
+        selectedFilter = parametricBands[index].id
+        var next = parametricBands
+        mutate(&next[index])
+        if immediatePersist || sliderStart == nil {
+            commitDeckEdit(next)
         } else {
-            scheduleLiveEQPersist()
+            parametricBands = next
+            appState.playbackEngine.equalizer.parametricBands = next
+            curveRevision &+= 1
         }
     }
 
     private func removeParametricBand(at index: Int) {
         guard parametricBands.indices.contains(index) else { return }
-        parametricBands.remove(at: index)
-        appState.playbackEngine.equalizer.parametricBands = parametricBands
-        curveRevision &+= 1
-        persistLiveEQPresetNow()
+        var next = parametricBands
+        next.remove(at: index)
+        commitDeckEdit(next)
     }
 
     private func importAutoEQFile() {
@@ -1175,136 +1217,6 @@ public struct EQAndDSPView: View {
         } catch {
             appState.showToast("AutoEQ Import Failed", detail: error.localizedDescription, isError: true)
         }
-    }
-}
-
-// MARK: - Hairline-Bordered Log-Scale Frequency Response Plot
-
-private struct FrequencyResponseCurveCanvas: View {
-    @Environment(\.skPalette) private var palette
-    @Environment(\.skTextSize) private var textSize
-    @Environment(\.colorSchemeContrast) private var contrast
-    let equalizer: EqualizerDSP
-    let isEffectivelyActive: Bool
-    let parametricBands: [EQBand]
-    let revision: Int
-
-    private static let minFreq: Double = 20.0
-    private static let maxFreq: Double = 20_000.0
-    private static let minDb: Double = -15.0
-    private static let maxDb: Double = 15.0
-    private static let gridFrequencies: [(Double, String)] = [
-        (31, "31"), (62, "62"), (125, "125"), (250, "250"), (500, "500"),
-        (1000, "1k"), (2000, "2k"), (4000, "4k"), (8000, "8k"), (16000, "16k")
-    ]
-    private static let gridDbs: [Double] = [-12, -6, 0, 6, 12]
-
-    var body: some View {
-        let _ = revision
-        Canvas { context, size in
-            let insetLeft: CGFloat = 26
-            let insetRight: CGFloat = 8
-            let insetTop: CGFloat = 8
-            let insetBottom: CGFloat = 16
-            let plotRect = CGRect(
-                x: insetLeft,
-                y: insetTop,
-                width: max(10, size.width - insetLeft - insetRight),
-                height: max(10, size.height - insetTop - insetBottom)
-            )
-
-            let bgPath = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: SKTokens.controlRadius)
-            context.fill(bgPath, with: .color(palette.surface))
-            context.stroke(bgPath, with: .color(palette.hairline), lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-
-            func xForFreq(_ f: Double) -> CGFloat {
-                let norm = (log10(max(Self.minFreq, min(Self.maxFreq, f))) - log10(Self.minFreq))
-                    / (log10(Self.maxFreq) - log10(Self.minFreq))
-                return plotRect.minX + CGFloat(norm) * plotRect.width
-            }
-
-            func yForDb(_ db: Double) -> CGFloat {
-                let clamped = max(Self.minDb, min(Self.maxDb, db))
-                let norm = (clamped - Self.minDb) / (Self.maxDb - Self.minDb)
-                return plotRect.maxY - CGFloat(norm) * plotRect.height
-            }
-
-            for db in Self.gridDbs {
-                let y = yForDb(db)
-                var line = Path()
-                line.move(to: CGPoint(x: plotRect.minX, y: y))
-                line.addLine(to: CGPoint(x: plotRect.maxX, y: y))
-                let isZero = abs(db) < 0.01
-                context.stroke(
-                    line,
-                    with: .color(palette.ink.opacity(isZero ? 0.24 : 0.08)),
-                    lineWidth: isZero ? 0.75 : 0.5
-                )
-
-                let label = Text(db == 0 ? "0" : String(format: "%+.0f", db))
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundColor(palette.secondaryInk)
-                context.draw(label, at: CGPoint(x: insetLeft - 4, y: y), anchor: .trailing)
-            }
-
-            for (freq, labelStr) in Self.gridFrequencies {
-                let x = xForFreq(freq)
-                var line = Path()
-                line.move(to: CGPoint(x: x, y: plotRect.minY))
-                line.addLine(to: CGPoint(x: x, y: plotRect.maxY))
-                context.stroke(line, with: .color(palette.ink.opacity(0.07)), lineWidth: 0.5)
-
-                let label = Text(labelStr)
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundColor(palette.secondaryInk)
-                context.draw(label, at: CGPoint(x: x, y: plotRect.maxY + 8), anchor: .center)
-            }
-
-            let sampleCount = max(120, Int(plotRect.width / 2.0))
-            let logMin = log10(Self.minFreq)
-            let logMax = log10(Self.maxFreq)
-            let zeroY = yForDb(0.0)
-
-            var curve = Path()
-            var fillPath = Path()
-
-            for i in 0...sampleCount {
-                let t = Double(i) / Double(sampleCount)
-                let freq = pow(10.0, logMin + t * (logMax - logMin))
-                let db = equalizer.combinedMagnitudeResponseDb(atFrequencyHz: freq)
-                let pt = CGPoint(x: plotRect.minX + CGFloat(t) * plotRect.width, y: yForDb(db))
-                if i == 0 {
-                    curve.move(to: pt)
-                    fillPath.move(to: CGPoint(x: pt.x, y: zeroY))
-                    fillPath.addLine(to: pt)
-                } else {
-                    curve.addLine(to: pt)
-                    fillPath.addLine(to: pt)
-                }
-            }
-            fillPath.addLine(to: CGPoint(x: plotRect.maxX, y: zeroY))
-            fillPath.closeSubpath()
-
-            let strokeColor: Color = isEffectivelyActive ? palette.accent : palette.secondaryInk.opacity(0.55)
-            context.fill(fillPath, with: .color(strokeColor.opacity(isEffectivelyActive ? 0.14 : 0.05)))
-            context.stroke(
-                curve,
-                with: .color(strokeColor),
-                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
-            )
-
-            for band in parametricBands where band.isEnabled {
-                let x = xForFreq(band.frequencyHz)
-                let db = equalizer.combinedMagnitudeResponseDb(atFrequencyHz: band.frequencyHz)
-                let y = yForDb(db)
-                let dotRect = CGRect(x: x - 3, y: y - 3, width: 6, height: 6)
-                context.fill(Path(ellipseIn: dotRect), with: .color(palette.accent))
-                context.stroke(Path(ellipseIn: dotRect), with: .color(palette.surface), lineWidth: 1)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Live Equalizer Frequency Response Curve")
-        .accessibilityValue(isEffectivelyActive ? "Active" : "Bypassed")
     }
 }
 
@@ -1436,5 +1348,17 @@ private struct VerticalEQFader: View {
             value = 0.0
             onCommit()
         }
+    }
+}
+
+private extension AppState {
+    func registerDeckUndo(_ preset: EQPreset, redo: EQPreset, manager: UndoManager) {
+        trackRegisteredUndoManager(manager)
+        manager.registerUndo(withTarget: self) { [weak manager] target in
+            guard let manager else { return }
+            target.registerDeckUndo(redo, redo: preset, manager: manager)
+            target.saveEQPreset(preset)
+        }
+        manager.setActionName("Edit Parametric EQ")
     }
 }

@@ -151,6 +151,15 @@ struct StudioArranger: View {
                 }
                 studioPicker("Height", bind(\.transportHeight), \.displayName)
                 studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                if w.seekbarStyle == .waveformBar {
+                    Picker("Waveform", selection: Binding(
+                        get: { state.studioAppearance.waveformPresentation },
+                        set: { choice in state.editLook { $0.waveformPresentation = choice } }
+                    )) {
+                        Text("Monochrome").tag(WaveformPresentation.monochrome)
+                        Text("Spectral").tag(WaveformPresentation.referenceSpectral)
+                    }.pickerStyle(.segmented)
+                }
                 DisclosureGroup("Metadata", isExpanded: $metadataExpanded) {
                     StudioTransportMetadataEditor().padding(.top, 6)
                 }

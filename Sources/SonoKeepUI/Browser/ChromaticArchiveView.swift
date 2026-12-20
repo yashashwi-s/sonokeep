@@ -37,6 +37,7 @@ struct ChromaticArchiveView: View {
     @Binding var columnCount: Int
     let select: (AlbumSummaryCardModel) -> Void
     let flip: (AlbumSummaryCardModel) -> Void
+    var edition: () -> Void = {}
     @State private var hover: AlbumSummaryCardModel?
     @State private var representative: Track?
     @State private var completed = 0
@@ -100,7 +101,7 @@ struct ChromaticArchiveView: View {
     }
 
     private func fallback(_ album: AlbumSummaryCardModel) -> String? {
-        album.trackIDs.first.flatMap { state.tracksByID[$0]?.filePath }
+        album.representativeTrackID.flatMap { state.tracksByID[$0]?.filePath }
     }
 
     private func tile(_ album: AlbumSummaryCardModel, width: CGFloat, height: CGFloat) -> some View {
@@ -179,6 +180,8 @@ struct ChromaticArchiveView: View {
                 Image(systemName: "exclamationmark.triangle").help("Artwork colours could not be saved")
                     .accessibilityLabel("Artwork colours could not be saved")
             }
+            Button("Archive Edition…", systemImage: "square.grid.3x3", action: edition)
+                .labelStyle(.iconOnly).help("Archive Edition…")
             Menu {
                 Picker("Spacing", selection: $gallery) {
                     Text("Contact Sheet").tag(false)

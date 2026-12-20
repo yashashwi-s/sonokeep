@@ -556,6 +556,7 @@ public struct CollectionInsightsView: View {
     public var onReviewSuspectFiles: (() -> Void)?
     public var onOpenArtist: ((String) -> Void)?
 
+    @State private var showEdition = false
     @State private var snapshot: CollectionInsightsSnapshot = .empty
     @State private var isComputing: Bool = false
     @State private var artistSortMode: TopArtistSortMode = .byPlays
@@ -610,6 +611,9 @@ public struct CollectionInsightsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
+        .sheet(isPresented: $showEdition) {
+            ArchiveEditionSheet().skThemedPresentation(appState: appState)
+        }
         .onAppear {
             triggerRecompute()
         }
@@ -653,6 +657,7 @@ public struct CollectionInsightsView: View {
             .monospacedDigit()
             .accessibilityElement(children: .combine)
 
+            Button("Archive Edition…") { showEdition = true }.controlSize(.small)
             Button("Recompute") {
                 triggerRecompute()
             }

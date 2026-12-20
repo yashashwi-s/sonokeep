@@ -299,6 +299,15 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
         })
     }
 
+    var waveformPresentation: Binding<WaveformPresentation> {
+        Binding(get: { self.value.look.waveformPresentation }, set: { presentation in
+            self.edit {
+                $0.look.waveformPresentation = presentation
+                $0.timeline = .waveformBar
+            }
+        })
+    }
+
     func spectrogramPaletteChoice() -> Binding<LiveSpectrogramPalette> {
         Binding(get: { self.value.spectrogramPalette }, set: { choice in
             self.edit({ $0.spectrogramPalette = choice },
