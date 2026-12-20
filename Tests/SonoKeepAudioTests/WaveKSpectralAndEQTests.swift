@@ -355,6 +355,63 @@ final class WaveKSpectralAndEQTests: XCTestCase {
         XCTAssertEqual(lock.withLock { opens }, 1, "Cache hit must open 0 additional decoders")
     }
 
+    func testEqualizerDSPFieldGroupRevisionsStayIsolatedAndMonotonic() {
+        let eq = EqualizerDSP()
+        let v0 = eq.configurationVersion
+        let p0 = eq.parametricVersion
+        let g0 = eq.preampGraphicVersion
+
+        // Non-EQ field mutations (sampleRate, headphoneProfile, isEnabled) bump global configurationVersion
+        // WITHOUT disturbing parametricVersion or preampGraphicVersion.
+        eq.sampleRate = 96_000
+        XCTAssertGreaterThan(eq.configurationVersion, v0)
+        XCTAssertEqual(eq.parametricVersion, p0)
+        XCTAssertEqual(eq.preampGraphicVersion, g0)
+
+        let v1 = eq.configurationVersion
+        eq.headphoneProfile = HeadphoneProfile.builtIns.first
+        XCTAssertGreaterThan(eq.configurationVersion, v1)
+        XCTAssertEqual(eq.parametricVersion, p0)
+        XCTAssertEqual(eq.preampGraphicVersion, g0)
+
+        let v2 = eq.configurationVersion
+        eq.isEnabled = false
+        XCTAssertGreaterThan(eq.configurationVersion, v2)
+        XCTAssertEqual(eq.parametricVersion, p0)
+        XCTAssertEqual(eq.preampGraphicVersion, g0)
+
+        // Parametric writes bump ONLY parametricVersion + configurationVersion
+        let band = EQBand(frequencyHz: 1_000, gainDb: 2.0, q: 1.4, filterType: .peaking, isEnabled: true)
+        eq.parametricBands = [band]
+        let p1 = eq.parametricVersion
+        XCTAssertGreaterThan(p1, p0)
+        XCTAssertEqual(eq.preampGraphicVersion, g0)
+
+        // Preamp & graphic writes bump ONLY preampGraphicVersion + configurationVersion
+        eq.preampDb = -2.5
+        let g1 = eq.preampGraphicVersion
+        XCTAssertGreaterThan(g1, g0)
+        XCTAssertEqual(eq.parametricVersion, p1)
+
+        eq.setGraphicGain(bandIndex: 2, gainDb: 3.0)
+        let g2 = eq.preampGraphicVersion
+        XCTAssertGreaterThan(g2, g1)
+        XCTAssertEqual(eq.parametricVersion, p1)
+
+        // Preset application bumps BOTH field-group revisions even when values match existing fields
+        let sameValues = EQPreset(
+            id: "same",
+            name: "Same",
+            preampDb: -2.5,
+            graphicGainsDb: eq.graphicGainsDb,
+            parametricBands: [band],
+            isBuiltIn: false
+        )
+        eq.apply(preset: sameValues)
+        XCTAssertGreaterThan(eq.parametricVersion, p1)
+        XCTAssertGreaterThan(eq.preampGraphicVersion, g2)
+    }
+
     // MARK: - Helpers
 
     private func writeSplitFrequencyWAV(

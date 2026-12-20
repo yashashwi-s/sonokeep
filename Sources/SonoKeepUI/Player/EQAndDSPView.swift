@@ -66,7 +66,7 @@ final class EQConsoleEditSession: ObservableObject {
                 return false
             }
             engine.parametricBands = nextBands
-            sliderState = .active(start: start, transaction: ownerTx, previewVersion: engine.configurationVersion)
+            sliderState = .active(start: start, transaction: ownerTx, previewVersion: engine.parametricVersion)
             return true
         }
     }
@@ -120,7 +120,7 @@ final class EQConsoleEditSession: ObservableObject {
         debounce: Duration = .milliseconds(200),
         currentTransaction: @escaping @MainActor () -> EQEditTransactionIdentity,
         currentProtected: @escaping @MainActor () -> Bool,
-        commit: @escaping @MainActor (Double, [Double]) -> Void
+        commit: @escaping @MainActor (Double, [Double]) -> String?
     ) -> Bool {
         switch preampGraphicDragState {
         case .idle, .suppressed:
@@ -140,7 +140,7 @@ final class EQConsoleEditSession: ObservableObject {
             }
             engine.preampDb = preampDb
             engine.graphicGainsDb = graphicGains
-            deferredPreviewVersion = engine.configurationVersion
+            deferredPreviewVersion = engine.preampGraphicVersion
 
             deferredPersistTask?.cancel()
             deferredPersistTask = Task { @MainActor [weak self] in
@@ -154,10 +154,13 @@ final class EQConsoleEditSession: ObservableObject {
                     return
                 }
                 self.clearDeferredTracking()
-                commit(preampDb, graphicGains)
-                // Rebind ongoing drag ownership if our own commit promoted a built-in preset to custom.
+                let committedPresetID = commit(preampDb, graphicGains)
+                // Rebind ongoing drag ownership only when our own commit promoted a built-in preset
+                // to the exact preset ID now reflected in the live transaction.
                 let postCommitTx = currentTransaction()
                 if postCommitTx != ownerTx,
+                   let committedPresetID,
+                   postCommitTx.presetID == committedPresetID,
                    !currentProtected(),
                    !postCommitTx.protected,
                    postCommitTx.trackID == ownerTx.trackID,
@@ -296,7 +299,7 @@ final class EQConsoleEditSession: ObservableObject {
         deferredPersistTask = nil
         if let baseline = deferredBaseline,
            let expectedVersion = deferredPreviewVersion,
-           engine.configurationVersion == expectedVersion {
+           engine.preampGraphicVersion == expectedVersion {
             engine.preampDb = baseline.preampDb
             engine.graphicGainsDb = baseline.graphicGains
         }
@@ -314,7 +317,7 @@ final class EQConsoleEditSession: ObservableObject {
     }
 
     private func restoreParametricPreviewIfOwned(start: [EQBand], previewVersion: UInt64?, engine: EqualizerDSP) {
-        if let previewVersion, engine.configurationVersion == previewVersion {
+        if let previewVersion, engine.parametricVersion == previewVersion {
             engine.parametricBands = start
         }
     }
@@ -1480,7 +1483,7 @@ public struct EQAndDSPView: View {
             commit: { committedPreamp, committedGains in
                 preampDb = committedPreamp
                 graphicGains = committedGains
-                persistLiveEQPresetNow()
+                return persistLiveEQPresetNow()?.id
             }
         )
         if applied {
@@ -1504,7 +1507,8 @@ public struct EQAndDSPView: View {
         }
     }
 
-    private func persistLiveEQPresetNow(actionName: String = "Edit Equalizer", registerUndo: Bool = false) {
+    @discardableResult
+    private func persistLiveEQPresetNow(actionName: String = "Edit Equalizer", registerUndo: Bool = false) -> EQPreset? {
         appState.commitRoutedEQEdit(
             preampDb: preampDb,
             graphicGainsDb: graphicGains,

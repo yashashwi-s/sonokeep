@@ -769,6 +769,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         set {
             os_unfair_lock_lock(&configLock)
             _preampDb = newValue
+            _preampGraphicVersion &+= 1
             rebuildAndPublishLocked()
             let cb = _onConfigurationChanged
             os_unfair_lock_unlock(&configLock)
@@ -789,6 +790,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                 normalized[i] = newValue[i]
             }
             _graphicGainsDb = normalized
+            _preampGraphicVersion &+= 1
             rebuildAndPublishLocked()
             let cb = _onConfigurationChanged
             os_unfair_lock_unlock(&configLock)
@@ -805,6 +807,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         set {
             os_unfair_lock_lock(&configLock)
             _parametricBands = newValue
+            _parametricVersion &+= 1
             rebuildAndPublishLocked()
             let cb = _onConfigurationChanged
             os_unfair_lock_unlock(&configLock)
@@ -862,12 +865,28 @@ public final class EqualizerDSP: @unchecked Sendable {
     }
 
     private var _configVersion: UInt64 = 0
+    private var _parametricVersion: UInt64 = 0
+    private var _preampGraphicVersion: UInt64 = 0
 
     /// Monotonic DSP configuration revision incremented on every mutation or preset application.
     public var configurationVersion: UInt64 {
         os_unfair_lock_lock(&configLock)
         defer { os_unfair_lock_unlock(&configLock) }
         return _configVersion
+    }
+
+    /// Monotonic revision incremented only when parametric bands are mutated or replaced (preset/full update).
+    public var parametricVersion: UInt64 {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return _parametricVersion
+    }
+
+    /// Monotonic revision incremented only when preamp or graphic gains are mutated or replaced (preset/full update).
+    public var preampGraphicVersion: UInt64 {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return _preampGraphicVersion
     }
 
     /// Captures all staged EQ configuration fields and the monotonic revision under one lock.
@@ -898,6 +917,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         guard (0..<10).contains(bandIndex) else { return }
         os_unfair_lock_lock(&configLock)
         _graphicGainsDb[bandIndex] = gainDb
+        _preampGraphicVersion &+= 1
         rebuildAndPublishLocked()
         let cb = _onConfigurationChanged
         os_unfair_lock_unlock(&configLock)
@@ -914,6 +934,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
         _graphicGainsDb = normalized
         _parametricBands = preset.parametricBands
+        _preampGraphicVersion &+= 1
+        _parametricVersion &+= 1
         rebuildAndPublishLocked()
         let cb = _onConfigurationChanged
         os_unfair_lock_unlock(&configLock)
@@ -944,6 +966,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         _graphicGainsDb = normalized
         _parametricBands = parametricBands
         _headphoneProfile = headphoneProfile
+        _preampGraphicVersion &+= 1
+        _parametricVersion &+= 1
         rebuildAndPublishLocked()
         let cb = _onConfigurationChanged
         os_unfair_lock_unlock(&configLock)

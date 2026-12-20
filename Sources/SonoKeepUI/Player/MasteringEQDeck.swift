@@ -328,7 +328,7 @@ struct MasteringEQDeck: View {
                 return
             }
             eq.parametricBands = draft
-            lastPreviewVersion = eq.configurationVersion
+            lastPreviewVersion = eq.parametricVersion
             previewTask = nil
         }
     }
@@ -356,8 +356,8 @@ struct MasteringEQDeck: View {
     }
 
     private func restorePreview() {
-        // Restore only while the engine still holds this gesture's exact preview revision.
-        if let version = lastPreviewVersion, eq.configurationVersion == version {
+        // Restore only while the engine still holds this gesture's exact parametric revision.
+        if let version = lastPreviewVersion, eq.parametricVersion == version {
             eq.parametricBands = bands
         }
     }
