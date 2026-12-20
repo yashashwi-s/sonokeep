@@ -10,6 +10,7 @@ public struct WaveformEnvelope: Codable, Sendable, Equatable {
     public let durationSeconds: Double
     public let spectralBins: [SpectralWaveformBin]?
     public let spectralVersion: Int?
+    public let legacyPeaks: [Float]?
 
     public init(
         peaks: [Float],
@@ -17,7 +18,8 @@ public struct WaveformEnvelope: Codable, Sendable, Equatable {
         sampleRate: Double,
         durationSeconds: Double,
         spectralBins: [SpectralWaveformBin]? = nil,
-        spectralVersion: Int? = nil
+        spectralVersion: Int? = nil,
+        legacyPeaks: [Float]? = nil
     ) {
         self.peaks = peaks
         self.rms = rms
@@ -25,10 +27,11 @@ public struct WaveformEnvelope: Codable, Sendable, Equatable {
         self.durationSeconds = durationSeconds
         self.spectralBins = spectralBins
         self.spectralVersion = spectralVersion
+        self.legacyPeaks = legacyPeaks
     }
 
     private enum CodingKeys: String, CodingKey {
-        case peaks, rms, sampleRate, durationSeconds, spectralBins, spectralVersion
+        case peaks, rms, sampleRate, durationSeconds, spectralBins, spectralVersion, legacyPeaks
     }
 
     public init(from decoder: Decoder) throws {
@@ -39,6 +42,7 @@ public struct WaveformEnvelope: Codable, Sendable, Equatable {
         self.durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
         self.spectralBins = try c.decodeIfPresent([SpectralWaveformBin].self, forKey: .spectralBins)
         self.spectralVersion = try c.decodeIfPresent(Int.self, forKey: .spectralVersion)
+        self.legacyPeaks = try c.decodeIfPresent([Float].self, forKey: .legacyPeaks)
     }
 }
 
@@ -188,7 +192,7 @@ public final class WaveformAnalyzer: Sendable {
 
     /// Single-pass unified analysis returning BOTH the canonical spectral envelope (typically 1,536 bins)
     /// and the exact legacy peak envelope (typically 360 bins) in one cancellable decoder pass.
-    /// When the spectral disk cache already has the track, derives legacy peaks directly without opening a decoder.
+    /// Cache hits return the exact persisted legacy peaks element-for-element without opening a decoder.
     public func analyzeUnified(
         for track: Track,
         cache: SpectralWaveformCache? = nil,
@@ -197,10 +201,11 @@ public final class WaveformAnalyzer: Sendable {
     ) async throws -> UnifiedAnalysisResult {
         let targetBins = max(1, bins)
         let targetLegacy = max(1, legacyPeakBins)
-        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: targetBins)
-        if let cached = cache?.load(for: key) {
-            let legacy = Self.resampleBins(cached.peaks, to: targetLegacy)
-            return UnifiedAnalysisResult(envelope: cached, legacyPeaks: legacy, servedFromCache: true)
+        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: targetBins, legacyPeakCount: targetLegacy)
+        if let cached = cache?.load(for: key),
+           let exactLegacy = cached.legacyPeaks,
+           exactLegacy.count == targetLegacy {
+            return UnifiedAnalysisResult(envelope: cached, legacyPeaks: exactLegacy, servedFromCache: true)
         }
         let url = URL(fileURLWithPath: track.filePath)
         let fmt = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
@@ -398,7 +403,8 @@ public final class WaveformAnalyzer: Sendable {
                 sampleRate: fmt.sampleRate,
                 durationSeconds: Double(globalFrame) / max(1.0, fmt.sampleRate),
                 spectralBins: spectralBins,
-                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
+                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil,
+                legacyPeaks: legacyCount > 0 ? legacyPeaks : nil
             )
             return (envelope, legacyPeaks)
         } else {
@@ -448,7 +454,8 @@ public final class WaveformAnalyzer: Sendable {
                 sampleRate: fmt.sampleRate,
                 durationSeconds: Double(totalFramesRead) / max(1.0, fmt.sampleRate),
                 spectralBins: spectralBins,
-                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
+                spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil,
+                legacyPeaks: legacyPeakBins != nil ? legacyPeaks : nil
             )
             return (envelope, legacyPeaks)
         }

@@ -262,6 +262,273 @@ final class WaveKWorkspaceTests: XCTestCase {
         state.isABXBlindSessionActive = false
     }
 
+    // MARK: - Round 3 Regressions (H2, H3 A->nil->B, M4 Collisions & Scoped Undo)
+
+    func testH2ContinuedSliderDragAfterTrackChangeIsSuppressedAndDeferredPersistCancelsOnRouteChange() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveKH2-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.setManualFallbackEQ(presetID: "flat", enabled: true)
+        let originalBand = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.0, filterType: .peaking, isEnabled: true)
+        state.playbackEngine.equalizer.parametricBands = [originalBand]
+
+        let session = EQConsoleEditSession()
+        let trackA = UUID()
+        let trackB = UUID()
+        func makeTx(trackID: UUID, route: ResolvedAutoEQRoute? = nil, protected: Bool = false) -> EQEditTransactionIdentity {
+            EQEditTransactionIdentity(
+                trackID: trackID,
+                route: route ?? state.activeAutoEQRoute,
+                deviceUID: nil,
+                sampleRate: 48_000,
+                presetID: state.activeEQPreset.id,
+                presetRevision: 0,
+                protected: protected,
+                active: !protected
+            )
+        }
+
+        // 1. Start slider drag on Track A -> preview +6 dB -> Track B starts with SAME band IDs
+        let txA = makeTx(trackID: trackA)
+        session.beginParametricSlider(bands: [originalBand], transaction: txA, isProtected: false)
+        var previewBand = originalBand
+        previewBand.gainDb = 6.0
+        XCTAssertTrue(session.updateParametricSlider(nextBands: [previewBand], transaction: txA, isProtected: false, engine: state.playbackEngine.equalizer))
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [previewBand])
+
+        // Ownership changes to Track B (same preset, same band ID!)
+        var resynced = false
+        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) { resynced = true }
+        XCTAssertTrue(resynced)
+        XCTAssertEqual(session.sliderState, .suppressed)
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand], "Interrupted drag must restore original bands")
+
+        // Continued drag events from the same physical gesture MUST be suppressed (never fall through to immediate commit!)
+        let txB = makeTx(trackID: trackB)
+        var continuedBand = originalBand
+        continuedBand.gainDb = 9.0
+        XCTAssertFalse(session.updateParametricSlider(nextBands: [continuedBand], transaction: txB, isProtected: false, engine: state.playbackEngine.equalizer))
+        XCTAssertEqual(state.playbackEngine.equalizer.parametricBands, [originalBand])
+
+        var commitCount = 0
+        XCTAssertFalse(session.endParametricSlider(finalBands: [continuedBand], transaction: txB, isProtected: false, engine: state.playbackEngine.equalizer) { _ in
+            commitCount += 1
+        })
+        XCTAssertEqual(commitCount, 0, "Lift after cancelled drag must NOT commit into Track B")
+        XCTAssertEqual(session.sliderState, .idle)
+
+        // 2. Route replacement during 200 ms deferred preamp/graphic persistence cancels pending write
+        var activeTx = txA
+        var deferredCommits = 0
+        var gains = Array(repeating: 0.0, count: 10)
+        gains[3] = 5.5
+        XCTAssertTrue(session.applyPreampOrGraphicEdit(
+            preampDb: -2.0,
+            graphicGains: gains,
+            transaction: txA,
+            isProtected: false,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(60),
+            currentTransaction: { activeTx },
+            currentProtected: { false },
+            commit: { _, _ in deferredCommits += 1 }
+        ))
+        XCTAssertTrue(session.hasPendingDeferredPersist)
+
+        // Route switches before the 60 ms timer fires
+        activeTx = txB
+        session.handleOwnershipChange(engine: state.playbackEngine.equalizer) {}
+        XCTAssertFalse(session.hasPendingDeferredPersist)
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6, "Interrupted deferred preamp must restore baseline")
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb[3], 0.0, accuracy: 1e-6, "Interrupted deferred graphic gain must restore baseline")
+
+        // Wait past the original 60 ms debounce and verify zero late commits occurred
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(deferredCommits, 0, "Cancelled deferred persistence must never commit into the new route")
+
+        // 3. Protected/ABX playback rejects preamp/graphic engine mutation before touching DSP
+        XCTAssertFalse(session.applyPreampOrGraphicEdit(
+            preampDb: 4.0,
+            graphicGains: gains,
+            transaction: makeTx(trackID: trackB, protected: true),
+            isProtected: true,
+            engine: state.playbackEngine.equalizer,
+            debounce: .milliseconds(20),
+            currentTransaction: { makeTx(trackID: trackB, protected: true) },
+            currentProtected: { true },
+            commit: { _, _ in deferredCommits += 1 }
+        ))
+        XCTAssertEqual(state.playbackEngine.equalizer.preampDb, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(deferredCommits, 0)
+    }
+
+    func testH3NilTrackTransitionRetainsPredecessorAndDrainsDecoderABeforeOpeningB() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveKH3Nil-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        state.playbackProgress.decodeDebounce = .zero
+
+        // Make track A long enough (2.5 s) that decoder A is genuinely in flight when nil + track B arrive
+        let wavA = dir.appendingPathComponent("track_A.wav")
+        let wavB = dir.appendingPathComponent("track_B.wav")
+        try writeTestToneWAV(to: wavA, sampleRate: 48_000, freqHz: 65.0, durationSeconds: 2.5)
+        try writeTestToneWAV(to: wavB, sampleRate: 48_000, freqHz: 7_500.0, durationSeconds: 0.4)
+        let attrsA = try FileManager.default.attributesOfItem(atPath: wavA.path)
+        let attrsB = try FileManager.default.attributesOfItem(atPath: wavB.path)
+        let trackA = Track(
+            filePath: wavA.path,
+            fileSize: (attrsA[.size] as? NSNumber)?.int64Value ?? 0,
+            dateModified: (attrsA[.modificationDate] as? Date) ?? Date(),
+            format: .wav, sampleRate: 48_000, bitDepth: 16, channels: 2, durationSeconds: 2.5, title: "A"
+        )
+        let trackB = Track(
+            filePath: wavB.path,
+            fileSize: (attrsB[.size] as? NSNumber)?.int64Value ?? 0,
+            dateModified: (attrsB[.modificationDate] as? Date) ?? Date(),
+            format: .wav, sampleRate: 48_000, bitDepth: 16, channels: 2, durationSeconds: 0.4, title: "B"
+        )
+        try await state.database.upsertTracks([trackA, trackB])
+
+        actor OpenSignal {
+            private var opened = false
+            private var waiters: [CheckedContinuation<Void, Never>] = []
+            func markOpened() {
+                opened = true
+                let list = waiters
+                waiters.removeAll()
+                for c in list { c.resume() }
+            }
+            func waitUntilOpened() async {
+                if opened { return }
+                await withCheckedContinuation { waiters.append($0) }
+            }
+        }
+        final class TimelineRecorder: @unchecked Sendable {
+            private let lock = NSLock()
+            private var active = 0
+            private var maxActive = 0
+            private var events: [String] = []
+            func record(starting: Bool, tag: String) {
+                lock.withLock {
+                    events.append("\(starting ? "open" : "close"):\(tag)")
+                    if starting {
+                        active += 1
+                        maxActive = max(maxActive, active)
+                    } else {
+                        active = max(0, active - 1)
+                    }
+                }
+            }
+            var result: (maxActive: Int, events: [String]) {
+                lock.withLock { (maxActive, events) }
+            }
+        }
+
+        let openSignalA = OpenSignal()
+        let recorder = TimelineRecorder()
+        WaveformAnalyzer.onDecoderLifecycleForTesting = { starting, path in
+            if path == wavA.path {
+                recorder.record(starting: starting, tag: "A")
+                if starting { Task { await openSignalA.markOpened() } }
+            } else if path == wavB.path {
+                recorder.record(starting: starting, tag: "B")
+            }
+        }
+        defer { WaveformAnalyzer.onDecoderLifecycleForTesting = nil }
+
+        // Start Track A and wait until decoder A is genuinely open
+        state.currentTrack = trackA
+        await openSignalA.waitUntilOpened()
+
+        // Transition A -> nil -> B while decoder A is open
+        state.currentTrack = nil
+        state.currentTrack = trackB
+        await state.playbackProgress.waitForActiveAnalysisForTesting()
+
+        let recorded = recorder.result
+        XCTAssertEqual(recorded.maxActive, 1, "Decoder B must NEVER overlap decoder A across an intervening nil transition")
+        XCTAssertEqual(recorded.events, ["open:A", "close:A", "open:B", "close:B"],
+                       "Decoder A must close before decoder B opens after A -> nil -> B")
+        XCTAssertEqual(state.playbackProgress.spectralTrackID, trackB.id)
+    }
+
+    func testM4GenreSlugCollisionsStayIsolatedAndScopedUndoPreservesUnrelatedAdditions() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveKM4Scoped-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        state.setManualFallbackEQ(presetID: "flat", enabled: true)
+
+        // 1. Distinct genres whose normalized slugs would both collapse to "r-b": "R&B" vs "R-B"
+        let rnbRule = GenreEQRule(genreName: "R&B", presetID: "jazz", isEnabled: true)
+        let rDashBRule = GenreEQRule(genreName: "R-B", presetID: "electronic", isEnabled: true)
+        state.preferences.autoEQRouting.genreRules = [rnbRule, rDashBRule]
+
+        let rnbBands = [EQBand(frequencyHz: 95, gainDb: 3.5, q: 1.0, filterType: .lowShelf, isEnabled: true)]
+        let rDashBBands = [EQBand(frequencyHz: 4_000, gainDb: -2.5, q: 1.8, filterType: .peaking, isEnabled: true)]
+
+        state.currentTrack = Track(filePath: "/Users/music/rnb.flac", format: .flac, title: "Soul", genres: ["R&B"])
+        state.recomputeAutoEQRouting()
+        undoManager.beginUndoGrouping()
+        let savedRnB = try XCTUnwrap(state.commitRoutedEQEdit(
+            preampDb: -1.0, graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: rnbBands, undoManager: undoManager, actionName: "Edit R&B"
+        ))
+        undoManager.endUndoGrouping()
+
+        state.currentTrack = Track(filePath: "/Users/music/r-b.flac", format: .flac, title: "Alt", genres: ["R-B"])
+        state.recomputeAutoEQRouting()
+        undoManager.beginUndoGrouping()
+        let savedRDashB = try XCTUnwrap(state.commitRoutedEQEdit(
+            preampDb: -0.5, graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: rDashBBands, undoManager: undoManager, actionName: "Edit R-B"
+        ))
+        undoManager.endUndoGrouping()
+
+        XCTAssertTrue(savedRnB.id.hasPrefix("custom-genre-"), "R&B must resolve to a UUID-backed genre custom preset")
+        XCTAssertTrue(savedRDashB.id.hasPrefix("custom-genre-"), "R-B must resolve to a UUID-backed genre custom preset")
+        XCTAssertNotEqual(savedRnB.id, savedRDashB.id, "UUID-keyed custom preset IDs for R&B and R-B must never collide")
+        XCTAssertEqual(state.eqPresets.first(where: { $0.id == savedRnB.id })?.parametricBands, rnbBands,
+                       "Editing R-B must not overwrite R&B's custom preset")
+        XCTAssertEqual(state.eqPresets.first(where: { $0.id == savedRDashB.id })?.parametricBands, rDashBBands)
+
+        // 2. Add an unrelated preset and unrelated genre rule AFTER the R-B edit; Undo/Redo must preserve both!
+        let unrelatedPreset = EQPreset(
+            id: "user-late-night",
+            name: "Late Night Reference",
+            preampDb: -2.0,
+            graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: [EQBand(frequencyHz: 120, gainDb: 1.5, q: 0.8, filterType: .lowShelf)],
+            isBuiltIn: false
+        )
+        state.eqPresets.append(unrelatedPreset)
+        let unrelatedRule = GenreEQRule(genreName: "Ambient", presetID: unrelatedPreset.id, isEnabled: true)
+        state.preferences.autoEQRouting.genreRules.append(unrelatedRule)
+
+        // Undo the R-B edit ONLY
+        undoManager.undo()
+        XCTAssertEqual(state.preferences.autoEQRouting.genreRules.first(where: { $0.id == rDashBRule.id })?.presetID, "electronic")
+        XCTAssertNil(state.eqPresets.first(where: { $0.id == savedRDashB.id }))
+        XCTAssertNotNil(state.eqPresets.first(where: { $0.id == unrelatedPreset.id }), "Scoped Undo must preserve later unrelated presets")
+        XCTAssertTrue(state.preferences.autoEQRouting.genreRules.contains(where: { $0.id == unrelatedRule.id }),
+                      "Scoped Undo must preserve later unrelated routing rules")
+        XCTAssertEqual(state.eqPresets.first(where: { $0.id == savedRnB.id })?.parametricBands, rnbBands,
+                       "Scoped Undo of R-B must leave R&B untouched")
+
+        // Redo restores R-B without discarding the unrelated additions
+        undoManager.redo()
+        XCTAssertEqual(state.preferences.autoEQRouting.genreRules.first(where: { $0.id == rDashBRule.id })?.presetID, savedRDashB.id)
+        XCTAssertNotNil(state.eqPresets.first(where: { $0.id == unrelatedPreset.id }))
+        XCTAssertTrue(state.preferences.autoEQRouting.genreRules.contains(where: { $0.id == unrelatedRule.id }))
+    }
+
     // MARK: - Helpers
 
     private func writeTestToneWAV(to url: URL, sampleRate: Int, freqHz: Double, durationSeconds: Double) throws {

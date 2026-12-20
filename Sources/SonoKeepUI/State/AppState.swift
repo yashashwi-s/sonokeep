@@ -7040,40 +7040,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    /// Captures complete EQ preset + Auto-EQ routing state for atomic undo/redo across device, genre, and manual routes.
-    public struct EQRouteEditSnapshot: Equatable, Sendable {
-        public var eqPresets: [EQPreset]
-        public var activeEQPreset: EQPreset
-        public var selectedEQPresetID: String
-        public var autoEQRouting: AutoEQRoutingPreferences
+    /// Scoped undo/redo delta targeting ONLY the single affected preset and owning routing rule so
+    /// unrelated rules or presets added later are never discarded by Undo/Redo.
+    public enum EQScopedRouteTarget: Equatable, Sendable {
+        case deviceRule(ruleID: UUID, previousAction: DeviceEQAction, newAction: DeviceEQAction)
+        case genreRule(ruleID: UUID, previousPresetID: String, newPresetID: String)
+        case manual(previousSelectedID: String, previousFallbackID: String, newID: String)
     }
 
-    public func captureEQRouteEditSnapshot() -> EQRouteEditSnapshot {
-        EQRouteEditSnapshot(
-            eqPresets: eqPresets,
-            activeEQPreset: activeEQPreset,
-            selectedEQPresetID: preferences.selectedEQPresetID,
-            autoEQRouting: preferences.autoEQRouting
-        )
-    }
-
-    public func restoreEQRouteEditSnapshot(_ snapshot: EQRouteEditSnapshot) {
-        if let primary = primaryState {
-            primary.restoreEQRouteEditSnapshot(snapshot)
-            return
-        }
-        eqPresets = snapshot.eqPresets
-        activeEQPreset = snapshot.activeEQPreset
-        preferences.selectedEQPresetID = snapshot.selectedEQPresetID
-        preferences.autoEQRouting = snapshot.autoEQRouting
-        playbackEngine.equalizer.apply(preset: snapshot.activeEQPreset)
-        persistCustomAudioProfiles()
-        recomputeAutoEQRouting()
-        savePreferences()
+    public struct EQScopedEditDelta: Equatable, Sendable {
+        public let targetPresetID: String
+        public let previousPreset: EQPreset?
+        public let updatedPreset: EQPreset
+        public let routeTarget: EQScopedRouteTarget
     }
 
     /// Commits a live EQ edit to the actual owning Auto-EQ destination (device rule, genre rule, or manual fallback)
-    /// without snapping back to a higher-priority built-in rule or overwriting unrelated manual fallback settings.
+    /// using collision-free UUID-backed preset IDs and scoped Undo/Redo preserving unrelated later additions.
     @discardableResult
     public func commitRoutedEQEdit(
         preampDb: Double,
@@ -7095,52 +7078,72 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return nil
         }
 
-        let before = captureEQRouteEditSnapshot()
         let active = activeEQPreset
-
-        func slug(_ raw: String) -> String {
-            let scalars = raw.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }
-            let collapsed = String(scalars).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-            return collapsed.isEmpty ? "live" : String(collapsed.prefix(32))
-        }
-
         let targetID: String
         let targetName: String
+        let routeTarget: EQScopedRouteTarget
+
         switch activeAutoEQRoute.source {
         case .devicePreset(let deviceName, _, _):
-            if active.isBuiltIn {
-                let uid = activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid ?? deviceName
-                targetID = "custom-device-\(slug(uid))"
-                targetName = "\(active.name) (\(deviceName))"
-            } else {
-                targetID = active.id
-                targetName = active.name
-            }
             if let uid = activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid,
                let ruleIdx = preferences.autoEQRouting.deviceRules.firstIndex(where: { $0.deviceUID == uid }) {
-                preferences.autoEQRouting.deviceRules[ruleIdx].action = .usePreset(targetID)
+                let rule = preferences.autoEQRouting.deviceRules[ruleIdx]
+                if active.isBuiltIn {
+                    targetID = "custom-device-\(rule.id.uuidString.lowercased())"
+                    targetName = "\(active.name) (\(deviceName))"
+                } else {
+                    targetID = active.id
+                    targetName = active.name
+                }
+                let prevAction = rule.action
+                let newAction: DeviceEQAction = .usePreset(targetID)
+                preferences.autoEQRouting.deviceRules[ruleIdx].action = newAction
+                routeTarget = .deviceRule(ruleID: rule.id, previousAction: prevAction, newAction: newAction)
+            } else {
+                targetID = active.isBuiltIn ? "custom-live" : active.id
+                targetName = active.isBuiltIn ? "Custom" : active.name
+                let prevSel = preferences.selectedEQPresetID
+                let prevFall = preferences.autoEQRouting.manualFallbackPresetID
+                preferences.selectedEQPresetID = targetID
+                preferences.autoEQRouting.manualFallbackPresetID = targetID
+                routeTarget = .manual(previousSelectedID: prevSel, previousFallbackID: prevFall, newID: targetID)
             }
         case .genre(let genreName, _, _):
-            if active.isBuiltIn {
-                targetID = "custom-genre-\(slug(genreName))"
-                targetName = "\(active.name) (\(genreName))"
-            } else {
-                targetID = active.id
-                targetName = active.name
-            }
             let normGenre = genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if let ruleIdx = preferences.autoEQRouting.genreRules.firstIndex(where: {
                 $0.isEnabled && $0.genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normGenre
             }) {
+                let rule = preferences.autoEQRouting.genreRules[ruleIdx]
+                if active.isBuiltIn {
+                    targetID = "custom-genre-\(rule.id.uuidString.lowercased())"
+                    targetName = "\(active.name) (\(genreName))"
+                } else {
+                    targetID = active.id
+                    targetName = active.name
+                }
+                let prevPresetID = rule.presetID
                 preferences.autoEQRouting.genreRules[ruleIdx].presetID = targetID
+                routeTarget = .genreRule(ruleID: rule.id, previousPresetID: prevPresetID, newPresetID: targetID)
+            } else {
+                targetID = active.isBuiltIn ? "custom-live" : active.id
+                targetName = active.isBuiltIn ? "Custom" : active.name
+                let prevSel = preferences.selectedEQPresetID
+                let prevFall = preferences.autoEQRouting.manualFallbackPresetID
+                preferences.selectedEQPresetID = targetID
+                preferences.autoEQRouting.manualFallbackPresetID = targetID
+                routeTarget = .manual(previousSelectedID: prevSel, previousFallbackID: prevFall, newID: targetID)
             }
         case .manual, .deviceDisabled, .bypassed:
             targetID = active.isBuiltIn ? "custom-live" : active.id
             targetName = active.isBuiltIn ? "Custom" : active.name
+            let prevSel = preferences.selectedEQPresetID
+            let prevFall = preferences.autoEQRouting.manualFallbackPresetID
             preferences.selectedEQPresetID = targetID
             preferences.autoEQRouting.manualFallbackPresetID = targetID
+            routeTarget = .manual(previousSelectedID: prevSel, previousFallbackID: prevFall, newID: targetID)
         }
 
+        let previousPreset = eqPresets.first(where: { $0.id == targetID })
         let updated = EQPreset(
             id: targetID,
             name: targetName,
@@ -7149,6 +7152,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             parametricBands: parametricBands,
             isBuiltIn: false
         )
+        let didChangePreset = previousPreset != updated
+        let didChangeRoute: Bool = {
+            switch routeTarget {
+            case .deviceRule(_, let prev, let next): return prev != next
+            case .genreRule(_, let prev, let next): return prev != next
+            case .manual(let prevSel, let prevFall, let next): return prevSel != next || prevFall != next
+            }
+        }()
+
         if let idx = eqPresets.firstIndex(where: { $0.id == updated.id }) {
             eqPresets[idx] = updated
         } else {
@@ -7160,24 +7172,82 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeAutoEQRouting()
         savePreferences()
 
-        let after = captureEQRouteEditSnapshot()
-        if after != before, let manager = undoManager {
-            registerRoutedEQUndo(before: before, after: after, manager: manager, actionName: actionName)
+        if (didChangePreset || didChangeRoute), let manager = undoManager {
+            let delta = EQScopedEditDelta(
+                targetPresetID: targetID,
+                previousPreset: previousPreset,
+                updatedPreset: updated,
+                routeTarget: routeTarget
+            )
+            registerScopedEQUndo(delta: delta, isUndoing: true, manager: manager, actionName: actionName)
         }
         return activeEQPreset
     }
 
-    private func registerRoutedEQUndo(
-        before: EQRouteEditSnapshot,
-        after: EQRouteEditSnapshot,
+    private func applyScopedEQDelta(_ delta: EQScopedEditDelta, reverse: Bool) {
+        if let primary = primaryState {
+            primary.applyScopedEQDelta(delta, reverse: reverse)
+            return
+        }
+        if reverse {
+            if let prev = delta.previousPreset {
+                if let idx = eqPresets.firstIndex(where: { $0.id == delta.targetPresetID }) {
+                    eqPresets[idx] = prev
+                } else {
+                    eqPresets.append(prev)
+                }
+            } else {
+                eqPresets.removeAll { $0.id == delta.targetPresetID }
+            }
+            switch delta.routeTarget {
+            case .deviceRule(let ruleID, let prevAction, _):
+                if let idx = preferences.autoEQRouting.deviceRules.firstIndex(where: { $0.id == ruleID }) {
+                    preferences.autoEQRouting.deviceRules[idx].action = prevAction
+                }
+            case .genreRule(let ruleID, let prevPresetID, _):
+                if let idx = preferences.autoEQRouting.genreRules.firstIndex(where: { $0.id == ruleID }) {
+                    preferences.autoEQRouting.genreRules[idx].presetID = prevPresetID
+                }
+            case .manual(let prevSel, let prevFall, _):
+                preferences.selectedEQPresetID = prevSel
+                preferences.autoEQRouting.manualFallbackPresetID = prevFall
+            }
+        } else {
+            if let idx = eqPresets.firstIndex(where: { $0.id == delta.updatedPreset.id }) {
+                eqPresets[idx] = delta.updatedPreset
+            } else {
+                eqPresets.append(delta.updatedPreset)
+            }
+            switch delta.routeTarget {
+            case .deviceRule(let ruleID, _, let newAction):
+                if let idx = preferences.autoEQRouting.deviceRules.firstIndex(where: { $0.id == ruleID }) {
+                    preferences.autoEQRouting.deviceRules[idx].action = newAction
+                }
+            case .genreRule(let ruleID, _, let newPresetID):
+                if let idx = preferences.autoEQRouting.genreRules.firstIndex(where: { $0.id == ruleID }) {
+                    preferences.autoEQRouting.genreRules[idx].presetID = newPresetID
+                }
+            case .manual(_, _, let newID):
+                preferences.selectedEQPresetID = newID
+                preferences.autoEQRouting.manualFallbackPresetID = newID
+            }
+        }
+        persistCustomAudioProfiles()
+        recomputeAutoEQRouting()
+        savePreferences()
+    }
+
+    private func registerScopedEQUndo(
+        delta: EQScopedEditDelta,
+        isUndoing: Bool,
         manager: UndoManager,
         actionName: String
     ) {
         trackRegisteredUndoManager(manager)
         manager.registerUndo(withTarget: self) { [weak manager] target in
             guard let manager else { return }
-            target.registerRoutedEQUndo(before: after, after: before, manager: manager, actionName: actionName)
-            target.restoreEQRouteEditSnapshot(before)
+            target.registerScopedEQUndo(delta: delta, isUndoing: !isUndoing, manager: manager, actionName: actionName)
+            target.applyScopedEQDelta(delta, reverse: isUndoing)
         }
         manager.setActionName(actionName)
     }

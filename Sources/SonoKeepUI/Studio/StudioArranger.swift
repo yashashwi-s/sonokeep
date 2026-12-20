@@ -157,7 +157,7 @@ struct StudioArranger: View {
                         set: { choice in state.editLook { $0.waveformPresentation = choice } }
                     )) {
                         Text("Monochrome").tag(WaveformPresentation.monochrome)
-                        Text("Spectral").tag(WaveformPresentation.referenceSpectral)
+                        Text("Reference Spectral").tag(WaveformPresentation.referenceSpectral)
                     }.pickerStyle(.segmented)
                 }
                 DisclosureGroup("Metadata", isExpanded: $metadataExpanded) {

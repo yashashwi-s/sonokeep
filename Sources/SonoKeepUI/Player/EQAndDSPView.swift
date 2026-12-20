@@ -4,6 +4,204 @@ import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepAudio
 
+/// Shared transaction-owned edit controller for Mac EQ console sliders, preamp, and 10-band graphic faders.
+/// Suppresses continued physical drag events after cancellation until lift, guards engine writes under
+/// protected/ABX playback, and binds deferred 200 ms persistence to the originating transaction identity.
+@MainActor
+final class EQConsoleEditSession: ObservableObject {
+    enum SliderGestureState: Equatable {
+        case idle
+        case active(start: [EQBand], transaction: EQEditTransactionIdentity, lastPreview: [EQBand]?)
+        case suppressed
+    }
+
+    private(set) var sliderState: SliderGestureState = .idle
+    private var deferredPersistTask: Task<Void, Never>?
+    private(set) var deferredTransaction: EQEditTransactionIdentity?
+    private var deferredBaseline: (preampDb: Double, graphicGains: [Double])?
+    private var deferredLastPreview: (preampDb: Double, graphicGains: [Double])?
+
+    var hasActiveSlider: Bool {
+        if case .active = sliderState { return true }
+        return false
+    }
+
+    var hasPendingDeferredPersist: Bool {
+        deferredTransaction != nil
+    }
+
+    func beginParametricSlider(bands: [EQBand], transaction: EQEditTransactionIdentity, isProtected: Bool) {
+        guard !isProtected else {
+            sliderState = .suppressed
+            return
+        }
+        sliderState = .active(start: bands, transaction: transaction, lastPreview: nil)
+    }
+
+    /// Processes a continuous slider drag tick. Requires an active, matching transaction; cancelled or idle drags
+    /// are strictly dropped and never fall through to an immediate commit.
+    @discardableResult
+    func updateParametricSlider(
+        nextBands: [EQBand],
+        transaction: EQEditTransactionIdentity,
+        isProtected: Bool,
+        engine: EqualizerDSP
+    ) -> Bool {
+        switch sliderState {
+        case .idle, .suppressed:
+            return false
+        case .active(let start, let ownerTx, let lastPreview):
+            guard !isProtected, ownerTx == transaction else {
+                restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+                sliderState = .suppressed
+                return false
+            }
+            engine.parametricBands = nextBands
+            sliderState = .active(start: start, transaction: ownerTx, lastPreview: nextBands)
+            return true
+        }
+    }
+
+    /// Completes a continuous slider gesture on mouse lift. Suppressed drags reset cleanly to `.idle` without committing.
+    @discardableResult
+    func endParametricSlider(
+        finalBands: [EQBand],
+        transaction: EQEditTransactionIdentity,
+        isProtected: Bool,
+        engine: EqualizerDSP,
+        commit: ([EQBand]) -> Void
+    ) -> Bool {
+        let current = sliderState
+        sliderState = .idle
+        switch current {
+        case .idle, .suppressed:
+            return false
+        case .active(let start, let ownerTx, let lastPreview):
+            guard !isProtected, ownerTx == transaction else {
+                restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+                return false
+            }
+            guard finalBands != start else { return false }
+            commit(finalBands)
+            return true
+        }
+    }
+
+    /// Applies a preamp or graphic fader change only when unprotected, binding deferred persistence to `transaction`.
+    @discardableResult
+    func applyPreampOrGraphicEdit(
+        preampDb: Double,
+        graphicGains: [Double],
+        transaction: EQEditTransactionIdentity,
+        isProtected: Bool,
+        engine: EqualizerDSP,
+        debounce: Duration = .milliseconds(200),
+        currentTransaction: @escaping @MainActor () -> EQEditTransactionIdentity,
+        currentProtected: @escaping @MainActor () -> Bool,
+        commit: @escaping @MainActor (Double, [Double]) -> Void
+    ) -> Bool {
+        guard !isProtected else {
+            cancelDeferredPersist(engine: engine)
+            return false
+        }
+        if let existingTx = deferredTransaction, existingTx != transaction {
+            cancelDeferredPersist(engine: engine)
+        }
+        if deferredTransaction == nil {
+            deferredBaseline = (engine.preampDb, engine.graphicGainsDb)
+            deferredTransaction = transaction
+        }
+        engine.preampDb = preampDb
+        engine.graphicGainsDb = graphicGains
+        deferredLastPreview = (preampDb, graphicGains)
+
+        deferredPersistTask?.cancel()
+        deferredPersistTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: debounce) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            guard !currentProtected(),
+                  self.deferredTransaction == transaction,
+                  currentTransaction() == transaction else {
+                self.cancelDeferredPersist(engine: engine)
+                return
+            }
+            self.clearDeferredTracking()
+            commit(preampDb, graphicGains)
+        }
+        return true
+    }
+
+    func flushDeferredPersist(
+        preampDb: Double,
+        graphicGains: [Double],
+        transaction: EQEditTransactionIdentity,
+        isProtected: Bool,
+        engine: EqualizerDSP,
+        commit: (Double, [Double]) -> Void
+    ) {
+        guard let ownerTx = deferredTransaction else { return }
+        guard !isProtected, ownerTx == transaction else {
+            cancelDeferredPersist(engine: engine)
+            return
+        }
+        clearDeferredTracking()
+        commit(preampDb, graphicGains)
+    }
+
+    /// Handles track, route, device, sample-rate, preset, or protection ownership changes mid-edit.
+    /// Restores any interrupted engine preview still owned by this session, suppresses continued slider events
+    /// until lift, and cancels deferred preamp/graphic persistence.
+    func handleOwnershipChange(engine: EqualizerDSP, resync: () -> Void) {
+        if case .active(let start, _, let lastPreview) = sliderState {
+            restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+            sliderState = .suppressed
+        }
+        cancelDeferredPersist(engine: engine)
+        resync()
+    }
+
+    func cancelAllOnDisappear(engine: EqualizerDSP) {
+        if case .active(let start, _, let lastPreview) = sliderState {
+            restoreParametricPreviewIfOwned(start: start, lastPreview: lastPreview, engine: engine)
+        }
+        sliderState = .idle
+        cancelDeferredPersist(engine: engine)
+    }
+
+    func clearForExplicitPresetChange() {
+        sliderState = .idle
+        clearDeferredTracking()
+    }
+
+    private func cancelDeferredPersist(engine: EqualizerDSP) {
+        deferredPersistTask?.cancel()
+        deferredPersistTask = nil
+        if let baseline = deferredBaseline, let last = deferredLastPreview {
+            if abs(engine.preampDb - last.preampDb) < 1e-6 && engine.graphicGainsDb == last.graphicGains {
+                engine.preampDb = baseline.preampDb
+                engine.graphicGainsDb = baseline.graphicGains
+            }
+        }
+        deferredTransaction = nil
+        deferredBaseline = nil
+        deferredLastPreview = nil
+    }
+
+    private func clearDeferredTracking() {
+        deferredPersistTask?.cancel()
+        deferredPersistTask = nil
+        deferredTransaction = nil
+        deferredBaseline = nil
+        deferredLastPreview = nil
+    }
+
+    private func restoreParametricPreviewIfOwned(start: [EQBand], lastPreview: [EQBand]?, engine: EqualizerDSP) {
+        if let lastPreview, engine.parametricBands == lastPreview {
+            engine.parametricBands = start
+        }
+    }
+}
+
 /// Native macOS audio DSP console usable both as a full view and in a compact popover.
 /// Persists all EQ preset selections, graphic/parametric edits, custom presets, and imported
 /// AutoEQ headphone profiles across launches via `AppState`.
@@ -19,9 +217,7 @@ public struct EQAndDSPView: View {
     @State private var graphicGains: [Double] = Array(repeating: 0.0, count: 10)
     @State private var preampDb: Double = 0.0
     @State private var parametricBands: [EQBand] = []
-    @State private var sliderStart: [EQBand]?
-    @State private var sliderTransaction: EQEditTransactionIdentity?
-    @State private var sliderLastPreview: [EQBand]?
+    @StateObject private var editSession = EQConsoleEditSession()
     @State private var selectedFilter: UUID?
     @State private var deckExpanded = false
     @Environment(\.undoManager) private var undoManager
@@ -31,8 +227,6 @@ public struct EQAndDSPView: View {
     @State private var isInlineSavingPreset: Bool = false
     @State private var newPresetName: String = ""
     @FocusState private var isInlinePresetFieldFocused: Bool
-    @State private var pendingPersistTask: Task<Void, Never>? = nil
-    @State private var hasUnflushedEQEdits: Bool = false
     @State private var showAutoEQCatalogSheet: Bool = false
 
     private enum PopoverDSPTab: String, CaseIterable, Identifiable {
@@ -91,12 +285,16 @@ public struct EQAndDSPView: View {
             syncLocalStateFromEngine()
         }
         .onDisappear {
-            cancelSliderPreview()
             flushPendingEQPersist()
+            editSession.cancelAllOnDisappear(engine: appState.playbackEngine.equalizer)
         }
-        .onChange(of: sliderTransactionIdentity) { _, _ in cancelSliderPreview() }
+        .onChange(of: sliderTransactionIdentity) { _, _ in
+            editSession.handleOwnershipChange(engine: appState.playbackEngine.equalizer) {
+                syncLocalStateFromEngine()
+            }
+        }
         .onChange(of: appState.activeEQPreset) { _, _ in
-            if !hasUnflushedEQEdits && sliderStart == nil {
+            if !editSession.hasPendingDeferredPersist && !editSession.hasActiveSlider {
                 syncLocalStateFromEngine()
             }
         }
@@ -343,10 +541,7 @@ public struct EQAndDSPView: View {
                         get: { preampDb },
                         set: { newVal in
                             let snapped = (newVal * 2.0).rounded() / 2.0
-                            preampDb = snapped
-                            appState.playbackEngine.equalizer.preampDb = snapped
-                            curveRevision &+= 1
-                            scheduleLiveEQPersist()
+                            applyLivePreampOrGraphic(preamp: snapped, gains: graphicGains)
                         }
                     ),
                     in: -12.0...12.0,
@@ -358,9 +553,11 @@ public struct EQAndDSPView: View {
                     }
                 )
                 .controlSize(.small)
+                .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Equalizer preamp")
                 .accessibilityValue(String(format: "%+.1f decibels", preampDb))
                 .accessibilityAdjustableAction { direction in
+                    guard !isProtectedOrBlind else { return }
                     let delta: Double = (direction == .increment) ? 0.5 : -0.5
                     let next = max(-12.0, min(12.0, preampDb + delta))
                     preampDb = next
@@ -396,10 +593,9 @@ public struct EQAndDSPView: View {
                             get: { index < graphicGains.count ? graphicGains[index] : 0.0 },
                             set: { newGain in
                                 guard index < graphicGains.count else { return }
-                                graphicGains[index] = newGain
-                                appState.playbackEngine.equalizer.setGraphicGain(bandIndex: index, gainDb: newGain)
-                                curveRevision &+= 1
-                                scheduleLiveEQPersist()
+                                var nextGains = graphicGains
+                                nextGains[index] = newGain
+                                applyLivePreampOrGraphic(preamp: preampDb, gains: nextGains)
                             }
                         ),
                         range: -12.0...12.0,
@@ -412,6 +608,7 @@ public struct EQAndDSPView: View {
                 }
             }
             .padding(.top, 2)
+            .disabled(isProtectedOrBlind)
         }
     }
 
@@ -487,6 +684,8 @@ public struct EQAndDSPView: View {
     }
 
     private func resetPreampToZero() {
+        guard !isProtectedOrBlind else { return }
+        editSession.clearForExplicitPresetChange()
         preampDb = 0.0
         appState.playbackEngine.equalizer.preampDb = 0.0
         curveRevision &+= 1
@@ -647,34 +846,35 @@ public struct EQAndDSPView: View {
                     value: Binding(
                         get: { band.gainDb },
                         set: { val in
-                            updateParametricBand(at: index, immediatePersist: false) {
-                                $0.gainDb = (val * 10).rounded() / 10
-                            }
+                            updateParametricSliderGain(at: index, gainDb: (val * 10).rounded() / 10)
                         }
                     ),
                     in: -18.0...18.0,
                     onEditingChanged: { editing in
                         if editing {
-                            guard !isProtectedOrBlind else { return }
                             flushPendingEQPersist()
-                            sliderStart = parametricBands
-                            sliderTransaction = sliderTransactionIdentity
-                            sliderLastPreview = nil
-                        } else if sliderStart != nil {
-                            let validTx = sliderTransaction == sliderTransactionIdentity && !isProtectedOrBlind
-                            if validTx {
-                                commitDeckEdit(parametricBands)
-                            } else {
-                                cancelSliderPreview()
+                            editSession.beginParametricSlider(
+                                bands: parametricBands,
+                                transaction: sliderTransactionIdentity,
+                                isProtected: isProtectedOrBlind
+                            )
+                        } else {
+                            let committed = editSession.endParametricSlider(
+                                finalBands: parametricBands,
+                                transaction: sliderTransactionIdentity,
+                                isProtected: isProtectedOrBlind,
+                                engine: appState.playbackEngine.equalizer
+                            ) { bands in
+                                commitDeckEdit(bands)
                             }
-                            sliderStart = nil
-                            sliderTransaction = nil
-                            sliderLastPreview = nil
+                            if !committed {
+                                syncLocalStateFromEngine()
+                            }
                         }
                     }
                 )
                 .controlSize(.small)
-                .disabled(!usesGain)
+                .disabled(!usesGain || isProtectedOrBlind)
                 .frame(minWidth: 70)
                 .accessibilityLabel("Band \(index + 1) gain slider")
             }
@@ -1071,9 +1271,6 @@ public struct EQAndDSPView: View {
     // MARK: - Engine Sync & Full Persistence
 
     private func syncLocalStateFromEngine() {
-        sliderStart = nil
-        sliderTransaction = nil
-        sliderLastPreview = nil
         let eq = appState.playbackEngine.equalizer
         let gains = eq.graphicGainsDb
         graphicGains = gains.count == 10 ? gains : Array(repeating: 0.0, count: 10)
@@ -1083,15 +1280,13 @@ public struct EQAndDSPView: View {
     }
 
     private func applySelectedPreset(_ preset: EQPreset) {
-        pendingPersistTask?.cancel()
-        hasUnflushedEQEdits = false
+        editSession.clearForExplicitPresetChange()
         appState.saveEQPreset(preset)
         syncLocalStateFromEngine()
     }
 
     private func resetEqualizerFlat() {
-        pendingPersistTask?.cancel()
-        hasUnflushedEQEdits = false
+        editSession.clearForExplicitPresetChange()
         let flat = EQPreset.builtIn(id: "flat") ?? EQPreset(
             id: "flat",
             name: "Flat",
@@ -1104,26 +1299,43 @@ public struct EQAndDSPView: View {
         syncLocalStateFromEngine()
     }
 
-    private func scheduleLiveEQPersist() {
-        hasUnflushedEQEdits = true
-        pendingPersistTask?.cancel()
-        pendingPersistTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            guard !Task.isCancelled else { return }
-            persistLiveEQPresetNow()
+    private func applyLivePreampOrGraphic(preamp: Double, gains: [Double]) {
+        let applied = editSession.applyPreampOrGraphicEdit(
+            preampDb: preamp,
+            graphicGains: gains,
+            transaction: sliderTransactionIdentity,
+            isProtected: isProtectedOrBlind,
+            engine: appState.playbackEngine.equalizer,
+            currentTransaction: { sliderTransactionIdentity },
+            currentProtected: { isProtectedOrBlind },
+            commit: { committedPreamp, committedGains in
+                preampDb = committedPreamp
+                graphicGains = committedGains
+                persistLiveEQPresetNow()
+            }
+        )
+        if applied {
+            preampDb = preamp
+            graphicGains = gains
+            curveRevision &+= 1
         }
     }
 
     private func flushPendingEQPersist() {
-        pendingPersistTask?.cancel()
-        pendingPersistTask = nil
-        if hasUnflushedEQEdits {
+        editSession.flushDeferredPersist(
+            preampDb: preampDb,
+            graphicGains: graphicGains,
+            transaction: sliderTransactionIdentity,
+            isProtected: isProtectedOrBlind,
+            engine: appState.playbackEngine.equalizer
+        ) { committedPreamp, committedGains in
+            preampDb = committedPreamp
+            graphicGains = committedGains
             persistLiveEQPresetNow()
         }
     }
 
     private func persistLiveEQPresetNow(actionName: String = "Edit Equalizer", registerUndo: Bool = false) {
-        hasUnflushedEQEdits = false
         appState.commitRoutedEQEdit(
             preampDb: preampDb,
             graphicGainsDb: graphicGains,
@@ -1136,8 +1348,7 @@ public struct EQAndDSPView: View {
     private func saveCustomPreset() {
         let trimmed = newPresetName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        pendingPersistTask?.cancel()
-        hasUnflushedEQEdits = false
+        editSession.clearForExplicitPresetChange()
         let preset = EQPreset(
             id: "user-\(UUID().uuidString.lowercased())",
             name: trimmed,
@@ -1154,48 +1365,27 @@ public struct EQAndDSPView: View {
     private func deleteActiveCustomPreset() {
         let target = appState.activeEQPreset
         guard !target.isBuiltIn else { return }
-        pendingPersistTask?.cancel()
-        hasUnflushedEQEdits = false
+        editSession.clearForExplicitPresetChange()
         appState.deleteEQPreset(id: target.id)
         syncLocalStateFromEngine()
         appState.showToast("Deleted EQ Preset", detail: target.name)
     }
 
-    private func cancelSliderPreview() {
-        guard let start = sliderStart else { return }
-        let eq = appState.playbackEngine.equalizer
-        if let preview = sliderLastPreview, eq.parametricBands == preview {
-            eq.parametricBands = start
-        } else if eq.parametricBands == parametricBands {
-            eq.parametricBands = start
-        }
-        sliderStart = nil
-        sliderTransaction = nil
-        sliderLastPreview = nil
-        syncLocalStateFromEngine()
-    }
-
     private func commitDeckEdit(_ next: [EQBand]) {
         guard !isProtectedOrBlind else {
-            cancelSliderPreview()
-            return
-        }
-        guard next != (sliderStart ?? parametricBands) else {
-            sliderStart = nil
-            sliderTransaction = nil
-            sliderLastPreview = nil
+            editSession.handleOwnershipChange(engine: appState.playbackEngine.equalizer) {
+                syncLocalStateFromEngine()
+            }
             return
         }
         flushPendingEQPersist()
         parametricBands = next
-        sliderStart = nil
-        sliderTransaction = nil
-        sliderLastPreview = nil
         persistLiveEQPresetNow(actionName: "Edit Parametric EQ", registerUndo: true)
         syncLocalStateFromEngine()
     }
 
     private func addParametricBand() {
+        guard !isProtectedOrBlind else { return }
         let defaultFreqs: [Double] = [80, 250, 1000, 3200, 8000, 12000]
         let freq = EQPlotGeometry.clampFrequency(defaultFreqs[parametricBands.count % defaultFreqs.count],
                                                 sampleRate: appState.playbackEngine.equalizer.sampleRate)
@@ -1204,26 +1394,29 @@ public struct EQAndDSPView: View {
         commitDeckEdit(parametricBands + [newBand])
     }
 
-    private func updateParametricBand(at index: Int, immediatePersist: Bool, mutate: (inout EQBand) -> Void) {
-        guard !isProtectedOrBlind else {
-            cancelSliderPreview()
-            return
-        }
+    private func updateParametricSliderGain(at index: Int, gainDb: Double) {
         guard parametricBands.indices.contains(index) else { return }
-        if sliderStart != nil && sliderTransaction != sliderTransactionIdentity {
-            cancelSliderPreview()
-            return
+        var next = parametricBands
+        next[index].gainDb = gainDb
+        if editSession.updateParametricSlider(
+            nextBands: next,
+            transaction: sliderTransactionIdentity,
+            isProtected: isProtectedOrBlind,
+            engine: appState.playbackEngine.equalizer
+        ) {
+            selectedFilter = next[index].id
+            parametricBands = next
+            curveRevision &+= 1
         }
+    }
+
+    private func updateParametricBand(at index: Int, immediatePersist: Bool, mutate: (inout EQBand) -> Void) {
+        guard !isProtectedOrBlind, parametricBands.indices.contains(index) else { return }
         selectedFilter = parametricBands[index].id
         var next = parametricBands
         mutate(&next[index])
-        if immediatePersist || sliderStart == nil {
+        if immediatePersist {
             commitDeckEdit(next)
-        } else {
-            parametricBands = next
-            appState.playbackEngine.equalizer.parametricBands = next
-            sliderLastPreview = next
-            curveRevision &+= 1
         }
     }
 

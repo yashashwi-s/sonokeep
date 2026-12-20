@@ -39,13 +39,27 @@ public final class PlaybackProgressState: ObservableObject {
     ) {
         let predecessor = analysisTask
         predecessor?.cancel()
-        analysisTask = nil
         spectralRevision &+= 1
         spectralTrackID = track?.id
         spectralWaveformEnvelope = nil
 
         guard let track else {
             currentWaveform = []
+            // Retain the cancelled predecessor until it fully exits so an A -> nil -> B transition
+            // still drains decoder A before opening decoder B.
+            if let predecessor {
+                let rev = spectralRevision
+                analysisTask = Task(priority: .utility) { [weak self] in
+                    await predecessor.value
+                    await MainActor.run { [weak self] in
+                        if let self, self.spectralRevision == rev {
+                            self.analysisTask = nil
+                        }
+                    }
+                }
+            } else {
+                analysisTask = nil
+            }
             return
         }
 

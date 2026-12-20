@@ -876,9 +876,10 @@ final class MobileImportTests: XCTestCase {
         XCTAssertFalse(preReadyServer.isRunning)
         XCTAssertNil(preReadyServer.listeningPort)
 
-        // Round 5/6/Wave K N1 regression: Non-blocking async barrier coordinates concurrent replacement start()
-        // without blocking Swift's cooperative executor, joins replacement work before clearing the lock-guarded hook,
-        // and guarantees teardown via defer.
+        // Round 5/6/Wave K N1 regression: Actor-isolated ReplacementCoordinator creates AND stores
+        // the replacement Task in a single uninterruptible turn (zero intervening suspension before publication),
+        // releases the async barrier on both registration and startup failure, joins replacement before clearing the
+        // lock-guarded hook, and guarantees teardown via defer.
         actor AsyncBarrier {
             private var signalled = false
             private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -895,9 +896,17 @@ final class MobileImportTests: XCTestCase {
                 for c in pending { c.resume() }
             }
         }
-        actor ReplacementTaskStore {
+        actor ReplacementCoordinator {
             private var task: Task<WiFiBrowserTransferServer.StartInfo, Error>?
-            func store(_ newTask: Task<WiFiBrowserTransferServer.StartInfo, Error>) { task = newTask }
+            func launchIfNeeded(server: WiFiBrowserTransferServer, barrier: AsyncBarrier) {
+                guard task == nil else { return }
+                // Task creation and storage execute atomically inside this actor turn before any suspension.
+                task = Task { [weak server] () throws -> WiFiBrowserTransferServer.StartInfo in
+                    defer { Task { await barrier.signal() } }
+                    guard let server else { throw CancellationError() }
+                    return try await server.start(preferredPort: 0)
+                }
+            }
             func load() -> Task<WiFiBrowserTransferServer.StartInfo, Error>? { task }
         }
 
@@ -910,17 +919,15 @@ final class MobileImportTests: XCTestCase {
             raceServer.onBeforeListenerStartAsyncForTesting = nil
         }
 
-        let replacementStore = ReplacementTaskStore()
+        let replacementCoordinator = ReplacementCoordinator()
         let replacementRegistered = AsyncBarrier()
         let hookAttempts = AttemptCounter()
         raceServer.onBeforeListenerStartAsyncForTesting = { [weak raceServer] in
             let count = hookAttempts.increment()
             if count == 1 {
-                let replacement = Task { [weak raceServer] () throws -> WiFiBrowserTransferServer.StartInfo in
-                    guard let raceServer else { throw CancellationError() }
-                    return try await raceServer.start(preferredPort: 0)
+                if let raceServer {
+                    await replacementCoordinator.launchIfNeeded(server: raceServer, barrier: replacementRegistered)
                 }
-                await replacementStore.store(replacement)
                 await replacementRegistered.wait()
             } else if count == 2 {
                 // Attempt 2 has already run teardownAndBumpEpoch() and cancelled attempt 1's pending gate.
@@ -933,7 +940,7 @@ final class MobileImportTests: XCTestCase {
         } catch is CancellationError {
             // Expected cancellation of superseded attempt 1
         }
-        let replacementTask = await replacementStore.load()
+        let replacementTask = await replacementCoordinator.load()
         let unwrappedReplacement = try XCTUnwrap(replacementTask)
         let replacementInfo = try await unwrappedReplacement.value
         raceServer.onBeforeListenerStartAsyncForTesting = nil

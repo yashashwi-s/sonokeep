@@ -351,6 +351,7 @@ final class WaveKSpectralAndEQTests: XCTestCase {
         let second = try await WaveformAnalyzer().analyzeUnified(for: track, cache: cache, bins: 256, legacyPeakBins: 360)
         XCTAssertTrue(second.servedFromCache)
         XCTAssertEqual(second.legacyPeaks.count, 360)
+        XCTAssertEqual(second.legacyPeaks, first.legacyPeaks, "Cache hit must return exact element-wise identical legacy peaks as cache miss")
         XCTAssertEqual(lock.withLock { opens }, 1, "Cache hit must open 0 additional decoders")
     }
 

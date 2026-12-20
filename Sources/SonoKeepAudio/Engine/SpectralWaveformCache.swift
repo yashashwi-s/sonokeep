@@ -16,7 +16,7 @@ public final class SpectralWaveformCache: @unchecked Sendable {
     #endif
 
     private static let magic: [UInt8] = [0x53, 0x4B, 0x53, 0x57] // "SKSW"
-    private static let binaryFormatVersion: UInt32 = 1
+    private static let binaryFormatVersion: UInt32 = 2
 
     public let directoryURL: URL
     public let maxBytes: Int64
@@ -40,6 +40,7 @@ public final class SpectralWaveformCache: @unchecked Sendable {
         public let cueStartMillis: Int64
         public let cueEndMillis: Int64
         public let bucketCount: Int
+        public let legacyPeakCount: Int
         public let spectralVersion: Int
 
         public init(
@@ -49,6 +50,7 @@ public final class SpectralWaveformCache: @unchecked Sendable {
             cueStartSeconds: Double?,
             cueEndSeconds: Double?,
             bucketCount: Int = SpectralWaveformLayout.canonicalAnalysisBuckets,
+            legacyPeakCount: Int = 360,
             spectralVersion: Int = SpectralWaveformLayout.currentSpectralVersion
         ) {
             self.trackID = trackID
@@ -57,12 +59,14 @@ public final class SpectralWaveformCache: @unchecked Sendable {
             self.cueStartMillis = cueStartSeconds.map { Int64(($0 * 1000.0).rounded()) } ?? -1
             self.cueEndMillis = cueEndSeconds.map { Int64(($0 * 1000.0).rounded()) } ?? -1
             self.bucketCount = bucketCount
+            self.legacyPeakCount = max(0, legacyPeakCount)
             self.spectralVersion = spectralVersion
         }
 
         public static func forTrack(
             _ track: Track,
-            bucketCount: Int = SpectralWaveformLayout.canonicalAnalysisBuckets
+            bucketCount: Int = SpectralWaveformLayout.canonicalAnalysisBuckets,
+            legacyPeakCount: Int = 360
         ) -> CacheKey {
             let url = URL(fileURLWithPath: track.filePath)
             let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
@@ -74,12 +78,13 @@ public final class SpectralWaveformCache: @unchecked Sendable {
                 fileMtimeMillis: mtime,
                 cueStartSeconds: track.cueStartSeconds,
                 cueEndSeconds: track.cueEndSeconds,
-                bucketCount: bucketCount
+                bucketCount: bucketCount,
+                legacyPeakCount: legacyPeakCount
             )
         }
 
         internal var filename: String {
-            let raw = "\(trackID.uuidString)|\(fileSize)|\(fileMtimeMillis)|\(cueStartMillis)|\(cueEndMillis)|\(bucketCount)|\(spectralVersion)"
+            let raw = "\(trackID.uuidString)|\(fileSize)|\(fileMtimeMillis)|\(cueStartMillis)|\(cueEndMillis)|\(bucketCount)|\(legacyPeakCount)|\(spectralVersion)"
             let digest = SHA256.hash(data: Data(raw.utf8))
             let hex = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
             return "\(hex).sksw"
@@ -154,14 +159,16 @@ public final class SpectralWaveformCache: @unchecked Sendable {
 
     // MARK: - Compact Little-Endian Binary Serialization
 
-    /// Header (32 bytes):
+    /// Header (36 bytes):
     /// - 4B magic ("SKSW")
-    /// - 4B binaryFormatVersion (UInt32)
+    /// - 4B binaryFormatVersion (UInt32 = 2)
     /// - 4B spectralVersion (UInt32)
     /// - 4B bucketCount (UInt32)
+    /// - 4B legacyPeakCount (UInt32)
     /// - 8B sampleRate (Double bitPattern)
     /// - 8B durationSeconds (Double bitPattern)
     /// Body (`bucketCount` × 20 bytes = 5 Float32s per bucket: peak, rms, lowPower, midPower, highPower)
+    /// Tail (`legacyPeakCount` × 4 bytes = exact legacy SQLite peaks for bit-identical cache hits)
     internal static func encodeBinary(_ envelope: WaveformEnvelope, spectralVersion: Int) -> Data? {
         guard let bins = envelope.spectralBins,
               bins.count == envelope.peaks.count,
@@ -169,13 +176,15 @@ public final class SpectralWaveformCache: @unchecked Sendable {
             return nil
         }
         let count = envelope.peaks.count
-        guard count > 0, count <= 65_536 else { return nil }
+        let legacy = envelope.legacyPeaks ?? []
+        guard count > 0, count <= 65_536, legacy.count <= 65_536 else { return nil }
 
-        var data = Data(capacity: 32 + count * 20)
+        var data = Data(capacity: 36 + count * 20 + legacy.count * 4)
         data.append(contentsOf: magic)
         appendUInt32(&data, binaryFormatVersion)
         appendUInt32(&data, UInt32(max(0, spectralVersion)))
         appendUInt32(&data, UInt32(count))
+        appendUInt32(&data, UInt32(legacy.count))
         appendUInt64(&data, envelope.sampleRate.bitPattern)
         appendUInt64(&data, envelope.durationSeconds.bitPattern)
 
@@ -186,11 +195,14 @@ public final class SpectralWaveformCache: @unchecked Sendable {
             appendFloat(&data, bins[i].midPower)
             appendFloat(&data, bins[i].highPower)
         }
+        for p in legacy {
+            appendFloat(&data, p)
+        }
         return data
     }
 
     internal static func decodeBinary(_ data: Data) -> WaveformEnvelope? {
-        guard data.count >= 32 else { return nil }
+        guard data.count >= 36 else { return nil }
         guard data[0] == magic[0], data[1] == magic[1], data[2] == magic[2], data[3] == magic[3] else {
             return nil
         }
@@ -198,11 +210,13 @@ public final class SpectralWaveformCache: @unchecked Sendable {
         guard formatVersion == binaryFormatVersion else { return nil }
         let spectralVersion = Int(readUInt32(data, offset: 8))
         let count = Int(readUInt32(data, offset: 12))
-        guard count > 0, count <= 65_536, data.count == 32 + count * 20 else {
+        let legacyCount = Int(readUInt32(data, offset: 16))
+        guard count > 0, count <= 65_536, legacyCount >= 0, legacyCount <= 65_536,
+              data.count == 36 + count * 20 + legacyCount * 4 else {
             return nil
         }
-        let sampleRate = Double(bitPattern: readUInt64(data, offset: 16))
-        let durationSeconds = Double(bitPattern: readUInt64(data, offset: 24))
+        let sampleRate = Double(bitPattern: readUInt64(data, offset: 20))
+        let durationSeconds = Double(bitPattern: readUInt64(data, offset: 28))
         guard sampleRate.isFinite, sampleRate > 0, durationSeconds.isFinite, durationSeconds >= 0 else {
             return nil
         }
@@ -214,7 +228,7 @@ public final class SpectralWaveformCache: @unchecked Sendable {
         rms.reserveCapacity(count)
         bins.reserveCapacity(count)
 
-        var offset = 32
+        var offset = 36
         for _ in 0..<count {
             let p = readFloat(data, offset: offset)
             let r = readFloat(data, offset: offset + 4)
@@ -228,13 +242,27 @@ public final class SpectralWaveformCache: @unchecked Sendable {
             offset += 20
         }
 
+        var legacyPeaks: [Float]? = nil
+        if legacyCount > 0 {
+            var lp: [Float] = []
+            lp.reserveCapacity(legacyCount)
+            for _ in 0..<legacyCount {
+                let v = readFloat(data, offset: offset)
+                guard v.isFinite else { return nil }
+                lp.append(v)
+                offset += 4
+            }
+            legacyPeaks = lp
+        }
+
         return WaveformEnvelope(
             peaks: peaks,
             rms: rms,
             sampleRate: sampleRate,
             durationSeconds: durationSeconds,
             spectralBins: bins,
-            spectralVersion: spectralVersion
+            spectralVersion: spectralVersion,
+            legacyPeaks: legacyPeaks
         )
     }
 
