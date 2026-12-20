@@ -178,8 +178,20 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private var _ipFailures: [String: IPFailureState] = [:]
     private var _isRunning = false
 
+    private var _onBeforeListenerStartForTesting: (@Sendable () -> Void)?
+    private var _onBeforeListenerStartAsyncForTesting: (@Sendable () async -> Void)?
+
     /// Test-only hook invoked after registering an in-flight `NWListener` and before readiness arrives.
-    internal var onBeforeListenerStartForTesting: (@Sendable () -> Void)?
+    internal var onBeforeListenerStartForTesting: (@Sendable () -> Void)? {
+        get { lock.withLock { _onBeforeListenerStartForTesting } }
+        set { lock.withLock { _onBeforeListenerStartForTesting = newValue } }
+    }
+
+    /// Test-only async hook invoked without blocking Swift's cooperative executor before calling `newListener.start`.
+    internal var onBeforeListenerStartAsyncForTesting: (@Sendable () async -> Void)? {
+        get { lock.withLock { _onBeforeListenerStartAsyncForTesting } }
+        set { lock.withLock { _onBeforeListenerStartAsyncForTesting = newValue } }
+    }
 
     public var isRunning: Bool {
         lock.withLock { _isRunning }
@@ -521,7 +533,20 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     }
                 }
 
-                if let hook = onBeforeListenerStartForTesting {
+                if let asyncHook = lock.withLock({ self._onBeforeListenerStartAsyncForTesting }) {
+                    Task { [weak self, weak newListener] in
+                        await asyncHook()
+                        guard let self, let newListener else { return }
+                        let stillRegistered = self.lock.withLock {
+                            self.startEpoch == epoch && self.pendingListener === newListener
+                        }
+                        guard stillRegistered else { return }
+                        newListener.start(queue: self.queue)
+                    }
+                    return
+                }
+
+                if let hook = lock.withLock({ self._onBeforeListenerStartForTesting }) {
                     hook()
                     let stillRegistered = lock.withLock {
                         self.startEpoch == epoch && self.pendingListener === newListener

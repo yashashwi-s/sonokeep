@@ -192,6 +192,168 @@ final class WaveKSpectralAndEQTests: XCTestCase {
         XCTAssertTrue(cappedSnap.magnitudeDb.allSatisfy { abs($0) < 1e-6 }, "Band past 192-slot cap must not alter staged response")
     }
 
+    // MARK: - Round 2 Regressions (M2, M3, M5, H3)
+
+    func testM2UnknownLengthBoundedAmplitudeMatchesSpectralCompactionBoundaries() {
+        let targetBuckets = 64
+        let totalFrames = 600_000 // > 9x initial compaction threshold without known totalFrames
+        let chunkFrames = 4096
+        var ampAccum = WaveformAnalyzer.BoundedAmplitudeAccumulator(targetBuckets: targetBuckets)
+        var specAccum = SpectralWaveformAccumulator(sampleRate: 48_000, channels: 2, targetBuckets: targetBuckets, totalKnownFrames: nil)
+
+        var pcm = [Float](repeating: 0, count: chunkFrames * 2)
+        var mono = [Float](repeating: 0, count: chunkFrames)
+        var emitted = 0
+        while emitted < totalFrames {
+            let n = min(chunkFrames, totalFrames - emitted)
+            let isHighHalf = emitted >= totalFrames / 2
+            let freq = isHighHalf ? 7_500.0 : 65.0
+            let amp: Float = isHighHalf ? 0.8 : 0.4
+            for i in 0..<n {
+                let s = amp * Float(sin(2.0 * Double.pi * freq * Double(emitted + i) / 48_000.0))
+                pcm[i * 2] = s
+                pcm[i * 2 + 1] = s
+                mono[i] = abs(s)
+            }
+            pcm.withUnsafeBufferPointer { specAccum.consumeInterleaved($0, frameCount: n) }
+            mono.withUnsafeBufferPointer { ampAccum.consumeMonoMagnitudes($0, frameCount: n) }
+            XCTAssertLessThan(ampAccum.buckets.count, targetBuckets * 2, "BoundedAmplitudeAccumulator must stay strictly < 2 * targetBuckets")
+            emitted += n
+        }
+
+        let (peaks, rms) = ampAccum.finalize()
+        let spectral = specAccum.finalize()
+        XCTAssertEqual(peaks.count, targetBuckets)
+        XCTAssertEqual(rms.count, targetBuckets)
+        XCTAssertEqual(spectral.count, targetBuckets)
+        // First half (0.4 amplitude, 65 Hz) vs second half (0.8 amplitude, 7.5 kHz) align at identical temporal boundary
+        XCTAssertLessThan(peaks[10], peaks[54], "Amplitude step must align cleanly in bounded streaming output")
+        XCTAssertGreaterThan(spectral[10].normalizedWeights.low, 0.85)
+        XCTAssertGreaterThan(spectral[54].normalizedWeights.high, 0.85)
+    }
+
+    func testM3TwentyFourChannelInterleavedStridePreservesFrameAlignment() {
+        let sr = 48_000.0
+        let channels = 24
+        let frames = 24_000 // 0.5 s
+        var acc = SpectralWaveformAccumulator(sampleRate: sr, channels: channels, targetBuckets: 16, totalKnownFrames: Int64(frames))
+        XCTAssertEqual(acc.channels, 24)
+        XCTAssertEqual(acc.analyzedChannels, 16)
+
+        // Pure 60 Hz on channels 0..<16, strong 8 kHz tone on channels 16..<24.
+        // If stride were wrongly clamped to 16, 8 kHz samples would leak into analyzed channels!
+        var pcm = [Float](repeating: 0, count: frames * channels)
+        for f in 0..<frames {
+            let low = Float(sin(2.0 * Double.pi * 60.0 * Double(f) / sr)) * 0.6
+            let high = Float(sin(2.0 * Double.pi * 8_000.0 * Double(f) / sr)) * 0.9
+            let base = f * channels
+            for c in 0..<16 { pcm[base + c] = low }
+            for c in 16..<channels { pcm[base + c] = high }
+        }
+        pcm.withUnsafeBufferPointer { acc.consumeInterleaved($0, frameCount: frames) }
+        let bins = acc.finalize()
+        let midBin = bins[8]
+        XCTAssertGreaterThan(midBin.normalizedWeights.low, 0.90, "24-ch stride must keep channels 0..<16 aligned without leaking ch 16..<23")
+        XCTAssertLessThan(midBin.normalizedWeights.high, 0.05)
+
+        // Short-buffer guard must never crash or read past buffer.count
+        var shortAcc = SpectralWaveformAccumulator(sampleRate: sr, channels: 24, targetBuckets: 8, totalKnownFrames: 100)
+        let shortBuf = [Float](repeating: 0.25, count: 48) // only 2 complete frames
+        shortBuf.withUnsafeBufferPointer { shortAcc.consumeInterleaved($0, frameCount: 100) }
+        XCTAssertEqual(shortAcc.finalize().count, 8)
+    }
+
+    func testM5AtomicSnapshotPreservesUnclampedValuesAnalyticPhaseAndHeadphoneTruncation() throws {
+        let rate = 48_000.0
+        let dsp = EqualizerDSP(sampleRate: rate)
+        dsp.isEnabled = true
+        dsp.preampDb = 28.0 // intentionally above EQSettings' +/-24 clamp to verify atomic unclamped evaluation
+        let band = EQBand(frequencyHz: 1_000, gainDb: 6.0, q: 1.0, filterType: .peaking, isEnabled: true)
+        dsp.parametricBands = [band]
+
+        let snap = dsp.makeResponseSnapshot(sampleCount: 128)
+        let coeffs = BiquadCoefficients.design(type: .peaking, frequencyHz: 1_000, sampleRate: rate, gainDb: 6.0, q: 1.0)
+
+        // Verify magnitude & exact analytic phase H(e^{jω}) at every plotted bin
+        for i in snap.frequenciesHz.indices {
+            let f = snap.frequenciesHz[i]
+            let w = 2.0 * Double.pi * f / rate
+            let cosW = cos(w), sinW = sin(w)
+            let cos2W = cos(2.0 * w), sin2W = sin(2.0 * w)
+            let numRe = coeffs.b0 + coeffs.b1 * cosW + coeffs.b2 * cos2W
+            let numIm = -coeffs.b1 * sinW - coeffs.b2 * sin2W
+            let denRe = 1.0 + coeffs.a1 * cosW + coeffs.a2 * cos2W
+            let denIm = -coeffs.a1 * sinW - coeffs.a2 * sin2W
+            let expectedMagDb = 28.0 + 10.0 * log10(max(1e-24, (numRe * numRe + numIm * numIm) / max(1e-24, denRe * denRe + denIm * denIm)))
+            let expectedPhaseDeg = EQPlotGeometry.wrapPhaseDegrees((atan2(numIm, numRe) - atan2(denIm, denRe)) * 180.0 / Double.pi)
+
+            XCTAssertEqual(snap.magnitudeDb[i], expectedMagDb, accuracy: 1e-4, "Unclamped atomic magnitude mismatch at \(f) Hz")
+            let phaseDiff = abs(EQPlotGeometry.wrapPhaseDegrees(snap.phaseDegrees[i] - expectedPhaseDeg))
+            XCTAssertLessThan(phaseDiff, 1e-3, "Analytic phase mismatch at \(f) Hz")
+        }
+
+        // Headphone-slot truncation past 192 total slots (10 graphic + 182 parametric = 192 -> headphone bands truncated, preamp retained)
+        let fullParametric = (0..<(EqualizerDSP.maxActiveBands - EqualizerDSP.graphicBandCount)).map { _ in
+            EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.0, filterType: .peaking, isEnabled: false)
+        }
+        let hp = HeadphoneProfile(
+            id: "trunc-hp",
+            name: "Truncated HP",
+            manufacturer: "Test",
+            preampDb: -3.0,
+            bands: [EQBand(frequencyHz: 2_000, gainDb: 9.0, q: 1.0, filterType: .peaking, isEnabled: true)]
+        )
+        dsp.preampDb = 0.0
+        dsp.parametricBands = fullParametric
+        dsp.headphoneProfile = hp
+        let truncSnap = dsp.makeResponseSnapshot(sampleCount: 32)
+        // All headphone biquad bands were past slot 192, so only headphone preampDb (-3.0) applies across all frequencies
+        for mag in truncSnap.magnitudeDb {
+            XCTAssertEqual(mag, -3.0, accuracy: 1e-5, "Headphone biquads beyond slot 192 must be truncated identically to EqualizerDSP")
+        }
+    }
+
+    func testH3AnalyzeUnifiedDecodesOnceOnMissAndZeroTimesOnCacheHit() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveKUnified-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let wavURL = dir.appendingPathComponent("unified.wav")
+        try writeSplitFrequencyWAV(to: wavURL, sampleRate: 48_000, lowFreq: 60, highFreq: 7_500, halfSeconds: 0.4)
+        let attrs = try FileManager.default.attributesOfItem(atPath: wavURL.path)
+        let track = Track(
+            filePath: wavURL.path,
+            fileSize: (attrs[.size] as? NSNumber)?.int64Value ?? 0,
+            dateModified: (attrs[.modificationDate] as? Date) ?? Date(),
+            format: .wav,
+            sampleRate: 48_000,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: 0.8
+        )
+
+        let cache = SpectralWaveformCache(directoryURL: dir.appendingPathComponent("Cache"), maxBytes: 4 * 1024 * 1024)
+        let lock = NSLock()
+        var opens = 0
+        WaveformAnalyzer.onDecoderLifecycleForTesting = { starting, path in
+            guard path == wavURL.path, starting else { return }
+            lock.withLock { opens += 1 }
+        }
+        defer { WaveformAnalyzer.onDecoderLifecycleForTesting = nil }
+
+        let first = try await WaveformAnalyzer().analyzeUnified(for: track, cache: cache, bins: 256, legacyPeakBins: 360)
+        XCTAssertFalse(first.servedFromCache)
+        XCTAssertEqual(first.envelope.peaks.count, 256)
+        XCTAssertEqual(first.envelope.spectralBins?.count, 256)
+        XCTAssertEqual(first.legacyPeaks.count, 360)
+        XCTAssertEqual(lock.withLock { opens }, 1, "Cache miss must open exactly 1 decoder for both spectral and legacy outputs")
+
+        let second = try await WaveformAnalyzer().analyzeUnified(for: track, cache: cache, bins: 256, legacyPeakBins: 360)
+        XCTAssertTrue(second.servedFromCache)
+        XCTAssertEqual(second.legacyPeaks.count, 360)
+        XCTAssertEqual(lock.withLock { opens }, 1, "Cache hit must open 0 additional decoders")
+    }
+
     // MARK: - Helpers
 
     private func writeSplitFrequencyWAV(

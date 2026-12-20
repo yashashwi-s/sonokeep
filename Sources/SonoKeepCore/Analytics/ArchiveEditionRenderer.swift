@@ -358,10 +358,8 @@ public enum ArchiveEditionRenderer {
             return nil
         }
         let resolved = options.resolved(hasStudioPass: hasStudioPass)
-        let trimmedTitle = resolved.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let safeDesc = trimmedTitle.isEmpty
-            ? "Archive Edition (\(resolved.gridSize)x\(resolved.gridSize))"
-            : "\(trimmedTitle) (\(resolved.gridSize)x\(resolved.gridSize))"
+        // Never embed user-supplied title strings into PNG text chunks (avoids leaking pasted paths or private suffixes).
+        let safeDesc = "SonoKeep Archive Edition (\(resolved.gridSize)x\(resolved.gridSize))"
         return encodePNG(image: image, description: safeDesc)
     }
 
@@ -445,17 +443,22 @@ public enum ArchiveEditionRenderer {
         let titleText = options.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedTitle = titleText.isEmpty ? "ARCHIVE EDITION" : titleText
 
+        let meta = catalogSummaryText(items: items, gridSize: geometry.gridSize)
+        let metaWidth = measureTextWidth(text: meta, fontSize: 22, style: .mono)
+        let maxMetaWidth = min(CGFloat(geometry.gridPixelSpan) * 0.45, metaWidth)
+        let titleMaxWidth = max(120, rightX - marginX - maxMetaWidth - 36)
+
         drawText(
             ctx: ctx,
-            text: truncate(resolvedTitle, maxChars: 42),
+            text: resolvedTitle,
             x: marginX,
             y: 66,
             fontSize: 54,
             style: .editorialSerif,
-            color: theme.primaryInk
+            color: theme.primaryInk,
+            maxWidth: titleMaxWidth
         )
 
-        let meta = catalogSummaryText(items: items, gridSize: geometry.gridSize)
         drawRightAlignedText(
             ctx: ctx,
             text: meta,
@@ -463,7 +466,8 @@ public enum ArchiveEditionRenderer {
             y: 92,
             fontSize: 22,
             style: .mono,
-            color: theme.secondaryInk
+            color: theme.secondaryInk,
+            maxWidth: maxMetaWidth
         )
 
         ctx.setFillColor(theme.keyline)
@@ -513,15 +517,15 @@ public enum ArchiveEditionRenderer {
             } else {
                 entryText = "\(item.title)\(yearSuffix)"
             }
-            let maxChars = max(16, Int((colWidth - 46) / (fontSize * 0.56)))
             drawText(
                 ctx: ctx,
-                text: truncate(entryText, maxChars: maxChars),
+                text: entryText,
                 x: x + 44,
                 y: y,
                 fontSize: fontSize,
                 style: .sans,
-                color: theme.primaryInk
+                color: theme.primaryInk,
+                maxWidth: max(40, colWidth - 48)
             )
         }
     }
@@ -540,6 +544,8 @@ public enum ArchiveEditionRenderer {
         let titleFont = max(22.0, rect.width * 0.062)
         let artistFont = max(17.0, rect.width * 0.044)
 
+        ctx.saveGState()
+        ctx.clip(to: rect)
         drawText(
             ctx: ctx,
             text: String(format: "NO. %02d", index),
@@ -547,30 +553,31 @@ public enum ArchiveEditionRenderer {
             y: rect.minY + pad,
             fontSize: numFont,
             style: .mono,
-            color: theme.secondaryInk
+            color: theme.secondaryInk,
+            maxWidth: innerWidth
         )
 
-        let titleMaxChars = max(10, Int(innerWidth / (titleFont * 0.55)))
         drawText(
             ctx: ctx,
-            text: truncate(item.title, maxChars: titleMaxChars),
+            text: item.title,
             x: rect.minX + pad,
             y: rect.midY - titleFont * 0.6,
             fontSize: titleFont,
             style: .editorialSerif,
-            color: theme.primaryInk
+            color: theme.primaryInk,
+            maxWidth: innerWidth
         )
 
         if showArtist, !item.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let artistMaxChars = max(12, Int(innerWidth / (artistFont * 0.54)))
             drawText(
                 ctx: ctx,
-                text: truncate(item.artist, maxChars: artistMaxChars),
+                text: item.artist,
                 x: rect.minX + pad,
                 y: rect.midY + titleFont * 0.75,
                 fontSize: artistFont,
                 style: .sans,
-                color: theme.secondaryInk
+                color: theme.secondaryInk,
+                maxWidth: innerWidth
             )
         }
 
@@ -582,9 +589,11 @@ public enum ArchiveEditionRenderer {
                 y: rect.maxY - pad - numFont,
                 fontSize: numFont,
                 style: .mono,
-                color: theme.secondaryInk
+                color: theme.secondaryInk,
+                maxWidth: innerWidth
             )
         }
+        ctx.restoreGState()
     }
 
     private static func drawAspectFit(image: CGImage, in rect: CGRect, ctx: CGContext) {
@@ -674,15 +683,13 @@ public enum ArchiveEditionRenderer {
         }
     }
 
-    private static func drawText(
-        ctx: CGContext,
+    private static func makeLine(
         text: String,
-        x: CGFloat,
-        y: CGFloat,
         fontSize: CGFloat,
         style: FontStyle,
-        color: CGColor
-    ) {
+        color: CGColor,
+        maxWidth: CGFloat? = nil
+    ) -> CTLine {
         let font = makeFont(size: fontSize, style: style)
         let attrs: [CFString: Any] = [
             kCTFontAttributeName: font,
@@ -690,10 +697,48 @@ public enum ArchiveEditionRenderer {
         ]
         let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
         let line = CTLineCreateWithAttributedString(attrStr)
+        if let maxWidth, maxWidth > 0 {
+            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            if width > maxWidth {
+                let ellipsisAttr = CFAttributedStringCreate(nil, "…" as CFString, attrs as CFDictionary)!
+                let ellipsisLine = CTLineCreateWithAttributedString(ellipsisAttr)
+                if let truncated = CTLineCreateTruncatedLine(line, Double(maxWidth), .end, ellipsisLine) {
+                    return truncated
+                }
+            }
+        }
+        return line
+    }
+
+    private static func measureTextWidth(text: String, fontSize: CGFloat, style: FontStyle) -> CGFloat {
+        let font = makeFont(size: fontSize, style: style)
+        let attrs: [CFString: Any] = [kCTFontAttributeName: font]
+        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
+        let line = CTLineCreateWithAttributedString(attrStr)
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
+    private static func drawText(
+        ctx: CGContext,
+        text: String,
+        x: CGFloat,
+        y: CGFloat,
+        fontSize: CGFloat,
+        style: FontStyle,
+        color: CGColor,
+        maxWidth: CGFloat? = nil
+    ) {
+        let line = makeLine(text: text, fontSize: fontSize, style: style, color: color, maxWidth: maxWidth)
         var ascent: CGFloat = 0
-        CTLineGetTypographicBounds(line, &ascent, nil, nil)
+        var descent: CGFloat = 0
+        var leading: CGFloat = 0
+        CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
 
         ctx.saveGState()
+        if let maxWidth, maxWidth > 0 {
+            let clipHeight = max(fontSize * 1.8, ascent + descent + leading + 8)
+            ctx.clip(to: CGRect(x: x - 1, y: y - 4, width: maxWidth + 2, height: clipHeight))
+        }
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         ctx.textPosition = CGPoint(x: x, y: y + ascent)
         CTLineDraw(line, ctx)
@@ -707,21 +752,24 @@ public enum ArchiveEditionRenderer {
         y: CGFloat,
         fontSize: CGFloat,
         style: FontStyle,
-        color: CGColor
+        color: CGColor,
+        maxWidth: CGFloat? = nil
     ) {
-        let font = makeFont(size: fontSize, style: style)
-        let attrs: [CFString: Any] = [
-            kCTFontAttributeName: font,
-            kCTForegroundColorAttributeName: color
-        ]
-        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
-        let line = CTLineCreateWithAttributedString(attrStr)
-        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-        drawText(ctx: ctx, text: text, x: rightX - width, y: y, fontSize: fontSize, style: style, color: color)
-    }
+        let line = makeLine(text: text, fontSize: fontSize, style: style, color: color, maxWidth: maxWidth)
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        var leading: CGFloat = 0
+        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+        let drawX = rightX - width
 
-    private static func truncate(_ s: String, maxChars: Int) -> String {
-        guard s.count > maxChars else { return s }
-        return String(s.prefix(max(1, maxChars - 1))) + "…"
+        ctx.saveGState()
+        if let maxWidth, maxWidth > 0 {
+            let clipHeight = max(fontSize * 1.8, ascent + descent + leading + 8)
+            ctx.clip(to: CGRect(x: rightX - maxWidth - 1, y: y - 4, width: maxWidth + 2, height: clipHeight))
+        }
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        ctx.textPosition = CGPoint(x: drawX, y: y + ascent)
+        CTLineDraw(line, ctx)
+        ctx.restoreGState()
     }
 }

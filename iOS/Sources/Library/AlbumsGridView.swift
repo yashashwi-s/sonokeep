@@ -68,10 +68,12 @@ public struct AlbumsGridView: View {
         let search: String
 
         func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
+            guard !Task.isCancelled else { return [] }
             let base = albums.filter {
                 filter.matches($0) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
                     || $0.albumArtist.localizedCaseInsensitiveContains(search))
             }
+            guard !Task.isCancelled else { return [] }
             switch sort {
             case .artist:
                 return base.sorted { lhs, rhs in
@@ -103,9 +105,19 @@ public struct AlbumsGridView: View {
                     return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
                 }
             case .recentlyAdded:
+                // Precompute each album's latest dateAdded once in O(tracks) instead of allocating inside the comparator.
+                var latestDates: [String: Date] = Dictionary(minimumCapacity: base.count)
+                for album in base {
+                    if Task.isCancelled { return [] }
+                    var latest = Date.distantPast
+                    for track in album.tracks where track.dateAdded > latest {
+                        latest = track.dateAdded
+                    }
+                    latestDates[album.id] = latest
+                }
                 return base.sorted { lhs, rhs in
-                    let d1 = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
-                    let d2 = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
+                    let d1 = latestDates[lhs.id] ?? .distantPast
+                    let d2 = latestDates[rhs.id] ?? .distantPast
                     if d1 != d2 { return d1 > d2 }
                     return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
                 }
@@ -225,15 +237,24 @@ public struct AlbumsGridView: View {
         }
         .background(palette.canvasBackground)
         .searchable(text: $search, prompt: "Search albums or artists")
-        .navigationTitle(presentation == .grid ? "Albums" : presentation.rawValue)
+        .navigationTitle(presentation == .grid ? LocalizedStringKey("Albums") : LocalizedStringKey(presentation.rawValue))
         .task(id: gridQuery) {
             let request = gridQuery
+            if !request.search.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
             let allAlbums = store.groupedAlbums
-            let (sorted, anchors) = await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 let items = request.compute(from: allAlbums)
-                let computed = Self.computeAlbumAnchors(albums: items, sort: request.sort)
+                let computed = Task.isCancelled ? [] : Self.computeAlbumAnchors(albums: items, sort: request.sort)
                 return (items, computed)
-            }.value
+            }
+            let (sorted, anchors) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled else { return }
             visibleTracker.reset()
             cachedAlbums = sorted
@@ -251,7 +272,7 @@ public struct AlbumsGridView: View {
                 Menu {
                     Picker("View", selection: $presentation) {
                         ForEach(Presentation.allCases, id: \.self) { mode in
-                            Label(mode.rawValue, systemImage: mode.icon).tag(mode)
+                            Label(LocalizedStringKey(mode.rawValue), systemImage: mode.icon).tag(mode)
                         }
                     }
                     if presentation == .rack {

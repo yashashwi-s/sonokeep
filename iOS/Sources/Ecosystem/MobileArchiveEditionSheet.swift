@@ -77,7 +77,7 @@ struct MobileArchiveEditionSheet: View {
                             .frame(minHeight: 44)
                     }
                     Picker("Order", selection: ordering) {
-                        ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
                     }
                     if !ready { ProgressView("Reading local artwork…") }
                     if request.items.count < options.requiredAlbumCount {
@@ -92,7 +92,8 @@ struct MobileArchiveEditionSheet: View {
                         if exporting != nil {
                             ProgressView("Preparing PNG…")
                         } else {
-                            Label(locked ? "Export in Standard" : "Share PNG", systemImage: "square.and.arrow.up")
+                            Label(locked ? LocalizedStringKey("Export in Standard") : LocalizedStringKey("Share PNG"),
+                                  systemImage: "square.and.arrow.up")
                                 .frame(minHeight: 44)
                         }
                     }
@@ -102,7 +103,7 @@ struct MobileArchiveEditionSheet: View {
                             .font(.footnote)
                     }
                 } footer: {
-                    Text("Artwork may contain artist names and other text even when captions are hidden. Check the preview before sharing.")
+                    Text("Visible artwork may include artist names even when captions are hidden.")
                 }
                 Section("Print order") {
                     ForEach(request.items) { item in
@@ -174,7 +175,7 @@ struct MobileArchiveEditionSheet: View {
         }
         .pickerStyle(.segmented).frame(minHeight: 44)
         Picker("Format", selection: $options.format) {
-            ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
         }
         TextField("Optional title", text: Binding(
             get: { options.title ?? "" }, set: { options.title = String($0.prefix(42)) }

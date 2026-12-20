@@ -417,6 +417,41 @@ public final class AlbumGridViewModel: ObservableObject {
         detailTask = nil
         detailGeneration &+= 1
         let gen = detailGeneration
+        await performExpandAlbum(album, appState: appState, generation: gen)
+    }
+
+    /// Schedules expansion from synchronous SwiftUI event handlers without self-cancelling the scheduled task.
+    public func scheduleExpandAlbum(_ album: AlbumSummaryCardModel?, appState: AppState) {
+        detailTask?.cancel()
+        detailGeneration &+= 1
+        let gen = detailGeneration
+        if let album {
+            expandedAlbumID = album.id
+            if expandedTracksCache[album.id] == nil {
+                isLoadingExpandedTracks = true
+                expandedAlbumTracks = []
+            }
+        } else {
+            expandedAlbumID = nil
+            expandedAlbumTracks = []
+            isLoadingExpandedTracks = false
+        }
+        detailTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performExpandAlbum(album, appState: appState, generation: gen)
+            if self.detailGeneration == gen {
+                self.detailTask = nil
+            }
+        }
+    }
+
+    /// Awaits any scheduled album expansion task (used by deterministic integration tests).
+    func waitForDetailExpansionForTesting() async {
+        await detailTask?.value
+    }
+
+    private func performExpandAlbum(_ album: AlbumSummaryCardModel?, appState: AppState, generation gen: UInt64) async {
+        guard !Task.isCancelled, detailGeneration == gen else { return }
 
         guard let album else {
             expandedAlbumID = nil
@@ -449,18 +484,13 @@ public final class AlbumGridViewModel: ObservableObject {
         isLoadingExpandedTracks = true
         expandedAlbumTracks = []
         let tracks = await loadTracks(for: album, appState: appState)
-        guard !Task.isCancelled, detailGeneration == gen, expandedAlbumID == album.id else { return }
+        guard detailGeneration == gen else { return }
+        if Task.isCancelled || expandedAlbumID != album.id {
+            isLoadingExpandedTracks = false
+            return
+        }
         expandedAlbumTracks = tracks
         isLoadingExpandedTracks = false
-    }
-
-    /// Schedules expansion from synchronous SwiftUI event handlers.
-    public func scheduleExpandAlbum(_ album: AlbumSummaryCardModel?, appState: AppState) {
-        detailTask?.cancel()
-        detailTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.expandAlbum(album, appState: appState)
-        }
     }
 
     /// Plays an album cleanly by loading its tracks on demand (or using cached tracks).

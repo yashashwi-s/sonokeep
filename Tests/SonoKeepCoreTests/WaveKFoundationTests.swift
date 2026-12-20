@@ -246,6 +246,95 @@ final class WaveKFoundationTests: XCTestCase {
         XCTAssertFalse(rawLatin.contains("/Users/"), "Exported Archive Edition PNG must never embed private filesystem paths")
     }
 
+    // MARK: - Round 2 Regressions (N2, N3, M7, M8)
+
+    func testN2ThreeNodeOverlapHitTestCyclingIsTransitiveAndComplete() {
+        let b1 = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.0, filterType: .peaking)
+        let b2 = EQBand(frequencyHz: 1_012, gainDb: 0.2, q: 1.0, filterType: .peaking)
+        let b3 = EQBand(frequencyHz: 1_025, gainDb: 0.4, q: 1.0, filterType: .peaking)
+        let bands = [b1, b2, b3]
+
+        let clickX = EQPlotGeometry.normalizedX(forFrequencyHz: 1_012) * 800.0
+        let clickY = EQPlotGeometry.normalizedY(forGainDb: 0.2) * 300.0
+
+        let first = EQPlotGeometry.hitTestBand(pointX: clickX, pointY: clickY, plotWidth: 800, plotHeight: 300, bands: bands, selectedBandID: nil, hitRadius: 24)
+        let second = EQPlotGeometry.hitTestBand(pointX: clickX, pointY: clickY, plotWidth: 800, plotHeight: 300, bands: bands, selectedBandID: first, hitRadius: 24)
+        let third = EQPlotGeometry.hitTestBand(pointX: clickX, pointY: clickY, plotWidth: 800, plotHeight: 300, bands: bands, selectedBandID: second, hitRadius: 24)
+        let fourth = EQPlotGeometry.hitTestBand(pointX: clickX, pointY: clickY, plotWidth: 800, plotHeight: 300, bands: bands, selectedBandID: third, hitRadius: 24)
+
+        XCTAssertNotNil(first)
+        XCTAssertEqual(Set([first, second, third].compactMap { $0 }), Set([b1.id, b2.id, b3.id]), "3 overlapping nodes must visit all 3 nodes without skipping")
+        XCTAssertEqual(fourth, first, "4th click must wrap cleanly back to the 1st candidate")
+    }
+
+    func testN3SpectralPercentagesAlwaysSumTo100UnderHalfPercentTies() {
+        let edgeBins: [SpectralWaveformBin] = [
+            SpectralWaveformBin(lowPower: 0.335, midPower: 0.330, highPower: 0.335),
+            SpectralWaveformBin(lowPower: 0.495, midPower: 0.010, highPower: 0.495),
+            SpectralWaveformBin(lowPower: 1.0 / 3.0, midPower: 1.0 / 3.0, highPower: 1.0 / 3.0),
+            SpectralWaveformBin(lowPower: 0.505, midPower: 0.000, highPower: 0.495),
+            SpectralWaveformBin(lowPower: 0.001, midPower: 0.998, highPower: 0.001)
+        ]
+        for bin in edgeBins {
+            let p = bin.percentages
+            XCTAssertEqual(p.low + p.mid + p.high, 100, "Percentages must sum to exactly 100 for \(bin), got \(p)")
+            XCTAssertGreaterThanOrEqual(p.low, 0)
+            XCTAssertGreaterThanOrEqual(p.mid, 0)
+            XCTAssertGreaterThanOrEqual(p.high, 0)
+        }
+        let silent = SpectralWaveformBin.silent.percentages
+        XCTAssertEqual(silent.low, 0)
+        XCTAssertEqual(silent.mid, 0)
+        XCTAssertEqual(silent.high, 0)
+    }
+
+    func testM7AndM8PNGMetadataExcludesPrivateTitleAndAllSixMultilingualExportsSucceed() throws {
+        let coverPNG = try makeSamplePNGData(width: 128, height: 128)
+        let longCJKTitle = "東京レコード音楽収集典蔵版 /Users/secret/private_vault/my_rips_2026_confidential"
+        let items = (0..<25).map { idx in
+            ArchiveEditionItem(
+                albumID: "ml-\(idx)",
+                title: idx.isMultiple(of: 3)
+                    ? "坂本龍一・戦場のメリークリスマス完全限定盤オリジナルマスター \(idx + 1)"
+                    : (idx.isMultiple(of: 3) ? "Album \(idx)" : "Beethoven: Symphonie Nr. 9 d-Moll op. 125 (Live) #\(idx + 1)"),
+                artist: idx.isMultiple(of: 2) ? "東京フィルハーモニー交響楽団 & 田中はるか" : "Berliner Philharmoniker",
+                year: 1960 + idx,
+                artworkHash: idx == 2 ? nil : "c1"
+            )
+        }
+
+        for grid in ArchiveEditionOptions.validGridSizes {
+            for format in ArchiveEditionFormat.allCases {
+                let opts = ArchiveEditionOptions(
+                    gridSize: grid,
+                    format: format,
+                    title: longCJKTitle,
+                    showIndex: format == .portrait,
+                    showArtistNames: true,
+                    treatment: .archivePaper
+                )
+                let pngData = try XCTUnwrap(ArchiveEditionRenderer.renderPNGData(
+                    items: Array(items.prefix(grid * grid)),
+                    options: opts,
+                    hasStudioPass: true,
+                    artworkDataByHash: ["c1": coverPNG]
+                ))
+                let src = try XCTUnwrap(CGImageSourceCreateWithData(pngData as CFData, nil))
+                let cgImg = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
+                XCTAssertEqual(cgImg.width, 2_400)
+                XCTAssertEqual(cgImg.height, format == .square ? 2_400 : 3_000)
+
+                // M7: Inspect real ImageIO PNG metadata dictionary to confirm zero arbitrary title / path leakage
+                let props = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]) ?? [:]
+                let pngDict = (props[kCGImagePropertyPNGDictionary] as? [CFString: Any]) ?? [:]
+                let desc = (pngDict[kCGImagePropertyPNGDescription] as? String) ?? ""
+                XCTAssertFalse(desc.contains("/Users/"), "PNG Description must not contain private paths: \(desc)")
+                XCTAssertFalse(desc.contains("secret"), "PNG Description must not embed arbitrary user title text: \(desc)")
+                XCTAssertEqual(desc, "SonoKeep Archive Edition (\(grid)x\(grid))")
+            }
+        }
+    }
+
     private func makeSamplePNGData(width: Int, height: Int) throws -> Data {
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = try XCTUnwrap(CGContext(

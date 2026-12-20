@@ -54,17 +54,46 @@ struct SpectralWaveformPrint {
 }
 
 struct SpectralScrubLoupe: View {
+    static let canvasWidth: CGFloat = 152
+
+    /// Returns the window zoom factor so `canvasWidth` renders at exact `magnification`× points-per-second
+    /// relative to the full `timelineWidth` scrub bar (matching `MobileSpectralScrubLoupe`).
+    static func horizontalZoomFactor(timelineWidth: CGFloat, magnification: Double = 4.0) -> Double {
+        let effectiveWidth = max(canvasWidth, timelineWidth)
+        return max(1.0, magnification * Double(effectiveWidth) / Double(canvasWidth))
+    }
+
     let peaks: [Float]
     let rms: [Float]
     let bins: [SpectralWaveformBin]?
     let progress: Double
     let duration: Double
+    let timelineWidth: CGFloat
     let printStyle: SpectralWaveformPrint
 
+    init(
+        peaks: [Float],
+        rms: [Float],
+        bins: [SpectralWaveformBin]?,
+        progress: Double,
+        duration: Double,
+        timelineWidth: CGFloat = 380,
+        printStyle: SpectralWaveformPrint
+    ) {
+        self.peaks = peaks
+        self.rms = rms
+        self.bins = bins
+        self.progress = progress
+        self.duration = duration
+        self.timelineWidth = timelineWidth
+        self.printStyle = printStyle
+    }
+
     var body: some View {
+        let zoom = Self.horizontalZoomFactor(timelineWidth: timelineWidth, magnification: 4.0)
         let slice = SpectralWaveformLayout.loupeWindow(
             peaks: peaks, rms: rms, spectralBins: bins, progress: progress,
-            zoomFactor: 4, targetColumns: Int(152 / printStyle.pitch)
+            zoomFactor: zoom, targetColumns: Int(Self.canvasWidth / printStyle.pitch)
         )
         let values = slice.centerBin.percentages
         let ref = printStyle.reference

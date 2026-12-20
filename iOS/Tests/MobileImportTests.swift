@@ -876,46 +876,55 @@ final class MobileImportTests: XCTestCase {
         XCTAssertFalse(preReadyServer.isRunning)
         XCTAssertNil(preReadyServer.listeningPort)
 
-        // Round 5/6 regression: Deterministically coordinate a concurrent replacement start() so attempt 1 MUST fail
-        // with CancellationError while attempt 2 binds cleanly and tears down on stop().
+        // Round 5/6/Wave K N1 regression: Non-blocking async barrier coordinates concurrent replacement start()
+        // without blocking Swift's cooperative executor, joins replacement work before clearing the lock-guarded hook,
+        // and guarantees teardown via defer.
+        actor AsyncBarrier {
+            private var signalled = false
+            private var waiters: [CheckedContinuation<Void, Never>] = []
+            func wait() async {
+                if signalled { return }
+                await withCheckedContinuation { continuation in
+                    waiters.append(continuation)
+                }
+            }
+            func signal() {
+                signalled = true
+                let pending = waiters
+                waiters.removeAll()
+                for c in pending { c.resume() }
+            }
+        }
+        actor ReplacementTaskStore {
+            private var task: Task<WiFiBrowserTransferServer.StartInfo, Error>?
+            func store(_ newTask: Task<WiFiBrowserTransferServer.StartInfo, Error>) { task = newTask }
+            func load() -> Task<WiFiBrowserTransferServer.StartInfo, Error>? { task }
+        }
+
         let raceServer = WiFiBrowserTransferServer(
             stagingDirectory: tempDir.appendingPathComponent("RaceStaging", isDirectory: true),
             onFileReceived: { _, _ in .imported(title: "Unused", artist: "Unused") }
         )
-        final class ReplacementTaskBox: @unchecked Sendable {
-            private let lock = NSLock()
-            private var task: Task<WiFiBrowserTransferServer.StartInfo, Error>?
-            func store(_ newTask: Task<WiFiBrowserTransferServer.StartInfo, Error>) {
-                lock.withLock { task = newTask }
-            }
-            func load() -> Task<WiFiBrowserTransferServer.StartInfo, Error>? {
-                lock.withLock { task }
-            }
+        defer {
+            raceServer.stop()
+            raceServer.onBeforeListenerStartAsyncForTesting = nil
         }
-        let replacementBox = ReplacementTaskBox()
-        let replacementRegistered = DispatchSemaphore(value: 0)
-        final class SyncResultBox: @unchecked Sendable {
-            private let lock = NSLock()
-            private var timedOut = false
-            func markTimedOut() { lock.withLock { timedOut = true } }
-            var didTimeOut: Bool { lock.withLock { timedOut } }
-        }
-        let syncBox = SyncResultBox()
-        let firstCancelled = AttemptCounter()
-        raceServer.onBeforeListenerStartForTesting = { [weak raceServer] in
-            let count = firstCancelled.increment()
+
+        let replacementStore = ReplacementTaskStore()
+        let replacementRegistered = AsyncBarrier()
+        let hookAttempts = AttemptCounter()
+        raceServer.onBeforeListenerStartAsyncForTesting = { [weak raceServer] in
+            let count = hookAttempts.increment()
             if count == 1 {
-                let replacement = Task.detached { [weak raceServer] () throws -> WiFiBrowserTransferServer.StartInfo in
+                let replacement = Task { [weak raceServer] () throws -> WiFiBrowserTransferServer.StartInfo in
                     guard let raceServer else { throw CancellationError() }
                     return try await raceServer.start(preferredPort: 0)
                 }
-                replacementBox.store(replacement)
-                if replacementRegistered.wait(timeout: .now() + 2.0) == .timedOut {
-                    syncBox.markTimedOut()
-                }
+                await replacementStore.store(replacement)
+                await replacementRegistered.wait()
             } else if count == 2 {
                 // Attempt 2 has already run teardownAndBumpEpoch() and cancelled attempt 1's pending gate.
-                replacementRegistered.signal()
+                await replacementRegistered.signal()
             }
         }
         do {
@@ -924,10 +933,10 @@ final class MobileImportTests: XCTestCase {
         } catch is CancellationError {
             // Expected cancellation of superseded attempt 1
         }
-        XCTAssertFalse(syncBox.didTimeOut, "Replacement listener must synchronize before the 2-second test timeout")
-        raceServer.onBeforeListenerStartForTesting = nil
-        let replacementTask = try XCTUnwrap(replacementBox.load())
-        let replacementInfo = try await replacementTask.value
+        let replacementTask = await replacementStore.load()
+        let unwrappedReplacement = try XCTUnwrap(replacementTask)
+        let replacementInfo = try await unwrappedReplacement.value
+        raceServer.onBeforeListenerStartAsyncForTesting = nil
         XCTAssertGreaterThan(replacementInfo.port, 0)
         XCTAssertEqual(replacementInfo.port, raceServer.listeningPort, "Replacement start must own the active listeningPort")
         XCTAssertTrue(raceServer.isRunning)

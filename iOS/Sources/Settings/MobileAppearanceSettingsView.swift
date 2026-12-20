@@ -1120,7 +1120,7 @@ struct MobileWaveformPicker: View {
     var body: some View {
         Picker("Waveform", selection: studio.waveformPresentation) {
             ForEach(WaveformPresentation.allCases, id: \.self) { mode in
-                Text(mode.displayName).tag(mode)
+                Text(LocalizedStringKey(mode.displayName)).tag(mode)
             }
         }
         .pickerStyle(.menu)

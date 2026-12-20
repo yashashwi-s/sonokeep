@@ -5,22 +5,46 @@ import SonoKeepCore
 
 private typealias Plot = EQPlotGeometry
 
+/// Shared transaction ownership key for both Mastering EQ Deck direct manipulation and numeric row sliders.
+struct EQEditTransactionIdentity: Equatable {
+    let trackID: UUID?
+    let route: ResolvedAutoEQRoute
+    let deviceUID: String?
+    let sampleRate: Double
+    let presetID: String
+    let presetRevision: Int
+    let protected: Bool
+    let active: Bool
+}
+
 private struct EQDeckConfiguration: Equatable {
-    var settings: EQSettings
-    let profile: HeadphoneProfile?
-    let rate: Double
+    var atomicConfig: EqualizerDSP.AtomicConfigurationSnapshot
+    var displayedBands: [EQBand]
+    let isActive: Bool
+    let isProtected: Bool
     let selected: UUID?
     let revision: Int
 
     nonisolated func response() async -> (EQResponseSnapshot, [Double]) {
-        let snapshot = EQResponseSnapshotBuilder.evaluate(
-            settings: settings, sampleRate: rate, sampleCount: Plot.macSampleCount,
-            headphoneProfile: profile, revision: UInt64(truncatingIfNeeded: revision)
+        let effectiveProfile = isProtected ? nil : atomicConfig.headphoneProfile
+        let evaluatedConfig = EqualizerDSP.AtomicConfigurationSnapshot(
+            isEnabled: isActive && !isProtected,
+            sampleRate: atomicConfig.sampleRate,
+            preampDb: atomicConfig.preampDb,
+            graphicGainsDb: atomicConfig.graphicGainsDb,
+            parametricBands: displayedBands,
+            headphoneProfile: effectiveProfile,
+            version: UInt64(truncatingIfNeeded: revision)
         )
-        guard settings.isEnabled, let band = settings.parametricBands.first(where: { $0.id == selected }),
+        let snapshot = EQResponseSnapshotBuilder.evaluate(
+            configuration: evaluatedConfig,
+            sampleCount: Plot.macSampleCount
+        )
+        guard isActive, !isProtected,
+              let band = displayedBands.first(where: { $0.id == selected }),
               band.isEnabled else { return (snapshot, []) }
         return (snapshot, EQResponseSnapshotBuilder.singleBandCurve(
-            band: band, frequenciesHz: snapshot.frequenciesHz, sampleRate: rate
+            band: band, frequenciesHz: snapshot.frequenciesHz, sampleRate: evaluatedConfig.sampleRate
         ))
     }
 }
@@ -58,6 +82,7 @@ struct MasteringEQDeck: View {
     @State private var snapshot = EQResponseSnapshot.flat()
     @State private var filter: [Double] = []
     @State private var startBand: EQBand?
+    @State private var startTransaction: EQEditTransactionIdentity?
     @State private var draft: [EQBand]?
     @State private var previewTask: Task<Void, Never>?
     @State private var wheelTask: Task<Void, Never>?
@@ -72,12 +97,28 @@ struct MasteringEQDeck: View {
     private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
     private var displayed: [EQBand] { draft ?? bands }
     private var index: Int? { displayed.firstIndex { $0.id == selected } }
+    private var transactionIdentity: EQEditTransactionIdentity {
+        EQEditTransactionIdentity(
+            trackID: state.currentTrack?.id,
+            route: state.activeAutoEQRoute,
+            deviceUID: state.activeOutputDevice?.uid,
+            sampleRate: rate,
+            presetID: state.activeEQPreset.id,
+            presetRevision: revision,
+            protected: protected,
+            active: active
+        )
+    }
     private var configuration: EQDeckConfiguration {
-        let profile = protected ? nil : eq.headphoneProfile
-        let settings = EQSettings(isEnabled: active, preampDb: eq.preampDb, graphicGainsDb: eq.graphicGainsDb,
-                                  parametricBands: displayed, headphoneProfileID: profile?.id)
-        return EQDeckConfiguration(settings: settings, profile: profile, rate: rate,
-                                   selected: selected, revision: revision)
+        let atomic = eq.captureAtomicConfiguration()
+        return EQDeckConfiguration(
+            atomicConfig: atomic,
+            displayedBands: displayed,
+            isActive: active,
+            isProtected: protected,
+            selected: selected,
+            revision: revision
+        )
     }
 
     var body: some View {
@@ -134,12 +175,8 @@ struct MasteringEQDeck: View {
             cancel()
             if !new.contains(where: { $0.id == selected }) { selected = new.first?.id }
         }
-        .onChange(of: state.activeAutoEQRoute) { _, _ in cancel() }
-        .onChange(of: state.activeOutputDevice?.uid) { _, _ in cancel() }
-        .onChange(of: rate) { _, _ in cancel() }
-        .onChange(of: active) { _, _ in cancel() }
+        .onChange(of: transactionIdentity) { _, _ in cancel() }
         .onChange(of: state.preferences.activeHeadphoneProfileID) { _, _ in cancel() }
-        .onChange(of: protected) { _, _ in cancel() }
         .onDisappear { cancel() }
     }
 
@@ -217,7 +254,10 @@ struct MasteringEQDeck: View {
             guard let band = bands.first(where: { $0.id == id }) else { return }
             if clicks == 2 {
                 if Plot.supportsGainAdjustment(band.filterType) { edit(id) { $0.gainDb = 0 } }
-            } else { startBand = band }
+            } else {
+                startBand = band
+                startTransaction = transactionIdentity
+            }
         } else if clicks == 2, rect.contains(point),
                   bands.count < EqualizerDSP.maxActiveBands - EqualizerDSP.graphicBandCount {
             let hz = Plot.frequencyHz(forNormalizedX: (point.x - rect.minX) / rect.width, sampleRate: rate)
@@ -229,7 +269,13 @@ struct MasteringEQDeck: View {
     }
 
     private func drag(_ delta: CGSize, _ fine: Bool, _ rect: CGRect) {
-        guard let band = startBand, let i = bands.firstIndex(where: { $0.id == band.id }) else { return }
+        guard let band = startBand,
+              startTransaction == transactionIdentity,
+              !protected,
+              let i = bands.firstIndex(where: { $0.id == band.id }) else {
+            cancel()
+            return
+        }
         let factor = fine ? 0.1 : 1.0
         let x = Plot.normalizedX(forFrequencyHz: band.frequencyHz) + factor * delta.width / rect.width
         var next = bands
@@ -242,23 +288,45 @@ struct MasteringEQDeck: View {
     }
 
     private func scroll(_ delta: Double) {
-        guard let index, startBand == nil else { return }
+        guard let index, startBand == nil, !protected else { return }
+        if startTransaction == nil {
+            startTransaction = transactionIdentity
+        } else if startTransaction != transactionIdentity {
+            cancel()
+            return
+        }
+        let capturedTx = transactionIdentity
         var next = displayed
         next[index].q = Plot.adjustedQ(currentQ: next[index].q, scrollDelta: delta)
         preview(next)
         wheelTask?.cancel()
         wheelTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(220))
-            if !Task.isCancelled { finish() }
+            if !Task.isCancelled {
+                if self.transactionIdentity == capturedTx {
+                    finish()
+                } else {
+                    cancel()
+                }
+            }
         }
     }
 
     private func preview(_ next: [EQBand]) {
+        guard !protected, startTransaction == nil || startTransaction == transactionIdentity else {
+            cancel()
+            return
+        }
         draft = next
+        let capturedTx = transactionIdentity
         guard active, previewTask == nil else { return }
         previewTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(16))
-            guard !Task.isCancelled, let draft, active else { return }
+            guard !Task.isCancelled, let draft, active, !protected,
+                  self.transactionIdentity == capturedTx else {
+                previewTask = nil
+                return
+            }
             eq.parametricBands = draft
             lastPreview = draft
             previewTask = nil
@@ -267,9 +335,13 @@ struct MasteringEQDeck: View {
 
     private func finish() {
         let result = draft
+        let txMatches = startTransaction == nil || startTransaction == transactionIdentity
         clearDraft()
-        if let result, result != bands, !protected { commit(result) }
-        else if result != nil { restorePreview() }
+        if let result, result != bands, !protected, txMatches {
+            commit(result)
+        } else if result != nil || lastPreview != nil {
+            restorePreview()
+        }
         lastPreview = nil
     }
 
@@ -279,6 +351,7 @@ struct MasteringEQDeck: View {
         previewTask = nil
         wheelTask = nil
         startBand = nil
+        startTransaction = nil
         draft = nil
     }
 
@@ -436,7 +509,7 @@ private struct EQDeckChart: View {
     let active: Bool
 
     static func region(_ size: CGSize, phase: Bool) -> CGRect {
-        CGRect(x: 50, y: phase ? 7 : 28, width: max(1, size.width - 72),
+        CGRect(x: 56, y: phase ? 7 : 28, width: max(1, size.width - 78),
                height: max(1, size.height - (phase ? 14 : 54)))
     }
 
@@ -488,7 +561,7 @@ private struct EQDeckChart: View {
         }
         if !phase {
             context.draw(Text("dB/Hz").font(font).foregroundColor(ink),
-                         at: CGPoint(x: rect.minX - 10, y: rect.maxY + 14), anchor: .trailing)
+                         at: CGPoint(x: rect.minX - 14, y: rect.maxY + 14), anchor: .trailing)
         }
     }
 

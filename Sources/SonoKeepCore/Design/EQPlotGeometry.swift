@@ -238,9 +238,12 @@ public enum EQPlotGeometry: Sendable {
             }
         }
         guard !hits.isEmpty else { return nil }
-        hits.sort {
-            if abs($0.dist - $1.dist) > 1.5 { return $0.dist < $1.dist }
-            return $0.index < $1.index
+        // Strict total order: deterministic 1.5 pt distance buckets broken by stable band index.
+        hits.sort { a, b in
+            let bucketA = Int((a.dist / 1.5).rounded(.down))
+            let bucketB = Int((b.dist / 1.5).rounded(.down))
+            if bucketA != bucketB { return bucketA < bucketB }
+            return a.index < b.index
         }
         if hits.count > 1,
            let selectedBandID,

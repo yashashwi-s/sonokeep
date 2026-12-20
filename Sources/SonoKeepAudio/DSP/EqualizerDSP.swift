@@ -831,6 +831,53 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
     }
 
+    /// Atomically captured EQ configuration and revision snapshot (taken under a single `configLock`
+    /// without clamping unclamped imported graphic/preamp values).
+    public struct AtomicConfigurationSnapshot: Sendable, Equatable {
+        public let isEnabled: Bool
+        public let sampleRate: Double
+        public let preampDb: Double
+        public let graphicGainsDb: [Double]
+        public let parametricBands: [EQBand]
+        public let headphoneProfile: HeadphoneProfile?
+        public let version: UInt64
+
+        public init(
+            isEnabled: Bool,
+            sampleRate: Double,
+            preampDb: Double,
+            graphicGainsDb: [Double],
+            parametricBands: [EQBand],
+            headphoneProfile: HeadphoneProfile?,
+            version: UInt64
+        ) {
+            self.isEnabled = isEnabled
+            self.sampleRate = sampleRate
+            self.preampDb = preampDb
+            self.graphicGainsDb = graphicGainsDb
+            self.parametricBands = parametricBands
+            self.headphoneProfile = headphoneProfile
+            self.version = version
+        }
+    }
+
+    private var _configVersion: UInt64 = 0
+
+    /// Captures all staged EQ configuration fields and the monotonic revision under one lock.
+    public func captureAtomicConfiguration() -> AtomicConfigurationSnapshot {
+        os_unfair_lock_lock(&configLock)
+        defer { os_unfair_lock_unlock(&configLock) }
+        return AtomicConfigurationSnapshot(
+            isEnabled: _isEnabled,
+            sampleRate: _sampleRate,
+            preampDb: _preampDb,
+            graphicGainsDb: _graphicGainsDb,
+            parametricBands: _parametricBands,
+            headphoneProfile: _headphoneProfile,
+            version: _configVersion
+        )
+    }
+
     /// True if EQ or a Headphone Profile is actively modifying the signal (used by SignalPath & bit-perfect bypass).
     public var isEffectivelyActive: Bool {
         os_unfair_lock_lock(&stagingLock)
@@ -1177,6 +1224,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
 
         let linearPreamp = Float(pow(10.0, combinedPreampDb / 20.0))
+        _configVersion &+= 1
+        let nextVersion = _configVersion
 
         os_unfair_lock_lock(&stagingLock)
         staged.isEnabled = hasActiveProcessing
@@ -1187,7 +1236,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         for i in 0..<newBands.count {
             staged.bands[i] = newBands[i]
         }
-        staged.version &+= 1
+        staged.version = nextVersion
         os_unfair_lock_unlock(&stagingLock)
     }
 

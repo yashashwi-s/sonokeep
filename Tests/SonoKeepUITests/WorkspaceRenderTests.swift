@@ -1566,13 +1566,16 @@ final class WorkspaceRenderTests: XCTestCase {
         state.preferences.studioAppearance = look
         await state.loadDemoLibrary()
 
-        // Generate real 3-segment PCM (60 Hz bass -> 1 kHz mid -> 8 kHz treble) through real SpectralWaveformAccumulator
+        // Generate real 3-segment PCM (65 Hz bass -> 880 Hz mid -> 7.5 kHz treble) through real SpectralWaveformAccumulator
+        // with MEASURED per-bucket peak and true sum-of-squares RMS (never synthetic peak * constant).
         let sr = 48_000.0
         let totalFrames = Int(sr * 3.0)
-        var acc = SpectralWaveformAccumulator(sampleRate: sr, channels: 2, targetBuckets: 192, totalKnownFrames: Int64(totalFrames))
+        let showcaseBuckets = 1_536
+        var acc = SpectralWaveformAccumulator(sampleRate: sr, channels: 2, targetBuckets: showcaseBuckets, totalKnownFrames: Int64(totalFrames))
         var pcm = [Float](repeating: 0, count: totalFrames * 2)
-        var peaks = [Float](repeating: 0, count: 192)
-        var rms = [Float](repeating: 0, count: 192)
+        var peaks = [Float](repeating: 0, count: showcaseBuckets)
+        var sumSq = [Double](repeating: 0, count: showcaseBuckets)
+        var counts = [Int](repeating: 0, count: showcaseBuckets)
         for i in 0..<totalFrames {
             let frac = Double(i) / Double(totalFrames)
             let freq: Double = frac < 0.33 ? 65.0 : (frac < 0.67 ? 880.0 : 7_500.0)
@@ -1580,9 +1583,22 @@ final class WorkspaceRenderTests: XCTestCase {
             let s = env * Float(sin(2.0 * .pi * freq * Double(i) / sr))
             pcm[i * 2] = s
             pcm[i * 2 + 1] = s
-            let b = min(191, Int(frac * 192.0))
-            peaks[b] = max(peaks[b], abs(s))
-            rms[b] = max(rms[b], abs(s) * 0.68)
+            let b = min(showcaseBuckets - 1, Int(frac * Double(showcaseBuckets)))
+            let a = abs(s)
+            if a > peaks[b] { peaks[b] = a }
+            sumSq[b] += Double(s * s)
+            counts[b] += 1
+        }
+        var rms = [Float](repeating: 0, count: showcaseBuckets)
+        for b in 0..<showcaseBuckets where counts[b] > 0 {
+            rms[b] = Float(sqrt(sumSq[b] / Double(counts[b])))
+        }
+        let maxPeak = peaks.max() ?? 1.0
+        if maxPeak > 1e-6 {
+            for b in 0..<showcaseBuckets {
+                peaks[b] /= maxPeak
+                rms[b] /= maxPeak
+            }
         }
         pcm.withUnsafeBufferPointer { acc.consumeInterleaved($0, frameCount: totalFrames) }
         let spectralBins = acc.finalize()
@@ -1620,6 +1636,7 @@ final class WorkspaceRenderTests: XCTestCase {
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let backingScale = window.backingScaleFactor
+            XCTAssertGreaterThanOrEqual(backingScale, 2.0, "\(name) must capture at 2x Retina scale")
             XCTAssertEqual(bitmap.pixelsWide, Int((width * backingScale).rounded()), "\(name) width pixel mismatch")
             XCTAssertEqual(bitmap.pixelsHigh, Int((height * backingScale).rounded()), "\(name) height pixel mismatch")
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
@@ -1650,6 +1667,7 @@ final class WorkspaceRenderTests: XCTestCase {
                     bins: spectralBins,
                     progress: 0.16,
                     duration: 240,
+                    timelineWidth: 1036,
                     printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
                 )
                 SpectralScrubLoupe(
@@ -1658,6 +1676,7 @@ final class WorkspaceRenderTests: XCTestCase {
                     bins: spectralBins,
                     progress: 0.50,
                     duration: 240,
+                    timelineWidth: 1036,
                     printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
                 )
                 SpectralScrubLoupe(
@@ -1666,6 +1685,7 @@ final class WorkspaceRenderTests: XCTestCase {
                     bins: spectralBins,
                     progress: 0.84,
                     duration: 240,
+                    timelineWidth: 1036,
                     printStyle: SpectralWaveformPrint(scale: 2, dark: true, presentation: .referenceSpectral, archivalPreset: nil)
                 )
             }
@@ -1853,12 +1873,42 @@ final class WorkspaceRenderTests: XCTestCase {
             ("Stereolab", "Dots and Loops", 1997, 10, false, true, 44_100, 16, (0.34, 0.46, 0.26), (0.90, 0.84, 0.38)),
             ("Fela Kuti", "Expensive Shit", 1975, 2, false, false, 44_100, 16, (0.68, 0.38, 0.14), (0.16, 0.14, 0.12)),
             ("Sade", "Love Deluxe", 1992, 9, false, true, 44_100, 16, (0.26, 0.18, 0.28), (0.86, 0.76, 0.70)),
-            ("Debussy · Michelangeli", "Images & Children's Corner", 1971, 12, true, true, 96_000, 24, (0.36, 0.42, 0.48), (0.92, 0.88, 0.76))
+            ("Debussy · Michelangeli", "Images & Children's Corner", 1971, 12, true, true, 96_000, 24, (0.36, 0.42, 0.48), (0.92, 0.88, 0.76)),
+            ("Charles Mingus", "The Black Saint and the Sinner Lady", 1963, 4, true, true, 96_000, 24, (0.58, 0.20, 0.14), (0.94, 0.82, 0.52)),
+            ("Alice Coltrane", "Journey in Satchidananda", 1971, 5, true, true, 96_000, 24, (0.38, 0.22, 0.42), (0.90, 0.74, 0.44)),
+            ("Chet Baker", "Chet Baker Sings", 1954, 14, false, true, 44_100, 16, (0.16, 0.30, 0.44), (0.92, 0.88, 0.82)),
+            ("Thelonious Monk", "Brilliant Corners", 1957, 5, true, true, 96_000, 24, (0.76, 0.58, 0.18), (0.14, 0.14, 0.16)),
+            ("Pat Metheny", "Bright Size Life", 1976, 8, false, true, 44_100, 16, (0.24, 0.44, 0.38), (0.92, 0.90, 0.84)),
+            ("Dave Brubeck Quartet", "Time Out", 1959, 7, true, true, 192_000, 24, (0.78, 0.30, 0.20), (0.12, 0.18, 0.26)),
+            ("Wayne Shorter", "Speak No Evil", 1966, 6, true, true, 96_000, 24, (0.18, 0.26, 0.22), (0.86, 0.78, 0.62)),
+            ("Pharoah Sanders", "Karma", 1969, 2, true, true, 96_000, 24, (0.72, 0.28, 0.16), (0.96, 0.84, 0.42)),
+            ("Hiroshi Yoshimura", "Music for Nine Post Cards", 1982, 9, false, true, 44_100, 16, (0.82, 0.84, 0.80), (0.24, 0.32, 0.28)),
+            ("Haruomi Hosono", "Hosono House", 1973, 11, false, true, 44_100, 16, (0.52, 0.38, 0.26), (0.92, 0.86, 0.74)),
+            ("Martha Argerich", "Chopin: 24 Préludes", 1977, 24, true, true, 96_000, 24, (0.14, 0.16, 0.22), (0.84, 0.80, 0.72)),
+            ("Sviatoslav Richter", "Rachmaninoff Concerto No. 2", 1959, 6, true, true, 96_000, 24, (0.44, 0.18, 0.20), (0.92, 0.86, 0.78)),
+            ("Max Richter", "The Blue Notebooks", 2004, 11, true, true, 96_000, 24, (0.16, 0.26, 0.40), (0.78, 0.84, 0.90)),
+            ("Olafur Arnalds", "re:member", 2018, 12, true, true, 96_000, 24, (0.68, 0.70, 0.72), (0.18, 0.20, 0.24)),
+            ("Cocteau Twins", "Heaven or Las Vegas", 1990, 10, false, true, 44_100, 16, (0.48, 0.24, 0.46), (0.92, 0.72, 0.78)),
+            ("Aphex Twin", "Selected Ambient Works 85–92", 1992, 13, false, true, 44_100, 16, (0.86, 0.86, 0.84), (0.14, 0.14, 0.14)),
+            ("Massive Attack", "Mezzanine", 1998, 11, false, true, 44_100, 16, (0.14, 0.14, 0.16), (0.84, 0.84, 0.82)),
+            ("Portishead", "Dummy", 1994, 11, false, true, 44_100, 16, (0.18, 0.28, 0.34), (0.82, 0.88, 0.92)),
+            ("Radiohead", "In Rainbows", 2007, 10, true, true, 48_000, 24, (0.20, 0.14, 0.16), (0.92, 0.56, 0.24)),
+            ("Fleetwood Mac", "Rumours (Master)", 1977, 11, true, true, 96_000, 24, (0.84, 0.78, 0.68), (0.28, 0.24, 0.20)),
+            ("Steely Dan", "Aja", 1977, 7, true, true, 192_000, 24, (0.12, 0.12, 0.14), (0.84, 0.30, 0.24)),
+            ("Dire Straits", "Brothers in Arms", 1985, 9, true, true, 96_000, 24, (0.22, 0.36, 0.52), (0.88, 0.80, 0.64)),
+            ("Stan Getz & João Gilberto", "Getz/Gilberto", 1964, 8, true, true, 96_000, 24, (0.84, 0.42, 0.18), (0.94, 0.88, 0.76)),
+            ("Caetano Veloso", "Transa", 1972, 7, false, true, 44_100, 16, (0.30, 0.48, 0.28), (0.92, 0.82, 0.34)),
+            ("Buena Vista Social Club", "Buena Vista Social Club", 1997, 14, true, true, 96_000, 24, (0.60, 0.44, 0.28), (0.94, 0.88, 0.78)),
+            ("Ali Farka Touré", "Talking Timbuktu", 1994, 10, false, true, 44_100, 16, (0.64, 0.32, 0.18), (0.92, 0.82, 0.56)),
+            ("Nusrat Fateh Ali Khan", "Mustt Mustt", 1990, 11, false, true, 44_100, 16, (0.56, 0.20, 0.26), (0.90, 0.76, 0.42)),
+            ("Ravi Shankar", "Three Ragas", 1956, 3, false, true, 44_100, 16, (0.74, 0.44, 0.16), (0.22, 0.16, 0.14)),
+            ("Archival Tape Transfer", "Unlabeled Reel Session (No Cover)", 1968, 6, true, true, 96_000, 24, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
         ]
         var extraTracks: [Track] = []
         for (idx, item) in curatedAlbums.enumerated() {
-            let artHash = String(format: "wavek_showcase_art_%02d", idx)
-            if let png = makeCoverPNG(bg: item.bg, accent: item.fg, stripe: idx.isMultiple(of: 2)) {
+            let isMissingArt = item.album.contains("No Cover")
+            let artHash: String? = isMissingArt ? nil : String(format: "wavek_showcase_art_%02d", idx)
+            if let artHash, let png = makeCoverPNG(bg: item.bg, accent: item.fg, stripe: idx.isMultiple(of: 2)) {
                 try await state.database.saveArtwork(hash: artHash, mimeType: "image/png", width: 240, height: 240, data: png)
                 state.artworkCache.store(hash: artHash, data: png)
             }
@@ -1900,14 +1950,16 @@ final class WorkspaceRenderTests: XCTestCase {
             sort: .artist,
             alphabet: true
         )
+        XCTAssertGreaterThanOrEqual(rackSnap.rows.count, 2, "Wave K Record Rack showcase should exercise multiple shelves")
         let firstAlbumID = cards.first(where: { $0.album == "Waltz for Debby" })?.id ?? cards.first?.id
 
+        var mutableSelectedLight = firstAlbumID
         let rackLight = RecordRackView(
             model: gridModel,
             rack: .constant(rackSnap),
-            selectedID: .constant(firstAlbumID),
+            selectedID: Binding(get: { mutableSelectedLight }, set: { mutableSelectedLight = $0 }),
             sort: .artist,
-            select: { _ in },
+            select: { mutableSelectedLight = $0.id },
             open: { _ in },
             flip: { _ in }
         )
@@ -1921,12 +1973,13 @@ final class WorkspaceRenderTests: XCTestCase {
             dark: false
         )
 
+        var mutableSelectedDark = firstAlbumID
         let rackDark = RecordRackView(
             model: gridModel,
             rack: .constant(rackSnap),
-            selectedID: .constant(firstAlbumID),
+            selectedID: Binding(get: { mutableSelectedDark }, set: { mutableSelectedDark = $0 }),
             sort: .artist,
-            select: { _ in },
+            select: { mutableSelectedDark = $0.id },
             open: { _ in },
             flip: { _ in }
         )
@@ -1951,5 +2004,37 @@ final class WorkspaceRenderTests: XCTestCase {
             height: 820,
             dark: false
         )
+
+        // 7. K4 Real Exported Portrait Index (2400×3000) with multilingual CJK/German/Latin titles & missing-art tile
+        let portraitItems = cards.prefix(9).map { card in
+            ArchiveEditionItem(
+                albumID: card.id,
+                title: card.album,
+                artist: card.displayArtist,
+                year: card.year,
+                artworkHash: card.artworkHash
+            )
+        }
+        var artLookup: [String: Data] = [:]
+        for item in portraitItems {
+            if let hash = item.artworkHash, let data = try await state.database.fetchArtwork(hash: hash)?.data {
+                artLookup[hash] = data
+            }
+        }
+        let portraitPNG = try XCTUnwrap(ArchiveEditionRenderer.renderPNGData(
+            items: portraitItems,
+            options: ArchiveEditionOptions(
+                gridSize: 3,
+                format: .portrait,
+                title: "東京レコード典蔵選集 · Listening Archive 1954–2018",
+                showIndex: true,
+                showArtistNames: true,
+                treatment: .archivePaper
+            ),
+            hasStudioPass: true,
+            artworkDataByHash: artLookup
+        ))
+        try portraitPNG.write(to: output.appendingPathComponent("k_07_archive_edition_portrait_multilingual.png"))
+        XCTAssertGreaterThan(portraitPNG.count, 40_000)
     }
 }

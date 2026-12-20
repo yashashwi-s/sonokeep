@@ -524,7 +524,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Papier d’archives"
+            "value": "Papier d’archive"
           }
         },
         "ja": {
@@ -536,13 +536,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보존용지"
+            "value": "아카이브 페이퍼"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "档案纸"
+            "value": "典藏纸张"
           }
         }
       }
@@ -1086,7 +1086,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kohledruck"
+            "value": "Karbondruck"
           }
         },
         "en": {
@@ -1098,13 +1098,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impresión al carbón"
+            "value": "Impresión carbón"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tirage au charbon"
+            "value": "Tirage carbone"
           }
         },
         "ja": {
@@ -1122,7 +1122,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "碳素印刷"
+            "value": "碳素印版"
           }
         }
       }
@@ -1178,7 +1178,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Farbarchiv"
+            "value": "Chromatisches Archiv"
           }
         },
         "en": {
@@ -1196,7 +1196,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archives chromatiques"
+            "value": "Archive chromatique"
           }
         },
         "ja": {
@@ -1208,13 +1208,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "색상 아카이브"
+            "value": "색채 아카이브"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色彩档案"
+            "value": "色彩典藏"
           }
         }
       }
@@ -2678,7 +2678,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "격자"
+            "value": "그리드"
           }
         },
         "zh-Hans": {
@@ -6324,25 +6324,25 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dos de la pochette"
+            "value": "Verso de pochette"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "裏ジャケット"
+            "value": "スリーブ裏面"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커버 뒷면"
+            "value": "슬리브 뒷면"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "封套背面"
+            "value": "封底视图"
           }
         }
       }
@@ -7840,7 +7840,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スイスカタログ"
+            "value": "スイス・カタログ"
           }
         },
         "ko": {
@@ -7852,7 +7852,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "瑞士目录"
+            "value": "瑞士图录"
           }
         }
       }
@@ -9366,7 +9366,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Referenz-Spektrum"
+            "value": "Referenz-Spektral"
           }
         },
         "es": {
@@ -9378,13 +9378,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spectre de référence"
+            "value": "Spectral de référence"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リファレンススペクトル"
+            "value": "リファレンス・スペクトル"
           }
         },
         "ko": {
@@ -9584,7 +9584,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输出频谱 · 单声道合并"
+            "value": "输出频谱 · 单声道合成"
           }
         }
       }
@@ -9695,7 +9695,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archiv-Edition"
+            "value": "Archivausgabe"
           }
         },
         "es": {
@@ -9725,7 +9725,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "典藏印制"
+            "value": "典藏版图鉴"
           }
         }
       }
@@ -9742,7 +9742,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archiv-Edition…"
+            "value": "Archivausgabe…"
           }
         },
         "es": {
@@ -9772,7 +9772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "典藏印制…"
+            "value": "典藏版图鉴…"
           }
         }
       }
@@ -9789,25 +9789,25 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als Standard exportieren"
+            "value": "In Standard exportieren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exportar en Estándar"
+            "value": "Exportar en estándar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exporter en Standard"
+            "value": "Exporter en standard"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スタンダードで書き出す"
+            "value": "標準仕上げで書き出す"
           }
         },
         "ko": {
@@ -9819,7 +9819,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以标准样式导出"
+            "value": "以标准版导出"
           }
         }
       }
@@ -9836,7 +9836,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quadratisch (2400 × 2400)"
+            "value": "Quadrat (2400 × 2400)"
           }
         },
         "es": {
@@ -9854,7 +9854,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクエア (2400 × 2400)"
+            "value": "正方形 (2400 × 2400)"
           }
         },
         "ko": {
@@ -9901,13 +9901,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ポートレート索引 (2400 × 3000)"
+            "value": "縦型インデックス (2400 × 3000)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "세로 인덱스 (2400 × 3000)"
+            "value": "세로형 인덱스 (2400 × 3000)"
           }
         },
         "zh-Hans": {
@@ -9936,7 +9936,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orden de biblioteca"
+            "value": "Orden de la biblioteca"
           }
         },
         "fr": {
@@ -10007,7 +10007,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按年份排序"
+            "value": "按年份"
           }
         }
       }
@@ -10036,7 +10036,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teinte des pochettes"
+            "value": "Teinte de pochette"
           }
         },
         "ja": {
@@ -10048,7 +10048,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아트워크 색상순"
+            "value": "아트워크 색상"
           }
         },
         "zh-Hans": {
@@ -10101,7 +10101,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "手动排序"
+            "value": "手动顺序"
           }
         }
       }
@@ -10177,7 +10177,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher les artistes"
+            "value": "Afficher les noms d’artistes"
           }
         },
         "ja": {
@@ -10212,7 +10212,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index anzeigen"
+            "value": "Index einblenden"
           }
         },
         "es": {
@@ -10290,6 +10290,1064 @@
           "stringUnit": {
             "state": "translated",
             "value": "即使隐藏标题说明，专辑封面图像本身仍可能包含艺人名称。"
+          }
+        }
+      }
+    },
+    "Waveform": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waveform"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wellenform"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forma de onda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forme d’onde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波形"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파형"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波形"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formato"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形式"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "형식"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式"
+          }
+        }
+      }
+    },
+    "Order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並び順"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "순서"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序"
+          }
+        }
+      }
+    },
+    "Finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausführung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finition"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仕上げ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마감"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纸面质感"
+          }
+        }
+      }
+    },
+    "Print Finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print Finish"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Druckausführung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabado de impresión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finition d’impression"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリント仕上げ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인쇄 마감"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印制质感"
+          }
+        }
+      }
+    },
+    "Print order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print order"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Druckreihenfolge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orden de impresión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordre d’impression"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリント順"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인쇄 순서"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印制顺序"
+          }
+        }
+      }
+    },
+    "Shelf Finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf Finish"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regalausführung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acabado del estante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finition d’étagère"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シェルフ仕上げ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선반 마감"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "架体质感"
+          }
+        }
+      }
+    },
+    "Title (optional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title (optional)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título (opcional)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titre (facultatif)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトル（任意）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목 (선택 사항)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题（可选）"
+          }
+        }
+      }
+    },
+    "Optional title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional title"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionaler Titel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título opcional"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titre facultatif"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任意のタイトル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 제목"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选标题"
+          }
+        }
+      }
+    },
+    "Numbered index": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numbered index"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nummerierter Index"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Índice numerado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index numéroté"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "番号付きインデックス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번호 인덱스"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编号目录"
+          }
+        }
+      }
+    },
+    "Show artist names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show artist names"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Künstlernamen anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar nombres de artistas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les noms d’artistes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーティスト名を表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아티스트 이름 표시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示艺人名称"
+          }
+        }
+      }
+    },
+    "Choose Albums…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Albums…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben auswählen…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir álbumes…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir des albums…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アルバムを選択…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앨범 선택…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择专辑…"
+          }
+        }
+      }
+    },
+    "Choose Albums": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Albums"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben auswählen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir álbumes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir des albums"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アルバムを選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앨범 선택"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择专辑"
+          }
+        }
+      }
+    },
+    "Export PNG…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export PNG…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG exportieren…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar PNG…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter en PNG…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG を書き出す…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG 내보내기…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 PNG…"
+          }
+        }
+      }
+    },
+    "Share PNG": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share PNG"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG teilen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir PNG"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le PNG"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG を共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG 공유"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 PNG"
+          }
+        }
+      }
+    },
+    "Unlock Studio Pass": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Studio Pass"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass freischalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquear Studio Pass"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Débloquer Studio Pass"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass を解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass 잠금 해제"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 Studio Pass"
+          }
+        }
+      }
+    },
+    "Visible artwork may include artist names even when captions are hidden.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visible artwork may include artist names even when captions are hidden."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichtbare Cover können auch bei ausgeblendeten Beschriftungen Künstlernamen enthalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las portadas visibles pueden incluir nombres de artistas aunque los títulos estén ocultos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les pochettes visibles peuvent contenir des noms d’artistes même si les légendes sont masquées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプションを非表示にしても、アートワーク内にアーティスト名が含まれる場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캡션을 숨겨도 보이는 아트워크에 아티스트 이름이 포함될 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即使隐藏标题，可见封面图像中仍可能包含艺人名称。"
+          }
+        }
+      }
+    },
+    "Combined response": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined response"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamtverlauf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta combinada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réponse combinée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合成レスポンス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통합 응답"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "综合频响"
+          }
+        }
+      }
+    },
+    "EQ bypassed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ bypassed"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ umgangen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ en bypass"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ contourné"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ バイパス中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ 바이패스됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EQ 已旁通"
+          }
+        }
+      }
+    },
+    "Phase ±180°": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase ±180°"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase ±180°"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fase ±180°"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase ±180°"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位相 ±180°"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위상 ±180°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相位 ±180°"
+          }
+        }
+      }
+    },
+    "Expand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erweitern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrandir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡大"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확장"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开"
+          }
+        }
+      }
+    },
+    "Compact": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kompakt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compacto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンパクト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴팩트"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紧凑"
+          }
+        }
+      }
+    },
+    "Output spectrum · Paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output spectrum · Paused"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgangsspektrum · Pausiert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectro de salida · En pausa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectre de sortie · En pause"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力スペクトル・一時停止"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 스펙트럼 · 일시정지"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出频谱 · 已暂停"
           }
         }
       }

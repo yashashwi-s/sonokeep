@@ -23,6 +23,7 @@ public struct PerRouteEQSheet: View {
     }
 
     private struct Profile: Hashable {
+        let trackID: UUID?
         let route: AudioOutputRouteKind
         let device: String?
         let output: AudioOutputRouteKind
@@ -47,7 +48,8 @@ public struct PerRouteEQSheet: View {
         selectedRoute == activeRoute && controller.hasDeviceEQOverride(for: outputName) ? outputName : nil
     }
     private var profile: Profile {
-        Profile(route: selectedRoute, device: activeDeviceName, output: activeRoute, outputName: outputName,
+        Profile(trackID: controller.currentTrack?.id, route: selectedRoute, device: activeDeviceName,
+                output: activeRoute, outputName: outputName,
                 rate: controller.telemetry.outputSampleRateHz, bypassed: controller.isEQBypassedForCompare)
     }
     private var bypassed: Bool { selectedRoute == activeRoute && controller.isEQBypassedForCompare }
@@ -326,7 +328,8 @@ public struct PerRouteEQSheet: View {
         let owner = profile
         return MobileMasteringEQDeck(
             controller: controller, settings: currentSettings, sampleRate: rate,
-            active: selectedRoute == activeRoute, bypassed: bypassed, selection: $selectedBand,
+            active: selectedRoute == activeRoute, bypassed: bypassed,
+            transactionID: AnyHashable(owner), selection: $selectedBand,
             setBands: { bands in
                 guard owner == profile, !bypassed, bands != currentSettings.parametricBands else { return }
                 change { $0.parametricBands = bands }

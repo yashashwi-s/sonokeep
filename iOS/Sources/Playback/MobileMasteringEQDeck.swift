@@ -22,6 +22,7 @@ struct MobileMasteringEQDeck: View {
     let sampleRate: Double
     let active: Bool
     let bypassed: Bool
+    let transactionID: AnyHashable
     @Binding var selection: UUID?
     let setBands: ([EQBand]) -> Void
     let edit: (Bool) -> Void
@@ -100,6 +101,7 @@ struct MobileMasteringEQDeck: View {
                 }
                 if canEdit {
                     DeckInput(bands: bands, selected: selected?.id, sampleRate: sampleRate,
+                              transactionID: transactionID,
                               select: { selection = $0 }, replace: setBands, edit: edit, cancel: cancel)
                 }
             }
@@ -325,6 +327,7 @@ private struct DeckInput: UIViewRepresentable {
     let bands: [EQBand]
     let selected: UUID?
     let sampleRate: Double
+    let transactionID: AnyHashable
     let select: (UUID?) -> Void
     let replace: ([EQBand]) -> Void
     let edit: (Bool) -> Void
@@ -344,18 +347,44 @@ private struct DeckInput: UIViewRepresentable {
         double.numberOfTapsRequired = 2
         single.require(toFail: double)
         for gesture in [pan, pinch, single, double] { view.addGestureRecognizer(gesture) }
+        c.activeRecognizers = [pan, pinch]
+        c.lastTransactionID = transactionID
         view.addInteraction(UIContextMenuInteraction(delegate: c))
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) { context.coordinator.input = self }
+    func updateUIView(_ view: UIView, context: Context) {
+        let c = context.coordinator
+        c.input = self
+        if c.lastTransactionID != transactionID {
+            c.lastTransactionID = transactionID
+            c.invalidateActiveGestures()
+        }
+    }
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
         var input: DeckInput
+        var activeRecognizers: [UIGestureRecognizer] = []
+        var lastTransactionID: AnyHashable?
         private var initial: EQBand?
         private var touched: UUID?
         private var lastChange: TimeInterval = 0
         init(_ input: DeckInput) { self.input = input }
+
+        func invalidateActiveGestures() {
+            let hadActive = initial != nil
+            initial = nil
+            touched = nil
+            for recognizer in activeRecognizers {
+                if recognizer.state == .began || recognizer.state == .changed {
+                    recognizer.isEnabled = false
+                    recognizer.isEnabled = true
+                }
+            }
+            if hadActive {
+                input.cancel()
+            }
+        }
 
         private func hit(_ point: CGPoint, in view: UIView, cycle: Bool = false) -> UUID? {
             let rect = DeckPlot.bounds(view.bounds.size)

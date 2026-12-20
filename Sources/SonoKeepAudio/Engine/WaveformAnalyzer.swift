@@ -45,7 +45,110 @@ public struct WaveformEnvelope: Codable, Sendable, Equatable {
 /// Fast asynchronous waveform peak & RMS analyzer powered by Apple `Accelerate` (`vDSP_rmsqv` & `vDSP_maxmgv`),
 /// supporting all formats in `AudioDecoderFactory` as well as CUE sub-track windows.
 public final class WaveformAnalyzer: Sendable {
+    /// Result of a single-pass unified waveform decode yielding both the canonical spectral envelope
+    /// and the exact legacy SQLite peak bins (typically 360) without decoding the audio file twice.
+    public struct UnifiedAnalysisResult: Sendable, Equatable {
+        public let envelope: WaveformEnvelope
+        public let legacyPeaks: [Float]
+        public let servedFromCache: Bool
+    }
+
+    /// Bounded hierarchical peak/RMS streaming accumulator matching `SpectralWaveformAccumulator`'s
+    /// exact temporal bucket boundaries (`streamingFramesPerBucket = 256`, max `2 * targetBuckets`).
+    public struct BoundedAmplitudeAccumulator: Sendable {
+        public struct Bucket: Sendable {
+            public var peak: Float = 0
+            public var sumSq: Double = 0
+            public var frameCount: Int64 = 0
+        }
+
+        public let targetBuckets: Int
+        public private(set) var buckets: [Bucket] = []
+        private var current = Bucket()
+        public private(set) var framesPerBucket: Int64 = 256
+        private var framesInCurrent: Int64 = 0
+
+        public init(targetBuckets: Int) {
+            self.targetBuckets = max(1, targetBuckets)
+            self.buckets.reserveCapacity(self.targetBuckets * 2)
+        }
+
+        public mutating func consumeMonoMagnitudes(_ magnitudes: UnsafeBufferPointer<Float>, frameCount: Int) {
+            guard frameCount > 0, let base = magnitudes.baseAddress else { return }
+            let count = min(frameCount, magnitudes.count)
+            for i in 0..<count {
+                let m = base[i].isFinite ? abs(base[i]) : 0
+                if m > current.peak { current.peak = m }
+                current.sumSq += Double(m) * Double(m)
+                current.frameCount += 1
+                framesInCurrent += 1
+
+                if framesInCurrent >= framesPerBucket {
+                    buckets.append(current)
+                    current = Bucket()
+                    framesInCurrent = 0
+                    if buckets.count >= targetBuckets * 2 {
+                        compact()
+                    }
+                }
+            }
+        }
+
+        public mutating func finalize() -> (peaks: [Float], rms: [Float]) {
+            if framesInCurrent > 0 {
+                buckets.append(current)
+                current = Bucket()
+                framesInCurrent = 0
+            }
+            guard !buckets.isEmpty else {
+                return (Array(repeating: 0, count: targetBuckets), Array(repeating: 0, count: targetBuckets))
+            }
+            let srcCount = buckets.count
+            var peaks = [Float](repeating: 0, count: targetBuckets)
+            var rms = [Float](repeating: 0, count: targetBuckets)
+            let ratio = Double(srcCount) / Double(targetBuckets)
+            for i in 0..<targetBuckets {
+                let start = Int(floor(Double(i) * ratio))
+                let end = max(start + 1, min(srcCount, Int(ceil(Double(i + 1) * ratio))))
+                var p: Float = 0
+                var sumSq = 0.0
+                var frames: Int64 = 0
+                for j in start..<end {
+                    let b = buckets[j]
+                    if b.peak > p { p = b.peak }
+                    sumSq += b.sumSq
+                    frames += b.frameCount
+                }
+                peaks[i] = p
+                rms[i] = frames > 0 ? Float(sqrt(sumSq / Double(frames))) : 0
+            }
+            return (peaks, rms)
+        }
+
+        private mutating func compact() {
+            var compacted: [Bucket] = []
+            compacted.reserveCapacity((buckets.count + 1) / 2)
+            var i = 0
+            while i < buckets.count {
+                var a = buckets[i]
+                if i + 1 < buckets.count {
+                    let b = buckets[i + 1]
+                    if b.peak > a.peak { a.peak = b.peak }
+                    a.sumSq += b.sumSq
+                    a.frameCount += b.frameCount
+                }
+                compacted.append(a)
+                i += 2
+            }
+            buckets = compacted
+            framesPerBucket *= 2
+        }
+    }
+
     public static let defaultBinCount = 480
+
+    /// Optional instrumentation hook invoked around decoder execution (used by concurrency regression tests).
+    public nonisolated(unsafe) static var onDecoderLifecycleForTesting: (@Sendable (_ isStarting: Bool, _ path: String) -> Void)?
 
     public init() {}
 
@@ -79,14 +182,47 @@ public final class WaveformAnalyzer: Sendable {
         cache: SpectralWaveformCache? = nil,
         bins: Int = SpectralWaveformLayout.canonicalAnalysisBuckets
     ) async throws -> WaveformEnvelope {
-        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: bins)
+        let unified = try await analyzeUnified(for: track, cache: cache, bins: bins, legacyPeakBins: 360)
+        return unified.envelope
+    }
+
+    /// Single-pass unified analysis returning BOTH the canonical spectral envelope (typically 1,536 bins)
+    /// and the exact legacy peak envelope (typically 360 bins) in one cancellable decoder pass.
+    /// When the spectral disk cache already has the track, derives legacy peaks directly without opening a decoder.
+    public func analyzeUnified(
+        for track: Track,
+        cache: SpectralWaveformCache? = nil,
+        bins: Int = SpectralWaveformLayout.canonicalAnalysisBuckets,
+        legacyPeakBins: Int = 360
+    ) async throws -> UnifiedAnalysisResult {
+        let targetBins = max(1, bins)
+        let targetLegacy = max(1, legacyPeakBins)
+        let key = SpectralWaveformCache.CacheKey.forTrack(track, bucketCount: targetBins)
         if let cached = cache?.load(for: key) {
-            return cached
+            let legacy = Self.resampleBins(cached.peaks, to: targetLegacy)
+            return UnifiedAnalysisResult(envelope: cached, legacyPeaks: legacy, servedFromCache: true)
         }
-        let envelope = try await analyze(for: track, bins: bins, includeSpectral: true)
+        let url = URL(fileURLWithPath: track.filePath)
+        let fmt = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
+        let work = Task.detached(priority: .utility) {
+            try Self.analyzeSyncUnified(
+                url: url,
+                format: fmt,
+                startSeconds: track.cueStartSeconds,
+                endSeconds: track.cueEndSeconds,
+                bins: targetBins,
+                includeSpectral: true,
+                legacyPeakBins: targetLegacy
+            )
+        }
+        let (envelope, legacyPeaks) = try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
         try Task.checkCancellation()
         cache?.store(envelope, for: key)
-        return envelope
+        return UnifiedAnalysisResult(envelope: envelope, legacyPeaks: legacyPeaks, servedFromCache: false)
     }
 
     /// Extracts normalized peak, RMS, and optional 3-band spectral envelopes for an audio URL and optional CUE sub-window.
@@ -101,14 +237,15 @@ public final class WaveformAnalyzer: Sendable {
     ) async throws -> WaveformEnvelope {
         let targetBins = max(1, bins)
         let work = Task.detached(priority: .utility) {
-            try Self.analyzeSync(
+            try Self.analyzeSyncUnified(
                 url: url,
                 format: format,
                 startSeconds: startSeconds,
                 endSeconds: endSeconds,
                 bins: targetBins,
-                includeSpectral: includeSpectral
-            )
+                includeSpectral: includeSpectral,
+                legacyPeakBins: nil
+            ).0
         }
         return try await withTaskCancellationHandler {
             try await work.value
@@ -117,14 +254,18 @@ public final class WaveformAnalyzer: Sendable {
         }
     }
 
-    private static func analyzeSync(
+    private static func analyzeSyncUnified(
         url: URL,
         format: AudioFormat?,
         startSeconds: Double?,
         endSeconds: Double?,
         bins: Int,
-        includeSpectral: Bool
-    ) throws -> WaveformEnvelope {
+        includeSpectral: Bool,
+        legacyPeakBins: Int?
+    ) throws -> (WaveformEnvelope, [Float]) {
+        onDecoderLifecycleForTesting?(true, url.path)
+        defer { onDecoderLifecycleForTesting?(false, url.path) }
+
         let decoder = try AudioDecoderFactory.open(
             url: url,
             format: format,
@@ -154,6 +295,8 @@ public final class WaveformAnalyzer: Sendable {
             var peakBins = [Float](repeating: 0, count: bins)
             var sumSqBins = [Double](repeating: 0, count: bins)
             var countBins = [Int](repeating: 0, count: bins)
+            let legacyCount = legacyPeakBins ?? 0
+            var legacyPeaks = legacyCount > 0 ? [Float](repeating: 0, count: legacyCount) : []
 
             var globalFrame: Int64 = 0
 
@@ -214,6 +357,26 @@ public final class WaveformAnalyzer: Sendable {
                     cursor += sliceCount
                 }
 
+                // Accumulate exact legacy peak bins during the same decoder pass (zero extra decode)
+                if legacyCount > 0 {
+                    var legCursor = 0
+                    while legCursor < framesRead {
+                        let absFrame = globalFrame + Int64(legCursor)
+                        let binIdx = min(legacyCount - 1, Int(Double(absFrame) * Double(legacyCount) / totalFrames))
+                        let nextBinStart = Int64(ceil(Double(binIdx + 1) * totalFrames / Double(legacyCount)))
+                        let untilNext = max(1, Int(nextBinStart - absFrame))
+                        let sliceCount = min(framesRead - legCursor, untilNext)
+                        var slicePeak: Float = 0
+                        monoMag.withUnsafeBufferPointer { buf in
+                            vDSP_maxmgv(buf.baseAddress!.advanced(by: legCursor), 1, &slicePeak, vDSP_Length(sliceCount))
+                        }
+                        if slicePeak > legacyPeaks[binIdx] {
+                            legacyPeaks[binIdx] = slicePeak
+                        }
+                        legCursor += sliceCount
+                    }
+                }
+
                 globalFrame += Int64(framesRead)
             }
 
@@ -224,9 +387,12 @@ public final class WaveformAnalyzer: Sendable {
 
             normalizeEnvelope(&peakBins)
             normalizeEnvelope(&rmsBins)
+            if legacyCount > 0 {
+                normalizeEnvelope(&legacyPeaks)
+            }
             let spectralBins = spectralAccum?.finalize()
 
-            return WaveformEnvelope(
+            let envelope = WaveformEnvelope(
                 peaks: peakBins,
                 rms: rmsBins,
                 sampleRate: fmt.sampleRate,
@@ -234,11 +400,11 @@ public final class WaveformAnalyzer: Sendable {
                 spectralBins: spectralBins,
                 spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
             )
+            return (envelope, legacyPeaks)
         } else {
-            // Unknown total frame length (e.g., streaming container without length header):
-            // collect chunk summaries and resample into `bins`.
-            var chunkPeaks: [Float] = []
-            var chunkRMS: [Float] = []
+            // Unknown total frame length: bounded hierarchical peak/RMS accumulator sharing
+            // identical temporal compaction boundaries with SpectralWaveformAccumulator.
+            var ampAccum = BoundedAmplitudeAccumulator(targetBuckets: bins)
             var totalFramesRead: Int64 = 0
 
             while true {
@@ -264,24 +430,19 @@ public final class WaveformAnalyzer: Sendable {
                     monoMag[i] = maxCh
                 }
 
-                var peak: Float = 0
-                var rms: Float = 0
                 monoMag.withUnsafeBufferPointer { buf in
-                    vDSP_maxmgv(buf.baseAddress!, 1, &peak, vDSP_Length(framesRead))
-                    vDSP_rmsqv(buf.baseAddress!, 1, &rms, vDSP_Length(framesRead))
+                    ampAccum.consumeMonoMagnitudes(buf, frameCount: framesRead)
                 }
-                chunkPeaks.append(peak)
-                chunkRMS.append(rms)
                 totalFramesRead += Int64(framesRead)
             }
 
-            var peakBins = resampleBins(chunkPeaks, to: bins)
-            var rmsBins = resampleBins(chunkRMS, to: bins)
+            var (peakBins, rmsBins) = ampAccum.finalize()
             normalizeEnvelope(&peakBins)
             normalizeEnvelope(&rmsBins)
             let spectralBins = spectralAccum?.finalize()
+            let legacyPeaks: [Float] = legacyPeakBins.map { Self.resampleBins(peakBins, to: $0) } ?? []
 
-            return WaveformEnvelope(
+            let envelope = WaveformEnvelope(
                 peaks: peakBins,
                 rms: rmsBins,
                 sampleRate: fmt.sampleRate,
@@ -289,6 +450,7 @@ public final class WaveformAnalyzer: Sendable {
                 spectralBins: spectralBins,
                 spectralVersion: spectralBins != nil ? SpectralWaveformLayout.currentSpectralVersion : nil
             )
+            return (envelope, legacyPeaks)
         }
     }
 

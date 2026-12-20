@@ -15,33 +15,102 @@ public final class PlaybackProgressState: ObservableObject {
     private(set) var spectralTrackID: UUID?
     private(set) var spectralRevision: UInt64 = 0
     private let spectralCache = SpectralWaveformCache()
-    private var spectralTask: Task<Void, Never>?
+    private var analysisTask: Task<Void, Never>?
+
+    /// Configurable debounce before spawning a disk decoder on track change (120 ms in production).
+    var decodeDebounce: Duration = .milliseconds(120)
 
     public init() {}
 
-    deinit { spectralTask?.cancel() }
+    deinit { analysisTask?.cancel() }
 
-    func loadSpectralWaveform(for track: Track?) {
-        spectralTask?.cancel()
-        spectralTask = nil
-        spectralRevision += 1
+    /// Waits for the currently active analysis worker (if any) to drain cleanly.
+    func waitForActiveAnalysisForTesting() async {
+        await analysisTask?.value
+    }
+
+    /// Single owned, cancellable waveform worker that drains any prior decoder before opening a new one,
+    /// hydrates SQLite legacy peaks, and computes both the 1,536-bin spectral envelope and exact 360-bin
+    /// legacy peaks in one pass.
+    func loadUnifiedWaveform(
+        for track: Track?,
+        database: LibraryDatabase?,
+        onLegacyPeaksResolved: (@MainActor @Sendable (UUID, [Float], Bool) -> Void)? = nil
+    ) {
+        let predecessor = analysisTask
+        predecessor?.cancel()
+        analysisTask = nil
+        spectralRevision &+= 1
         spectralTrackID = track?.id
         spectralWaveformEnvelope = nil
-        guard let track, track.filePath.hasPrefix("/") else { return }
+
+        guard let track else {
+            currentWaveform = []
+            return
+        }
+
+        if !track.waveformPeaks.isEmpty {
+            currentWaveform = track.waveformPeaks
+        } else {
+            currentWaveform = []
+        }
+
         let revision = spectralRevision
-        spectralTask = Task(priority: .utility) { [weak self, spectralCache] in
+        let cache = spectralCache
+        let debounce = decodeDebounce
+        let hasInlineLegacyPeaks = !track.waveformPeaks.isEmpty
+
+        analysisTask = Task(priority: .utility) { [weak self] in
+            // Strictly drain predecessor cancellation before opening another decoder.
+            await predecessor?.value
+            guard !Task.isCancelled else { return }
+
+            var hasPersistedLegacyPeaks = hasInlineLegacyPeaks
+            if !hasPersistedLegacyPeaks, let db = database {
+                if let cachedLegacy = try? await db.fetchWaveform(trackID: track.id), !cachedLegacy.isEmpty {
+                    hasPersistedLegacyPeaks = true
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self, self.spectralTrackID == track.id, self.spectralRevision == revision else { return }
+                        self.currentWaveform = cachedLegacy
+                        onLegacyPeaksResolved?(track.id, cachedLegacy, false)
+                    }
+                }
+            }
+
+            guard track.filePath.hasPrefix("/") else { return }
+
             do {
-                // Avoid starting a decoder for each transient queue selection.
-                try await Task.sleep(for: .milliseconds(120))
-                let result = try await WaveformAnalyzer().analyzeSpectral(
-                    for: track, cache: spectralCache, bins: SpectralWaveformLayout.canonicalAnalysisBuckets
+                if debounce > .zero {
+                    try await Task.sleep(for: debounce)
+                }
+                guard !Task.isCancelled else { return }
+
+                let unified = try await WaveformAnalyzer().analyzeUnified(
+                    for: track,
+                    cache: cache,
+                    bins: SpectralWaveformLayout.canonicalAnalysisBuckets,
+                    legacyPeakBins: 360
                 )
                 try Task.checkCancellation()
-                guard let self, self.spectralTrackID == track.id, self.spectralRevision == revision else { return }
-                self.spectralWaveformEnvelope = result
+
+                let shouldPersistLegacy = !hasPersistedLegacyPeaks && !unified.legacyPeaks.isEmpty
+                await MainActor.run { [weak self] in
+                    guard let self, self.spectralTrackID == track.id, self.spectralRevision == revision else { return }
+                    self.spectralWaveformEnvelope = unified.envelope
+                    if !unified.legacyPeaks.isEmpty && (self.currentWaveform.isEmpty || shouldPersistLegacy) {
+                        self.currentWaveform = unified.legacyPeaks
+                        onLegacyPeaksResolved?(track.id, unified.legacyPeaks, shouldPersistLegacy)
+                    }
+                }
             } catch {
-                // Unavailable media and cancelled analyses leave the legacy envelope in place.
+                // Unavailable media and cancelled analyses leave any hydrated legacy peaks intact.
             }
         }
+    }
+
+    /// Backwards-compatible wrapper routing into the single unified analysis worker.
+    func loadSpectralWaveform(for track: Track?) {
+        loadUnifiedWaveform(for: track, database: nil)
     }
 }

@@ -81,14 +81,25 @@ public struct SpectralWaveformBin: Codable, Sendable, Equatable, Hashable {
         return (l, m, h)
     }
 
-    /// Integer percentages summing to `100` for calibrated loupe readout, or `(0, 0, 0)` on silence.
+    /// Integer percentages guaranteed to sum to `100` (largest-remainder rounding), or `(0, 0, 0)` on silence.
     public var percentages: (low: Int, mid: Int, high: Int) {
         guard !isSilent else { return (0, 0, 0) }
         let w = normalizedWeights
-        let lowPct = Int((w.low * 100.0).rounded())
-        let highPct = Int((w.high * 100.0).rounded())
-        let midPct = max(0, 100 - lowPct - highPct)
-        return (min(100, max(0, lowPct)), midPct, min(100, max(0, highPct)))
+        let raw = [w.low * 100.0, w.mid * 100.0, w.high * 100.0]
+        var floors = raw.map { max(0, min(100, Int($0.rounded(.down)))) }
+        let remainder = 100 - (floors[0] + floors[1] + floors[2])
+        if remainder > 0 {
+            let order = (0..<3).sorted { a, b in
+                let fracA = raw[a] - Double(floors[a])
+                let fracB = raw[b] - Double(floors[b])
+                if fracA != fracB { return fracA > fracB }
+                return a < b
+            }
+            for i in 0..<min(remainder, 3) {
+                floors[order[i]] += 1
+            }
+        }
+        return (floors[0], floors[1], floors[2])
     }
 }
 

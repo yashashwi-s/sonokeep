@@ -885,11 +885,11 @@ public struct AlbumGridView: View {
 
             ViewThatFits(in: .horizontal) {
                 Picker("Album browser", selection: $mode) {
-                    ForEach(BrowserMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                Menu(mode.rawValue) {
+                Menu(LocalizedStringKey(mode.rawValue)) {
                     Picker("Album browser", selection: $mode) {
-                        ForEach(BrowserMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
                 }.fixedSize()
             }.controlSize(.small)

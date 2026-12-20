@@ -1283,7 +1283,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 || oldValue?.fileSize != currentTrack?.fileSize
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
                 || oldValue?.cueEndSeconds != currentTrack?.cueEndSeconds {
-                playbackProgress.loadSpectralWaveform(for: currentTrack)
+                scheduleUnifiedWaveformLoad(for: currentTrack)
             }
             if oldValue?.id != currentTrack?.id || oldValue?.artworkHash != currentTrack?.artworkHash {
                 refreshStudioArtwork()
@@ -4218,8 +4218,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.lastObservedPlaybackTime = 0
         self.accumulatedListenSeconds = 0
 
-        loadWaveformAsync(for: track)
-
         let savedResume = ignoreSavedResume ? nil : track.resumePositionSeconds
         let shouldResume = ResumePlaybackHelper.shouldResume(
             durationSeconds: track.effectiveDurationSeconds,
@@ -4260,41 +4258,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     func loadWaveformAsync(for track: Track) {
-        if !track.waveformPeaks.isEmpty {
-            self.playbackProgress.currentWaveform = track.waveformPeaks
-        } else {
-            self.playbackProgress.currentWaveform = []
-            let db = self.database
-            Task.detached(priority: .utility) { [weak self] in
-                if let cached = try? await db.fetchWaveform(trackID: track.id), !cached.isEmpty {
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        if self.currentTrack?.id == track.id {
-                            self.playbackProgress.currentWaveform = cached
-                            self.currentTrack?.waveformPeaks = cached
-                        }
-                        self.tracksByID[track.id]?.waveformPeaks = cached
-                        if let idx = self.allTracks.firstIndex(where: { $0.id == track.id }) {
-                            self.allTracks[idx].waveformPeaks = cached
-                        }
-                    }
-                    return
-                }
-                let analyzer = WaveformAnalyzer()
-                if let peaks = try? await analyzer.extractPeaks(for: track, bins: 360), !peaks.isEmpty {
-                    let encoded = Self.encodeWaveformData(peaks)
-                    try? await db.updateWaveform(trackID: track.id, peaks: encoded)
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        if self.currentTrack?.id == track.id {
-                            self.playbackProgress.currentWaveform = peaks
-                            self.currentTrack?.waveformPeaks = peaks
-                        }
-                        self.tracksByID[track.id]?.waveformPeaks = peaks
-                        if let idx = self.allTracks.firstIndex(where: { $0.id == track.id }) {
-                            self.allTracks[idx].waveformPeaks = peaks
-                        }
-                    }
+        scheduleUnifiedWaveformLoad(for: track)
+    }
+
+    /// Single owned waveform pipeline feeding both 1,536-bin spectral and 360-bin SQLite legacy peaks.
+    func scheduleUnifiedWaveformLoad(for track: Track?) {
+        let db = self.database
+        let expectedLibraryGen = self.activeLibraryGeneration
+        playbackProgress.loadUnifiedWaveform(for: track, database: db) { [weak self] trackID, peaks, shouldPersist in
+            guard let self, self.activeLibraryGeneration == expectedLibraryGen, !self.isSwitchingLibrary else { return }
+            if self.currentTrack?.id == trackID {
+                self.currentTrack?.waveformPeaks = peaks
+            }
+            self.tracksByID[trackID]?.waveformPeaks = peaks
+            if let idx = self.allTracks.firstIndex(where: { $0.id == trackID }) {
+                self.allTracks[idx].waveformPeaks = peaks
+            }
+            if shouldPersist {
+                let encoded = Self.encodeWaveformData(peaks)
+                Task.detached(priority: .utility) {
+                    try? await db.updateWaveform(trackID: trackID, peaks: encoded)
                 }
             }
         }
@@ -4465,7 +4448,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.currentPlayEventRecordedAt = nil
             self.lastObservedPlaybackTime = 0
             self.accumulatedListenSeconds = 0
-            loadWaveformAsync(for: freshNext)
             preloadNextInEngine()
             updateExternalNowPlaying()
             await scrobbleManager.notifyNowPlaying(track: freshNext)
@@ -7056,6 +7038,148 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let builtInIDs = Set(HeadphoneProfile.builtIns.map(\.id))
             self.headphoneProfiles = HeadphoneProfile.builtIns + custom.filter { !builtInIDs.contains($0.id) }
         }
+    }
+
+    /// Captures complete EQ preset + Auto-EQ routing state for atomic undo/redo across device, genre, and manual routes.
+    public struct EQRouteEditSnapshot: Equatable, Sendable {
+        public var eqPresets: [EQPreset]
+        public var activeEQPreset: EQPreset
+        public var selectedEQPresetID: String
+        public var autoEQRouting: AutoEQRoutingPreferences
+    }
+
+    public func captureEQRouteEditSnapshot() -> EQRouteEditSnapshot {
+        EQRouteEditSnapshot(
+            eqPresets: eqPresets,
+            activeEQPreset: activeEQPreset,
+            selectedEQPresetID: preferences.selectedEQPresetID,
+            autoEQRouting: preferences.autoEQRouting
+        )
+    }
+
+    public func restoreEQRouteEditSnapshot(_ snapshot: EQRouteEditSnapshot) {
+        if let primary = primaryState {
+            primary.restoreEQRouteEditSnapshot(snapshot)
+            return
+        }
+        eqPresets = snapshot.eqPresets
+        activeEQPreset = snapshot.activeEQPreset
+        preferences.selectedEQPresetID = snapshot.selectedEQPresetID
+        preferences.autoEQRouting = snapshot.autoEQRouting
+        playbackEngine.equalizer.apply(preset: snapshot.activeEQPreset)
+        persistCustomAudioProfiles()
+        recomputeAutoEQRouting()
+        savePreferences()
+    }
+
+    /// Commits a live EQ edit to the actual owning Auto-EQ destination (device rule, genre rule, or manual fallback)
+    /// without snapping back to a higher-priority built-in rule or overwriting unrelated manual fallback settings.
+    @discardableResult
+    public func commitRoutedEQEdit(
+        preampDb: Double,
+        graphicGainsDb: [Double],
+        parametricBands: [EQBand],
+        undoManager: UndoManager? = nil,
+        actionName: String = "Edit Equalizer"
+    ) -> EQPreset? {
+        if let primary = primaryState {
+            return primary.commitRoutedEQEdit(
+                preampDb: preampDb,
+                graphicGainsDb: graphicGainsDb,
+                parametricBands: parametricBands,
+                undoManager: undoManager,
+                actionName: actionName
+            )
+        }
+        guard !playbackEngine.protectedOutputDSPStatus.isBypassed, !isABXBlindSessionActive else {
+            return nil
+        }
+
+        let before = captureEQRouteEditSnapshot()
+        let active = activeEQPreset
+
+        func slug(_ raw: String) -> String {
+            let scalars = raw.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "-" }
+            let collapsed = String(scalars).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+            return collapsed.isEmpty ? "live" : String(collapsed.prefix(32))
+        }
+
+        let targetID: String
+        let targetName: String
+        switch activeAutoEQRoute.source {
+        case .devicePreset(let deviceName, _, _):
+            if active.isBuiltIn {
+                let uid = activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid ?? deviceName
+                targetID = "custom-device-\(slug(uid))"
+                targetName = "\(active.name) (\(deviceName))"
+            } else {
+                targetID = active.id
+                targetName = active.name
+            }
+            if let uid = activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid,
+               let ruleIdx = preferences.autoEQRouting.deviceRules.firstIndex(where: { $0.deviceUID == uid }) {
+                preferences.autoEQRouting.deviceRules[ruleIdx].action = .usePreset(targetID)
+            }
+        case .genre(let genreName, _, _):
+            if active.isBuiltIn {
+                targetID = "custom-genre-\(slug(genreName))"
+                targetName = "\(active.name) (\(genreName))"
+            } else {
+                targetID = active.id
+                targetName = active.name
+            }
+            let normGenre = genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let ruleIdx = preferences.autoEQRouting.genreRules.firstIndex(where: {
+                $0.isEnabled && $0.genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normGenre
+            }) {
+                preferences.autoEQRouting.genreRules[ruleIdx].presetID = targetID
+            }
+        case .manual, .deviceDisabled, .bypassed:
+            targetID = active.isBuiltIn ? "custom-live" : active.id
+            targetName = active.isBuiltIn ? "Custom" : active.name
+            preferences.selectedEQPresetID = targetID
+            preferences.autoEQRouting.manualFallbackPresetID = targetID
+        }
+
+        let updated = EQPreset(
+            id: targetID,
+            name: targetName,
+            preampDb: preampDb,
+            graphicGainsDb: graphicGainsDb,
+            parametricBands: parametricBands,
+            isBuiltIn: false
+        )
+        if let idx = eqPresets.firstIndex(where: { $0.id == updated.id }) {
+            eqPresets[idx] = updated
+        } else {
+            eqPresets.append(updated)
+        }
+        activeEQPreset = updated
+        playbackEngine.equalizer.apply(preset: updated)
+        persistCustomAudioProfiles()
+        recomputeAutoEQRouting()
+        savePreferences()
+
+        let after = captureEQRouteEditSnapshot()
+        if after != before, let manager = undoManager {
+            registerRoutedEQUndo(before: before, after: after, manager: manager, actionName: actionName)
+        }
+        return activeEQPreset
+    }
+
+    private func registerRoutedEQUndo(
+        before: EQRouteEditSnapshot,
+        after: EQRouteEditSnapshot,
+        manager: UndoManager,
+        actionName: String
+    ) {
+        trackRegisteredUndoManager(manager)
+        manager.registerUndo(withTarget: self) { [weak manager] target in
+            guard let manager else { return }
+            target.registerRoutedEQUndo(before: after, after: before, manager: manager, actionName: actionName)
+            target.restoreEQRouteEditSnapshot(before)
+        }
+        manager.setActionName(actionName)
     }
 
     public func saveEQPreset(_ preset: EQPreset) {

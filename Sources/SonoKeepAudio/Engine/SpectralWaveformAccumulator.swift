@@ -56,9 +56,13 @@ public struct SpectralWaveformAccumulator: Sendable {
         var sampleCount: Int64 = 0
     }
 
+    public static let maxAnalyzedChannels: Int = 16
     public let targetBuckets: Int
     public let sampleRate: Double
+    /// Real interleaved channel stride of incoming PCM frames (never clamped).
     public let channels: Int
+    /// Number of channels filtered per frame (independently bounded to `maxAnalyzedChannels`).
+    public let analyzedChannels: Int
 
     private var banks: [ChannelFilterBank]
     private var fixedBuckets: [BucketAccum]
@@ -78,11 +82,13 @@ public struct SpectralWaveformAccumulator: Sendable {
         totalKnownFrames: Int64? = nil
     ) {
         let sr = max(8_000.0, sampleRate.isFinite ? sampleRate : 48_000.0)
-        let ch = max(1, min(16, channels))
+        let inputStride = max(1, channels)
+        let analyzed = min(Self.maxAnalyzedChannels, inputStride)
         let buckets = max(1, targetBuckets)
 
         self.sampleRate = sr
-        self.channels = ch
+        self.channels = inputStride
+        self.analyzedChannels = analyzed
         self.targetBuckets = buckets
         self.totalKnownFrames = (totalKnownFrames ?? 0) > 0 ? totalKnownFrames : nil
 
@@ -94,7 +100,7 @@ public struct SpectralWaveformAccumulator: Sendable {
         let midLP = BiquadCoefficients.design(type: .lowPass, frequencyHz: highCut, sampleRate: sr, q: Self.butterworthQ)
         let highHP = BiquadCoefficients.design(type: .highPass, frequencyHz: highCut, sampleRate: sr, q: Self.butterworthQ)
 
-        self.banks = (0..<ch).map { _ in
+        self.banks = (0..<analyzed).map { _ in
             ChannelFilterBank(lowLP: lowLP, midHP: midHP, midLP: midLP, highHP: highHP)
         }
         if self.totalKnownFrames != nil {
@@ -108,20 +114,23 @@ public struct SpectralWaveformAccumulator: Sendable {
     /// Consumes a chunk of original signed interleaved PCM samples (preserving filter state between chunks).
     public mutating func consumeInterleaved(_ buffer: UnsafeBufferPointer<Float>, frameCount: Int) {
         guard frameCount > 0, let base = buffer.baseAddress else { return }
-        let ch = channels
+        let stride = channels
+        let analyzed = analyzedChannels
+        let safeFrames = min(frameCount, buffer.count / stride)
+        guard safeFrames > 0 else { return }
         let total = totalKnownFrames
 
         if let totalFrames = total, totalFrames > 0 {
             let totalD = Double(totalFrames)
             let bucketsD = Double(targetBuckets)
-            for frame in 0..<frameCount {
+            for frame in 0..<safeFrames {
                 let absFrame = processedFrames + Int64(frame)
                 let bucketIdx = min(targetBuckets - 1, max(0, Int(Double(absFrame) * bucketsD / totalD)))
-                let offset = frame * ch
+                let offset = frame * stride
                 var lowSq = 0.0
                 var midSq = 0.0
                 var highSq = 0.0
-                for c in 0..<ch {
+                for c in 0..<analyzed {
                     let s = base[offset + c]
                     let r = banks[c].process(s)
                     lowSq += r.lowSq
@@ -131,16 +140,16 @@ public struct SpectralWaveformAccumulator: Sendable {
                 fixedBuckets[bucketIdx].lowSumSq += lowSq
                 fixedBuckets[bucketIdx].midSumSq += midSq
                 fixedBuckets[bucketIdx].highSumSq += highSq
-                fixedBuckets[bucketIdx].sampleCount += Int64(ch)
+                fixedBuckets[bucketIdx].sampleCount += Int64(analyzed)
             }
-            processedFrames += Int64(frameCount)
+            processedFrames += Int64(safeFrames)
         } else {
-            for frame in 0..<frameCount {
-                let offset = frame * ch
+            for frame in 0..<safeFrames {
+                let offset = frame * stride
                 var lowSq = 0.0
                 var midSq = 0.0
                 var highSq = 0.0
-                for c in 0..<ch {
+                for c in 0..<analyzed {
                     let s = base[offset + c]
                     let r = banks[c].process(s)
                     lowSq += r.lowSq
@@ -150,7 +159,7 @@ public struct SpectralWaveformAccumulator: Sendable {
                 streamingCurrent.lowSumSq += lowSq
                 streamingCurrent.midSumSq += midSq
                 streamingCurrent.highSumSq += highSq
-                streamingCurrent.sampleCount += Int64(ch)
+                streamingCurrent.sampleCount += Int64(analyzed)
                 streamingFramesInCurrent += 1
 
                 if streamingFramesInCurrent >= streamingFramesPerBucket {
@@ -162,7 +171,7 @@ public struct SpectralWaveformAccumulator: Sendable {
                     }
                 }
             }
-            processedFrames += Int64(frameCount)
+            processedFrames += Int64(safeFrames)
         }
     }
 

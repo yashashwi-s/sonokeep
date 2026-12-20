@@ -132,9 +132,9 @@ public struct RecordRackShelfFinish: Sendable, Hashable {
         case .standard:
             return isDark
                 ? RecordRackShelfFinish(
-                    railTop: StudioSRGB(hex: "#2E3131")!,
-                    railFace: StudioSRGB(hex: "#202222")!,
-                    railShadow: StudioSRGB(hex: "#101212")!
+                    railTop: StudioSRGB(hex: "#454A52")!,
+                    railFace: StudioSRGB(hex: "#2B2F36")!,
+                    railShadow: StudioSRGB(hex: "#0A0B0D")!
                 )
                 : RecordRackShelfFinish(
                     railTop: StudioSRGB(hex: "#DCD8CE")!,

@@ -204,7 +204,7 @@ public struct WaveformSeekbarView: View {
                         anchorX: activeProgress * width, loupeWidth: 168, containerWidth: width, edgePadding: 0
                     )
                     SpectralScrubLoupe(peaks: peaks, rms: rms, bins: spectralBins, progress: activeProgress,
-                                       duration: duration, printStyle: printStyle)
+                                       duration: duration, timelineWidth: width, printStyle: printStyle)
                         .position(x: center, y: geometry.frame(in: .global).minY > 76 ? -40 : geometry.size.height + 40)
                 } else if let cluster = hoveredCluster, !isDragging, duration > 0 {
                     let rawX = cluster.centerX

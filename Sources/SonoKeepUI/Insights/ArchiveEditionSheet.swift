@@ -152,7 +152,7 @@ struct ArchiveEditionSheet: View {
             Rectangle().fill(ref.secondaryInk.color).frame(width: 1 / scale)
             VStack(alignment: .leading, spacing: 12) {
                 preview
-                Text("Visible artwork may contain artist names even when captions are hidden.")
+                Text("Visible artwork may include artist names even when captions are hidden.")
                     .font(.caption).foregroundStyle(ref.secondaryInk.color)
                 if let errorMessage { Text(errorMessage).foregroundStyle(ref.terracottaLow.color) }
                 actions
@@ -188,15 +188,21 @@ struct ArchiveEditionSheet: View {
                 ForEach(ArchiveEditionOptions.validGridSizes, id: \.self) { n in Text("\(n) × \(n)").tag(n) }
             }.pickerStyle(.segmented)
             Picker("Format", selection: $options.format) {
-                ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
             }
             Picker("Order", selection: $ordering) {
-                ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
             }
             Picker("Finish", selection: $options.treatment) {
                 ForEach(StudioLinerTreatment.allCases) { finish in
-                    Text(finish.displayName + (finish.isStudioPass && !state.hasStudioPassEntitlement ? " · Studio Pass" : ""))
-                        .tag(finish)
+                    Group {
+                        if finish.isStudioPass && !state.hasStudioPassEntitlement {
+                            Text(LocalizedStringKey(finish.displayName)) + Text(" · ") + Text("Studio Pass")
+                        } else {
+                            Text(LocalizedStringKey(finish.displayName))
+                        }
+                    }
+                    .tag(finish)
                 }
             }
             TextField("Title (optional)", text: Binding(
@@ -258,7 +264,7 @@ struct ArchiveEditionSheet: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Spacer()
             if previewing { Button("Unlock Studio Pass") { showPass = true } }
-            Button(previewing ? "Export in Standard" : "Export PNG…") { save() }
+            Button(previewing ? LocalizedStringKey("Export in Standard") : LocalizedStringKey("Export PNG…")) { save() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(selection.count != capacity || queryingHue || refreshing)
         }

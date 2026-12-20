@@ -17,6 +17,47 @@ public enum EQResponseSnapshotBuilder: Sendable {
         headphoneProfile: HeadphoneProfile? = nil,
         revision: UInt64 = 0
     ) -> EQResponseSnapshot {
+        let resolvedProfile: HeadphoneProfile? = headphoneProfile
+            ?? settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
+        return evaluateRaw(
+            isEnabled: settings.isEnabled,
+            preampDb: settings.preampDb,
+            graphicGainsDb: settings.graphicGainsDb,
+            parametricBands: settings.parametricBands,
+            headphoneProfile: resolvedProfile,
+            sampleRate: sampleRate,
+            sampleCount: sampleCount,
+            revision: revision
+        )
+    }
+
+    /// Evaluates an atomically captured `EqualizerDSP` configuration using its original unclamped staged values.
+    public static func evaluate(
+        configuration: EqualizerDSP.AtomicConfigurationSnapshot,
+        sampleCount: Int = EQPlotGeometry.macSampleCount
+    ) -> EQResponseSnapshot {
+        evaluateRaw(
+            isEnabled: configuration.isEnabled,
+            preampDb: configuration.preampDb,
+            graphicGainsDb: configuration.graphicGainsDb,
+            parametricBands: configuration.parametricBands,
+            headphoneProfile: configuration.headphoneProfile,
+            sampleRate: configuration.sampleRate,
+            sampleCount: sampleCount,
+            revision: configuration.version
+        )
+    }
+
+    private static func evaluateRaw(
+        isEnabled: Bool,
+        preampDb: Double,
+        graphicGainsDb: [Double],
+        parametricBands: [EQBand],
+        headphoneProfile: HeadphoneProfile?,
+        sampleRate: Double,
+        sampleCount: Int,
+        revision: UInt64
+    ) -> EQResponseSnapshot {
         let sr = max(8_000.0, sampleRate.isFinite ? sampleRate : 48_000.0)
         let freqs = EQPlotGeometry.logarithmicFrequencies(count: sampleCount, sampleRate: sr)
 
@@ -29,8 +70,8 @@ public enum EQResponseSnapshotBuilder: Sendable {
 
         // 1. Fixed 10 graphic slots (indices 0..<10), matching EqualizerDSP.rebuildAndPublishLocked()
         for i in 0..<EqualizerDSP.graphicBandCount {
-            let gain = (settings.isEnabled && i < settings.graphicGainsDb.count) ? settings.graphicGainsDb[i] : 0.0
-            if settings.isEnabled && abs(gain) > 1e-4 {
+            let gain = (isEnabled && i < graphicGainsDb.count) ? graphicGainsDb[i] : 0.0
+            if isEnabled && abs(gain) > 1e-4 {
                 let coeffs = BiquadCoefficients.design(
                     type: .peaking,
                     frequencyHz: EQPreset.graphicFrequenciesHz[i],
@@ -46,11 +87,11 @@ public enum EQResponseSnapshotBuilder: Sendable {
         }
 
         // 2. Parametric bands (disabled bands still occupy identity slots up to maxActiveBands = 192)
-        if settings.isEnabled {
-            combinedPreampDb += settings.preampDb
-            if abs(settings.preampDb) > 1e-4 { hasActiveProcessing = true }
+        if isEnabled {
+            combinedPreampDb += preampDb
+            if abs(preampDb) > 1e-4 { hasActiveProcessing = true }
 
-            for band in settings.parametricBands where allSlots.count < EqualizerDSP.maxActiveBands {
+            for band in parametricBands where allSlots.count < EqualizerDSP.maxActiveBands {
                 if band.isEnabled {
                     let coeffs = BiquadCoefficients.design(
                         type: band.filterType,
@@ -68,10 +109,7 @@ public enum EQResponseSnapshotBuilder: Sendable {
         }
 
         // 3. AutoEQ Headphone correction profile (independent of user EQ enable toggle, matching EqualizerDSP)
-        let resolvedProfile: HeadphoneProfile? = headphoneProfile
-            ?? settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }
-
-        if let profile = resolvedProfile {
+        if let profile = headphoneProfile {
             combinedPreampDb += profile.preampDb
             headphonePreampDb = profile.preampDb
             if abs(profile.preampDb) > 1e-4 { hasActiveProcessing = true }
@@ -103,7 +141,7 @@ public enum EQResponseSnapshotBuilder: Sendable {
         mags.reserveCapacity(freqs.count)
         phases.reserveCapacity(freqs.count)
 
-        var hpCurve: [Double]? = resolvedProfile != nil ? [] : nil
+        var hpCurve: [Double]? = headphoneProfile != nil ? [] : nil
         hpCurve?.reserveCapacity(freqs.count)
 
         for freq in freqs {
@@ -117,7 +155,7 @@ public enum EQResponseSnapshotBuilder: Sendable {
             mags.append(magSum)
             phases.append(EQPlotGeometry.wrapPhaseDegrees(phaseRadSum * 180.0 / Double.pi))
 
-            if resolvedProfile != nil {
+            if headphoneProfile != nil {
                 var hpMag = headphonePreampDb
                 for coeffs in activeHeadphone {
                     hpMag += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
@@ -158,22 +196,20 @@ public enum EQResponseSnapshotBuilder: Sendable {
 }
 
 public extension EqualizerDSP {
-    /// Captures an exact `EQResponseSnapshot` from the DSP's currently configured settings and sample rate.
-    func makeResponseSnapshot(sampleCount: Int = EQPlotGeometry.macSampleCount, revision: UInt64 = 0) -> EQResponseSnapshot {
-        let profile = headphoneProfile
-        let snapshotSettings = EQSettings(
-            isEnabled: isEnabled,
-            preampDb: preampDb,
-            graphicGainsDb: graphicGainsDb,
-            parametricBands: parametricBands,
-            headphoneProfileID: profile?.id
-        )
-        return EQResponseSnapshotBuilder.evaluate(
-            settings: snapshotSettings,
-            sampleRate: sampleRate,
-            sampleCount: sampleCount,
-            headphoneProfile: profile,
-            revision: revision
-        )
+    /// Atomically captures the DSP's currently staged configuration under one lock and evaluates an exact `EQResponseSnapshot`.
+    func makeResponseSnapshot(sampleCount: Int = EQPlotGeometry.macSampleCount, revision: UInt64? = nil) -> EQResponseSnapshot {
+        let config = captureAtomicConfiguration()
+        let snap = EQResponseSnapshotBuilder.evaluate(configuration: config, sampleCount: sampleCount)
+        if let revision, revision != snap.revision {
+            return EQResponseSnapshot(
+                frequenciesHz: snap.frequenciesHz,
+                magnitudeDb: snap.magnitudeDb,
+                phaseDegrees: snap.phaseDegrees,
+                headphoneCorrectionDb: snap.headphoneCorrectionDb,
+                sampleRate: snap.sampleRate,
+                revision: revision
+            )
+        }
+        return snap
     }
 }
