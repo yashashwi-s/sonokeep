@@ -171,6 +171,8 @@ public struct IPadWorkspaceView<
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.displayScale) private var displayScale
+    @State private var hoveringDivider = false
     @GestureState private var dividerTranslation: CGFloat = 0
     private var workspace: IPadWorkspacePresentation { scenePresentation ?? localPresentation }
 
@@ -604,13 +606,26 @@ public struct IPadWorkspaceView<
         MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta))
     }
 
+    private var destinationTitle: String {
+        switch selection {
+        case .playlist(let id): return sidebarPlaylists.first { $0.id == id }?.name ?? selection.title
+        case .smartPlaylist(let id): return sidebarSmartPlaylists.first { $0.id == id }?.name ?? selection.title
+        default: return selection.title
+        }
+    }
+
     private func resizeHandle(_ width: CGFloat) -> some View {
         Rectangle()
             .fill(palette.separator)
-            .frame(width: palette.hairlineWidth)
+            .frame(width: 1 / displayScale)
             .frame(maxHeight: .infinity)
-            .overlay { Capsule().fill(palette.secondaryInk).frame(width: 5, height: 42) }
+            .overlay {
+                if hoveringDivider || dividerTranslation != 0 {
+                    Capsule().fill(palette.secondaryInk).frame(width: 5, height: 42)
+                }
+            }
             .frame(width: 44)
+            .onHover { hoveringDivider = $0 }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .updating($dividerTranslation) { drag, value, _ in value = drag.translation.width }
@@ -638,7 +653,7 @@ public struct IPadWorkspaceView<
                 Image(systemName: "sidebar.left").frame(width: 44, height: 44)
             }
             .accessibilityLabel("Toggle Sources")
-            Text("SonoKeep").font(.headline).lineLimit(1)
+            Text(destinationTitle).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             Button { workspace.paletteVisible = true } label: {
                 HStack(spacing: 8) {

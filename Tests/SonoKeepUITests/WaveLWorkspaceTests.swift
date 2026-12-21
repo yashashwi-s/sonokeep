@@ -77,7 +77,8 @@ final class WaveLWorkspaceTests: XCTestCase {
             recordLabel: "Columbia / Legacy"
         )
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
         try await state.database.upsertTracks([trackA, trackB])
         await state.reloadTracksFromDatabase()
@@ -142,7 +143,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         // Seed 4 untagged tracks (musicalKey == nil, bpm == nil)
@@ -211,7 +213,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         // Configure pre-session playback settings that must be locked off and restored on exit
@@ -330,7 +333,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         let tBarcode = Track(
@@ -777,7 +781,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         // Track A (8A, 120 BPM, low energy), Track B (3A clash, 136 BPM, peak energy), Track C (8B smooth relative, 120 BPM, mid energy)
@@ -845,7 +850,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         let albumTracks: [Track] = (1...3).map { (idx: Int) in
@@ -913,6 +919,23 @@ final class WaveLWorkspaceTests: XCTestCase {
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         await state.playTracks([otherTrack])
         assertPriorSettingsRestored("playTracks()")
+
+        // 4. Non-gapless engine `.stopped` mid-transition must NOT end session prematurely,
+        //    whereas explicit `handleStop()` and `restartTrack(otherTrack)` MUST end & restore settings!
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        state.playbackStatus = .stopped
+        XCTAssertNotNil(state.activeAlbumSessionTracker, "Raw engine .stopped during non-gapless transition must not prematurely end Album Session")
+        XCTAssertEqual(state.shuffleMode, .off, "Repeat/shuffle must remain suppressed until queue genuinely finishes or user explicitly stops")
+        await state.handleStop()
+        assertPriorSettingsRestored("handleStop()")
+
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        await state.restartTrack(otherTrack)
+        assertPriorSettingsRestored("restartTrack(otherTrack)")
     }
 
     func testWaveLCrossLibraryGenerationGuardCancelsScansAndPreventsStaleWrites() async throws {
@@ -995,6 +1018,11 @@ final class WaveLWorkspaceTests: XCTestCase {
         ]
         state.editionCompareState = WaveLEditionCompareState(trackA: trackA1, trackB: trackA2, isAuditioning: true)
         state.isABXBlindSessionActive = true
+        let previousQueueSnapshot = state.queueManager.snapshot()
+        state.queueManager.replaceQueue([trackA1.id, trackA2.id], startAt: 0, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+        state.pushQueueMutationUndo(actionName: "Arrange Queue by Flow", previous: previousQueueSnapshot)
+        XCTAssertTrue(state.canUndoQueueMutation)
 
         // Create empty destination Library B
         let libB = try state.createNewLibrary(name: "Library B", at: libBDir)
@@ -1023,6 +1051,11 @@ final class WaveLWorkspaceTests: XCTestCase {
         XCTAssertNil(state.editionCompareState.trackA)
         XCTAssertFalse(state.editionCompareState.isAuditioning)
         XCTAssertFalse(state.isABXBlindSessionActive)
+        XCTAssertFalse(state.canUndoQueueMutation, "Library switch must clear Library A queue undo history")
+        XCTAssertFalse(state.canRedoQueueMutation, "Library switch must clear Library A queue redo history")
+        let undoResultAfterSwitch = await state.undoQueueMutation()
+        XCTAssertFalse(undoResultAfterSwitch, "Undo after library switch must never restore outgoing Library A queue")
+        XCTAssertTrue(state.queueTrackIDs.isEmpty)
 
         // Give any cancelled outgoing tasks time to unwind and verify ZERO stale rows leaked into Library B's DB!
         try await Task.sleep(nanoseconds: 250_000_000)
@@ -1048,7 +1081,8 @@ final class WaveLWorkspaceTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state = AppState(appDataDirectory: dir, inMemory: true)
+        let state = AppState(appDataDirectory: dir, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
         state.preferences.hasCompletedOnboarding = true
 
         let trackA = Track(filePath: "/Users/archive/a.flac", format: .flac, durationSeconds: 240, isLossless: true, title: "Edition A")

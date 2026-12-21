@@ -19,8 +19,8 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if !context.state.hideTrackTitleOnLockScreen, !context.state.formatBadge.isEmpty {
-                        Text(context.state.formatBadge)
+                    if context.state.displaySessionSideLabel == nil, let format = context.state.displayFormatBadge {
+                        Text(format)
                             .font(.caption2.monospacedDigit().weight(.semibold))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -64,7 +64,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
     private func lockScreenBanner(state: SonoKeepPlaybackAttributes.ContentState) -> some View {
         let accent = WidgetNowPlayingSnapshot.resolveAccentColor(rawValue: state.accentRawValue)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 artwork(state, size: 44, accent: accent)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -72,22 +72,20 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text(state.displaySubtitle)
+                    Text(state.hideTrackTitleOnLockScreen ? state.displaySubtitle : state.displayArtist)
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                     sessionSideLine(state, opacity: 0.68)
                 }
 
-                Spacer(minLength: 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
 
-                if !state.hideTrackTitleOnLockScreen, !state.formatBadge.isEmpty {
-                    Text(state.formatBadge)
-                        .font(.caption2.monospacedDigit().weight(.semibold))
+                if state.displaySessionSideLabel == nil, let format = state.displayFormatBadge {
+                    Text(format)
+                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.white.opacity(0.82))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
                         .lineLimit(1)
                 }
             }
@@ -105,11 +103,12 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         opacity: Double
     ) -> some View {
         if let sideLabel = state.displaySessionSideLabel {
-            if state.isPlaying, let endDate = state.sideEndDate, endDate > Date() {
+            let now = Date()
+            if state.isPlaying, let endDate = state.sideEndDate, endDate > now {
                 HStack(spacing: 3) {
                     Text("\(sideLabel) ·")
                         .lineLimit(1)
-                    Text(timerInterval: Date()...endDate, countsDown: true)
+                    Text(timerInterval: now...endDate, countsDown: true)
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)

@@ -217,6 +217,10 @@ public struct MobileThemePalette: Sendable, Equatable {
         increaseContrast ? 1.0 : 0.5
     }
 
+    public func hairlineWidth(displayScale: CGFloat) -> CGFloat {
+        MobileDesignTokens.hairlineWidth(displayScale: displayScale, increaseContrast: increaseContrast)
+    }
+
     public var usesCustomSurface: Bool { true }
     public var activeAccentDisplayName: String { look.accentSource.displayName }
     public var activeThemeDisplayName: String { look.skin.shortName }
@@ -587,6 +591,11 @@ extension StudioSRGB {
 /// Native iOS 17.0+ / iPadOS 17.0+ design tokens shared across SonoKeep for iPhone and iPad
 /// (with progressive iOS 18 and iOS 26 enhancements where available).
 public enum MobileDesignTokens {
+    public static func hairlineWidth(displayScale: CGFloat, increaseContrast: Bool = false) -> CGFloat {
+        let pixel = 1.0 / max(1.0, displayScale)
+        return increaseContrast ? 2 * pixel : pixel
+    }
+
     // MARK: - Spacing
     public static let space4: CGFloat = 4
     public static let space8: CGFloat = 8
@@ -596,6 +605,10 @@ public enum MobileDesignTokens {
     public static let space24: CGFloat = 24
     public static let space32: CGFloat = 32
     public static let space40: CGFloat = 40
+
+    @MainActor public static var libraryMargin: CGFloat {
+        UIDevice.current.userInterfaceIdiom == .pad ? space24 : space20
+    }
 
     // MARK: - Corner Radii
     public static let artworkCompactRadius: CGFloat = 6
@@ -934,6 +947,7 @@ public struct MobileThemeModifier: ViewModifier {
 }
 
 public struct MobileArtworkFrameModifier: ViewModifier {
+    @Environment(\.displayScale) private var displayScale
     public let cornerRadius: CGFloat
 
     @Environment(\.mobileThemePalette) private var palette
@@ -944,7 +958,7 @@ public struct MobileArtworkFrameModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        let strokeWidth: CGFloat = contrast == .increased ? 1.0 : 0.5
+        let strokeWidth = MobileDesignTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)
         content
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius == 0 ? 0 : palette.radius, style: .continuous))
             .overlay(

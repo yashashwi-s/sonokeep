@@ -394,6 +394,46 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var playbackGeneration = 0
     private var flowArrangeGeneration = 0
     private var activeAuditionSnapshot: MobilePlaybackAuditionSnapshot? = nil
+    lazy var privateListen = MobilePrivateListenCoordinator(player: self)
+    var hasPrivateAudition: Bool { !activeAuditionTokens.isEmpty }
+    func containsAudition(_ token: UUID) -> Bool { activeAuditionTokens.contains(token) }
+    func restoreRouteEQ() { applyActiveRouteEQToEngine() }
+
+    private(set) var isChangingPracticeLoop = false
+    static func shouldJumpForPractice(engineArmed: Bool, transitioning: Bool) -> Bool {
+        !engineArmed && !transitioning
+    }
+
+    func armPractice(_ loop: TrackPracticeLoop, drive: PracticeDrive, plan: TrainingPlan?) async throws {
+        guard !isChangingPracticeLoop, !hasPrivateAudition, currentTrack?.id == loop.trackID,
+              TrackPracticeLoop.isValidRange(start: loop.startSeconds, end: loop.endSeconds,
+                                              trackDuration: effectivePracticeLoopDuration) else {
+            throw MobileMusicError.invalid
+        }
+        isChangingPracticeLoop = true
+        defer { isChangingPracticeLoop = false }
+        _ = try await engine.applyDrive(drive)
+        do {
+            try await engine.arm(loop: loop, plan: plan)
+            abLoopStartSeconds = loop.startSeconds
+            abLoopEndSeconds = loop.endSeconds
+            syncEngineDSPStagesToTelemetry()
+        } catch {
+            await engine.restorePracticePlayback()
+            clearABLoop()
+            throw error
+        }
+    }
+
+    func restorePractice() async {
+        guard !isChangingPracticeLoop else { return }
+        isChangingPracticeLoop = true
+        defer { isChangingPracticeLoop = false }
+        await engine.restorePracticePlayback()
+        clearABLoop()
+        syncEngineDSPStagesToTelemetry()
+    }
+
     private var activeAuditionTokens: Set<UUID> = []
     public var canUndoQueueMutation: Bool { !undoStack.isEmpty }
     public var canRedoQueueMutation: Bool { !redoStack.isEmpty }
@@ -704,6 +744,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         activeAuditionSnapshot = nil
         activeAuditionTokens.removeAll()
+        privateListen.cancel()
+        if engine.isEngineLoopArmed || engine.practiceDrive != .unity { await restorePractice() }
         await finalizePlaySessionDurationIfNeeded()
         await persistActiveSavedQueueSnapshotIfNeeded()
 
@@ -762,6 +804,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func resumePlayback() {
+        if privateListen.isActive {
+            privateListen.cancel()
+            Task {
+                await privateListen.waitForRestoration()
+                if !hasPrivateAudition { resumePlayback() }
+            }
+            return
+        }
         guard currentTrack != nil else { return }
         if playbackStatus == .stopped || engine.status == .stopped {
             if queue.indices.contains(currentQueueIndex) {
@@ -1024,6 +1074,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard !tracks.isEmpty else { return }
         activeAuditionSnapshot = nil
         activeAuditionTokens.removeAll()
+        privateListen.cancel()
+        if engine.isEngineLoopArmed || engine.practiceDrive != .unity { await restorePractice() }
         await finalizePlaySessionDurationIfNeeded()
         await persistActiveSavedQueueSnapshotIfNeeded()
 
@@ -1160,6 +1212,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// private audition sessions dismiss.
     @discardableResult
     public func beginPrivateAudition() -> UUID {
+        // An explicit legacy ABX/compare takes over the existing outer snapshot.
+        if privateListen.isActive {
+            let token = UUID()
+            activeAuditionTokens.insert(token)
+            privateListen.cancel()
+            return token
+        }
         if activeAuditionSnapshot == nil {
             recordListeningWallClockTick()
             if albumSessionController.isSessionActive {
@@ -1222,6 +1281,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func restoreFromAuditionSnapshot(_ snapshot: MobilePlaybackAuditionSnapshot) async {
+        let bounds = (abLoopStartSeconds, abLoopEndSeconds)
+        defer {
+            if currentTrack?.id == snapshot.track?.id {
+                abLoopStartSeconds = bounds.0
+                abLoopEndSeconds = bounds.1
+            }
+        }
         engine.stop()
         queue = snapshot.queue
         queueSourceLabel = snapshot.queueSourceLabel
@@ -2717,7 +2783,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             if total > 0 {
                 self.duration = total
             }
-            if let loopStart = self.abLoopStartSeconds,
+            if Self.shouldJumpForPractice(engineArmed: self.engine.isEngineLoopArmed,
+                                          transitioning: self.isChangingPracticeLoop),
+               let loopStart = self.abLoopStartSeconds,
                let loopEnd = self.abLoopEndSeconds,
                loopEnd > loopStart + 0.25,
                elapsed >= loopEnd,

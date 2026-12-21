@@ -282,8 +282,12 @@ struct RecordRackView: View {
                     }
                     Button("Play as Album Session", systemImage: "opticaldisc") {
                         select(album)
+                        let expectedGeneration = state.waveLLibraryGeneration
+                        let expectedDBID = ObjectIdentifier(state.database)
                         Task {
                             let tracks = await model.loadTracks(for: album, appState: state)
+                            guard state.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID),
+                                  !tracks.isEmpty else { return }
                             await state.startAlbumSession(
                                 albumKey: album.id,
                                 title: album.album,

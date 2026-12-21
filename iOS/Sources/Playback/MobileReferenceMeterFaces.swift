@@ -81,6 +81,7 @@ struct MobileReferenceMeterFaces: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    MusicEntry(surface: .bench, track: controller.currentTrack)
                     VStack(alignment: .leading, spacing: 4) {
                         MobileMeterFacePicker()
                         Text(LocalizedStringKey(face.summary))
@@ -164,6 +165,7 @@ struct MobileReferenceMeterFaces: View {
             }
             .navigationTitle("Reference Instruments")
             .navigationBarTitleDisplayMode(.inline)
+            .musicHost()
             .toolbar { Button("Done") { dismiss() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         }

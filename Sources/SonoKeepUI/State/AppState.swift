@@ -412,7 +412,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     // C4 Multi-Library Switcher State
     @Published public var libraryCatalog: [LibraryCatalogEntry] = []
     @Published public var activeLibraryEntry: LibraryCatalogEntry? = nil
-    @Published public internal(set) var activeLibraryGeneration: UInt64 = 0
+    internal var musicLibraryID = UUID()
+    internal let privateListen = PrivateListenCoordinator()
+    internal lazy var musicWorkspace = MusicWorkspace(state: self)
+    internal lazy var listeningFlight = MacListeningFlightCoordinator(state: self)
+    @Published internal var showsMusicWorkspace = false
+    @Published internal var showsListeningFlight = false
+
+    @Published public internal(set) var activeLibraryGeneration: UInt64 = 0 {
+        didSet { if oldValue != activeLibraryGeneration { resetMusicWorkspace() } }
+    }
     @Published public var showLibraryManagerSheet: Bool = false
     @Published public var pendingLibrarySwitchPrecheck: LibrarySwitchPrecheck? = nil
     @Published public var librarySwitchRecoveryError: String? = nil
@@ -517,6 +526,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         registeredUndoManagers.removeAllObjects()
         undoTransactionStackByManager.removeAll()
         pendingAfterRestoreCallbacks.removeAll()
+        clearQueueUndoHistory()
+    }
+
+    internal func clearQueueUndoHistory() {
+        queueUndoStack.removeAll()
+        queueRedoStack.removeAll()
+        lastReplacedQueueSnapshot = nil
+        syncQueueUndoFlags()
     }
     /// Optional test hook allowing deterministic simulation of a failing destination library open to test rollback recovery.
     public var libraryOpenValidatorOverride: ((URL) throws -> Void)? = nil
@@ -1326,19 +1343,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
     }
-    @Published public var playbackStatus: PlaybackStatus = .stopped {
-        didSet {
-            guard !isSecondaryWindow, !isSyncingFromPrimary else { return }
-            if playbackStatus == .stopped,
-               !isABXBlindSessionActive,
-               !playbackEngine.isPrivateABXAuditionActive,
-               !suppressNextEngineStopAlbumSessionEnd,
-               !isSwitchingLibrary,
-               activeAlbumSessionTracker != nil {
-                endAlbumSessionOnInterrupt()
-            }
-        }
-    }
+    @Published public var playbackStatus: PlaybackStatus = .stopped
     /// Non-publishing accessors forwarded to `playbackProgress` so playback ticks never re-render the main library UI.
     public var currentTimeSeconds: Double { playbackProgress.currentTimeSeconds }
     public var durationSeconds: Double { playbackProgress.durationSeconds }
@@ -1770,6 +1775,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         self.playbackEngine.volume = self.volume
+        playbackEngine.setLibraryID(musicLibraryID)
         wireSubsystems()
         self.bootstrapTask = Task { [weak self] in
             guard let self else { return }

@@ -83,7 +83,13 @@ struct ReverseSleeveSheet: View {
         VStack(spacing: 12) {
             HStack {
                 Button { reversed.toggle() } label: {
-                    if reversed { Label("Front Cover", systemImage: "arrow.triangle.2.circlepath") }
+                    if let track = document?.discs.first?.tracks.first?.track {
+                    Button(musicText("deck.gatefold", "Gatefold")) {
+                        dismiss()
+                        state.openMusic(.rehearsal, track: track, gatefold: true)
+                    }
+                }
+                if reversed { Label("Front Cover", systemImage: "arrow.triangle.2.circlepath") }
                     else { Label("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath") }
                 }
                 Spacer()
@@ -170,6 +176,7 @@ struct ReverseSleeveSheet: View {
 struct ReverseSleeveView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.displayScale) private var scale
+    @Environment(\.dismiss) private var dismiss
     @State private var comparing = false
     let document: AlbumLinerDocument
     let treatment: StudioLinerTreatment
@@ -206,7 +213,8 @@ struct ReverseSleeveView: View {
                 }
                 rule
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(document.albumArtist).font(.system(size: 16, weight: .medium)).foregroundStyle(accent)
+                    Button(document.albumArtist) { follow(document.albumArtist) }
+                        .buttonStyle(.plain).font(.system(size: 16, weight: .medium)).foregroundStyle(accent)
                     Text(document.albumTitle)
                         .font(.system(size: 30, weight: .semibold, design: treatment == .swissCatalogue ? .default : .serif))
                         .accessibilityAddTraits(.isHeader)
@@ -223,12 +231,23 @@ struct ReverseSleeveView: View {
                 }
                 rule
                 credits(document.sharedCredits)
+                let shared = document.sharedCredits
+                let people = Set(shared.composers + shared.conductors + shared.performers).sorted()
+                ForEach(people, id: \.self) { person in
+                    Button(person) { follow(person) }.buttonStyle(.link)
+                }
                 colophon(document.colophon)
             }
             .padding(28).frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(ink).background(paper)
         .sheet(isPresented: $comparing) { editions }
+    }
+
+    private func follow(_ name: String) {
+        guard let track = document.discs.first?.tracks.first?.track else { return }
+        dismiss()
+        state.openMusic(.lines, track: track, credit: .init(kind: .contributor,displayName: name))
     }
 
     private func trackRow(_ row: AlbumLinerTrack) -> some View {

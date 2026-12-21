@@ -128,8 +128,8 @@ public struct EmptyLibraryView: View {
                 )
 
                 choiceButton(
-                    title: "Try Sample Music",
-                    subtitle: "Add a short lossless sample album with cover art and synced lyrics.",
+                    title: wm("flight.title"),
+                    subtitle: wm("flight.count"),
                     systemImage: "waveform",
                     action: onTrySampleMusic
                 )

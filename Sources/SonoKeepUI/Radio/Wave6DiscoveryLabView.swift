@@ -65,6 +65,10 @@ public struct Wave6DiscoveryLabView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 12) {
+                    Button(MusicSurface.map.musicTitle) { appState.openMusic(.map) }
+                    Button(MusicSurface.lines.musicTitle) { appState.openMusic(.lines) }
+                }
                 HStack(alignment: .top, spacing: 18) {
                     dailySpotlightAndMixesCard
                         .frame(maxWidth: .infinity, alignment: .leading)

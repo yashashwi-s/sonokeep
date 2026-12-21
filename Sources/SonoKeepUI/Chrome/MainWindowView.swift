@@ -19,6 +19,7 @@ public struct MainWindowView: View {
     @State private var selectedPromoteSourceID: UUID?
     @State private var pendingRevealTrackID: UUID? = nil
 
+    @State private var addAfterFlight = false
     @State private var showSearchSyntaxSheet: Bool = false
     @FocusState private var isSearchFocused: Bool
 
@@ -291,7 +292,15 @@ public struct MainWindowView: View {
 
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        navigationWorkspace.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        navigationWorkspace
+                            .disabled(appState.showsMusicWorkspace)
+                            .accessibilityHidden(appState.showsMusicWorkspace)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .overlay {
+                                if appState.showsMusicWorkspace {
+                                    MusicWorkspaceView(workspace: appState.musicWorkspace)
+                                }
+                            }
                         studioDock
                     }
                     if appState.studioDraft != nil { StudioPassPreviewBar() }
@@ -386,6 +395,9 @@ public struct MainWindowView: View {
         .accessibilityHidden(appState.theaterPresented)
         .overlay { if appState.theaterPresented { TheaterModeView() } }
         .environment(\.skPalette, palette)
+        .environment(\.musicEntry) { surface in
+            appState.openMusic(surface, track: appState.currentTrack)
+        }
         .environment(\.skTextSize, appState.studioText)
         .environment(\.skRowDensity, appState.studioDensity)
         .foregroundStyle(palette.ink)
@@ -466,6 +478,8 @@ public struct MainWindowView: View {
         .onExitCommand {
             if appState.isCommandPalettePresented {
                 appState.isCommandPalettePresented = false
+            } else if appState.showsMusicWorkspace {
+                appState.musicWorkspace.returnToOrigin()
             } else if appState.isInNowPlaying {
                 appState.exitNowPlaying()
             } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters {
@@ -475,6 +489,21 @@ public struct MainWindowView: View {
             } else if appState.showFocusBar {
                 appState.showFocusBar = false
             }
+        }
+        .sheet(isPresented: $appState.showsListeningFlight, onDismiss: {
+            if addAfterFlight && appState.activeSheet == nil { appState.activeSheet = .addSource }
+            addAfterFlight = false
+        }) {
+            VStack {
+                ScrollView {
+                    ListeningFlightView(model: appState.listeningFlight, add: {
+                        addAfterFlight = true
+                        appState.showsListeningFlight = false
+                    }, kept: { appState.showsListeningFlight = false })
+                }
+                Button(musicText("done", "Done")) { appState.showsListeningFlight = false }
+                    .keyboardShortcut(.cancelAction)
+            }.padding(24).frame(width: 450, height: 600)
         }
         .sheet(item: $appState.activeSheet, onDismiss: {
             appState.handleSheetDismissed()

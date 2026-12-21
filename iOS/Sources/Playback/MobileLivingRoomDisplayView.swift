@@ -26,6 +26,9 @@ public struct MobileLivingRoomDisplayView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.scenePhase) private var scenePhase
 
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .largeTitle) private var titleScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .title2) private var artistScale: CGFloat = 1
     @State private var controlsVisible = false
     @State private var autoHideTask: Task<Void, Never>?
     @State private var idleTimerToken = UUID()
@@ -37,6 +40,9 @@ public struct MobileLivingRoomDisplayView: View {
     private var isVoiceOverActive: Bool {
         voiceOverEnabled || UIAccessibility.isVoiceOverRunning
     }
+
+    private var showsControls: Bool { controlsVisible || isVoiceOverActive }
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     private var syncedLines: [SyncedLyricLine] {
         if !controller.parsedSyncedLyrics.isEmpty {
@@ -90,7 +96,7 @@ public struct MobileLivingRoomDisplayView: View {
 
     public var body: some View {
         let palette = resolvedPalette
-        let pixel = 1.0 / max(1.0, displayScale)
+        let pixel = MobileDesignTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)
 
         ZStack {
             backgroundSurface(palette: palette)
@@ -119,13 +125,13 @@ public struct MobileLivingRoomDisplayView: View {
                     handleCanvasTap()
                 }
                 .overlay(alignment: .top) {
-                    if controlsVisible || isVoiceOverActive {
+                    if showsControls {
                         topControlBar(size: size, palette: palette, hairline: pixel)
                             .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if controlsVisible || isVoiceOverActive {
+                    if showsControls {
                         bottomTransportOverlay(palette: palette, hairline: pixel)
                             .padding(.bottom, isLandscapeWide ? 82 : 96)
                             .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
@@ -151,18 +157,24 @@ public struct MobileLivingRoomDisplayView: View {
         .onChange(of: scenePhase) { _, next in
             if next == .active {
                 applyIdleTimerPolicy()
+            } else {
+                restoreIdleTimer()
             }
         }
         .onChange(of: voiceOverEnabled) { _, active in
             if active {
                 autoHideTask?.cancel()
                 setControlsVisible(true)
+            } else if controlsVisible {
+                scheduleAutoHide()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             if UIAccessibility.isVoiceOverRunning {
                 autoHideTask?.cancel()
                 setControlsVisible(true)
+            } else if controlsVisible {
+                scheduleAutoHide()
             }
         }
         .onDisappear {
@@ -195,65 +207,71 @@ public struct MobileLivingRoomDisplayView: View {
         palette: LivingRoomPalette,
         hairline: CGFloat
     ) -> some View {
-        let isLargePad = size.width >= 900 && size.height >= 600
-        let outerHPad: CGFloat = isLargePad ? 48 : 28
-        let topPad: CGFloat = isLargePad ? 36 : 20
-        let columnGap: CGFloat = isLargePad ? 44 : 28
-        let footerReserve: CGFloat = isLargePad ? 96 : 78
-        let availableHeight = max(140, size.height - topPad - footerReserve - 20)
-        let artFraction: CGFloat = isLargePad ? 0.44 : 0.40
-        let artMaxWidth = max(140, (size.width - outerHPad * 2 - columnGap) * artFraction)
-        let artEdge = max(140, min(artMaxWidth, availableHeight, isLargePad ? 540 : 380))
+        let outerHPad: CGFloat = isPad ? 32 : 20
+        let topPad: CGFloat = isPad ? 32 : 16
+        let columnGap: CGFloat = isPad ? 32 : 24
+        let footerReserve: CGFloat = showsControls ? 96 : 52
+        let availableHeight = max(96, size.height - topPad - footerReserve - 12)
+        let contentWidth = max(64, size.width - 2 * outerHPad)
+        let artEdge = max(64, min(contentWidth * 0.42, size.height * 0.78, availableHeight))
+        let hasLyrics = showLyrics && hasAnyLyrics
 
         return VStack(spacing: 0) {
             HStack(alignment: .center, spacing: columnGap) {
                 museumArtwork(track: track, edge: artEdge, palette: palette, hairline: hairline)
                     .frame(width: artEdge, height: artEdge)
 
-                VStack(alignment: .leading, spacing: isLargePad ? 16 : 10) {
+                VStack(alignment: .leading, spacing: isPad ? 16 : 8) {
                     editorialHeader(
                         track: track,
                         palette: palette,
                         alignment: .leading,
-                        titleSize: isLargePad ? 34 : 24,
-                        artistSize: isLargePad ? 20 : 16,
-                        albumSize: isLargePad ? 15 : 13
+                        titleSize: isPad ? 44 : 30,
+                        artistSize: isPad ? 24 : 19,
+                        albumSize: isPad ? 15 : 13,
+                        titleLines: hasLyrics || showsControls ? 2 : 3
                     )
 
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(height: max(hairline, 0.5))
-
-                    if showLyrics && hasAnyLyrics {
+                    if hasLyrics && !syncedLines.isEmpty && !showsControls {
+                        LivingRoomCompactLyricPair(
+                            clock: controller.clock,
+                            lines: syncedLines,
+                            offset: controller.lyricsOffsetSeconds,
+                            palette: palette,
+                            compact: !isPad,
+                            leading: true
+                        )
+                        .id(track.id)
+                    } else if hasLyrics {
                         LivingRoomLyricsRail(
                             clock: controller.clock,
                             lines: syncedLines,
                             plainText: plainLyricsText,
                             offset: controller.lyricsOffsetSeconds,
                             palette: palette,
-                            wide: isLargePad,
+                            wide: isPad,
                             onSeek: { timestamp in
                                 controller.seek(to: timestamp)
                                 if controlsVisible { recordControlInteraction() }
                             }
                         )
                         .id(track.id)
-                    } else {
+                    } else if showsControls {
                         LivingRoomTechnicalColophon(
                             track: track,
                             telemetry: controller.telemetry,
                             palette: palette,
                             hairline: hairline,
-                            compact: !isLargePad
+                            compact: !isPad
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: availableHeight, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: availableHeight, alignment: .leading)
             }
             .padding(.horizontal, outerHPad)
             .padding(.top, topPad)
-            .padding(.bottom, isLargePad ? 22 : 14)
+            .padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             bottomTelemetryFooter(
@@ -261,7 +279,7 @@ public struct MobileLivingRoomDisplayView: View {
                 palette: palette,
                 hairline: hairline,
                 horizontalPadding: outerHPad,
-                compact: !isLargePad
+                compact: !isPad
             )
         }
     }
@@ -276,7 +294,7 @@ public struct MobileLivingRoomDisplayView: View {
         hairline: CGFloat
     ) -> some View {
         let needsScroll = typeSize.isAccessibilitySize || size.height < 520
-        let hPad: CGFloat = size.width >= 500 ? 36 : 24
+        let hPad: CGFloat = isPad ? 32 : 20
         let maxArtEdge = needsScroll
             ? min(size.width - hPad * 2, 240)
             : max(140, min(size.width - hPad * 2, size.height * 0.40, 380))
@@ -326,7 +344,8 @@ public struct MobileLivingRoomDisplayView: View {
                     alignment: .center,
                     titleSize: size.width >= 500 ? 28 : 23,
                     artistSize: size.width >= 500 ? 19 : 16,
-                    albumSize: size.width >= 500 ? 15 : 13
+                    albumSize: size.width >= 500 ? 15 : 13,
+                    titleLines: (showLyrics && hasAnyLyrics) || showsControls ? 2 : 3
                 )
                 .padding(.horizontal, hPad)
 
@@ -377,19 +396,19 @@ public struct MobileLivingRoomDisplayView: View {
                 .joined(separator: "\n")
             if !firstLines.isEmpty {
                 Text(firstLines)
-                    .font(.system(size: compactHeight ? 15 : 17, design: .serif))
+                    .font(.system(size: compactHeight ? 15 : 17, design: palette.usesSerif ? .serif : .default))
                     .foregroundStyle(palette.secondaryInk)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .frame(maxWidth: 420)
             }
-        } else {
+        } else if showsControls {
             let whisper = compactColophonWhisper(for: track)
             if !whisper.isEmpty {
                 VStack(spacing: 8) {
                     Rectangle()
                         .fill(palette.hairline)
-                        .frame(width: 48, height: max(hairline, 0.5))
+                        .frame(width: 48, height: hairline)
                     Text(whisper)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
@@ -424,7 +443,9 @@ public struct MobileLivingRoomDisplayView: View {
             if let image = controller.currentArtworkImage {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvas)
             } else {
                 MobileGeometricSleeveFallback(
                     canvas: palette.canvas,
@@ -440,7 +461,7 @@ public struct MobileLivingRoomDisplayView: View {
         .overlay {
             if frameStyle == .clean {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: max(hairline, 0.5))
+                    .strokeBorder(palette.hairline, lineWidth: hairline)
             }
         }
         .opacity(palette.artworkOpacity)
@@ -464,34 +485,37 @@ public struct MobileLivingRoomDisplayView: View {
         alignment: HorizontalAlignment,
         titleSize: CGFloat,
         artistSize: CGFloat,
-        albumSize: CGFloat
+        albumSize: CGFloat,
+        titleLines: Int = 2
     ) -> some View {
         let textAlignment: TextAlignment = alignment == .center ? .center : .leading
         let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
         let albumLine = formattedAlbumYearLine(for: track)
 
-        return VStack(alignment: alignment, spacing: 5) {
+        return VStack(alignment: alignment, spacing: 4) {
             Text(track.displayTitle)
-                .font(
-                    palette.usesSerif
-                        ? .system(size: titleSize, weight: .semibold, design: .serif)
-                        : .system(size: titleSize, weight: .semibold, design: .default)
-                )
+                .font(environmentPalette.studio.customFonts.headings.isCustom
+                      ? environmentPalette.headingFont(.largeTitle, baseSize: titleSize)
+                      : .system(size: titleSize * titleScale, weight: .semibold,
+                                design: palette.usesSerif ? .serif : .default))
                 .tracking(-0.3)
                 .foregroundStyle(palette.primaryInk)
                 .multilineTextAlignment(textAlignment)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .minimumScaleFactor(0.82)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : titleLines)
 
             Text(artist)
-                .font(.system(size: artistSize, weight: .regular))
+                .font(environmentPalette.studio.customFonts.body.isCustom
+                      ? environmentPalette.bodyFont(.title2, baseSize: artistSize)
+                      : .system(size: artistSize * artistScale, weight: .regular))
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(textAlignment)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
 
-            if !albumLine.isEmpty {
+            if !albumLine.isEmpty && (alignment == .center || isPad || !hasAnyLyrics) {
                 Text(albumLine)
-                    .font(.system(size: albumSize, weight: .regular))
+                    .font(environmentPalette.studio.customFonts.body.isCustom
+                          ? environmentPalette.captionFont(.footnote, baseSize: albumSize)
+                          : .system(size: albumSize * artistScale, weight: .regular))
                     .foregroundStyle(palette.tertiaryInk)
                     .multilineTextAlignment(textAlignment)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -564,7 +588,7 @@ public struct MobileLivingRoomDisplayView: View {
                 palette: palette
             )
 
-            if compact {
+            if showsControls && compact {
                 VStack(spacing: 5) {
                     HStack(spacing: 8) {
                         signalPathLabel(badge: badge, verdict: verdict, hasRate: telemetry.sampleRateHz > 0, palette: palette)
@@ -576,12 +600,12 @@ public struct MobileLivingRoomDisplayView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            } else {
+            } else if showsControls {
                 HStack(spacing: 16) {
                     signalPathLabel(badge: badge, verdict: verdict, hasRate: telemetry.sampleRateHz > 0, palette: palette)
                     Rectangle()
                         .fill(palette.hairline)
-                        .frame(width: max(hairline, 0.5), height: 12)
+                        .frame(width: hairline, height: 12)
                     LivingRoomLiveMetersStrip(controller: controller, palette: palette)
                     Spacer(minLength: 12)
                     if let next = upNextTrack {
@@ -596,7 +620,7 @@ public struct MobileLivingRoomDisplayView: View {
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(palette.hairline)
-                .frame(height: max(hairline, 0.5))
+                .frame(height: hairline)
         }
     }
 
@@ -690,6 +714,7 @@ public struct MobileLivingRoomDisplayView: View {
                 palette: palette,
                 hairline: hairline
             ) {
+                restoreIdleTimer()
                 dismiss()
             }
 
@@ -807,7 +832,7 @@ public struct MobileLivingRoomDisplayView: View {
 
             Rectangle()
                 .fill(palette.hairline)
-                .frame(width: max(hairline, 0.5), height: 22)
+                .frame(width: hairline, height: 22)
                 .accessibilityHidden(true)
 
             Button {
@@ -838,7 +863,7 @@ public struct MobileLivingRoomDisplayView: View {
         }
         .overlay {
             Capsule()
-                .strokeBorder(palette.hairline, lineWidth: max(hairline, 0.5))
+                .strokeBorder(palette.hairline, lineWidth: hairline)
         }
     }
 
@@ -875,7 +900,7 @@ public struct MobileLivingRoomDisplayView: View {
                 Capsule()
                     .strokeBorder(
                         isActive ? palette.accent.opacity(0.65) : palette.hairline,
-                        lineWidth: isActive ? max(hairline * 2, 1.0) : max(hairline, 0.5)
+                        lineWidth: isActive ? max(hairline * 2, 1.0) : hairline
                     )
             }
             .contentShape(Capsule())
@@ -940,7 +965,11 @@ public struct MobileLivingRoomDisplayView: View {
     }
 
     private func applyIdleTimerPolicy() {
-        SharedIdleTimerCoordinator.shared.setKeepAwake(keepAwake, token: idleTimerToken)
+        guard keepAwake, scenePhase == .active else {
+            restoreIdleTimer()
+            return
+        }
+        SharedIdleTimerCoordinator.shared.setKeepAwake(true, token: idleTimerToken)
     }
 
     private func restoreIdleTimer() {
@@ -985,7 +1014,7 @@ private struct LivingRoomPalette: Equatable {
             gradient: [],
             isDark: true,
             artworkOpacity: 0.72,
-            usesSerif: true
+            usesSerif: false
         )
     }
 
@@ -1226,7 +1255,7 @@ private struct LivingRoomLyricsRail: View {
                         .system(
                             size: isActive ? activeFontSize : inactiveFontSize,
                             weight: isActive ? .semibold : .regular,
-                            design: .serif
+                            design: palette.usesSerif ? .serif : .default
                         )
                     )
                     .foregroundStyle(
@@ -1245,7 +1274,7 @@ private struct LivingRoomLyricsRail: View {
             .accessibilityAddTraits(isActive ? [.isSelected] : [])
         } else {
             Text(line.text)
-                .font(.system(size: wide ? 21 : 17, design: .serif))
+                .font(.system(size: wide ? 21 : 17, design: palette.usesSerif ? .serif : .default))
                 .foregroundStyle(palette.primaryInk.opacity(0.88))
                 .lineSpacing(wide ? 6 : 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1261,8 +1290,9 @@ private struct LivingRoomCompactLyricPair: View {
     let offset: Double
     let palette: LivingRoomPalette
     let compact: Bool
+    var leading = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var lyricScale: CGFloat = 1
 
     private var activeIndex: Int? {
         LyricsView.activeLineIndex(in: lines, at: clock.currentTime + offset)
@@ -1278,27 +1308,25 @@ private struct LivingRoomCompactLyricPair: View {
             ? lines[nextIndex].text.trimmingCharacters(in: .whitespacesAndNewlines)
             : nil
 
-        VStack(spacing: compact ? 4 : 6) {
-            if let activeText, !activeText.isEmpty {
-                Text(activeText)
-                    .font(.system(size: compact ? 17 : 19, weight: .semibold, design: .serif))
-                    .foregroundStyle(palette.primaryInk)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .id("active-\(currentIdx ?? -1)")
-            }
-            if let nextText, !nextText.isEmpty {
-                Text(nextText)
-                    .font(.system(size: compact ? 14 : 15, weight: .regular, design: .serif))
-                    .foregroundStyle(palette.secondaryInk.opacity(0.66))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .id("next-\(nextIndex)")
-            }
+        VStack(alignment: leading ? .leading : .center, spacing: 4) {
+            lyric(activeText, active: true)
+            lyric(nextText, active: false)
         }
-        .frame(maxWidth: 440, minHeight: compact ? 48 : 64)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: currentIdx)
+        .frame(maxWidth: leading ? .infinity : 440, alignment: leading ? .leading : .center)
         .accessibilityElement(children: .combine)
+    }
+
+    // Reserve the same line boxes through intros, stanza breaks and the last line.
+    private func lyric(_ value: String?, active: Bool) -> some View {
+        let text = value ?? ""
+        let size: CGFloat = active ? (compact ? 17 : 24) : (compact ? 15 : 19)
+        return Text(text.isEmpty ? " " : text)
+            .font(.system(size: size * lyricScale, weight: active ? .semibold : .regular,
+                          design: palette.usesSerif ? .serif : .default))
+            .foregroundStyle(active ? palette.primaryInk : palette.secondaryInk)
+            .multilineTextAlignment(leading ? .leading : .center)
+            .lineLimit(leading && compact ? 1 : 2, reservesSpace: true)
+            .accessibilityHidden(text.isEmpty)
     }
 }
 
@@ -1398,7 +1426,7 @@ private struct LivingRoomTechnicalColophon: View {
 
                 Rectangle()
                     .fill(palette.hairline)
-                    .frame(width: 40, height: max(hairline, 0.5))
+                    .frame(width: 40, height: hairline)
 
                 LazyVGrid(columns: columns, alignment: .leading, spacing: compact ? 12 : 16) {
                     ForEach(specs) { entry in

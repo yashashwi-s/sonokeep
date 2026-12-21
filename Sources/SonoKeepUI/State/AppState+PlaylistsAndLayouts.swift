@@ -51,8 +51,21 @@ extension AppState {
             await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
             return
         }
+        do {
+            try await createManualPlaylistChecked(name: name, folderID: folderID, trackIDs: trackIDs)
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    func createManualPlaylistChecked(name: String, folderID: UUID? = nil, trackIDs: [UUID]) async throws {
+        if let primaryState {
+            return try await primaryState.createManualPlaylistChecked(name: name, folderID: folderID, trackIDs: trackIDs)
+        }
+        guard databaseOpenError == nil, beginWriteOperation() else { throw MusicWorkspaceError.unavailable }
+        defer { endWriteOperation() }
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
-        try? await database.upsertManualPlaylist(p)
+        try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
         showToast("Playlist Created", detail: name)
     }

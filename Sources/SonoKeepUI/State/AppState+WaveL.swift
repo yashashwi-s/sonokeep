@@ -149,6 +149,7 @@ public extension AppState {
         physicalEditions = []
         physicalEditionLinksByEditionID = [:]
         isDiscogsImportSheetPresented = false
+        clearQueueUndoHistory()
     }
 
     // MARK: - L1: Edition Compare & Mastering Atlas

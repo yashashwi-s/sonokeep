@@ -362,8 +362,8 @@ public struct MobilePhysicalShelfView: View {
     }
 
     private func saveEdition(_ edition: PhysicalEdition, links: [PhysicalEditionLink]) async {
-        try? await store.database.upsertPhysicalEdition(edition)
-        try? await store.database.setPhysicalEditionLinks(editionID: edition.id, links: links)
+        // Persistence (including safe existing-link preservation) already succeeded in
+        // `PhysicalEditionEditorSheet.saveEditedEdition(...)`; reload shelf state only.
         await reloadShelf()
         MobileHaptics.selectionConfirmed()
     }
@@ -848,18 +848,6 @@ public struct PhysicalEditionEditorSheet: View {
     private func commitSave() async {
         var draft = buildDraftEdition()
         let isEditingExisting = (existing != nil)
-        let authoritativeExistingLinks: [PhysicalEditionLink]
-        if let existing {
-            if let fetched = try? await store.database.fetchPhysicalEditionLinks(editionID: existing.id) {
-                authoritativeExistingLinks = fetched
-                persistedLinks = fetched
-                hasLoadedPersistedLinks = true
-            } else {
-                authoritativeExistingLinks = persistedLinks
-            }
-        } else {
-            authoritativeExistingLinks = []
-        }
 
         if !isEditingExisting, draft.albumKey == nil, matchedTrackIDs.isEmpty,
            let autoMatch = DiscogsCollectionCSVImporter.match(edition: draft, libraryTracks: store.tracks) {
@@ -867,15 +855,21 @@ public struct PhysicalEditionEditorSheet: View {
             matchedTrackIDs = autoMatch.trackIDs
         }
 
-        let links = Self.resolveLinksForSave(
-            editionID: draft.id,
-            isEditingExisting: isEditingExisting,
-            existingLinks: authoritativeExistingLinks,
-            matchedTrackIDs: matchedTrackIDs,
-            didExplicitlyModifyLinks: didExplicitlyModifyLinks
-        )
-        await onSave(draft, links)
-        dismiss()
+        do {
+            let savedLinks = try await Self.saveEditedEdition(
+                draft,
+                isEditingExisting: isEditingExisting,
+                matchedTrackIDs: matchedTrackIDs,
+                didExplicitlyModifyLinks: didExplicitlyModifyLinks,
+                database: store.database
+            )
+            persistedLinks = savedLinks
+            hasLoadedPersistedLinks = true
+            await onSave(draft, savedLinks)
+            dismiss()
+        } catch {
+            matchBanner = "Could not save physical copy: \(error.localizedDescription)"
+        }
     }
 
     /// Computes the final `PhysicalEditionLink` rows for saving a new or edited `PhysicalEdition`.

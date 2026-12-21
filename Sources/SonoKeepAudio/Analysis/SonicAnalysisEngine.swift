@@ -66,7 +66,11 @@ public final class SonicAnalysisEngine: Sendable {
     public static let melBandCount: Int = 26
     public static let mfccCount: Int = 12
 
-    public init() {}
+    private let onMapMeasurementExtracted: (@Sendable (MapMeasurementRecord) -> Void)?
+
+    public init(onMapMeasurementExtracted: (@Sendable (MapMeasurementRecord) -> Void)? = nil) {
+        self.onMapMeasurementExtracted = onMapMeasurementExtracted
+    }
 
     // MARK: - Public API
 
@@ -74,12 +78,35 @@ public final class SonicAnalysisEngine: Sendable {
     public func analyze(track: Track) async throws -> SonicAnalysisResult {
         let url = URL(fileURLWithPath: track.filePath)
         let format = track.format != .unknown ? track.format : AudioFormat.from(fileExtension: url.pathExtension)
-        return try await analyze(
+        let result = try await analyze(
             url: url,
             format: format,
             startSeconds: track.cueStartSeconds,
             endSeconds: track.cueEndSeconds
         )
+        if let sink = onMapMeasurementExtracted {
+            sink(Self.mapMeasurement(from: result, for: track))
+        }
+        return result
+    }
+
+    /// Extracts both the 24-dim `SonicAnalysisResult` and a revision-tracked `MapMeasurementRecord`
+    /// carrying the measured spectral centroid in Hz (when valid frames were analyzed).
+    public func analyzeWithMapMeasurement(
+        track: Track
+    ) async throws -> (result: SonicAnalysisResult, measurement: MapMeasurementRecord) {
+        let result = try await analyze(track: track)
+        let measurement = Self.mapMeasurement(from: result, for: track)
+        return (result, measurement)
+    }
+
+    /// Builds a `MapMeasurementRecord` carrying measured `centroid_hz` from a `SonicAnalysisResult`.
+    public static func mapMeasurement(
+        from result: SonicAnalysisResult,
+        for track: Track,
+        inspectDisk: Bool = true
+    ) -> MapMeasurementRecord {
+        MapMeasurementWriter.record(from: result, for: track, inspectDisk: inspectDisk)
     }
 
     /// Extracts a 24-dim L2 unit `SonicFeatureVector` from an audio file URL using native decoding.

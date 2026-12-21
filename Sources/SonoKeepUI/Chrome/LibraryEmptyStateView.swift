@@ -17,7 +17,11 @@ public struct LibraryEmptyStateView: View {
             systemImage: "music.note.house",
             description: Text("SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
         ) {
-            HStack(spacing: 12) {
+            VStack(spacing: 14) {
+                Button(musicText("flight.title", "Listening Room")) { appState.showsListeningFlight = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(appState.databaseOpenError != nil)
+                HStack(spacing: 12) {
                 Button("Add Music Folder…") {
                     appState.activeSheet = .addSource
                 }
@@ -43,6 +47,7 @@ public struct LibraryEmptyStateView: View {
                 }
                 .buttonStyle(.link)
                 .disabled(isLoadingDemo)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

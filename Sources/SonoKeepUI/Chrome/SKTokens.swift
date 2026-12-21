@@ -23,6 +23,11 @@ public enum SKTokens {
         increaseContrast ? 1.0 : 0.5
     }
 
+    public static func hairlineWidth(displayScale: CGFloat, increaseContrast: Bool = false) -> CGFloat {
+        let pixel = 1.0 / max(1.0, displayScale)
+        return increaseContrast ? 2 * pixel : pixel
+    }
+
     // MARK: - Status Colors (No green; normal/good states use ink + check glyph)
     // C5: Adaptive WCAG AA critical red — #B91C1C (>5.7:1 on Paper / Light Studio) on light, #FF736B (>6.4:1 on Graphite / >4.8:1 on Dark Studio) on dark.
     public static let criticalColorLightNS = NSColor(srgbRed: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0)
@@ -755,6 +760,7 @@ public extension EnvironmentValues {
 // MARK: - Shared Card Modifier
 public struct SKCardModifier: ViewModifier {
     @Environment(\.skPalette) private var palette
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
     var padding: CGFloat
 
@@ -769,7 +775,7 @@ public struct SKCardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                    .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             )
     }
 }
@@ -789,6 +795,7 @@ public struct SKIntegrityLabel: View {
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
 
     public init(verdict: SpectralVerdict, sampleRateHz: Double? = nil, cutoffHz: Double? = nil, confidence: Double? = nil) {
@@ -928,7 +935,7 @@ public struct SKIntegrityLabel: View {
                 .padding(.vertical, 2)
                 .overlay(
                     Capsule()
-                        .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                        .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
                 )
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(accessibilitySummary)

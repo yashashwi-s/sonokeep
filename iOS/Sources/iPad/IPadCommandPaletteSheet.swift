@@ -21,17 +21,40 @@ struct IPadCommandPaletteSheet: View {
     @FocusState private var focused: Bool
     @State private var query = ""
     @State private var matches: FuzzyLibrarySearchResults?
-    @State private var selected: IPadPaletteCommand?
+    @Environment(\.musicWorkspace) private var music
+    @State private var presentingMusic = false
+    @State private var selected: Choice?
+    private enum Choice: Hashable {
+        case command(IPadPaletteCommand)
+        case music(MusicSurface)
+    }
+
+    private func choose(_ choice: Choice) {
+        switch choice {
+        case .command(let command): onChoose(command)
+        case .music(let surface):
+            music?.open(surface)
+            presentingMusic = true
+        }
+    }
 
     private struct Result: Identifiable {
-        let id: IPadPaletteCommand
+        let id: Choice
         let title: String
         let icon: String
         let detail: String
         let keywords: String
 
+        init(surface: MusicSurface) {
+            id = .music(surface)
+            title = surface.mobileTitle
+            icon = "book.pages"
+            detail = ""
+            keywords = surface.displayName
+        }
+
         init(_ id: IPadPaletteCommand, _ title: String, _ icon: String, detail: String = "", keywords: String = "") {
-            self.id = id
+            self.id = .command(id)
             self.title = title
             self.icon = icon
             self.detail = detail
@@ -68,6 +91,7 @@ struct IPadCommandPaletteSheet: View {
         var commands: [Result] = [
             Result(.togglePlayback, state.isPlaying ? "Pause" : "Play", state.isPlaying ? "pause.fill" : "play.fill", keywords: "Play Pause")
         ]
+        if music != nil { commands += MusicSurface.allCases.map(Result.init(surface:)) }
         if hasTrack {
             commands.append(Result(.next, "Next Song", "forward.fill", keywords: "track"))
             commands.append(Result(.previous, "Previous Song", "backward.fill", keywords: "track"))
@@ -122,7 +146,7 @@ struct IPadCommandPaletteSheet: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .submitLabel(.go)
-                        .onSubmit { if let current { onChoose(current) } }
+                        .onSubmit { if let current { choose(current) } }
                         .onKeyPress(.upArrow) { move(-1, in: ids, current: current) }
                         .onKeyPress(.downArrow) { move(1, in: ids, current: current) }
                     if !query.isEmpty {
@@ -163,6 +187,9 @@ struct IPadCommandPaletteSheet: View {
             }
         }
         .onAppear { focused = true }
+        .sheet(isPresented: $presentingMusic, onDismiss: { music?.close(); dismiss() }) {
+            if let music { MusicNavigation(workspace: music) }
+        }
         .onChange(of: query) { _, _ in selected = nil }
         .task(id: term) {
             matches = nil
@@ -173,14 +200,14 @@ struct IPadCommandPaletteSheet: View {
         }
     }
 
-    private func move(_ step: Int, in ids: [IPadPaletteCommand], current: IPadPaletteCommand?) -> KeyPress.Result {
+    private func move(_ step: Int, in ids: [Choice], current: Choice?) -> KeyPress.Result {
         guard let current, let index = ids.firstIndex(of: current) else { return .ignored }
         selected = ids[(index + step + ids.count) % ids.count]
         return .handled
     }
 
     private func resultRow(_ row: Result, highlighted: Bool) -> some View {
-        Button { onChoose(row.id) } label: {
+        Button { choose(row.id) } label: {
             HStack {
                 Image(systemName: row.icon).frame(width: 28).foregroundStyle(palette.accentColor)
                 VStack(alignment: .leading, spacing: 2) {

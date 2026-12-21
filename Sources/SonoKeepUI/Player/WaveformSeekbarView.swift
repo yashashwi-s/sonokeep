@@ -1,10 +1,22 @@
 import SwiftUI
 import SonoKeepCore
 
+private struct MusicEntryKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (MusicSurface) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var musicEntry: (@MainActor @Sendable (MusicSurface) -> Void)? {
+        get { self[MusicEntryKey.self] }
+        set { self[MusicEntryKey.self] = newValue }
+    }
+}
+
 /// High-DPI interactive monochrome/spectral waveform seekbar with drag scrubbing,
 /// subtle hover crosshair + monospaced timestamp tooltip, CUE boundary hairlines,
 /// A-B loop region & bracket markers, flat-bar fallback, and VoiceOver adjustable scrubbing.
 public struct WaveformSeekbarView: View {
+    @Environment(\.musicEntry) private var musicEntry
     public let peaks: [Float]
     let rms: [Float]
     let spectralBins: [SpectralWaveformBin]?
@@ -260,6 +272,12 @@ public struct WaveformSeekbarView: View {
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .strokeBorder(isFocused && duration > 0 ? palette.playerAccent : Color.clear, lineWidth: 1.25)
         )
+        .contextMenu {
+            if let musicEntry {
+                Button(MusicSurface.bench.musicTitle) { musicEntry(.bench) }
+                Button(MusicSurface.rehearsal.musicTitle) { musicEntry(.rehearsal) }
+            }
+        }
         .focusable(duration > 0)
         .focused($isFocused)
         .focusEffectDisabledIfAvailable()

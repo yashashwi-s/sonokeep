@@ -75,6 +75,40 @@ internal final class LivePlaybackSpeedConfigBox: @unchecked Sendable {
     }
 }
 
+/// Thread-safe live Wave M rehearsal session box shared between `@MainActor` `AudioPlaybackEngine`
+/// and the background decode reader thread.
+internal final class LivePracticeSessionBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _session = PracticeSession()
+    private var _bypassed: Bool = false
+    private var _revision: UInt64 = 0
+
+    func update(session: PracticeSession, bypassed: Bool, bumpRevision: Bool) {
+        lock.lock()
+        _session = session
+        _bypassed = bypassed
+        if bumpRevision {
+            _revision &+= 1
+        }
+        lock.unlock()
+    }
+
+    func setBypassed(_ bypassed: Bool) {
+        lock.lock()
+        if _bypassed != bypassed {
+            _bypassed = bypassed
+            _revision &+= 1
+        }
+        lock.unlock()
+    }
+
+    func snapshot() -> (session: PracticeSession, bypassed: Bool, revision: UInt64) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (_session, _bypassed, _revision)
+    }
+}
+
 // MARK: - Lock-Free Stereo PCM Ring Buffer (SPSC)
 
 /// Wait-free Single-Producer Single-Consumer stereo Float32 ring buffer.
@@ -1372,6 +1406,10 @@ internal final class AudioRenderState: @unchecked Sendable {
     // Wait-free SPSC rings bridging reader/RT and RT/@MainActor with zero heap/ARC on RT thread
     private let markerRing = LockFreePODRing<RTSegmentMarker>(capacityPowerOfTwo: 64, defaultValue: .empty)
     private let eventRing = LockFreePODRing<RTRenderEvent>(capacityPowerOfTwo: 64, defaultValue: .empty)
+    let practiceMarkerInRing = LockFreePODRing<PracticeLoopMarker>(capacityPowerOfTwo: 64, defaultValue: .empty)
+    let practiceMarkerOutRing = LockFreePODRing<PracticeLoopMarker>(capacityPowerOfTwo: 64, defaultValue: .empty)
+    let probeSlabs = ProbeSlabs()
+    let privatePCMSource = PrivatePCMSource()
 
     // Off-RT metadata table keyed by markerID / generation (never touched by the real-time audio thread)
     private let metadataLock = NSLock()
@@ -1397,6 +1435,8 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicBitPerfect = CompatAtomicBool(false)
     private let atomicAudioUnitsActive = CompatAtomicBool(false)
     private let atomicSampleRateBits = CompatAtomicUInt64(Double(44_100.0).bitPattern)
+    private let atomicDelayFrames = CompatAtomicUInt64(0)
+    private let atomicIsCrossfading = CompatAtomicBool(false)
     let telemetryTap = AudioTelemetryTap()
 
     // Click-free fade envelope (0.0...1.0)
@@ -1451,6 +1491,23 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     func setAudioUnitsActive(_ active: Bool) {
         atomicAudioUnitsActive.store(active, ordering: .releasing)
+    }
+
+    func setAlgorithmicDelayFrames(_ frames: Int) {
+        atomicDelayFrames.store(UInt64(max(0, frames)), ordering: .releasing)
+    }
+
+    func setCrossfadingForProbe(_ crossfading: Bool) {
+        atomicIsCrossfading.store(crossfading, ordering: .releasing)
+    }
+
+    var practiceMarkerAvailableCapacity: Int {
+        max(0, practiceMarkerInRing.capacity - practiceMarkerInRing.count)
+    }
+
+    @discardableResult
+    func enqueuePracticeLoopMarker(_ marker: PracticeLoopMarker) -> Bool {
+        practiceMarkerInRing.push(marker)
     }
 
     /// Replaces the backing ring buffer (caller must ensure both producer and consumer are stopped/quiescent).
@@ -1799,6 +1856,32 @@ internal final class AudioRenderState: @unchecked Sendable {
     /// Completely wait-free for marker/event handoff: zero allocations, zero Swift ARC objects, zero `DispatchQueue.main.async`.
     /// Returns `isDoP` for downstream packing.
     private func prepareRenderChunk(frameCount count: Int) -> Bool {
+        // Isolated private PCM audition/difference replay at final output: bypasses normal ring, DSP chain, telemetry, and probe feedback.
+        if !atomicIsDoP.load(ordering: .acquiring) && privatePCMSource.isActive {
+            let muted = atomicMuted.load(ordering: .acquiring)
+            let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
+            let gain: Float = muted ? 0.0 : vol
+            let renderedPrivate = tempLeft.withUnsafeMutableBufferPointer { lBuf in
+                tempRight.withUnsafeMutableBufferPointer { rBuf in
+                    privatePCMSource.render(
+                        left: lBuf.baseAddress!,
+                        right: rBuf.baseAddress!,
+                        count: count,
+                        gain: gain
+                    )
+                }
+            }
+            if renderedPrivate {
+                return false
+            }
+        }
+
+        let probeActive = probeSlabs.enabled
+        if probeActive {
+            probeSlabs.beginChunk()
+        }
+
+        let ringStart = ringBuffer.currentReadFrame
         let framesRead = tempLeft.withUnsafeMutableBufferPointer { lBuf in
             tempRight.withUnsafeMutableBufferPointer { rBuf in
                 let n = ringBuffer.read(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: count)
@@ -1816,6 +1899,10 @@ internal final class AudioRenderState: @unchecked Sendable {
         let consumed = ringBuffer.currentReadFrame
 
         var localIsDoP = false
+        var probeMediaStart = 0.0
+        var probeRate = 1.0
+        var probeGeneration: UInt64 = 0
+        var probeReliable = false
 
         if os_unfair_lock_trylock(&controlLock) {
             let localBitPerfect = bitPerfectAllowed
@@ -1824,8 +1911,67 @@ internal final class AudioRenderState: @unchecked Sendable {
             localIsDoP = activeIsDoP
             let localSampleRate = sampleRate
             let localGeneration = streamGeneration
+            var chunkHadBoundary = false
 
-            // Wait-free marker boundary check (drop stale generations, apply reached segment or A-B loop wrap)
+            // 1. Apply wait-free markers whose boundary falls at or before sample 0 (`ringStart`)
+            while let peeked = markerRing.peek() {
+                if peeked.generation != localGeneration {
+                    _ = markerRing.pop()
+                    continue
+                }
+                if Int64(bitPattern: ringStart &- peeked.ringFrame) >= 0 {
+                    _ = markerRing.pop()
+                    activeSegmentStartRingFrame = peeked.ringFrame
+                    activeSegmentBaseSeconds = peeked.baseSeconds
+                    activeMediaSpeedRate = peeked.mediaSpeedRate
+                    if !peeked.isLoopWrap {
+                        activeMarkerID = peeked.markerID
+                        activeIsDoP = peeked.isDoP
+                        localIsDoP = peeked.isDoP
+                        atomicIsDoP.store(peeked.isDoP, ordering: .releasing)
+                        replayGainProcessor.applyOnAudioThread(
+                            linearGain: peeked.replayGainLinear,
+                            bypassed: peeked.replayGainBypassed,
+                            preventClipping: peeked.preventClipping,
+                            sampleRate: localSampleRate
+                        )
+                        _ = eventRing.push(
+                            RTRenderEvent(
+                                kind: .segmentAdvanced,
+                                generation: localGeneration,
+                                markerID: peeked.markerID,
+                                fadeActionRaw: 0
+                            )
+                        )
+                    }
+                    continue
+                }
+                break
+            }
+            while let pm = practiceMarkerInRing.peek() {
+                if pm.transportGeneration != localGeneration {
+                    _ = practiceMarkerInRing.pop()
+                    continue
+                }
+                if Int64(bitPattern: ringStart &- pm.emittedFrame) >= 0 {
+                    _ = practiceMarkerInRing.pop()
+                    activeSegmentStartRingFrame = pm.emittedFrame
+                    activeSegmentBaseSeconds = pm.sourceMediaSeconds
+                    activeMediaSpeedRate = pm.effectiveRate
+                    _ = practiceMarkerOutRing.push(pm)
+                    continue
+                }
+                break
+            }
+
+            // Capture exact sample-0 media origin for the probe slab header before advancing past mid-chunk boundaries
+            let startDiff = Int64(bitPattern: ringStart &- activeSegmentStartRingFrame)
+            let startElapsed = startDiff > 0 ? Double(startDiff) : 0.0
+            probeMediaStart = activeSegmentBaseSeconds + (startElapsed * activeMediaSpeedRate) / max(1.0, localSampleRate)
+            probeRate = activeMediaSpeedRate
+            probeGeneration = localGeneration
+
+            // 2. Apply any remaining markers reached within `(ringStart, consumed]` (marks chunk as straddling a boundary)
             while let peeked = markerRing.peek() {
                 if peeked.generation != localGeneration {
                     _ = markerRing.pop()
@@ -1833,6 +1979,9 @@ internal final class AudioRenderState: @unchecked Sendable {
                 }
                 if Int64(bitPattern: consumed &- peeked.ringFrame) >= 0 {
                     _ = markerRing.pop()
+                    if Int64(bitPattern: consumed &- peeked.ringFrame) > 0 {
+                        chunkHadBoundary = true
+                    }
                     activeSegmentStartRingFrame = peeked.ringFrame
                     activeSegmentBaseSeconds = peeked.baseSeconds
                     activeMediaSpeedRate = peeked.mediaSpeedRate
@@ -1861,10 +2010,29 @@ internal final class AudioRenderState: @unchecked Sendable {
                 }
                 break
             }
+            while let pm = practiceMarkerInRing.peek() {
+                if pm.transportGeneration != localGeneration {
+                    _ = practiceMarkerInRing.pop()
+                    continue
+                }
+                if Int64(bitPattern: consumed &- pm.emittedFrame) >= 0 {
+                    _ = practiceMarkerInRing.pop()
+                    if Int64(bitPattern: consumed &- pm.emittedFrame) > 0 {
+                        chunkHadBoundary = true
+                    }
+                    activeSegmentStartRingFrame = pm.emittedFrame
+                    activeSegmentBaseSeconds = pm.sourceMediaSeconds
+                    activeMediaSpeedRate = pm.effectiveRate
+                    _ = practiceMarkerOutRing.push(pm)
+                    continue
+                }
+                break
+            }
 
             // Check EOF completion
             if let eof = eofRingFrame, !eofSignaled, Int64(bitPattern: consumed &- eof) >= 0 {
                 eofSignaled = true
+                chunkHadBoundary = true
                 _ = eventRing.push(
                     RTRenderEvent(
                         kind: .streamCompleted,
@@ -1930,6 +2098,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     atomicFadeGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
                     atomicSleepGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
                     os_unfair_lock_unlock(&controlLock)
+                    probeReliable = (framesRead == count) && !chunkHadBoundary && !atomicIsCrossfading.load(ordering: .relaxed)
                     // PURE BIT-PERFECT PASS-THROUGH: ZERO float operations!
                 } else {
                     var cVol = currentVolume
@@ -1942,6 +2111,11 @@ internal final class AudioRenderState: @unchecked Sendable {
                     let pAction = pendingFadeAction
                     let sPending = sleepExpiryPending
                     os_unfair_lock_unlock(&controlLock)
+
+                    let isFading = abs(effectiveTargetVol - cVol) > 1e-5
+                        || abs(tFade - cFade) > 1e-5
+                        || abs(tSleep - cSleep) > 1e-5
+                    probeReliable = (framesRead == count) && !chunkHadBoundary && !atomicIsCrossfading.load(ordering: .relaxed) && !isFading
 
                     // Sample-rate-invariant 1-pole exponential volume smoother (8 ms time constant)
                     let volCoeff = Float(exp(-1.0 / max(1.0, 0.008 * localSampleRate)))
@@ -1960,6 +2134,10 @@ internal final class AudioRenderState: @unchecked Sendable {
                             convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 4. Stereo Channel Matrix, Polarity, M/S Width & Headroom Management
                             stereoMatrix.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // Wait-free pre-crossfeed dry tap (only copies when Difference is armed)
+                            if probeActive {
+                                probeSlabs.captureDry(lPtr, rPtr, count: count)
+                            }
                             // 5. BS2B Binaural Crossfeed
                             crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
@@ -2049,6 +2227,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         } else {
             // Lock contended briefly -> reuse atomic gain/mute/fade/DoP state (never output full-scale blast!)
             localIsDoP = atomicIsDoP.load(ordering: .acquiring)
+            probeReliable = false
             if localIsDoP {
                 let muted = atomicMuted.load(ordering: .acquiring)
                 let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
@@ -2069,6 +2248,28 @@ internal final class AudioRenderState: @unchecked Sendable {
                         frameCount: count,
                         sampleRate: sr,
                         isDoP: localIsDoP
+                    )
+                }
+            }
+        }
+
+        // Wait-free read-only Wave M bench probe at final post-DSP PCM handoff (DoP returns untouched before payload read).
+        if !localIsDoP && probeActive {
+            let sr = Double(bitPattern: atomicSampleRateBits.load(ordering: .relaxed))
+            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed))
+            tempLeft.withUnsafeBufferPointer { lSrc in
+                tempRight.withUnsafeBufferPointer { rSrc in
+                    probeSlabs.push(
+                        lSrc.baseAddress!,
+                        rSrc.baseAddress!,
+                        count: count,
+                        sampleRate: sr,
+                        generation: probeGeneration,
+                        mediaStart: probeMediaStart,
+                        rate: probeRate,
+                        reliable: probeReliable,
+                        isDoP: false,
+                        delayFrames: delayFrames
                     )
                 }
             }
@@ -2208,7 +2409,7 @@ internal final class AudioRenderState: @unchecked Sendable {
 /// a lock-free background decode ring buffer, CoreAudio Hog Mode & sample-rate switching,
 /// live 64-bit DSP (EQ, Headphone Correction, BS2B Crossfeed, ReplayGain), DoP DSD, and Sleep Timer.
 @MainActor
-public final class AudioPlaybackEngine: ObservableObject {
+public final class AudioPlaybackEngine: ObservableObject, BenchProviding, RehearsalTransport {
     // MARK: - Published Observable State
     @Published public private(set) var status: PlaybackStatus = .stopped
     @Published public private(set) var currentTrack: Track?
@@ -2222,6 +2423,17 @@ public final class AudioPlaybackEngine: ObservableObject {
     @Published public private(set) var isDoPActive: Bool = false
     @Published public private(set) var isDirectHALOutputActive: Bool = false
     @Published public private(set) var abLoop: ABLoopState = ABLoopState()
+    @Published public private(set) var practiceDrive: PracticeDrive = .unity
+    @Published public private(set) var effectivePracticeRatios: DriveRatios = DriveRatios(
+        coupledResampleRatio: 1.0,
+        stretchRatio: 1.0,
+        effectiveMediaRate: 1.0,
+        appliedPitchCents: 0.0,
+        isUnity: true
+    )
+    @Published public private(set) var armedPracticeLoop: TrackPracticeLoop? = nil
+    @Published public private(set) var armedTrainingPlan: TrainingPlan? = nil
+    @Published public private(set) var practicePassIndex: Int = 0
 
     private final class ReaderSession: @unchecked Sendable {
         let generation: UInt64
@@ -2572,6 +2784,19 @@ public final class AudioPlaybackEngine: ObservableObject {
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
         liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
+        livePracticeBox.setBypassed(bypassed)
+        if bypassed {
+            effectivePracticeRatios = DriveRatios(
+                coupledResampleRatio: 1.0,
+                stretchRatio: 1.0,
+                effectiveMediaRate: 1.0,
+                appliedPitchCents: 0.0,
+                isUnity: true
+            )
+            benchProbe.armDifference(false)
+        } else if let ratios = try? RehearsalMath.ratios(for: practiceController.drive) {
+            effectivePracticeRatios = ratios
+        }
         audioUnitHost.setProtectedOutputBypass(bypassed)
         convolutionEngine.setProtectedOutputBypass(bypassed)
         stereoMatrixDSP.setProtectedOutputBypass(bypassed)
@@ -2630,11 +2855,17 @@ public final class AudioPlaybackEngine: ObservableObject {
     private var halOutputStream: AudioHALOutputStream?
     private var directHALRejectedForCurrentTrack: Bool = false
     private var ringBuffer: StereoPCMRingBuffer
-    private let renderState: AudioRenderState
+    internal let renderState: AudioRenderState
     /// Read-only real-time-safe audio telemetry tap for Theater Mode Spectrum/VU and Dock Mini-Spectrum.
     public var telemetryTap: AudioTelemetryTap { renderState.telemetryTap }
+    /// Wait-free Wave M linked time/frequency/crossfeed bench probe and private preview engine.
+    public let benchProbe: BenchProbeEngine
+    /// Wave M Rehearsal practice drive and pass-ramp coordinator.
+    public let practiceController = PracticeRampController()
     private let liveReplayGainConfig = LiveReplayGainSettingsBox()
     private let liveSpeedConfig = LivePlaybackSpeedConfigBox()
+    private let livePracticeBox = LivePracticeSessionBox()
+    private var isPrivateOnlyAVEngineRunning: Bool = false
 
     /// Monotonic generation counter incremented at the start of `play`, `stop`, and `seek`
     /// to drop stale async continuations, reader events, and render callbacks.
@@ -2690,6 +2921,10 @@ public final class AudioPlaybackEngine: ObservableObject {
             crossfeed: crossfeed,
             replayGainProcessor: replayGainProcessor
         )
+        self.benchProbe = BenchProbeEngine(
+            slabs: renderState.probeSlabs,
+            replay: renderState.privatePCMSource
+        )
         self.activeOutputDevice = defaultDev
         self.activeOutputDeviceUID = defaultDev?.uid
         self.pinnedOutputDeviceUID = nil
@@ -2698,6 +2933,19 @@ public final class AudioPlaybackEngine: ObservableObject {
             settings: replayGainSettings,
             isSequentialAlbumPlayback: isSequentialAlbumPlayback
         )
+
+        self.benchProbe.outputRate = { [weak self] in
+            self?.currentOutputSampleRate
+        }
+        self.benchProbe.isProtectedOutput = { [weak self] in
+            self?.isProtectedOutputBypassingDSP ?? false
+        }
+        self.benchProbe.ensurePrivateOutputRunning = { [weak self] rate in
+            try self?.ensurePrivateReplayOutputRunning(sampleRate: rate)
+        }
+        self.benchProbe.onPrivateOutputStopped = { [weak self] in
+            self?.cleanupPrivateReplayOutputIfIdle()
+        }
 
         wireEqualizerNotifications()
         wireRenderCallbacks()
@@ -2942,6 +3190,8 @@ public final class AudioPlaybackEngine: ObservableObject {
     }
 
     private func playInternal(track: Track, startAt seconds: Double, isPrivateAudition: Bool) async throws {
+        benchProbe.stopListening()
+        isPrivateOnlyAVEngineRunning = false
         playbackGeneration &+= 1
         let generation = playbackGeneration
         setStatus(.loading)
@@ -3254,6 +3504,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         let isSwitchingTrack = (currentTrack?.id != track.id)
         if isSwitchingTrack {
             clearABLoop()
+            disarmPracticeInternal(resetDrive: false)
         }
 
         let feeder = GaplessStreamFeeder(
@@ -3264,11 +3515,10 @@ public final class AudioPlaybackEngine: ObservableObject {
             skipCrossfadeOnConsecutiveAlbumTracks: skipCrossfadeOnConsecutiveAlbumTracks,
             protectedOutputBypass: isProtectedOutputBypassingDSP
         )
-        feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive)
-        feeder.setLoopRange(
-            startSeconds: abLoop.isActive ? abLoop.pointASeconds : nil,
-            endSeconds: abLoop.isActive ? abLoop.pointBSeconds : nil
-        )
+        feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive && armedPracticeLoop == nil)
+        let activeLoopStart = armedPracticeLoop?.startSeconds ?? (abLoop.isActive ? abLoop.pointASeconds : nil)
+        let activeLoopEnd = armedPracticeLoop?.endSeconds ?? (abLoop.isActive ? abLoop.pointBSeconds : nil)
+        feeder.setLoopRange(startSeconds: activeLoopStart, endSeconds: activeLoopEnd)
         replaceActiveFeeder(feeder)
 
         activeDecoderFormat = decFormat
@@ -3284,6 +3534,11 @@ public final class AudioPlaybackEngine: ObservableObject {
             sleepFadeTriggered = false
         }
 
+        let initialMediaRate: Double = {
+            if isProtectedOutputBypassingDSP || decFormat.isDoP { return 1.0 }
+            if practiceController.session.active { return effectivePracticeRatios.effectiveMediaRate }
+            return effectivePlaybackSpeedRate
+        }()
         ringBuffer.reset()
         renderState.resetForNewStream(
             track: track,
@@ -3294,9 +3549,11 @@ public final class AudioPlaybackEngine: ObservableObject {
             startRingFrame: 0,
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
-            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil
+            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
+            mediaSpeedRate: initialMediaRate
         )
         renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
+        benchProbe.reset(track: track.id, generation: generation)
         refreshBitPerfectAndSignalPath()
 
         // Start background decode producer & pre-fill initial audio frames
@@ -3307,8 +3564,8 @@ public final class AudioPlaybackEngine: ObservableObject {
     /// Preloads `track` on a background queue for 0-sample gapless transition or smart crossfade.
     /// Refuses gapless handoff when sample rate or DoP status differs so `play()` switches hardware cleanly.
     public func preloadNext(track: Track?) {
-        // Never preload queue tracks into an active private ABX blind audition stream.
-        if isPrivateABXAuditionActive {
+        // Never preload queue tracks into an active private ABX blind audition or armed practice loop.
+        if isPrivateABXAuditionActive || armedPracticeLoop != nil {
             nextTrack = nil
             feederLock.lock()
             activeFeeder?.setNext(track: nil, decoder: nil)
@@ -3520,6 +3777,9 @@ public final class AudioPlaybackEngine: ObservableObject {
         let wasActive = (status != .stopped)
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
+        isPrivateOnlyAVEngineRunning = false
+        benchProbe.reset(track: nil, generation: playbackGeneration)
+        disarmPracticeInternal(resetDrive: false)
         stopPositionTimer()
         stopRenderEventTimer()
         stopReaderAndEngine(releaseHog: true)
@@ -3590,6 +3850,11 @@ public final class AudioPlaybackEngine: ObservableObject {
         crossfeed.reset()
 
         let preserveCountdownFade = (sleepTimer.mode == .countdown)
+        let seekMediaRate: Double = {
+            if isProtectedOutputBypassingDSP || isDoPActive { return 1.0 }
+            if practiceController.session.active { return effectivePracticeRatios.effectiveMediaRate }
+            return effectivePlaybackSpeedRate
+        }()
         renderState.resetForNewStream(
             track: track,
             startSeconds: clamped,
@@ -3599,9 +3864,11 @@ public final class AudioPlaybackEngine: ObservableObject {
             startRingFrame: newStartRingFrame,
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
-            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil
+            remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
+            mediaSpeedRate: seekMediaRate
         )
         renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
+        benchProbe.reset(track: track.id, generation: generation)
         currentTimeSeconds = clamped
         notifyPositionUpdated(clamped, durationSeconds)
 
@@ -3653,6 +3920,143 @@ public final class AudioPlaybackEngine: ObservableObject {
         isABLoopSeeking = false
         syncABLoopToFeeder()
         updateFeederTransitionAllowance()
+    }
+
+    // MARK: - Wave M Rehearsal Transport & Library Session Management
+
+    /// Updates active library identity, clearing transient bench history and cancelling any active practice schedule.
+    public func setLibraryID(_ id: UUID) {
+        benchProbe.setLibraryID(id)
+        disarmPracticeInternal(resetDrive: true)
+        clearABLoop()
+        refreshBitPerfectAndSignalPath()
+    }
+
+    public func applyDrive(_ drive: PracticeDrive) async throws -> DriveRatios {
+        let requested = try practiceController.apply(drive)
+        practiceDrive = drive
+        armedTrainingPlan = nil
+        practicePassIndex = 0
+        let bypassed = isProtectedOutputBypassingDSP
+        let effective = bypassed
+            ? DriveRatios(
+                coupledResampleRatio: 1.0,
+                stretchRatio: 1.0,
+                effectiveMediaRate: 1.0,
+                appliedPitchCents: 0.0,
+                isUnity: true
+            )
+            : requested
+        effectivePracticeRatios = effective
+        livePracticeBox.update(session: practiceController.session, bypassed: bypassed, bumpRevision: true)
+        refreshBitPerfectAndSignalPath()
+        if !bypassed, currentTrack != nil, currentActiveFeeder() != nil {
+            let anchorPos = liveCurrentTimeSeconds
+            try? await seek(to: anchorPos)
+        }
+        return effective
+    }
+
+    public func arm(loop: TrackPracticeLoop, plan: TrainingPlan?) async throws {
+        guard let track = currentTrack else { throw BenchError.unavailable }
+        if plan != nil && isProtectedOutputBypassingDSP {
+            throw BenchError.unavailable
+        }
+        try practiceController.arm(loop: loop, plan: plan, track: track)
+        armedPracticeLoop = loop
+        armedTrainingPlan = plan
+        practicePassIndex = 0
+        let bypassed = isProtectedOutputBypassingDSP
+        if bypassed {
+            effectivePracticeRatios = DriveRatios(
+                coupledResampleRatio: 1.0,
+                stretchRatio: 1.0,
+                effectiveMediaRate: 1.0,
+                appliedPitchCents: 0.0,
+                isUnity: true
+            )
+        } else {
+            effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
+        }
+        abLoop = ABLoopState(pointASeconds: loop.startSeconds, pointBSeconds: loop.endSeconds)
+        nextTrack = nil
+        feederLock.lock()
+        let feeder = activeFeeder
+        feederLock.unlock()
+        feeder?.setNext(track: nil, decoder: nil)
+        feeder?.setLoopRange(startSeconds: loop.startSeconds, endSeconds: loop.endSeconds)
+        updateFeederTransitionAllowance()
+        livePracticeBox.update(session: practiceController.session, bypassed: bypassed, bumpRevision: true)
+        refreshBitPerfectAndSignalPath()
+        if feeder != nil {
+            try? await seek(to: loop.startSeconds)
+        }
+    }
+
+    public func disarm() async {
+        disarmPracticeInternal(resetDrive: false)
+        clearABLoop()
+        refreshBitPerfectAndSignalPath()
+        if !isProtectedOutputBypassingDSP, currentTrack != nil, currentActiveFeeder() != nil {
+            let anchorPos = liveCurrentTimeSeconds
+            try? await seek(to: anchorPos)
+        }
+    }
+
+    public func boundaries() -> AsyncStream<PassBoundary> {
+        practiceController.boundaries()
+    }
+
+    /// Restores unity rate/pitch and disarms any active rehearsal loop or ramp in one action.
+    public func restorePracticePlayback() async {
+        disarmPracticeInternal(resetDrive: true)
+        clearABLoop()
+        refreshBitPerfectAndSignalPath()
+        if currentTrack != nil, currentActiveFeeder() != nil {
+            let anchorPos = liveCurrentTimeSeconds
+            try? await seek(to: anchorPos)
+        }
+    }
+
+    private func disarmPracticeInternal(resetDrive: Bool) {
+        if resetDrive {
+            practiceController.resetAll()
+            practiceDrive = .unity
+        } else {
+            practiceController.disarm()
+        }
+        armedPracticeLoop = nil
+        armedTrainingPlan = nil
+        practicePassIndex = 0
+        let bypassed = isProtectedOutputBypassingDSP
+        if bypassed {
+            effectivePracticeRatios = DriveRatios(
+                coupledResampleRatio: 1.0,
+                stretchRatio: 1.0,
+                effectiveMediaRate: 1.0,
+                appliedPitchCents: 0.0,
+                isUnity: true
+            )
+        } else if let ratios = try? RehearsalMath.ratios(for: practiceController.drive) {
+            effectivePracticeRatios = ratios
+        }
+        livePracticeBox.update(session: practiceController.session, bypassed: bypassed, bumpRevision: true)
+    }
+
+    private func ensurePrivateReplayOutputRunning(sampleRate: Double) throws {
+        guard !isProtectedOutputBypassingDSP else { throw BenchError.unavailable }
+        if halOutputStream?.isRunning == true || avEngine?.isRunning == true {
+            return
+        }
+        let dev = resolveActiveOutputDevice()
+        try startAVAudioEngine(sampleRate: max(8_000.0, sampleRate), deviceID: dev?.deviceID)
+        isPrivateOnlyAVEngineRunning = true
+    }
+
+    private func cleanupPrivateReplayOutputIfIdle() {
+        guard isPrivateOnlyAVEngineRunning, status != .playing else { return }
+        isPrivateOnlyAVEngineRunning = false
+        teardownOutputStreamsOnly(releaseHog: false)
     }
 
     private func syncABLoopToFeeder() {
@@ -3957,6 +4361,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         let rState = renderState
         let liveRGBox = liveReplayGainConfig
         let liveSpdBox = liveSpeedConfig
+        let livePractice = livePracticeBox
         let auHost = audioUnitHost
         let chunkSize = sampleRate >= 176_400.0 ? 4096 : 2048
 
@@ -3967,6 +4372,8 @@ public final class AudioPlaybackEngine: ObservableObject {
             var speedOutL: [Float] = []
             var speedOutR: [Float] = []
             let speedDSP = PlaybackSpeedDSP(sampleRate: sampleRate)
+            var practiceProcessor: PracticePassProcessor?
+            var practiceRevision: UInt64 = 0
             var appliedRate: Double = 1.0
             var appliedPreservePitch: Bool = true
             var mediaSecondsCursor: Double = initialMediaSeconds
@@ -3980,7 +4387,117 @@ public final class AudioPlaybackEngine: ObservableObject {
 
                 do {
                     let spdSnap = liveSpdBox.snapshot()
+                    let practiceSnap = livePractice.snapshot()
                     let isDoPNow = feeder.currentFormat.isDoP
+
+                    // Wave M Rehearsal pipeline: splits at loop wraps BEFORE speed/pitch DSP and reserves POD marker capacity before releasing PCM.
+                    if !spdSnap.bypassed && !practiceSnap.bypassed && !isDoPNow && practiceSnap.session.active {
+                        if rState.practiceMarkerAvailableCapacity < 8 {
+                            _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(8))
+                            continue
+                        }
+                        if practiceProcessor == nil || practiceRevision != practiceSnap.revision {
+                            practiceProcessor = try PracticePassProcessor(
+                                session: practiceSnap.session,
+                                trackID: feeder.currentTrack.id,
+                                sampleRate: sampleRate,
+                                generation: generation,
+                                start: mediaSecondsCursor
+                            )
+                            practiceRevision = practiceSnap.revision
+                            speedDSP.reset()
+                        }
+
+                        let maxRequest = min(chunkSize, max(64, freeSpace / 4))
+                        let (produced, transitions, reachedEOF) = try leftBuf.withUnsafeMutableBufferPointer { lPtr in
+                            try rightBuf.withUnsafeMutableBufferPointer { rPtr in
+                                try feeder.readStereoFrames(
+                                    left: lPtr.baseAddress!,
+                                    right: rPtr.baseAddress!,
+                                    maxFrames: maxRequest
+                                )
+                            }
+                        }
+
+                        if session.cancelFlag.load() {
+                            break
+                        }
+
+                        if produced > 0 {
+                            leftBuf.withUnsafeMutableBufferPointer { lPtr in
+                                rightBuf.withUnsafeMutableBufferPointer { rPtr in
+                                    auHost.processStereoInPlace(
+                                        left: lPtr.baseAddress!,
+                                        right: rPtr.baseAddress!,
+                                        frameCount: produced,
+                                        sampleRate: sampleRate
+                                    )
+                                }
+                            }
+                        }
+
+                        let wraps = transitions.filter(\.isLoopWrap).map(\.frameOffsetInBlock)
+                        if let proc = practiceProcessor {
+                            try proc.process(
+                                left: leftBuf,
+                                right: rightBuf,
+                                count: produced,
+                                wraps: wraps,
+                                eof: reachedEOF
+                            ) { pcm, marker in
+                                guard !pcm.left.isEmpty else { return }
+                                let total = pcm.left.count
+                                if var m = marker {
+                                    // Reserve marker slot BEFORE publishing corresponding PCM so a rate/pass marker is never dropped.
+                                    while rState.practiceMarkerAvailableCapacity < 1 {
+                                        if session.cancelFlag.load() { return }
+                                        _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(5))
+                                    }
+                                    m.emittedFrame = ring.currentWriteFrame
+                                    _ = rState.enqueuePracticeLoopMarker(m)
+                                    mediaSecondsCursor = m.sourceMediaSeconds
+                                    appliedRate = m.effectiveRate
+                                } else {
+                                    appliedRate = proc.currentEffectiveRate
+                                }
+                                var written = 0
+                                while written < total && !session.cancelFlag.load() {
+                                    let step = pcm.left.withUnsafeBufferPointer { lPtr in
+                                        pcm.right.withUnsafeBufferPointer { rPtr in
+                                            ring.write(
+                                                left: lPtr.baseAddress!.advanced(by: written),
+                                                right: rPtr.baseAddress!.advanced(by: written),
+                                                frameCount: total - written
+                                            )
+                                        }
+                                    }
+                                    if step > 0 {
+                                        written += step
+                                    } else {
+                                        _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(8))
+                                    }
+                                }
+                                mediaSecondsCursor += (Double(written) * appliedRate) / max(1.0, sampleRate)
+                            }
+                        }
+
+                        if reachedEOF {
+                            if !session.cancelFlag.load() {
+                                rState.markEOF(atRingFrame: ring.currentWriteFrame, generation: generation)
+                            }
+                            break
+                        }
+                        if produced == 0 {
+                            _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(4))
+                        }
+                        continue
+                    }
+
+                    if practiceProcessor != nil {
+                        practiceProcessor = nil
+                        practiceRevision = 0
+                    }
+
                     let targetRate: Double = (spdSnap.bypassed || isDoPNow) ? 1.0 : spdSnap.rate
                     let targetPreserve = spdSnap.preservePitch
 
@@ -4253,6 +4770,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         }
         if currentTrack?.id != marker.track.id {
             clearABLoop()
+            disarmPracticeInternal(resetDrive: false)
         }
         currentTrack = marker.track
         nextTrack = nil
@@ -4263,6 +4781,7 @@ public final class AudioPlaybackEngine: ObservableObject {
             ? marker.format.durationSeconds
             : marker.track.effectiveDurationSeconds
         currentTimeSeconds = 0.0
+        benchProbe.reset(track: marker.track.id, generation: playbackGeneration)
         // Re-apply latest live ReplayGain in case settings changed after marker was buffered
         recomputeCurrentReplayGain()
         notifyTrackChanged(marker.track)
@@ -4350,6 +4869,7 @@ public final class AudioPlaybackEngine: ObservableObject {
                     deviceID: deviceID,
                     sampleRate: self.currentOutputSampleRate
                 )
+                self.benchProbe.reset(track: self.currentTrack?.id, generation: self.playbackGeneration)
                 self.refreshBitPerfectAndSignalPath()
             }
         }
@@ -4387,6 +4907,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         activeOutputDeviceUID = newDevice?.uid
         currentOutputSampleRate = newDevice?.nominalSampleRate ?? 44_100.0
         directHALRejectedForCurrentTrack = false
+        benchProbe.reset(track: savedTrack?.id, generation: playbackGeneration)
 
         if let dev = newDevice {
             deviceManager.monitorDeviceAlive(deviceID: dev.deviceID)
@@ -4457,6 +4978,7 @@ public final class AudioPlaybackEngine: ObservableObject {
         activeOutputDeviceUID = fallback?.uid
         currentOutputSampleRate = fallback?.nominalSampleRate ?? 44_100.0
         directHALRejectedForCurrentTrack = false
+        benchProbe.reset(track: savedTrack?.id, generation: playbackGeneration)
 
         guard let fb = fallback else {
             // No output device available: never hang in .playing
@@ -4539,7 +5061,7 @@ public final class AudioPlaybackEngine: ObservableObject {
     }
 
     private func updateFeederTransitionAllowance() {
-        var allow = !stopAfterCurrent && !abLoop.isActive
+        var allow = !stopAfterCurrent && !abLoop.isActive && armedPracticeLoop == nil
         if sleepTimer.mode == .endOfTrack {
             allow = false
         } else if sleepTimer.mode == .endOfAlbum {
@@ -4587,6 +5109,28 @@ public final class AudioPlaybackEngine: ObservableObject {
         let isLosslessSource = (currentTrack?.format.isLossless ?? false) || (currentTrack?.isLossless ?? false)
         let linearVol = isMuted ? 0.0 : Self.perceptualVolumeToLinear(volume)
 
+        let protectedStatus = protectedOutputDSPStatus
+        let practiceActive = practiceController.session.active
+        let effectiveRateForPath: Double
+        let effectivePitchCentsForPath: Double
+        let practiceModeForPath: PracticeDriveMode?
+        let practiceBypassReasonForPath: String?
+        if practiceActive {
+            effectiveRateForPath = effectivePracticeRatios.effectiveMediaRate
+            effectivePitchCentsForPath = effectivePracticeRatios.appliedPitchCents
+            practiceModeForPath = practiceDrive.mode
+            let requestedNonUnity = (try? RehearsalMath.ratios(for: practiceController.drive).isUnity) == false
+            practiceBypassReasonForPath = (requestedNonUnity && protectedStatus.isBypassed) ? protectedStatus.speedBypassReason : nil
+        } else {
+            effectiveRateForPath = effectivePlaybackSpeedRate
+            effectivePitchCentsForPath = (!protectedStatus.isBypassed && !preservePitchOnSpeedChange && abs(effectivePlaybackSpeedRate - 1.0) >= 0.001)
+                ? (1_200.0 * log2(effectivePlaybackSpeedRate))
+                : 0.0
+            practiceModeForPath = nil
+            practiceBypassReasonForPath = (abs(playbackSpeedRate - 1.0) >= 0.001 && protectedStatus.isBypassed) ? protectedStatus.speedBypassReason : nil
+        }
+        let isSpeedOrPitchAltered = abs(effectiveRateForPath - 1.0) > 1e-6 || effectivePitchCentsForPath != 0.0
+
         let canBeBitPerfect = (
             (devSettings?.bitPerfectEnabled ?? false) &&
             isLosslessSource &&
@@ -4601,9 +5145,13 @@ public final class AudioPlaybackEngine: ObservableObject {
             linearVol >= 0.9999 &&
             !isCurrentlyCrossfading &&
             abs(abxGainTrimDb) < 0.005 &&
-            abs(effectivePlaybackSpeedRate - 1.0) < 0.001 &&
+            !isSpeedOrPitchAltered &&
             (!(currentTrack?.format.isDSD ?? false) || isDoPActive)
         )
+        let totalAlgorithmicDelayMs = (convActive ? convolutionEngine.latencyMilliseconds : 0.0)
+            + (auActive ? audioUnitHost.totalLatencyMilliseconds : 0.0)
+        renderState.setAlgorithmicDelayFrames(Int((totalAlgorithmicDelayMs * currentOutputSampleRate / 1000.0).rounded()))
+        renderState.setCrossfadingForProbe(isCurrentlyCrossfading)
         renderState.setAudioUnitsActive(auActive)
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
         renderState.setBitPerfectAllowed(canBeBitPerfect || isDoPActive)
@@ -4631,7 +5179,6 @@ public final class AudioPlaybackEngine: ObservableObject {
         let verifiedRate = verifiedHW?.verifiedNominalSampleRate
             ?? activeOutputDevice.flatMap { deviceManager.currentNominalSampleRate(deviceID: $0.deviceID) }
 
-        let protectedStatus = protectedOutputDSPStatus
         let auSlots = audioUnitHost.currentSlots
         let activeAUCount = auActive ? auSlots.filter { !$0.isBypassed && !$0.status.isFailed }.count : 0
         let auBypassedReason = (!auSlots.isEmpty && protectedStatus.isBypassed) ? protectedStatus.audioUnitsBypassReason : nil
@@ -4661,7 +5208,11 @@ public final class AudioPlaybackEngine: ObservableObject {
             isDirectHALOutput: isDirectHALOutputActive,
             directHALFormat: halOutputStream?.activeFormat,
             verifiedHardwareState: verifiedHW,
-            verifiedHardwareSampleRate: verifiedRate
+            verifiedHardwareSampleRate: verifiedRate,
+            playbackRate: effectiveRateForPath,
+            appliedPitchCents: effectivePitchCentsForPath,
+            practiceMode: practiceModeForPath,
+            practiceSpeedBypassReason: practiceBypassReasonForPath
         )
         let built = SignalPathBuilder.build(context: ctx)
         if built != signalPath {
@@ -4674,7 +5225,20 @@ public final class AudioPlaybackEngine: ObservableObject {
         guard renderEventTimer == nil else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.renderState.drainEvents()
+                guard let self else { return }
+                self.renderState.drainEvents()
+                if self.practiceController.drain(
+                    self.renderState.practiceMarkerOutRing,
+                    generation: self.playbackGeneration,
+                    trackID: self.currentTrack?.id
+                ) {
+                    self.practicePassIndex = self.practiceController.passIndex
+                    if !self.isProtectedOutputBypassingDSP,
+                       let updated = try? RehearsalMath.ratios(for: self.practiceController.drive) {
+                        self.effectivePracticeRatios = updated
+                        self.refreshBitPerfectAndSignalPath()
+                    }
+                }
             }
         }
         timer.tolerance = 0.005
@@ -4696,7 +5260,9 @@ public final class AudioPlaybackEngine: ObservableObject {
                 self.notifyPositionUpdated(pos, self.durationSeconds)
 
                 // A-B loop wraps sample-accurately inside GaplessStreamFeeder; only seek if user placed B behind already-buffered audio
-                if self.abLoop.isActive,
+                // (Skip when Wave M rehearsal loop is armed, as PracticePassProcessor owns the wrap clock sample-accurately.)
+                if self.armedPracticeLoop == nil,
+                   self.abLoop.isActive,
                    !self.isABLoopSeeking,
                    let loopA = self.abLoop.pointASeconds,
                    let loopB = self.abLoop.pointBSeconds,

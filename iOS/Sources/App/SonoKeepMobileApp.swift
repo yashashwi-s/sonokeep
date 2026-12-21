@@ -11,6 +11,7 @@ import SonoKeepSync
 /// sheet or file-importer bindings (`IPD-B2`).
 @MainActor
 final class MobileScenePresentationState: ObservableObject {
+    @Published var showingListeningRoom = true
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
@@ -266,10 +267,7 @@ final class MobileAppContainer: ObservableObject {
         case .fromFiles:
             presentation.presentFilePickerForImport()
         case .trySampleMusic:
-            Task {
-                await importManager.importSampleMusic()
-                await libraryStore.reload()
-            }
+            presentation.showingListeningRoom = true
         }
     }
 
@@ -423,6 +421,7 @@ private struct SavedQueueResumeFeedback: ViewModifier {
 
 private struct SonoKeepMainSceneRoot: View {
     @ObservedObject var container: MobileAppContainer
+    @StateObject private var music: MobileMusicWorkspace
     @ObservedObject private var libraryStore: MobileLibraryStore
     @ObservedObject private var playback: MobilePlaybackController
     @ObservedObject private var importManager: MobileImportManager
@@ -439,6 +438,8 @@ private struct SonoKeepMainSceneRoot: View {
 
     init(container: MobileAppContainer) {
         self.container = container
+        self._music = StateObject(wrappedValue: MobileMusicWorkspace(
+            store: container.libraryStore, player: container.playbackController, importer: container.importManager))
         self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
         self._playback = ObservedObject(wrappedValue: container.playbackController)
         self._importManager = ObservedObject(wrappedValue: container.importManager)
@@ -486,6 +487,8 @@ private struct SonoKeepMainSceneRoot: View {
             .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         } else {
             mainShellContent.modifier(SavedQueueResumeFeedback())
+                .musicHost()
+                .environment(\.musicWorkspace, music)
         }
     }
 
@@ -582,16 +585,26 @@ private struct SonoKeepMainSceneRoot: View {
                 )
             },
             emptyState: {
-                EmptyLibraryView(
+                if presentation.showingListeningRoom && libraryStore.lastErrorMessage == nil
+                    && fileImporterErrorMessage == nil && importManager.lastRefusalMessage == nil {
+                    MobileListeningFlightView(room: music.flight, done: {
+                        presentation.showingListeningRoom = false
+                        Task { await libraryStore.reload() }
+                    }, add: { presentation.presentUtilitySheet(.importHub) },
+                       files: { presentation.presentFilePickerForImport() },
+                       mac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) })
+                } else {
+                    EmptyLibraryView(
                     isImporting: importManager.isImporting,
                     progressText: importManager.importProgressText,
                     statusMessage: importManager.lastImportSummary,
                     refusalMessage: importManager.lastRefusalMessage,
-                    errorMessage: fileImporterErrorMessage,
+                    errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,
                     onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
                     onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
                     onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
-                )
+                    )
+                }
             },
             importHub: {
                 CompactNestedSheetHost(container: container, presentation: presentation) {
@@ -1227,6 +1240,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
     }
 
     @ObservedObject var container: MobileAppContainer
+    @StateObject private var music: MobileMusicWorkspace
     @ObservedObject private var libraryStore: MobileLibraryStore
     @ObservedObject private var playback: MobilePlaybackController
     @ObservedObject private var supporter: SupporterStoreManager
@@ -1236,6 +1250,8 @@ private struct SonoKeepNowPlayingSceneRoot: View {
 
     init(container: MobileAppContainer) {
         self.container = container
+        self._music = StateObject(wrappedValue: MobileMusicWorkspace(
+            store: container.libraryStore, player: container.playbackController, importer: container.importManager))
         self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
         self._playback = ObservedObject(wrappedValue: container.playbackController)
         self._supporter = ObservedObject(wrappedValue: container.supporterManager)
@@ -1264,6 +1280,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             }
         )
         .environment(\.nowPlayingLibrary, libraryStore)
+        .environment(\.musicWorkspace, music)
         .sheet(item: $localSheet) { sheet in
             switch sheet {
             case .eq:

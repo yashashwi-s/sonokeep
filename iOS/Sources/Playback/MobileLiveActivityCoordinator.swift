@@ -18,6 +18,7 @@ public final class MobileLiveActivityCoordinator {
         let trackID: UUID
         let trackTitle: String
         let artistName: String
+        let albumName: String
         let isPlaying: Bool
         let isLoved: Bool
         let formatBadge: String
@@ -57,8 +58,10 @@ public final class MobileLiveActivityCoordinator {
         let clampedElapsed = safeDuration > 0 ? min(safeDuration, max(0.0, elapsedSeconds)) : max(0.0, elapsedSeconds)
         let progress = safeDuration > 0.5 ? min(1.0, max(0.0, clampedElapsed / safeDuration)) : 0.0
         let effectiveRate = max(0.25, playbackRate)
-        let title = track.displayTitle
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        // Minimize what crosses the ActivityKit boundary, including paused updates.
+        let hideMetadataOnLockScreen = hideTrackTitleOnLockScreen
+        let title = hideMetadataOnLockScreen ? "SonoKeep" : track.displayTitle
+        let artist = hideMetadataOnLockScreen ? "" : (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
 
         let startDate: Date?
         let endDate: Date?
@@ -89,8 +92,8 @@ public final class MobileLiveActivityCoordinator {
         let rawState = SonoKeepPlaybackAttributes.ContentState(
             trackTitle: title,
             artistName: artist,
-            albumName: track.album,
-            formatBadge: formatBadge,
+            albumName: hideMetadataOnLockScreen ? "" : track.album,
+            formatBadge: hideMetadataOnLockScreen ? "" : formatBadge,
             isPlaying: isPlaying,
             isLoved: isLoved ?? track.isLoved,
             progress: progress,
@@ -127,6 +130,12 @@ public final class MobileLiveActivityCoordinator {
         var bounded = state
         if encodedCount(bounded) <= limit {
             return bounded
+        }
+
+        // Pass 0: defensively bound abnormally long `accentRawValue` before shrinking user-visible metadata.
+        if bounded.accentRawValue.utf8.count > 64 {
+            bounded.accentRawValue = "system"
+            if encodedCount(bounded) <= limit { return bounded }
         }
 
         // Pass 1: apply generous initial UTF-8 byte caps on secondary fields first so short fields stay intact.
@@ -176,7 +185,7 @@ public final class MobileLiveActivityCoordinator {
             }
         }
 
-        // Pass 3: extreme fallback if formatBadge or artworkFilePath alone exceeded budget.
+        // Pass 3: extreme fallback if formatBadge, artworkFilePath, or accentRawValue alone exceeded budget.
         if encodedCount(bounded) > limit, !bounded.formatBadge.isEmpty {
             bounded.formatBadge = truncateToUTF8Bytes(bounded.formatBadge, maxUTF8Bytes: 64)
             if encodedCount(bounded) <= limit { return bounded }
@@ -185,12 +194,22 @@ public final class MobileLiveActivityCoordinator {
             bounded.artworkFilePath = nil
             if encodedCount(bounded) <= limit { return bounded }
         }
+        if encodedCount(bounded) > limit, bounded.accentRawValue != "system" {
+            bounded.accentRawValue = "system"
+            if encodedCount(bounded) <= limit { return bounded }
+        }
         if encodedCount(bounded) > limit {
             bounded.albumName = ""
             bounded.sessionSideLabel = nil
             bounded.formatBadge = ""
+            bounded.artworkFilePath = nil
+            bounded.accentRawValue = "system"
             bounded.artistName = truncateToUTF8Bytes(bounded.artistName, maxUTF8Bytes: 64)
             bounded.trackTitle = truncateToUTF8Bytes(bounded.trackTitle, maxUTF8Bytes: 64)
+        }
+        if encodedCount(bounded) > limit {
+            bounded.artistName = truncateToUTF8Bytes(bounded.artistName, maxUTF8Bytes: 16)
+            bounded.trackTitle = truncateToUTF8Bytes(bounded.trackTitle, maxUTF8Bytes: 16)
         }
         return bounded
     }
@@ -274,13 +293,14 @@ public final class MobileLiveActivityCoordinator {
             trackID: track.id,
             trackTitle: payload.state.trackTitle,
             artistName: payload.state.artistName,
+            albumName: payload.state.albumName,
             isPlaying: isPlaying,
             isLoved: payload.state.isLoved,
-            formatBadge: formatBadge,
+            formatBadge: payload.state.formatBadge,
             artworkFilePath: payload.state.artworkFilePath,
-            hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
+            hideTrackTitleOnLockScreen: payload.state.hideTrackTitleOnLockScreen,
             playbackRateTenths: Int((payload.state.playbackRate * 10.0).rounded()),
-            accentRawValue: accentRawValue,
+            accentRawValue: payload.state.accentRawValue,
             sessionSideLabel: payload.state.sessionSideLabel
         )
 

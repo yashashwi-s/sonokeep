@@ -400,6 +400,17 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
+    private static func triggerExists(_ handle: OpaquePointer, name: String) -> Bool {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
+              let prepared = stmt else {
+            return false
+        }
+        defer { sqlite3_finalize(prepared) }
+        bindText(prepared, 1, name)
+        return sqlite3_step(prepared) == SQLITE_ROW
+    }
+
     static let practiceLoopsSchema = """
         CREATE TABLE IF NOT EXISTS track_practice_loops (
             id TEXT PRIMARY KEY,
@@ -433,6 +444,27 @@ public actor LibraryDatabase {
                 || !tableExists(handle, name: "physical_editions")
                 || !tableExists(handle, name: "physical_edition_links") {
                 try executeRaw(handle, sql: waveLSchema)
+            }
+            // Wave M side tables & indexes: checked individually so existing v7 databases and partial repairs upgrade idempotently.
+            let hadCreditOccurrence = tableExists(handle, name: "credit_occurrence")
+            if !tableExists(handle, name: "map_measurements")
+                || !hadCreditOccurrence
+                || !tableExists(handle, name: "credit_dirty")
+                || !indexExists(handle, name: "idx_map_measurements_version")
+                || !indexExists(handle, name: "idx_credit_occurrence_unique")
+                || !indexExists(handle, name: "idx_credit_occurrence_track")
+                || !indexExists(handle, name: "idx_credit_occurrence_release")
+                || !triggerExists(handle, name: "trg_tracks_credit_dirty_insert_v2")
+                || !triggerExists(handle, name: "trg_tracks_credit_dirty_update_v2")
+                || !triggerExists(handle, name: "trg_tracks_credit_dirty_delete_v2") {
+                try executeRaw(handle, sql: waveMSchema)
+                if !hadCreditOccurrence {
+                    try executeRaw(handle, sql: "DELETE FROM app_preferences WHERE key = 'wave_m_credit_index_cursor';")
+                }
+            }
+            if !tableExists(handle, name: "listening_flight_receipts")
+                || !indexExists(handle, name: "idx_listening_flight_receipts_source") {
+                try executeRaw(handle, sql: listeningFlightSchema)
             }
             if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
                 || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
@@ -893,6 +925,10 @@ public actor LibraryDatabase {
         \(practiceLoopsSchema)
 
         \(waveLSchema)
+
+        \(waveMSchema)
+
+        \(listeningFlightSchema)
 
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,

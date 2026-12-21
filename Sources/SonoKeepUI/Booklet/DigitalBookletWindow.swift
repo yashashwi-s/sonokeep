@@ -1033,3 +1033,38 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
         }
     }
 }
+
+/// Reuse the native viewer and retain the session's page and zoom across folds.
+struct GatefoldBookletLeaf: View {
+    @ObservedObject var session: DigitalBookletSession
+    var body: some View {
+        VStack {
+            if let item = session.currentItem {
+                switch item.content {
+                case .pdfPage(let url, let index, _, _):
+                    BookletPDFViewRepresentable(url: url, pageIndex: index, displayMode: session.pdfDisplayMode,
+                        zoomScale: session.zoomScale, autoFit: session.autoFit, backgroundColor: .clear) { page in
+                            if let found = session.items.firstIndex(where: {
+                                if case .pdfPage(let u, let p, _, _) = $0.content { return u == url && p == page }
+                                return false
+                            }) { session.selectedIndex = found }
+                        }
+                case .image(let url, _, _):
+                    if let image = NSImage(contentsOf: url) { Image(nsImage: image).resizable().scaledToFit() }
+                }
+                HStack {
+                    Button("‹") { session.stepPrevious() }
+                    Text(item.label).lineLimit(1)
+                    Button("›") { session.stepNext() }
+                    Spacer()
+                    Button("−") { session.zoomOut() }
+                    Button("1:1") { session.resetFit() }
+                    Button("+") { session.zoomIn() }
+                    Button(musicText("deck.spread", "Spread")) {
+                        session.pdfDisplayMode = session.pdfDisplayMode == .spread ? .single : .spread
+                    }
+                }
+            }
+        }
+    }
+}

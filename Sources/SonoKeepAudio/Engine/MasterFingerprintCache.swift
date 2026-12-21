@@ -26,6 +26,15 @@ public final class MasterFingerprintCache: @unchecked Sendable {
     public let directoryURL: URL
     public let maxBytes: Int64
     private let lock = NSLock()
+    private var _onMapMeasurementExtracted: (@Sendable (MapMeasurementRecord) -> Void)?
+
+    /// Optional non-blocking hook invoked whenever a valid SKMF entry is loaded or stored,
+    /// allowing callers to persist calibrated Sound Map scalars (`tilt_db_oct`, `measured_dr`)
+    /// without ever re-opening cached files synchronously.
+    public var onMapMeasurementExtracted: (@Sendable (MapMeasurementRecord) -> Void)? {
+        get { lock.withLock { _onMapMeasurementExtracted } }
+        set { lock.withLock { _onMapMeasurementExtracted = newValue } }
+    }
 
     public init(directoryURL: URL? = nil, maxBytes: Int64 = MasterFingerprintCache.defaultMaxBytes) {
         if let directoryURL {
@@ -88,6 +97,15 @@ public final class MasterFingerprintCache: @unchecked Sendable {
         }
     }
 
+    /// Non-blocking extraction of calibrated Sound Map scalars (`tilt_db_oct`, `measured_dr`)
+    /// from an in-memory `MasterFingerprint` and cache key.
+    public func extractMapMeasurement(
+        from fingerprint: MasterFingerprint,
+        for key: CacheKey
+    ) -> MapMeasurementRecord {
+        MapMeasurementWriter.record(from: fingerprint, for: key)
+    }
+
     /// Loads a cached `MasterFingerprint` if present and valid; silently discards corrupt cache files.
     public func load(for key: CacheKey) -> MasterFingerprint? {
         let fileURL = directoryURL.appendingPathComponent(key.filename)
@@ -99,6 +117,9 @@ public final class MasterFingerprintCache: @unchecked Sendable {
         }
         // Best-effort LRU touch
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fileURL.path)
+        if let sink = onMapMeasurementExtracted {
+            sink(extractMapMeasurement(from: fingerprint, for: key))
+        }
         return fingerprint
     }
 
@@ -107,12 +128,16 @@ public final class MasterFingerprintCache: @unchecked Sendable {
         guard fingerprint.schemaVersion == key.schemaVersion else { return }
         guard let encoded = Self.encodeBinary(fingerprint) else { return }
 
-        lock.withLock {
+        let sink: (@Sendable (MapMeasurementRecord) -> Void)? = lock.withLock {
             let fm = FileManager.default
             try? fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
             let fileURL = directoryURL.appendingPathComponent(key.filename)
             try? encoded.write(to: fileURL, options: .atomic)
             evictIfNeededLocked(fileManager: fm)
+            return _onMapMeasurementExtracted
+        }
+        if let sink {
+            sink(extractMapMeasurement(from: fingerprint, for: key))
         }
     }
 

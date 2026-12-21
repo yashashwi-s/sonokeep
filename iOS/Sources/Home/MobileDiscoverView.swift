@@ -69,6 +69,10 @@ public struct MobileDiscoverView: View {
                                        description: Text("Import songs or sync from your Mac to explore your library."))
             } else {
                 Section {
+                    MusicEntry(surface: .map)
+                    MusicEntry(surface: .lines)
+                }
+                Section {
                     coverage
                     switch tab {
                     case .mood: moodControls

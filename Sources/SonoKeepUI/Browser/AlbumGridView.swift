@@ -46,7 +46,7 @@ public struct AlbumGridNavigator: Sendable, Equatable {
     public static func columnsCount(
         availableWidth: CGFloat,
         cardSize: CGFloat,
-        spacing: CGFloat = 14,
+        spacing: CGFloat = 16,
         minColumns: Int = 2
     ) -> Int {
         let clampedWidth = max(200, availableWidth)
@@ -59,7 +59,7 @@ public struct AlbumGridNavigator: Sendable, Equatable {
     public static func tileWidth(
         availableWidth: CGFloat,
         columnCount: Int,
-        spacing: CGFloat = 14,
+        spacing: CGFloat = 16,
         minTileWidth: CGFloat = 116
     ) -> CGFloat {
         let cols = max(1, columnCount)
@@ -356,8 +356,8 @@ public struct AlbumGridView: View {
                                select: selectSleeve, open: openRackAlbum, flip: flipSleeve)
             } else {
                 GeometryReader { geo in
-                    let horizontalPadding: CGFloat = 16
-                    let spacing: CGFloat = 14
+                    let horizontalPadding: CGFloat = SKTokens.space16
+                    let spacing: CGFloat = appState.studioDensity == .compact ? SKTokens.space12 : SKTokens.space16
                     let availableWidth = max(200, geo.size.width - horizontalPadding * 2)
                     let columnCount = AlbumGridNavigator.columnsCount(
                         availableWidth: availableWidth,
@@ -383,7 +383,7 @@ public struct AlbumGridView: View {
                     ScrollViewReader { proxy in
                         HStack(spacing: 0) {
                             ScrollView {
-                                VStack(alignment: .leading, spacing: 16) {
+                                VStack(alignment: .leading, spacing: spacing) {
                                     if shouldShowOnThisDayShelf {
                                         DisclosureGroup("On This Day", isExpanded: $shelfExpanded) { onThisDayShelf }
                                     }
@@ -396,7 +396,7 @@ public struct AlbumGridView: View {
                                         )
                                         let expandedAlbum = albums[expandedIndex]
 
-                                        LazyVGrid(columns: gridColumns, spacing: 16) {
+                                        LazyVGrid(columns: gridColumns, spacing: spacing) {
                                             ForEach(Array(albums[..<splitPoint].enumerated()), id: \.element.id) { idx, album in
                                                 albumCard(album, tileWidth: tileWidth)
                                                     .id(album.id)
@@ -440,7 +440,7 @@ public struct AlbumGridView: View {
                                         .transition(.opacity)
 
                                         if splitPoint < albums.count {
-                                            LazyVGrid(columns: gridColumns, spacing: 16) {
+                                            LazyVGrid(columns: gridColumns, spacing: spacing) {
                                                 ForEach(Array(albums[splitPoint...].enumerated()), id: \.element.id) { offset, album in
                                                     let idx = splitPoint + offset
                                                     albumCard(album, tileWidth: tileWidth)
@@ -457,7 +457,7 @@ public struct AlbumGridView: View {
                                             }
                                         }
                                     } else {
-                                        LazyVGrid(columns: gridColumns, spacing: 16) {
+                                        LazyVGrid(columns: gridColumns, spacing: spacing) {
                                             ForEach(Array(albums.enumerated()), id: \.element.id) { idx, album in
                                                 albumCard(album, tileWidth: tileWidth)
                                                     .id(album.id)
@@ -1303,31 +1303,106 @@ private struct AlbumGridCard: View {
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
+    @State private var loadedEdgeInk: (key: EdgeInkKey, result: ArtworkEdgeInkResult)?
+
+    private struct EdgeInkKey: Equatable {
+        let hash: String?
+        let canvasHex: String
+        let matteHex: String
+        let revision: Int
+    }
 
     private var isSelected: Bool {
         isFocused || isExpanded
     }
 
+    private var catalogCornerRadius: CGFloat {
+        state.studioAppearance.coverCornerOverride != nil ? palette.coverRadius : SKTokens.artworkRadius
+    }
+
+    private var canvasSRGB: StudioSRGB {
+        if let resolved = palette.resolved {
+            return resolved.surfaces.canvas
+        }
+        if let bridged = StudioSRGB(ns: palette.backgroundNSColor) {
+            return bridged
+        }
+        return colorScheme == .dark ? StudioSRGB(r: 24, g: 25, b: 27) : StudioSRGB(r: 246, g: 244, b: 238)
+    }
+
+    private var matteSRGB: StudioSRGB {
+        if let resolved = palette.resolved {
+            return resolved.surfaces.surface
+        }
+        if let bridged = StudioSRGB(ns: palette.surfaceNSColor) {
+            return bridged
+        }
+        return canvasSRGB
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let canvasRGB = canvasSRGB
+        let matteRGB = matteSRGB
+        let edgeKey = EdgeInkKey(
+            hash: album.artworkHash,
+            canvasHex: canvasRGB.hexString,
+            matteHex: matteRGB.hexString,
+            revision: state.artworkCacheRevision
+        )
+        let missingFallbackInk = ArtworkImageCache.missingArtworkEdgeInk(
+            canvasRGB: canvasRGB,
+            matteRGB: matteRGB,
+            overlayCorner: .bottomTrailing
+        )
+        let resolvedEdgeInk: ArtworkEdgeInkResult = {
+            guard let hash = album.artworkHash, !hash.isEmpty else {
+                return missingFallbackInk
+            }
+            if let syncHit = state.artworkCache.cachedEdgeInk(
+                hash: hash,
+                canvasRGB: canvasRGB,
+                matteRGB: matteRGB,
+                overlayCorner: .bottomTrailing
+            ) {
+                return syncHit
+            }
+            if let stateHit = loadedEdgeInk, stateHit.key == edgeKey {
+                return stateHit.result
+            }
+            return missingFallbackInk
+        }()
+
+        VStack(alignment: .leading, spacing: SKTokens.space8) {
             ZStack(alignment: .bottomTrailing) {
                 StudioFramedArtwork(
                     style: state.studioArtworkFrame,
                     size: artSize,
-                    cleanCornerRadius: palette.coverRadius
+                    cleanCornerRadius: catalogCornerRadius,
+                    edgeInk: resolvedEdgeInk
                 ) {
                     CachedArtworkView(
                         hash: album.artworkHash,
                         fallbackPath: fallbackPath,
                         size: artSize,
-                        cornerRadius: palette.coverRadius,
-                        isRawFrameContent: true
+                        cornerRadius: catalogCornerRadius,
+                        isRawFrameContent: true,
+                        preserveAspectRatio: true,
+                        matteColor: matteRGB.color,
+                        fallbackTitle: album.album,
+                        fallbackSubtitle: album.displayArtist
                     )
                 }
 
                 if isHovering {
                     let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
+                    let queueGlyphIsLight = resolvedEdgeInk.overlayInkIsLight
+                    let queueNeedsOpaque = resolvedEdgeInk.overlayNeedsBacking
+                    let queueGlyphColor: Color = queueGlyphIsLight ? .white : .black
+                    let queueBackingColor: Color = queueNeedsOpaque
+                        ? (queueGlyphIsLight ? Color(white: 0.12) : Color(white: 0.94))
+                        : (queueGlyphIsLight ? Color.black.opacity(0.62) : Color.white.opacity(0.80))
                     HStack(spacing: 5) {
                         Button(action: onPlay) {
                             Image(systemName: "play.fill")
@@ -1343,9 +1418,9 @@ private struct AlbumGridCard: View {
                         Button(action: onQueue) {
                             Image(systemName: "text.badge.plus")
                                 .font(Font.caption.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(queueGlyphColor)
                                 .frame(width: 26, height: 26)
-                                .background(Color.black.opacity(0.65), in: Circle())
+                                .background(queueBackingColor, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .help("Add Album to Queue")
@@ -1354,30 +1429,54 @@ private struct AlbumGridCard: View {
                     .padding(6)
                 }
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
-                    .strokeBorder(isExpanded ? palette.accent : Color.clear, lineWidth: 2)
-            )
             .onHover { hovering in
                 isHovering = hovering
             }
+            .task(id: edgeKey) {
+                guard let hash = album.artworkHash, !hash.isEmpty else {
+                    loadedEdgeInk = nil
+                    return
+                }
+                if let hit = state.artworkCache.cachedEdgeInk(
+                    hash: hash,
+                    canvasRGB: canvasRGB,
+                    matteRGB: matteRGB,
+                    overlayCorner: .bottomTrailing
+                ) {
+                    loadedEdgeInk = (edgeKey, hit)
+                    return
+                }
+                if let computed = await state.artworkCache.loadEdgeInk(
+                    hash: hash,
+                    fallbackFilePath: fallbackPath,
+                    database: state.database,
+                    canvasRGB: canvasRGB,
+                    matteRGB: matteRGB,
+                    overlayCorner: .bottomTrailing,
+                    preferredPixelSize: ArtworkImageCache.bucketPixelSize(Int((artSize * 2).rounded()))
+                ), !Task.isCancelled {
+                    loadedEdgeInk = (edgeKey, computed)
+                }
+            }
 
-            VStack(alignment: .leading, spacing: 1.5) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(album.album)
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
-                    .lineLimit(template.twoLineTitle ? 2 : 1)
+                    .lineLimit(template.twoLineTitle ? 2 : 1, reservesSpace: template.twoLineTitle)
                     .foregroundStyle(palette.ink)
                 if template.showArtistByline {
                     Text(album.displayArtist).font(SKTokens.captionFont(textSize))
                         .lineLimit(1).foregroundStyle(palette.secondaryInk)
                 }
-                Text(detail).lineLimit(1).font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .task(id: template.detailTokens) {
-                        guard album.trackIDs.isEmpty, let id = album.representativeTrackID,
-                              template.detailTokens.contains(where: { ["format", "bitrate", "dr"].contains($0) }) else { return }
-                        representative = try? await state.database.fetchTrack(id: id)
-                    }
+                if !detail.isEmpty {
+                    Text(detail).lineLimit(1).font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+            }
+            .task(id: template.detailTokens) {
+                guard album.trackIDs.isEmpty, let id = album.representativeTrackID,
+                      template.detailTokens.contains(where: { ["format", "bitrate", "dr"].contains($0) }) else { return }
+                representative = try? await state.database.fetchTrack(id: id)
             }
         }
         .padding(SKTokens.space4)
@@ -1388,10 +1487,10 @@ private struct AlbumGridCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
                 .strokeBorder(
-                    showKeyboardFocusRing
+                    (showKeyboardFocusRing || isExpanded)
                         ? palette.accent
                         : (isFocused ? palette.accent.opacity(0.65) : Color.clear),
-                    lineWidth: showKeyboardFocusRing ? 2 : 1.5
+                    lineWidth: (showKeyboardFocusRing || isExpanded) ? 2 : 1.5
                 )
         )
         .contentShape(Rectangle())
@@ -1488,17 +1587,23 @@ private struct AlbumInlineDetailPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
                 ZStack(alignment: .bottom) {
+                    let detailRadius = appState.studioAppearance.coverCornerOverride != nil ? palette.coverRadius : SKTokens.artworkRadius
+                    let detailMatte = palette.resolved?.surfaces.surface.color ?? palette.surface
                     StudioFramedArtwork(
                         style: appState.studioArtworkFrame,
                         size: 104,
-                        cleanCornerRadius: palette.coverRadius
+                        cleanCornerRadius: detailRadius
                     ) {
                         CachedArtworkView(
                             hash: album.artworkHash,
                             fallbackPath: tracks.first?.filePath,
                             size: 104,
-                            cornerRadius: palette.coverRadius,
-                            isRawFrameContent: true
+                            cornerRadius: detailRadius,
+                            isRawFrameContent: true,
+                            preserveAspectRatio: true,
+                            matteColor: detailMatte,
+                            fallbackTitle: album.album,
+                            fallbackSubtitle: album.displayArtist
                         )
                     }
 

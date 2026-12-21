@@ -360,11 +360,8 @@ public struct IPadNowPlayingSplitView<
                         errorBanner(error)
                     }
 
-                    if !useSplit && (listening.iPadArrangement != .library || listening.iPadSplitRatio != 0.46) {
-                        Text("Stacked at this width").font(.caption)
-                    }
                     if useSplit {
-                        HStack(spacing: 0) {
+                        HStack(alignment: .top, spacing: 0) {
                             leadingColumn(metrics: metrics, inSplitLayout: true)
                                 .frame(width: splitWidth(metrics))
                                 .frame(maxHeight: .infinity)
@@ -384,7 +381,20 @@ public struct IPadNowPlayingSplitView<
                 .environment(\.mobileLayoutMetrics, metrics)
                 .environment(\.mobileThemePalette, theme.palette)
                 .environment(\.colorScheme, theme.scheme)
-                .onChange(of: useSplit) { _, _ in isScrubbing = false }
+                .onChange(of: useSplit) { _, split in
+                    isScrubbing = false
+                    if !split {
+                        switch selectedPanel {
+                        case .upNext: stackedSection = .upNext
+                        case .lyrics: stackedSection = .lyrics
+                        case .savedQueues: stackedSection = .savedQueues
+                        case .harmonic: stackedSection = .harmonic
+                        }
+                    }
+                    if UIAccessibility.isVoiceOverRunning {
+                        UIAccessibility.post(notification: .announcement, argument: wm(split ? "split" : "stacked"))
+                    }
+                }
                 .onChange(of: selectedPanel, initial: true) { _, panel in
                     guard !useSplit else { return }
                     switch panel {
@@ -399,6 +409,7 @@ public struct IPadNowPlayingSplitView<
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard)
+        .musicHost()
         .sheet(isPresented: $showingPractice) {
             if let controller = playback ?? studio.playback {
                 MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
@@ -685,7 +696,7 @@ public struct IPadNowPlayingSplitView<
                         Spacer(minLength: 0)
                     }
                 }
-                .padding(.horizontal, metrics.horizontalMargin)
+                .padding(.horizontal, inSplitLayout ? 24 : metrics.horizontalMargin)
                 .padding(.vertical, verticalPadding)
                 .frame(maxWidth: .infinity, minHeight: area.size.height)
             }
@@ -1467,7 +1478,7 @@ public struct IPadNowPlayingSplitView<
                 }
             }
             .pickerStyle(.segmented)
-            .padding(.horizontal, metrics.horizontalMargin)
+            .padding(.horizontal, 24)
             .padding(.vertical, MobileDesignTokens.space12)
             .accessibilityLabel("Now Playing side panel")
 
@@ -1623,6 +1634,9 @@ public struct IPadDefaultUpNextPanel: View {
     public let state: IPadNowPlayingState
     public let actions: IPadNowPlayingActions
 
+    @SceneStorage("music.queue.focus.track") private var lastFocusedTrack = ""
+    @SceneStorage("music.queue.focus.index") private var lastFocusedIndex = -1
+    @FocusState private var focusedQueueIndex: Int?
     @State private var editMode: EditMode = .inactive
     @State private var showingSavePrompt = false
     @State private var showingClearConfirm = false
@@ -1744,8 +1758,18 @@ public struct IPadDefaultUpNextPanel: View {
                     .background(palette.canvasBackground)
                     .environment(\.editMode, $editMode)
                     .onAppear {
-                        guard state.queue.indices.contains(state.currentQueueIndex) else { return }
-                        proxy.scrollTo(state.currentQueueIndex, anchor: .center)
+                        if state.queue.indices.contains(lastFocusedIndex),
+                           state.queue[lastFocusedIndex].id.uuidString == lastFocusedTrack {
+                            proxy.scrollTo(lastFocusedIndex, anchor: .center)
+                            focusedQueueIndex = lastFocusedIndex
+                        } else if state.queue.indices.contains(state.currentQueueIndex) {
+                            proxy.scrollTo(state.currentQueueIndex, anchor: .center)
+                        }
+                    }
+                    .onChange(of: focusedQueueIndex) { _, index in
+                        guard let index, state.queue.indices.contains(index) else { return }
+                        lastFocusedIndex = index
+                        lastFocusedTrack = state.queue[index].id.uuidString
                     }
                     .onChange(of: state.currentQueueIndex) { _, index in
                         guard editMode != .active, state.queue.indices.contains(index) else { return }
@@ -1823,6 +1847,7 @@ public struct IPadDefaultUpNextPanel: View {
         .listRowBackground(palette.canvasBackground)
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track)
+        .focused($focusedQueueIndex, equals: index)
         .id(index)
         .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
         .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")

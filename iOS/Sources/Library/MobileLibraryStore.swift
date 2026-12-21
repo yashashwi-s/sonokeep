@@ -309,10 +309,14 @@ public final class MobileLibraryStore: ObservableObject {
         tracks.isEmpty
     }
 
+    let musicLibraryID = UUID()
+    var musicScanInProgress = false
+    @Published private(set) var flightReceipt: FlightReceipt?
     public var hasSampleMusicImported: Bool {
-        tracks.contains { track in
-            track.album.caseInsensitiveCompare("Quiet Harbor") == .orderedSame
-                && track.artistDisplay.caseInsensitiveCompare("SonoKeep Studio Ensemble") == .orderedSame
+        guard let receipt = flightReceipt, receipt.entries.count == 7 else { return false }
+        return receipt.entries.allSatisfy { entry in
+            guard let track = tracksByID[entry.trackID] else { return false }
+            return track.contentSHA256 == entry.contentDigest && !track.isOffline && !track.isCorrupt
         }
     }
 
@@ -626,8 +630,15 @@ public final class MobileLibraryStore: ObservableObject {
                 )
             }.value
 
+            let receipt = try await db.fetchFlightReceipt(packID: MobileImportManager.flightPackID)
+            let intact = await Task.detached(priority: .utility) {
+                receipt?.entries.allSatisfy { entry in
+                    guard let row = snapshot.tracksByID[entry.trackID] else { return false }
+                    return row.canListenLocally
+                } ?? false
+            }.value
             guard generation == activeReloadGeneration else { return }
-
+            self.flightReceipt = intact ? receipt : nil
             self.tracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
             self.trackIndexByID = snapshot.trackIndexByID

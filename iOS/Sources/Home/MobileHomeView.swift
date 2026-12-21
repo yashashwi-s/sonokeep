@@ -8,6 +8,7 @@ public struct MobileHomeView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
 
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,7 +38,7 @@ public struct MobileHomeView: View {
     }
 
     private var horizontalMargin: CGFloat {
-        metrics.horizontalMargin
+        MobileDesignTokens.libraryMargin
     }
 
     private var usesTwoColumnGrid: Bool {
@@ -211,7 +212,7 @@ public struct MobileHomeView: View {
 
     private var homeScrollContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 if let errorMessage = store.lastErrorMessage {
                     MobileLibraryErrorBanner(
                         message: errorMessage,
@@ -246,9 +247,6 @@ public struct MobileHomeView: View {
                     }
                     .padding(.top, 36)
                 } else {
-                    mobileInstantMixesHeader
-                        .padding(.horizontal, horizontalMargin)
-
                     ForEach(visible) { item in
                         sectionView(for: item)
                             .contextMenu {
@@ -257,6 +255,9 @@ public struct MobileHomeView: View {
                                 }
                             }
                     }
+
+                    mobileInstantMixesHeader
+                        .padding(.horizontal, horizontalMargin)
 
                     if showSmart { defaultSmartPlaylistsShelf }
 
@@ -291,7 +292,7 @@ public struct MobileHomeView: View {
                     .padding(.top, 4)
                 }
             }
-            .padding(.vertical, 16)
+            .padding(.vertical, horizontalMargin)
         }
         .background(palette.canvasBackground)
         .refreshable {
@@ -336,7 +337,7 @@ public struct MobileHomeView: View {
     @ViewBuilder
     private func emptySection(_ item: HomeSectionItem) -> some View {
         if !item.rule.hideIfEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
                 quietEmptyHint("No matching items yet.")
             }
@@ -349,9 +350,12 @@ public struct MobileHomeView: View {
         if albums.isEmpty {
             emptySection(item)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: nil) {
                     if item.kind == .recentlyAdded {
+                        if let only = albums.first, albums.count == 1 {
+                            sectionTrailingButton("Play") { store.playAlbum(only, shuffled: false) }
+                        }
                         NavigationLink {
                             AlbumsGridView(store: store, initialSort: .recentlyAdded)
                         } label: {
@@ -376,7 +380,7 @@ public struct MobileHomeView: View {
         } else {
             let plays = store.playHistoryStats.totalPlays
             let subtitle = item.kind == .mostPlayed && plays > 0 ? "\(plays) plays on this device" : nil
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: subtitle) {
                     if case .smartPlaylist(let id) = item.kind {
                         NavigationLink {
@@ -392,7 +396,7 @@ public struct MobileHomeView: View {
                     let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
                     let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
                     let position = item.kind == .continueListening ? track.resumePositionSeconds : nil
-                    let trailing = position.map { "\(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds - $0)) left" }
+                    let trailing = position.map { MobileLibraryFormatting.trackDuration($0) }
                     compactTrackRow(track: track, trailingText: trailing ?? (item.kind == .mostPlayed ? count : duration),
                                     progress: position.map { $0 / max(1, track.effectiveDurationSeconds) }) {
                         play(tracks, index: index, section: item)
@@ -438,7 +442,7 @@ public struct MobileHomeView: View {
         if artists.isEmpty {
             emptySection(item)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: nil) {
                     seeAllDestinationButton(sidebarDestination: .library(.artists)) { ArtistsListView(store: store) }
                 }
@@ -473,7 +477,7 @@ public struct MobileHomeView: View {
         if shown.isEmpty {
             emptySection(item)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
                 adaptiveCardList(items: shown, dividerLeading: 60) { _, bookmark in
                     if let track = store.track(by: bookmark.trackID) {
@@ -540,7 +544,7 @@ public struct MobileHomeView: View {
     }
 
     private func missingPlaylistSection(playlistID: UUID, fallbackTitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionHeader(title: fallbackTitle, subtitle: nil) {
                 Button(role: .destructive) {
                     var updated = store.homeConfig
@@ -575,7 +579,7 @@ public struct MobileHomeView: View {
     @ViewBuilder
     private func savedQueuesSection(title: String, queues: [SavedQueue]) -> some View {
         if !queues.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: title, subtitle: nil) { EmptyView() }
 
                 adaptiveCardList(items: queues, dividerLeading: 62) { _, queue in
@@ -634,7 +638,7 @@ public struct MobileHomeView: View {
 
     private var defaultSmartPlaylistsShelf: some View {
         let shown = Array(store.smartPlaylists.prefix(usesTwoColumnGrid ? 6 : 5))
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             sectionHeader(title: "Smart Playlists", subtitle: nil) {
                 seeAllDestinationButton(sidebarDestination: .library(.playlists)) {
                     PlaylistsView(store: store)
@@ -899,12 +903,14 @@ public struct MobileHomeView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.displayTitle)
-                        .font(.body)
+                    Text(progress != nil && !track.album.isEmpty ? track.album : track.displayTitle)
+                        .font(.body.weight(isPlayingThis ? .semibold : .regular))
                         .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    Text(track.artistDisplay.isEmpty ? track.album : track.artistDisplay)
-                        .font(.caption)
+                    Text(progress != nil && !track.album.isEmpty
+                         ? track.displayTitle
+                         : (track.artistDisplay.isEmpty ? track.album : track.artistDisplay))
+                        .font(palette.captionFont(.footnote, baseSize: 13))
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     if let progress {
@@ -915,7 +921,9 @@ public struct MobileHomeView: View {
                 Spacer(minLength: 8)
 
                 Text(trailingText)
-                    .font(.caption)
+                    .font(palette.captionFont(.footnote, baseSize: 13))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -1046,7 +1054,7 @@ public struct MobileHomeView: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
                 .background(palette.surfaceBackground, in: Capsule())
-                .overlay(Capsule().strokeBorder(palette.separator.opacity(0.6), lineWidth: 0.75))
+                .overlay(Capsule().strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth(displayScale: displayScale)))
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)

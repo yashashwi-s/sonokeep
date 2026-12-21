@@ -6,7 +6,7 @@ import SonoKeepCore
 ///
 /// Implements the BS2B acoustic model:
 /// - Low-passed contralateral crossfeed at `cutoffHz` attenuated by `feedLevelDb`
-/// - Complementary ipsilateral high-shelf equalization preserving a flat mono sum (`L == R`)
+/// - Complementary ipsilateral high-shelf equalization with a frequency-dependent delayed mono sum
 /// - Realistic ~250 µs interaural time delay (ITD) on the crossfed signal
 ///
 /// Matches `.default` (700 Hz / 4.5 dB), `.cmoy` (700 Hz / 6.0 dB), `.jmeier` (650 Hz / 9.5 dB), and `.off`.

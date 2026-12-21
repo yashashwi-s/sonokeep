@@ -11,6 +11,7 @@ public struct MenuBarMiniPlayerView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
     public let onOpenMainWindow: (() -> Void)?
 
     public init(onOpenMainWindow: (() -> Void)? = nil) {
@@ -34,91 +35,83 @@ public struct MenuBarMiniPlayerView: View {
         }
     }
 
+    private var liveRadio: Bool {
+        let radio = appState.internetRadioPlayer
+        return !appState.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+    }
+
+    private var visibleTrack: Track? {
+        appState.isABXBlindSessionActive || liveRadio ? nil : appState.currentTrack
+    }
+
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             // Artwork + Track Info + Signal Status
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 StudioFramedArtwork(
                     style: appState.studioArtworkFrame,
                     size: 48,
                     cleanCornerRadius: palette.coverRadius,
-                    artworkPrimaryColor: appState.activeArtworkSeed?.primary
+                    artworkPrimaryColor: visibleTrack == nil ? nil : appState.activeArtworkSeed?.primary
                 ) {
                     CachedArtworkView(
-                        hash: appState.currentTrack?.artworkHash,
-                        fallbackPath: appState.currentTrack?.filePath,
+                        hash: visibleTrack?.artworkHash,
+                        fallbackPath: visibleTrack?.filePath,
                         size: 48,
                         cornerRadius: palette.coverRadius,
                         isRawFrameContent: true
                     )
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    if let track = appState.currentTrack {
-                        Text(track.displayTitle)
-                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-
-                        Text(artistAlbumLine(for: track))
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-
-                        HStack(spacing: 5) {
-                            let style = SignalQualityStyle.forBadge(appState.signalPath.badge, accent: palette.accent)
-                            Circle()
-                                .fill(style.dotColor)
-                                .frame(width: 6, height: 6)
-                                .help("Signal Path: \(style.label)")
-                                .accessibilityHidden(true)
-
-                            Text(PlayerIcons.compactFormatSummary(for: track))
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-
-                            if let harmonicMicro = harmonicMicroReadout(for: track) {
-                                Text("· \(harmonicMicro)")
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .monospacedDigit()
-                                    .foregroundStyle(palette.tertiaryInk)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .padding(.top, 1)
-
-                        if let sideLine = albumSessionSideProgressLine {
-                            Text(sideLine)
-                                .font(SKTokens.monoCaption(textSize, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.accentText)
-                                .lineLimit(1)
-                                .padding(.top, 1)
-                        }
-                    } else {
-                        Text("SonoKeep")
-                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                        Text("Not Playing")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    let radio = appState.internetRadioPlayer
+                    let radioTitle = radio.liveTitle.isEmpty ? radio.activeStation?.name ?? "Radio" : radio.liveTitle
+                    let title = liveRadio ? radioTitle : visibleTrack?.displayTitle ?? "SonoKeep"
+                    let artist = liveRadio ? (radio.liveArtist.isEmpty ? "Live Radio" : radio.liveArtist)
+                        : visibleTrack.map(artistAlbumLine) ?? "Not Playing"
+                    Text(appState.isABXBlindSessionActive ? "Double-Blind ABX" : title)
+                        .font(palette.headingFont(size: textSize.bodyFontSize + 1))
+                        .foregroundStyle(palette.ink)
+                    Text(appState.isABXBlindSessionActive ? "Private Listening" : artist)
+                        .font(palette.bodyFont(size: textSize.bodyFontSize - 1))
+                        .foregroundStyle(palette.secondaryInk)
                 }
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let track = visibleTrack {
+                let music = harmonicMicroReadout(for: track)
+                let full = [albumSessionSideProgressLine, music].compactMap { $0 }.joined(separator: " · ")
+                let short = [appState.activeAlbumSessionSideLabel, music].compactMap { $0 }.joined(separator: " · ")
+                let format = PlayerIcons.compactFormatSummary(for: track)
+                ViewThatFits(in: .horizontal) {
+                    Text(full.isEmpty ? format : full).fixedSize()
+                    Text(short.isEmpty ? format : short)
+                }
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .monospacedDigit()
+                .lineLimit(1)
+                .help(full.isEmpty ? format : full)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(full.isEmpty ? format : full)
             }
 
             // Isolated 5Hz Timeline Scrubber
             MiniPlayerTimelineView(
                 progress: appState.playbackProgress,
-                isIdle: appState.currentTrack == nil,
+                isIdle: appState.currentTrack == nil || liveRadio || appState.isABXBlindSessionActive,
                 fallbackDurationSeconds: appState.currentTrack?.effectiveDurationSeconds ?? 0
             ) { targetSeconds in
                 appState.seek(to: targetSeconds)
             }
 
             // Transport Controls
-            HStack(spacing: 18) {
+            let skipDisabled = appState.currentTrack == nil || liveRadio || appState.isABXBlindSessionActive
+            let isEmptyUnplayable = !liveRadio && !appState.isABXBlindSessionActive
+                && appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
+            HStack(alignment: .center, spacing: 16) {
                 Spacer()
 
                 Button {
@@ -126,25 +119,29 @@ public struct MenuBarMiniPlayerView: View {
                 } label: {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
-                        .frame(width: 24, height: 24)
+                        .foregroundStyle(skipDisabled ? palette.tertiaryInk : palette.ink)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .disabled(appState.currentTrack == nil)
+                .disabled(skipDisabled)
                 .help("Previous Track")
                 .accessibilityLabel("Previous track")
 
                 Button {
-                    appState.togglePlayPause()
+                    if liveRadio { appState.stopInternetRadio() } else { appState.togglePlayPause() }
                 } label: {
                     Group {
-                        if appState.playbackStatus == .loading {
+                        if liveRadio {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(palette.accent)
+                        } else if appState.playbackStatus == .loading {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
                             Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
                                 .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(palette.ink)
+                                .foregroundStyle(isEmptyUnplayable ? palette.tertiaryInk : palette.ink)
                                 .offset(x: appState.playbackStatus == .playing ? 0 : 1)
                         }
                     }
@@ -152,42 +149,42 @@ public struct MenuBarMiniPlayerView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(playPauseAccessibilityLabel)
-                .accessibilityLabel(playPauseAccessibilityLabel)
-                .accessibilityValue(playPauseAccessibilityValue)
+                .disabled(isEmptyUnplayable)
+                .help(liveRadio ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
+                .accessibilityLabel(liveRadio ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
+                .accessibilityValue(liveRadio ? "Live" : playPauseAccessibilityValue)
 
                 Button {
                     Task { await appState.nextTrack() }
                 } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(appState.currentTrack == nil ? palette.tertiaryInk : palette.ink)
-                        .frame(width: 24, height: 24)
+                        .foregroundStyle(skipDisabled ? palette.tertiaryInk : palette.ink)
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .disabled(appState.currentTrack == nil)
+                .disabled(skipDisabled)
                 .help("Next Track")
                 .accessibilityLabel("Next track")
-
-                Button {
-                    appState.stopAfterCurrent.toggle()
-                } label: {
-                    Image(systemName: appState.stopAfterCurrent ? "stop.circle.fill" : "stop.circle")
-                        .font(SKTokens.bodyFont(textSize, weight: .medium))
-                        .foregroundStyle(appState.stopAfterCurrent ? palette.accent : palette.secondaryInk)
-                        .frame(width: 22, height: 24)
-                }
-                .buttonStyle(.plain)
-                .help("Stop After Current Track")
-                .accessibilityLabel("Stop after current track")
-                .accessibilityValue(appState.stopAfterCurrent ? "On" : "Off")
 
                 Spacer()
             }
 
             // Rating & Love Row
-            if let track = appState.currentTrack {
+            if let track = visibleTrack {
                 HStack {
+                    Button {
+                        appState.stopAfterCurrent.toggle()
+                    } label: {
+                        Image(systemName: appState.stopAfterCurrent ? "stop.circle.fill" : "stop.circle")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(appState.stopAfterCurrent ? palette.accent : palette.secondaryInk)
+                            .frame(width: 22, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop After Current Track")
+                    .accessibilityLabel("Stop after current track")
+                    .accessibilityValue(appState.stopAfterCurrent ? "On" : "Off")
                     PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 10.5) { newRating in
                         Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
                     }
@@ -213,11 +210,17 @@ public struct MenuBarMiniPlayerView: View {
 
             Rectangle()
                 .fill(palette.hairline)
-                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
 
             // Quick Output Device Menu + Open Window Button
             HStack(spacing: 8) {
                 Menu {
+                    if let track = visibleTrack {
+                        let style = SignalQualityStyle.forBadge(appState.signalPath.badge, accent: palette.accent)
+                        Text(PlayerIcons.compactFormatSummary(for: track))
+                        Text("Signal Path · \(style.label)")
+                        Divider()
+                    }
                     if appState.outputDevices.isEmpty {
                         Text("No output devices")
                     } else {
@@ -250,7 +253,7 @@ public struct MenuBarMiniPlayerView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .frame(maxWidth: 150, alignment: .leading)
+                    .frame(maxWidth: 132, alignment: .leading)
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Quick output device menu")
@@ -303,6 +306,8 @@ public struct MenuBarMiniPlayerView: View {
 struct FloatingPlayerView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var unlock = false
     var openLibrary: () -> Void
     private var mode: StudioListeningPreferences { state.studioListening }
@@ -410,7 +415,7 @@ struct FloatingPlayerView: View {
         .frame(height: 52)
         .background(p.surface)
         .overlay(alignment: mode.miniPlayerDock == .topEdge ? .bottom : .top) {
-            Rectangle().fill(p.hairline).frame(height: 0.75)
+            Rectangle().fill(p.hairline).frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
         }
     }
     private func cover(_ size: CGFloat) -> some View {
@@ -770,25 +775,29 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 
         let isPlaying = (appState.playbackStatus == .playing)
         let tooltip: String
-        switch appState.playbackStatus {
-        case .playing:
-            if let track = appState.currentTrack {
-                let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
-                tooltip = "SonoKeep (Playing): \(track.displayTitle)\(artist)"
-            } else {
-                tooltip = "SonoKeep · Playing"
+        if appState.isABXBlindSessionActive {
+            tooltip = "SonoKeep · Double-Blind ABX"
+        } else {
+            switch appState.playbackStatus {
+            case .playing:
+                if let track = appState.currentTrack {
+                    let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
+                    tooltip = "SonoKeep (Playing): \(track.displayTitle)\(artist)"
+                } else {
+                    tooltip = "SonoKeep · Playing"
+                }
+            case .paused:
+                if let track = appState.currentTrack {
+                    let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
+                    tooltip = "SonoKeep (Paused): \(track.displayTitle)\(artist)"
+                } else {
+                    tooltip = "SonoKeep · Paused"
+                }
+            case .loading:
+                tooltip = "SonoKeep · Loading Track…"
+            case .stopped:
+                tooltip = "SonoKeep"
             }
-        case .paused:
-            if let track = appState.currentTrack {
-                let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
-                tooltip = "SonoKeep (Paused): \(track.displayTitle)\(artist)"
-            } else {
-                tooltip = "SonoKeep · Paused"
-            }
-        case .loading:
-            tooltip = "SonoKeep · Loading Track…"
-        case .stopped:
-            tooltip = "SonoKeep"
         }
 
         let image = Self.makeSonoKeepStatusIcon(isPlaying: isPlaying)

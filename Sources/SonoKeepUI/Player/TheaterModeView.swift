@@ -13,7 +13,12 @@ struct TheaterModeView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovered = false
+    @State private var sleeveHovered = false
+    @FocusState private var sleeveFocused: Bool
+    @State private var showSignalPath = false
     @State private var scrubbing = false
     @State private var chrome = true
     @State private var lastInput = Date()
@@ -24,7 +29,7 @@ struct TheaterModeView: View {
     private var listening: StudioListeningPreferences { state.studioListening }
     private var stageStyle: StudioStageStyle { state.studioAppearance.stageStyle }
     private var track: Track? { state.currentTrack }
-    private var show: Bool { chrome || hovered || focused || scrubbing || showPracticePopover || voiceOver }
+    private var show: Bool { chrome || hovered || focused || sleeveFocused || showSignalPath || scrubbing || showPracticePopover || voiceOver }
     private var stageBackdropColor: Color {
         if listening.theaterStage == .albumStage, listening.theaterBackdrop != .solid {
             return p.resolved?.transportBackground.color ?? p.background
@@ -70,7 +75,7 @@ struct TheaterModeView: View {
                            state.studioAppearance.lyricsTreatment == .standard { pausedSync = true }
                         guard event.type == .keyDown, !(event.window?.firstResponder is NSTextView) else { return false }
                         if event.keyCode == 53 { state.toggleTheater(); return true }
-                        if event.keyCode == 49 && !focused && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
+                        if event.keyCode == 49 && !focused && !sleeveFocused && !showSignalPath && !showPracticePopover && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
                             state.togglePlayPause()
                             return true
                         }
@@ -146,7 +151,7 @@ struct TheaterModeView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(p.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(p.hairline, lineWidth: 0.5))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(p.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Album Session \(sideLabel)\(remText)")
             }
@@ -225,17 +230,24 @@ struct TheaterModeView: View {
     @ViewBuilder private func albumStageComposition(size: CGSize, availableHeight: CGFloat) -> some View {
         switch stageStyle {
         case .standard:
-            let artSide = min(size.width * 0.8, size.height * 0.58, max(80, availableHeight - 120))
-            VStack(spacing: 14) {
-                cover(artSide)
-                    .shadow(
-                        color: state.studioArtworkFrame == .clean ? .black.opacity(0.14) : .clear,
-                        radius: state.studioArtworkFrame == .clean ? 12 : 0,
-                        y: state.studioArtworkFrame == .clean ? 6 : 0
-                    )
-                credits.padding(.horizontal, 32).padding(.vertical, 12)
-                    .background(p.surface, in: RoundedRectangle(cornerRadius: 14))
-            }.padding(.horizontal)
+            let measure = max(120, size.width - 48)
+            let reserve = 192 + 4 * (textSize.bodyFontSize - 13)
+            if availableHeight < 480, size.width >= 540 {
+                let side = max(96, min(measure * 0.42, availableHeight - 16))
+                HStack(spacing: 16) {
+                    cover(side)
+                    albumReadout
+                }
+                .frame(maxWidth: min(860, measure))
+            } else {
+                let side = min(measure, size.height * 0.58, max(120, availableHeight - reserve))
+                let columnWidth = max(side, min(measure, 320))
+                VStack(alignment: .leading, spacing: 16) {
+                    cover(side)
+                    albumReadout
+                }
+                .frame(width: columnWidth, alignment: .leading)
+            }
 
         case .editorialSplit:
             editorialSplitStage(size: size, availableHeight: availableHeight)
@@ -279,7 +291,7 @@ struct TheaterModeView: View {
     }
 
     @ViewBuilder private func editorialSplitStage(size: CGSize, availableHeight: CGFloat) -> some View {
-        let px = CGFloat(1.0 / max(1.0, displayScale))
+        let px = SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)
         let isHorizontal = size.width >= 760
         let specText = resolvedAudioSpecLine
 
@@ -314,11 +326,7 @@ struct TheaterModeView: View {
                     .frame(height: px)
                     .padding(.vertical, 16)
 
-                Text(specText)
-                    .font(.system(size: 12, weight: .regular, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(p.secondaryInk)
-                    .lineLimit(2)
+                signalPathLine
             }
         }
         .frame(maxWidth: 390, alignment: .leading)
@@ -362,8 +370,9 @@ struct TheaterModeView: View {
                 rawSleeveContent(slotSize: stageW / 1.58)
             }
             .overlay(alignment: .topLeading) {
-                if let track { ReverseSleeveButton(track: track) }
+                if let track { sleeveTurn(track) }
             }
+            .onHover { sleeveHovered = $0 }
 
             VStack(spacing: 4) {
                 Text(track?.displayTitle ?? "Not Playing")
@@ -384,7 +393,7 @@ struct TheaterModeView: View {
     }
 
     private func minimalistPrintStage(size: CGSize, availableHeight: CGFloat) -> some View {
-        let px = CGFloat(1.0 / max(1.0, displayScale))
+        let px = SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)
         let stripMinH: CGFloat = 64
         let artSide = min(660, max(96, size.width - 64), max(96, availableHeight - stripMinH - 20))
         let specText = resolvedAudioSpecLine
@@ -475,6 +484,56 @@ struct TheaterModeView: View {
         return parts.joined(separator: " · ")
     }
 
+    private var albumReadout: some View {
+        let template = state.studioWorkspace.transportMetadata
+        let metadata = track.map { template.resolve(for: $0, virtualTags: state.virtualTags) }
+        let title = template.preset == .custom && template.line1Tokens.isEmpty ? "" : metadata?.line1 ?? "Not Playing"
+        let byline = metadata?.line2 ?? "SonoKeep"
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                if !title.isEmpty {
+                    Text(title)
+                        .font(p.headingFont(size: textSize.bodyFontSize + 19))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !byline.isEmpty {
+                    Text(byline)
+                        .font(p.bodyFont(size: textSize.bodyFontSize + 5))
+                        .foregroundStyle(p.secondaryInk)
+                        .lineLimit(1)
+                }
+            }
+            seekBar
+            signalPathLine
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var signalPathLine: some View {
+        let detail = resolvedAudioSpecLine
+        let warning = (state.signalPath.isResampling || state.signalPath.badge == .resampled) ? "Resampled · " : ""
+        let summary = warning + (detail.isEmpty ? "Signal Path" : detail)
+        return Button { showSignalPath.toggle() } label: {
+            Text(summary)
+                .font(p.technicalFont(size: textSize.bodyFontSize))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(p.secondaryInk)
+                .frame(minHeight: 24, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Signal Path")
+        .accessibilityLabel("Signal Path")
+        .accessibilityValue(summary)
+        .popover(isPresented: $showSignalPath) {
+            SignalPathPopoverView()
+                .environmentObject(state)
+                .skThemedPresentation(appState: state)
+        }
+    }
+
     private var credits: some View {
         VStack(spacing: 4) {
             Text(track?.displayTitle ?? "Not Playing").font(.system(size: 28, weight: .bold))
@@ -509,15 +568,28 @@ struct TheaterModeView: View {
             rawSleeveContent(slotSize: size)
         }
         .overlay(alignment: .topTrailing) {
-            if listening.theaterStage == .albumStage, let track { ReverseSleeveButton(track: track) }
+            if listening.theaterStage == .albumStage, let track { sleeveTurn(track) }
         }
+        .onHover { sleeveHovered = $0 }
+    }
+
+    private func sleeveTurn(_ track: Track) -> some View {
+        ReverseSleeveButton(track: track)
+            .focused($sleeveFocused)
+            .opacity(sleeveHovered || sleeveFocused || voiceOver ? 1 : 0)
+    }
+
+    private var seekBar: some View {
+        NowPlayingScrubBarView(progress: state.playbackProgress, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
+                               onSeek: { state.seek(to: $0) }, editingChanged: { scrubbing = $0 })
     }
 
     private var transport: some View {
         HStack(spacing: 20) {
             StudioTransport()
-            NowPlayingScrubBarView(progress: state.playbackProgress, fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0,
-                                   onSeek: { state.seek(to: $0) }, editingChanged: { scrubbing = $0 })
+            if listening.theaterStage != .albumStage || stageStyle != .standard {
+                seekBar
+            }
             Button {
                 showPracticePopover.toggle()
             } label: {

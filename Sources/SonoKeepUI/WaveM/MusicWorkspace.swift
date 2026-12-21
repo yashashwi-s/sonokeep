@@ -1,0 +1,230 @@
+import AppKit
+import SwiftUI
+import SonoKeepCore
+import SonoKeepAudio
+
+func musicText(_ key: String, _ fallback: String) -> String {
+    NSLocalizedString("waveM." + key, value: fallback, comment: "Music workspace")
+}
+
+enum MusicWorkspaceError: LocalizedError {
+    case unavailable, busy, incomplete
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: musicText("unavailable", "This selection is unavailable.")
+        case .busy: musicText("bench.bypass", "Private listening is unavailable on this output or already in use.")
+        case .incomplete: musicText("map.incomplete", "Resolve the gaps before playing or saving.")
+        }
+    }
+}
+
+extension MusicSurface {
+    var musicTitle: String {
+        switch self {
+        case .map: musicText("map.title", "Sound Map")
+        case .bench: musicText("bench.title", "Hold Bench")
+        case .lines: musicText("lines.title", "Session Lines")
+        case .rehearsal: musicText("deck.title", "Rehearsal")
+        }
+    }
+}
+
+@MainActor @Observable
+final class MusicPage {
+    let surface: MusicSurface
+    var selection: MusicSelection?
+    var track: Track?
+    var art: NSImage?
+    var message: String?
+    let drawing = MapDrawing()
+    let bench = HoldInstrument()
+    let lines = CreditJourney()
+    let deck = RehearsalDeck()
+
+    init(_ route: WorkspaceRoute) {
+        surface = route.surface
+        selection = route.selection
+        if let draft = route.draft { drawing.install(draft) }
+    }
+
+    func hydrate(_ db: LibraryDatabase) async {
+        guard let id = selection?.trackID, track?.id != id else { return }
+        track = nil
+        art = nil
+        do {
+            guard let item = try await db.fetchTrack(id: id) else { throw MusicWorkspaceError.unavailable }
+            guard !Task.isCancelled, selection?.trackID == id else { return }
+            track = item
+            if let hash = item.artworkHash, let data = try await db.fetchArtwork(hash: hash)?.data,
+               !Task.isCancelled, selection?.trackID == id { art = NSImage(data: data) }
+        } catch {
+            if !Task.isCancelled, selection?.trackID == id { message = error.localizedDescription }
+        }
+    }
+}
+
+@MainActor @Observable
+final class MusicWorkspace: MusicRouting {
+    unowned let state: AppState
+    let owner = UUID()
+    private(set) var stack: [MusicPage] = []
+    var page: MusicPage? { stack.last }
+    var libraryID: UUID { state.musicRoot.musicLibraryID }
+    var lease: PrivateListenCoordinator { state.musicRoot.privateListen }
+    var preview: Task<Void, Never>?
+
+    init(state: AppState) { self.state = state }
+
+    func show(_ route: WorkspaceRoute) { show(route, credit: nil, gatefold: false) }
+
+    func show(_ route: WorkspaceRoute, credit: CreditID?, gatefold: Bool) {
+        guard route.selection == nil || route.selection?.libraryID == libraryID else {
+            page?.message = MusicWorkspaceError.unavailable.localizedDescription
+            return
+        }
+        stopPreview()
+        let next = MusicPage(route)
+        next.lines.origin = credit
+        next.deck.showSleeve = gatefold
+        stack.append(next)
+        state.showsMusicWorkspace = true
+    }
+
+    func navigate(_ surface: MusicSurface) {
+        guard surface != page?.surface else { return }
+        show(.init(surface: surface, selection: page?.selection))
+    }
+
+    func select(_ id: UUID) {
+        if page?.selection?.trackID != id {
+            page?.selection = MusicSelection(libraryID: libraryID, trackID: id)
+        }
+    }
+
+    func returnToOrigin() {
+        stopPreview()
+        _ = stack.popLast()
+        state.showsMusicWorkspace = !stack.isEmpty
+    }
+
+    func close() {
+        stopPreview()
+        stack.removeAll()
+        state.showsMusicWorkspace = false
+    }
+
+    func stopPreview() {
+        preview?.cancel()
+        preview = nil
+        lease.stop(owner: owner)
+    }
+
+    func audition(_ selection: MusicSelection) async throws {
+        guard selection.libraryID == libraryID,
+              let item = try await state.database.fetchTrack(id: selection.trackID),
+              selection.libraryID == libraryID, !item.isOffline, !item.isCorrupt else {
+            throw MusicWorkspaceError.unavailable
+        }
+        try Task.checkCancellation()
+        let duration = item.effectiveDurationSeconds
+        let start = selection.mediaRange?.lowerBound ?? duration * 0.25
+        let end = min(duration, start + 6, selection.mediaRange?.upperBound ?? duration)
+        guard start >= 0, start < end else { throw MusicWorkspaceError.unavailable }
+        try await lease.replay(state: state.musicRoot, owner: owner, duration: end - start) {
+            try await self.state.playbackEngine.preview(track: item, range: start..<end)
+        }
+    }
+
+    func commit(_ draft: RouteDraft, action: RouteCommit) async throws {
+        let origin = page
+        let root = state.musicRoot
+        let library = libraryID
+        guard !root.isSwitchingLibrary, !draft.orderedIDs.isEmpty else { throw MusicWorkspaceError.unavailable }
+        if let origin, origin.surface == .map {
+            guard origin.drawing.canCommit, draft == origin.drawing.draft else { throw MusicWorkspaceError.incomplete }
+        }
+        let rows = try await root.database.fetchTracks(ids: draft.orderedIDs, includeBlobs: true)
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        let tracks = try draft.orderedIDs.map { id -> Track in
+            guard let track = byID[id], !track.isOffline, !track.isCorrupt, !track.isSkippedInAutomation else {
+                throw MusicWorkspaceError.unavailable
+            }
+            return track
+        }
+        try Task.checkCancellation()
+        guard library == libraryID, !root.isSwitchingLibrary, page === origin,
+              origin?.surface != .map || (origin?.drawing.draft == draft && origin?.drawing.canCommit == true)
+        else { throw CancellationError() }
+        switch action {
+        case .play:
+            root.privateListen.stop(resume: false)
+            await root.playTracks(tracks, startAt: 0)
+        case .append:
+            root.appendToQueue(tracks)
+        case .savePlaylist(let name):
+            let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { throw MusicWorkspaceError.incomplete }
+            try await root.createManualPlaylistChecked(name: title, trackIDs: draft.orderedIDs)
+        }
+    }
+}
+
+struct MusicWorkspaceView: View {
+    let workspace: MusicWorkspace
+    @Environment(\.colorScheme) var scheme
+    var palette: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+
+    var body: some View {
+        if let page = workspace.page {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 16) {
+                    Button(action: workspace.returnToOrigin) {
+                        Label(musicText("back", "Back"), systemImage: "chevron.left")
+                    }
+                    ForEach(MusicSurface.allCases, id: \.self) { surface in
+                        Button(surface.musicTitle) { workspace.navigate(surface) }
+                            .buttonStyle(.plain)
+                            .fontWeight(page.surface == surface ? .bold : .regular)
+                            .padding(.vertical, 8)
+                            .overlay(alignment: .bottom) {
+                                if page.surface == surface { palette.terracottaLow.color.frame(height: 2) }
+                            }
+                    }
+                    Spacer()
+                    Button(musicText("done", "Done")) { workspace.close() }
+                }
+                .frame(height: 36)
+                Divider()
+                HStack(alignment: .firstTextBaseline) {
+                    Text(page.track?.displayTitle ?? page.surface.musicTitle)
+                        .font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                    Text(page.track?.artistDisplay ?? "").lineLimit(1)
+                    Spacer()
+                    if let range = page.selection?.mediaRange {
+                        Text(String(format: "%.3f – %.3f s", range.lowerBound, range.upperBound)).monospacedDigit()
+                    }
+                }
+                if let message = page.message {
+                    Button(message) { page.message = nil }.foregroundStyle(palette.oxblood.color).buttonStyle(.plain)
+                }
+                Group {
+                    switch page.surface {
+                    case .map: SoundMapView(workspace: workspace, page: page, ink: palette)
+                    case .bench: HoldBenchView(workspace: workspace, page: page, ink: palette)
+                    case .lines: SessionLinesView(workspace: workspace, page: page, ink: palette)
+                    case .rehearsal: RehearsalView(workspace: workspace, page: page, ink: palette)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(ObjectIdentifier(page))
+                .task(id: page.selection?.trackID) { await page.hydrate(workspace.state.database) }
+            }
+            .padding(24)
+            .font(.system(size: 13))
+            .foregroundStyle(palette.primaryInk.color)
+            .tint(palette.terracottaLow.color)
+            .background(palette.instrumentPaper.color)
+            .onDisappear { workspace.stopPreview() }
+        }
+    }
+}

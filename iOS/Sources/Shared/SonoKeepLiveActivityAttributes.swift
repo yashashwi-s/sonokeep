@@ -126,6 +126,12 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
             hideTrackTitleOnLockScreen ? (isPlaying ? "Playing" : "Paused") : artistName
         }
 
+        /// Old activity payloads may still carry a format while private.
+        public var displayFormatBadge: String? {
+            guard !hideTrackTitleOnLockScreen, !formatBadge.isEmpty else { return nil }
+            return formatBadge
+        }
+
         /// Privacy-aware Album Session side label without time suffix (e.g., `"Side A · 3 of 6"`), or `nil` outside sessions.
         public var displaySessionSideLabel: String? {
             guard !hideTrackTitleOnLockScreen,

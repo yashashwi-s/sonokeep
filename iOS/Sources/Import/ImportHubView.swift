@@ -42,6 +42,8 @@ public struct ImportHubView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
 
+    @Environment(\.musicWorkspace) private var music
+    @State private var showingRoom = false
     @State private var isPresentingFileImporter = false
     @State private var activeFilePickerMode: FilePickerMode = .audioFiles
     @State private var pickerErrorMessage: String?
@@ -290,6 +292,18 @@ public struct ImportHubView: View {
                 }
             }
 
+            if let music {
+                Button(wm("flight.title")) { showingRoom = true }
+                    .frame(minHeight: 44)
+                    .sheet(isPresented: $showingRoom, onDismiss: { Task { await music.store.reload() } }) {
+                        MobileListeningFlightView(room: music.flight, done: { showingRoom = false },
+                            add: { showingRoom = false }, files: {
+                                showingRoom = false
+                                activeFilePickerMode = .audioFiles
+                                isPresentingFileImporter = true
+                            }, mac: { showingRoom = false; onOpenMacSync?() })
+                    }
+            }
             if showSampleMusicOption {
                 Section {
                     Button {
@@ -297,12 +311,12 @@ public struct ImportHubView: View {
                             await importManager.importSampleMusic()
                         }
                     } label: {
-                        Label("Add Sample Album", systemImage: "waveform")
+                        Label(wm("flight.keep"), systemImage: "waveform")
                     }
                     .disabled(importManager.isImporting)
                     .mobilePointerHover(.highlight)
                 } header: {
-                    Text("Sample Album")
+                    Text(wm("flight.count"))
                 }
             }
 

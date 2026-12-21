@@ -6,6 +6,7 @@ import SonoKeepCore
 /// Follows Swiss instrument typography with tabular hundredths precision and ±0.25s nudging.
 public struct StudioPracticePopover: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
 
@@ -97,6 +98,15 @@ public struct StudioPracticePopover: View {
                     .foregroundStyle(appState.abLoop.isActive ? palette.accentText : palette.secondaryInk)
             }
 
+            Button(MusicSurface.rehearsal.musicTitle) {
+                if let track = currentTrack, let a = pointA, let b = pointB, b > a {
+                    let selection = MusicSelection(libraryID: appState.musicRoot.musicLibraryID,trackID: track.id,mediaRange: a..<b)
+                    appState.musicWorkspace.show(.init(surface: .rehearsal, selection: selection))
+                } else {
+                    appState.openMusic(.rehearsal,track: currentTrack)
+                }
+                dismiss()
+            }
             // Point A Row
             endpointRow(
                 marker: "A",

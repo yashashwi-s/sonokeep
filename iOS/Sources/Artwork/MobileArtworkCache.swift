@@ -11,8 +11,33 @@ import UniformTypeIdentifiers
 public final class MobileArtworkCache: @unchecked Sendable {
     public static let shared = MobileArtworkCache()
 
+    private final class EdgeSampleBox: @unchecked Sendable {
+        let rgba: [UInt8]
+        let width: Int
+        let height: Int
+        let orientation: Int
+        let recipeVersion: Int
+
+        init(rgba: [UInt8], width: Int, height: Int, orientation: Int, recipeVersion: Int) {
+            self.rgba = rgba
+            self.width = width
+            self.height = height
+            self.orientation = orientation
+            self.recipeVersion = recipeVersion
+        }
+    }
+
+    private final class EdgeInkResultBox: @unchecked Sendable {
+        let result: ArtworkEdgeInkResult
+        init(result: ArtworkEdgeInkResult) {
+            self.result = result
+        }
+    }
+
     private let memoryCache: NSCache<NSString, UIImage>
     private let tintCache: NSCache<NSString, UIColor>
+    private let edgeSampleCache: NSCache<NSString, EdgeSampleBox>
+    private let edgeInkCache: NSCache<NSString, EdgeInkResultBox>
     private let cacheDirectory: URL
     private let maxDiskBytes: Int64
     private let stateQueue = DispatchQueue(label: "audio.sonokeep.mobile.artwork.state")
@@ -30,7 +55,10 @@ public final class MobileArtworkCache: @unchecked Sendable {
     private var database: LibraryDatabase?
     private var inFlightLoads: [String: Task<UIImage?, Never>] = [:]
     private var inFlightTints: [String: Task<UIColor?, Never>] = [:]
+    private var inFlightEdgeSamples: [String: Task<EdgeSampleBox?, Never>] = [:]
     private var cachedKeysBySanitizedHash: [String: Set<String>] = [:]
+    private var edgeInkVersionBySanitizedHash: [String: Int] = [:]
+    private var globalEdgeInkVersion: Int = 0
     private var missingHashes: Set<String> = []
     private var pendingWritesSincePrune: Int = 0
     private var lastDiskPruneDate: Date = .distantPast
@@ -63,6 +91,15 @@ public final class MobileArtworkCache: @unchecked Sendable {
         let colorCache = NSCache<NSString, UIColor>()
         colorCache.countLimit = 512
         self.tintCache = colorCache
+
+        let sampleCache = NSCache<NSString, EdgeSampleBox>()
+        sampleCache.countLimit = 512
+        sampleCache.totalCostLimit = 8 * 1024 * 1024
+        self.edgeSampleCache = sampleCache
+
+        let inkCache = NSCache<NSString, EdgeInkResultBox>()
+        inkCache.countLimit = 1024
+        self.edgeInkCache = inkCache
 
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
 
@@ -130,6 +167,263 @@ public final class MobileArtworkCache: @unchecked Sendable {
     public func cachedDominantTint(forHash hash: String?) -> UIColor? {
         guard let hash, !hash.isEmpty else { return nil }
         return tintCache.object(forKey: Self.sanitizeHash(hash) as NSString)
+    }
+
+    // MARK: - Edge-Luminance Ink Sampling & Caching (Wave M §3.2)
+
+    private func edgeSampleVersionSnapshot(forSanitized sanitized: String) -> (global: Int, hash: Int) {
+        stateQueue.sync {
+            (globalEdgeInkVersion, edgeInkVersionBySanitizedHash[sanitized, default: 0])
+        }
+    }
+
+    private func edgeSampleKey(sanitized: String, versions: (global: Int, hash: Int)) -> String {
+        "\(sanitized)|v\(ArtworkEdgeInk.recipeVersion)|g\(versions.global)|h\(versions.hash)"
+    }
+
+    private func edgeInkResultKey(
+        sanitized: String,
+        versions: (global: Int, hash: Int),
+        orientation: Int,
+        recipeVersion: Int,
+        canvasRGB: StudioSRGB,
+        matteRGB: StudioSRGB,
+        overlayCorner: ArtworkOverlayCorner,
+        isNormalTextOverlay: Bool
+    ) -> String {
+        "\(sanitized)|o\(orientation)|v\(recipeVersion)|g\(versions.global)|h\(versions.hash)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
+    }
+
+    private func storeEdgeSampleIfNeeded(from image: UIImage, sanitizedHash sanitized: String) {
+        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
+        let sampleKey = edgeSampleKey(sanitized: sanitized, versions: versions) as NSString
+        if edgeSampleCache.object(forKey: sampleKey) != nil {
+            return
+        }
+        guard let rgba = Self.extractOrientedEdgeSampleRGBA(from: image) else { return }
+        let side = ArtworkEdgeInk.sampleSidePixels
+        let box = EdgeSampleBox(
+            rgba: rgba,
+            width: side,
+            height: side,
+            orientation: image.imageOrientation.rawValue,
+            recipeVersion: ArtworkEdgeInk.recipeVersion
+        )
+        edgeSampleCache.setObject(box, forKey: sampleKey, cost: rgba.count)
+    }
+
+    /// Synchronous O(1) lookup for cached edge-ink contrast analysis. Resolves `canvasRGB` and `matteRGB`
+    /// against the cached 48×48 oriented RGBA sample at presentation time without decoding an image.
+    public func cachedEdgeInk(
+        forHash hash: String?,
+        trackFilePath: String? = nil,
+        canvasRGB: StudioSRGB,
+        matteRGB: StudioSRGB? = nil,
+        overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
+        isNormalTextOverlay: Bool = false
+    ) -> ArtworkEdgeInkResult? {
+        let effectiveHash: String
+        if let hash, !hash.isEmpty {
+            effectiveHash = hash
+        } else if let trackFilePath, !trackFilePath.isEmpty {
+            effectiveHash = "path_\(Self.sha256Hex(Data(trackFilePath.utf8)))"
+        } else {
+            return nil
+        }
+        let sanitized = Self.sanitizeHash(effectiveHash)
+        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
+        guard let sample = edgeSampleCache.object(forKey: edgeSampleKey(sanitized: sanitized, versions: versions) as NSString) else {
+            return nil
+        }
+        let resolvedMatte = matteRGB ?? canvasRGB
+        let key = edgeInkResultKey(
+            sanitized: sanitized,
+            versions: versions,
+            orientation: sample.orientation,
+            recipeVersion: sample.recipeVersion,
+            canvasRGB: canvasRGB,
+            matteRGB: resolvedMatte,
+            overlayCorner: overlayCorner,
+            isNormalTextOverlay: isNormalTextOverlay
+        )
+        if let hit = edgeInkCache.object(forKey: key as NSString) {
+            return hit.result
+        }
+        let computed = ArtworkEdgeInk.sample(
+            rgbaPixels: sample.rgba,
+            width: sample.width,
+            height: sample.height,
+            canvasRGB: canvasRGB,
+            overlayCorner: overlayCorner,
+            matteRGB: resolvedMatte,
+            isNormalTextOverlay: isNormalTextOverlay
+        )
+        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
+        return computed
+    }
+
+    /// Off-main-thread edge-ink sampler reusing a downsampled oriented 48×48/64px thumbnail.
+    /// Never performs full-resolution decodes inside a SwiftUI cell body.
+    public func loadEdgeInk(
+        artworkHash: String?,
+        trackFilePath: String? = nil,
+        canvasRGB: StudioSRGB,
+        matteRGB: StudioSRGB? = nil,
+        overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
+        isNormalTextOverlay: Bool = false
+    ) async -> ArtworkEdgeInkResult? {
+        let effectiveHash: String
+        if let artworkHash, !artworkHash.isEmpty {
+            effectiveHash = artworkHash
+        } else if let trackFilePath, !trackFilePath.isEmpty {
+            effectiveHash = "path_\(Self.sha256Hex(Data(trackFilePath.utf8)))"
+        } else {
+            return nil
+        }
+
+        if let hit = cachedEdgeInk(
+            forHash: effectiveHash,
+            canvasRGB: canvasRGB,
+            matteRGB: matteRGB,
+            overlayCorner: overlayCorner,
+            isNormalTextOverlay: isNormalTextOverlay
+        ) {
+            return hit
+        }
+
+        let sanitized = Self.sanitizeHash(effectiveHash)
+        let isKnownMissing = stateQueue.sync { missingHashes.contains(sanitized) }
+        if isKnownMissing {
+            return nil
+        }
+
+        let sampleTask: Task<EdgeSampleBox?, Never> = stateQueue.sync {
+            if let existing = inFlightEdgeSamples[sanitized] {
+                return existing
+            }
+            let created = Task.detached(priority: .utility) { [weak self] () -> EdgeSampleBox? in
+                guard let self else { return nil }
+                defer {
+                    self.stateQueue.sync {
+                        _ = self.inFlightEdgeSamples.removeValue(forKey: sanitized)
+                    }
+                }
+                let versions = self.edgeSampleVersionSnapshot(forSanitized: sanitized)
+                let sampleKey = self.edgeSampleKey(sanitized: sanitized, versions: versions) as NSString
+                if let cached = self.edgeSampleCache.object(forKey: sampleKey) {
+                    return cached
+                }
+
+                // Prefer a tiny 64px ImageIO thumbnail from original disk file when present so transparent PNG alpha stays intact.
+                let originalURL = self.originalDiskURL(forHash: effectiveHash)
+                let thumb: UIImage?
+                if FileManager.default.fileExists(atPath: originalURL.path),
+                   let direct = await self.decodeDownscaledFromURL(originalURL, maxPixelSize: 64) {
+                    thumb = direct
+                } else {
+                    thumb = await self.loadImage(
+                        artworkHash: artworkHash,
+                        trackFilePath: trackFilePath,
+                        maxPixelSize: 64
+                    )
+                }
+
+                if let cachedAfterLoad = self.edgeSampleCache.object(forKey: sampleKey) {
+                    return cachedAfterLoad
+                }
+                guard !Task.isCancelled, let thumb,
+                      let rgba = Self.extractOrientedEdgeSampleRGBA(from: thumb) else {
+                    return nil
+                }
+                let side = ArtworkEdgeInk.sampleSidePixels
+                let box = EdgeSampleBox(
+                    rgba: rgba,
+                    width: side,
+                    height: side,
+                    orientation: thumb.imageOrientation.rawValue,
+                    recipeVersion: ArtworkEdgeInk.recipeVersion
+                )
+                let latestVersions = self.edgeSampleVersionSnapshot(forSanitized: sanitized)
+                if latestVersions.global == versions.global && latestVersions.hash == versions.hash {
+                    self.edgeSampleCache.setObject(box, forKey: sampleKey, cost: rgba.count)
+                }
+                return box
+            }
+            inFlightEdgeSamples[sanitized] = created
+            return created
+        }
+
+        guard let sample = await sampleTask.value, !Task.isCancelled else {
+            return nil
+        }
+
+        let resolvedMatte = matteRGB ?? canvasRGB
+        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
+        let key = edgeInkResultKey(
+            sanitized: sanitized,
+            versions: versions,
+            orientation: sample.orientation,
+            recipeVersion: sample.recipeVersion,
+            canvasRGB: canvasRGB,
+            matteRGB: resolvedMatte,
+            overlayCorner: overlayCorner,
+            isNormalTextOverlay: isNormalTextOverlay
+        )
+        if let hit = edgeInkCache.object(forKey: key as NSString) {
+            return hit.result
+        }
+        let computed = ArtworkEdgeInk.sample(
+            rgbaPixels: sample.rgba,
+            width: sample.width,
+            height: sample.height,
+            canvasRGB: canvasRGB,
+            overlayCorner: overlayCorner,
+            matteRGB: resolvedMatte,
+            isNormalTextOverlay: isNormalTextOverlay
+        )
+        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
+        return computed
+    }
+
+    /// Deterministic edge-ink recommendation for missing-artwork sleeves painted on `matteRGB`.
+    public static func missingArtworkEdgeInk(
+        canvasRGB: StudioSRGB,
+        matteRGB: StudioSRGB,
+        overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
+        isNormalTextOverlay: Bool = false
+    ) -> ArtworkEdgeInkResult {
+        let canvasLum = ArtworkEdgeInk.relativeLuminance(
+            r: canvasRGB.redComponent,
+            g: canvasRGB.greenComponent,
+            b: canvasRGB.blueComponent
+        )
+        let matteLum = ArtworkEdgeInk.relativeLuminance(
+            r: matteRGB.redComponent,
+            g: matteRGB.greenComponent,
+            b: matteRGB.blueComponent
+        )
+        let edgeContrast = ArtworkEdgeInk.contrastRatio(matteLum, canvasLum)
+        let needsRule = edgeContrast < ArtworkEdgeInk.edgeContrastThreshold
+        let lightContrast = ArtworkEdgeInk.contrastRatio(matteLum, 1.0)
+        let darkContrast = ArtworkEdgeInk.contrastRatio(matteLum, 0.0)
+        let useLight = lightContrast >= darkContrast
+        let bestOverlay = max(lightContrast, darkContrast)
+        let requiredOverlay = isNormalTextOverlay ? ArtworkEdgeInk.textContrastThreshold : ArtworkEdgeInk.glyphContrastThreshold
+        return ArtworkEdgeInkResult(
+            topNeedsRule: needsRule,
+            bottomNeedsRule: needsRule,
+            leadingNeedsRule: needsRule,
+            trailingNeedsRule: needsRule,
+            overlayInkIsLight: useLight,
+            overlayNeedsBacking: bestOverlay < requiredOverlay,
+            averageLuminance: matteLum,
+            topContrast: edgeContrast,
+            bottomContrast: edgeContrast,
+            leadingContrast: edgeContrast,
+            trailingContrast: edgeContrast,
+            overlayWorstCaseContrast: bestOverlay,
+            overlayTextNeedsBacking: bestOverlay < ArtworkEdgeInk.textContrastThreshold
+        )
     }
 
     // MARK: - Off-Main-Thread Loading & Downscaling
@@ -275,10 +569,16 @@ public final class MobileArtworkCache: @unchecked Sendable {
     public func invalidate(hash: String) {
         let sanitized = Self.sanitizeHash(hash)
         tintCache.removeObject(forKey: sanitized as NSString)
-        let keysToEvict: Set<String> = stateQueue.sync {
+        let (keysToEvict, oldSampleKey): (Set<String>, String) = stateQueue.sync {
             _ = missingHashes.remove(sanitized)
-            return cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? []
+            let oldKey = "\(sanitized)|v\(ArtworkEdgeInk.recipeVersion)|g\(globalEdgeInkVersion)|h\(edgeInkVersionBySanitizedHash[sanitized, default: 0])"
+            edgeInkVersionBySanitizedHash[sanitized, default: 0] += 1
+            if let task = inFlightEdgeSamples.removeValue(forKey: sanitized) {
+                task.cancel()
+            }
+            return (cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? [], oldKey)
         }
+        edgeSampleCache.removeObject(forKey: oldSampleKey as NSString)
         for key in keysToEvict {
             memoryCache.removeObject(forKey: key as NSString)
         }
@@ -296,8 +596,16 @@ public final class MobileArtworkCache: @unchecked Sendable {
     public func clearMemoryCache() {
         memoryCache.removeAllObjects()
         tintCache.removeAllObjects()
+        edgeSampleCache.removeAllObjects()
+        edgeInkCache.removeAllObjects()
         stateQueue.sync {
             cachedKeysBySanitizedHash.removeAll()
+            edgeInkVersionBySanitizedHash.removeAll()
+            globalEdgeInkVersion += 1
+            for task in inFlightEdgeSamples.values {
+                task.cancel()
+            }
+            inFlightEdgeSamples.removeAll()
         }
     }
 
@@ -480,10 +788,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
         memoryKey: String
     ) async -> UIImage? {
         // 1. Pre-downscaled thumbnail already on disk
+        let sanitizedEffective = Self.sanitizeHash(effectiveHash)
         let thumbURL = thumbnailDiskURL(forHash: effectiveHash, maxPixelSize: maxPixelSize)
         if FileManager.default.fileExists(atPath: thumbURL.path),
            let decoded = await decodeDownscaledFromURL(thumbURL, maxPixelSize: maxPixelSize) {
             storeInMemory(decoded, forKey: memoryKey)
+            storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
             return decoded
         }
 
@@ -493,6 +803,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
            let decoded = await decodeDownscaledFromURL(originalURL, maxPixelSize: maxPixelSize) {
             writeThumbnailToDisk(decoded, to: thumbURL)
             storeInMemory(decoded, forKey: memoryKey)
+            storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
             return decoded
         }
 
@@ -504,6 +815,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 if let decoded = await decodeDownscaledFromData(cached.data, maxPixelSize: maxPixelSize) {
                     writeThumbnailToDisk(decoded, to: thumbURL)
                     storeInMemory(decoded, forKey: memoryKey)
+                    storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
                     return decoded
                 }
             }
@@ -527,12 +839,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 if let decoded = await decodeDownscaledFromData(data, maxPixelSize: maxPixelSize) {
                     writeThumbnailToDisk(decoded, to: thumbURL)
                     storeInMemory(decoded, forKey: memoryKey)
+                    storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
                     return decoded
                 }
             }
         }
 
-        let sanitizedEffective = Self.sanitizeHash(effectiveHash)
         stateQueue.sync {
             if missingHashes.count > 4_096 {
                 missingHashes.removeAll(keepingCapacity: true)
@@ -654,6 +966,86 @@ public final class MobileArtworkCache: @unchecked Sendable {
             return nil
         }
         return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+    }
+
+    /// Renders an oriented thumbnail `UIImage` aspect-fitted into a 48×48 sRGB straight-RGBA8 buffer
+    /// so transparent PNGs and non-square covers resolve accurately against the presentation matte.
+    public static func extractOrientedEdgeSampleRGBA(from image: UIImage) -> [UInt8]? {
+        let side = ArtworkEdgeInk.sampleSidePixels
+        let orientedCG: CGImage?
+        if image.imageOrientation == .up, let cg = image.cgImage {
+            orientedCG = cg
+        } else {
+            let size = image.size
+            guard size.width > 0, size.height > 0 else { return nil }
+            let scale = min(CGFloat(side) / size.width, CGFloat(side) / size.height)
+            let renderSize = CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded()))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = false
+            let rendered = UIGraphicsImageRenderer(size: renderSize, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: renderSize))
+            }
+            orientedCG = rendered.cgImage
+        }
+
+        guard let cgImage = orientedCG else { return nil }
+        let srcW = CGFloat(cgImage.width)
+        let srcH = CGFloat(cgImage.height)
+        guard srcW > 0, srcH > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil,
+                width: side,
+                height: side,
+                bitsPerComponent: 8,
+                bytesPerRow: side * 4,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+              ) else {
+            return nil
+        }
+
+        context.interpolationQuality = .medium
+        context.setBlendMode(.copy)
+        context.clear(CGRect(x: 0, y: 0, width: side, height: side))
+
+        let fitScale = min(CGFloat(side) / srcW, CGFloat(side) / srcH)
+        let drawW = srcW * fitScale
+        let drawH = srcH * fitScale
+        let drawRect = CGRect(
+            x: (CGFloat(side) - drawW) * 0.5,
+            y: (CGFloat(side) - drawH) * 0.5,
+            width: drawW,
+            height: drawH
+        )
+        context.draw(cgImage, in: drawRect)
+
+        guard let data = context.data else { return nil }
+        defer { withExtendedLifetime(context) {} }
+
+        let src = data.assumingMemoryBound(to: UInt8.self)
+        let byteCount = side * side * 4
+        var rgba = [UInt8](repeating: 0, count: byteCount)
+        for i in stride(from: 0, to: byteCount, by: 4) {
+            let a = src[i + 3]
+            rgba[i + 3] = a
+            if a == 0 {
+                rgba[i] = 0
+                rgba[i + 1] = 0
+                rgba[i + 2] = 0
+            } else if a == 255 {
+                rgba[i] = src[i]
+                rgba[i + 1] = src[i + 1]
+                rgba[i + 2] = src[i + 2]
+            } else {
+                let inv = 255.0 / Double(a)
+                rgba[i] = UInt8(clamping: Int((Double(src[i]) * inv).rounded()))
+                rgba[i + 1] = UInt8(clamping: Int((Double(src[i + 1]) * inv).rounded()))
+                rgba[i + 2] = UInt8(clamping: Int((Double(src[i + 2]) * inv).rounded()))
+            }
+        }
+        return rgba
     }
 
     /// Extracts a restrained dominant accent tint suitable for subtle Now Playing or album hero tinting.

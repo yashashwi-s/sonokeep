@@ -278,7 +278,7 @@ public struct SongsListView: View {
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, metrics.horizontalMargin)
+                .padding(.horizontal, MobileDesignTokens.libraryMargin)
                 .padding(.vertical, 8)
             }
             .background(palette.surfaceBackground)
@@ -344,7 +344,7 @@ public struct SongsListView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear artist filter \(activeFacet)")
                 }
-                .padding(.horizontal, metrics.horizontalMargin)
+                .padding(.horizontal, MobileDesignTokens.libraryMargin)
                 .background(palette.accentSoftFill)
                 Divider()
             }
@@ -388,6 +388,8 @@ public struct SongsListView: View {
                                 ForEach(items.indices, id: \.self) { index in
                                     let track = items[index]
                                     songRow(track: track, index: index, list: items)
+                                        .listRowInsets(EdgeInsets(top: 8, leading: MobileDesignTokens.libraryMargin,
+                                                                  bottom: 8, trailing: MobileDesignTokens.libraryMargin))
                                         .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
                                         .id(track.id)
                                         .tag(track.id)
@@ -665,7 +667,7 @@ public struct SongsListView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, MobileDesignTokens.libraryMargin)
             .padding(.vertical, 10)
 
             Divider()
@@ -1035,7 +1037,7 @@ public struct SongsListView: View {
                     .filter { !$0.isEmpty }
                     .joined(separator: " · ")
                 Text(subtitle)
-                    .font(.caption)
+                    .font(palette.captionFont(.footnote, baseSize: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
@@ -1051,7 +1053,10 @@ public struct SongsListView: View {
 
             if !typeSize.isAccessibilitySize {
                 Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
-                    .font(.caption)
+                    .font(palette.captionFont(.footnote, baseSize: 13))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minWidth: 40, alignment: .trailing)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }

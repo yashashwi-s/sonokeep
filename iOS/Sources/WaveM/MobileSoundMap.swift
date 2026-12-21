@@ -1,0 +1,427 @@
+import SwiftUI
+import SonoKeepCore
+import SonoKeepAudio
+
+private typealias MapPoint = SIMD2<Float>
+
+struct MobileSoundMap: View {
+    @ObservedObject var workspace: MobileMusicWorkspace
+    let draft: RouteDraft?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var phase
+    @State private var map: SoundMap?
+    @State private var stroke: [MapPoint] = []
+    @State private var slots: [UUID?] = []
+    @State private var pins: [Int: UUID] = [:]
+    @State private var solution: PathSolution?
+    @State private var length = 12
+    @State private var radius = PencilRoute.defaultCorridorRadius
+    @State private var draw = UIDevice.current.userInterfaceIdiom != .pad
+    @State private var zoom = 1.0
+    @State private var pan = CGSize.zero
+    @State private var focus: UUID?
+    @State private var expanded = false
+    @State private var choosing = false
+    @State private var search = ""
+    @State private var saving = false
+    @State private var name = ""
+    @State private var loading = true
+    @State private var scan: Task<Void, Never>?
+    @State private var progress = 0
+    @State private var revision: UInt64 = 0
+    @State private var solve: Task<Void, Never>?
+    @State private var solving = false
+    @State private var lastSolve = 0.0
+    @State private var missing = 0
+    @State private var playing: UUID?
+    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ids: [UUID] { slots.compactMap { $0 } }
+    private var store: MobileLibraryStore { workspace.store }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 720
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                              : AnyLayout(VStackLayout(spacing: 8))
+            layout {
+                VStack(spacing: 4) {
+                    HStack {
+                        Picker(wm("map.title"), selection: $draw) {
+                            Text(wm("map.draw")).tag(true)
+                            Text(wm("map.pan")).tag(false)
+                        }.pickerStyle(.segmented)
+                        Menu {
+                            Button(wm("reset")) { zoom = 1; pan = .zero }
+                            Button(wm("map.refit")) { Task { await load(refit: true) } }
+                            Button(wm("map.literal")) { Task { await load(literal: true) } }
+                        } label: { Image(systemName: "scope").frame(width: 44, height: 44) }
+                            .accessibilityLabel(wm("map.refit"))
+                        Stepper("×\(Int(zoom))", value: $zoom, in: 1...12).labelsHidden()
+                    }
+                    if let map {
+                        field(map)
+                        Text("\(map.basis.xAxis.label)  ×  \(map.basis.yAxis.label)  ·  " +
+                             map.basis.totalVarianceRetained.formatted(.percent.precision(.fractionLength(0))))
+                            .font(.caption.monospacedDigit())
+                    } else if loading { ProgressView() }
+                    else { Text(wm("map.empty")).frame(maxWidth: .infinity, minHeight: 44) }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: wide ? nil : min(proxy.size.width + 72, proxy.size.height * (voiceOver ? 0.22 : 0.53)))
+                runningOrder(wide: wide).frame(width: wide ? min(380, proxy.size.width * 0.43) : nil)
+            }
+        }
+        .task {
+            if let draft, slots.isEmpty {
+                slots = draft.orderedIDs.map(Optional.some)
+                pins = Dictionary(uniqueKeysWithValues: draft.pinnedIndices.filter { draft.orderedIDs.indices.contains($0) }
+                    .map { ($0, draft.orderedIDs[$0]) })
+            }
+            if map == nil { await load() }
+        }
+        .onDisappear { scan?.cancel(); solve?.cancel(); workspace.stopListening() }
+        .onChange(of: phase) { _, value in if value != .active { scan?.cancel() } }
+        .sheet(isPresented: $choosing) { chooser }
+        .alert(wm("map.save"), isPresented: $saving) {
+            TextField(wm("name"), text: $name)
+            Button(wm("save")) { commit(.savePlaylist(name: name)) }
+            Button(wm("cancel"), role: .cancel) {}
+        }
+    }
+
+    private var chooser: some View {
+        NavigationStack {
+            List(store.tracks.filter { row in
+                !ids.contains(row.id) && !row.isSkippedInAutomation && !row.isOffline && !row.isCorrupt &&
+                (search.isEmpty || row.title.localizedStandardContains(search) || row.artistDisplay.localizedStandardContains(search))
+            }) { row in
+                Button {
+                    edit { $0.append(row.id) }
+                    focus = row.id
+                    workspace.select(row.id)
+                    choosing = false
+                } label: {
+                    VStack(alignment: .leading) { Text(row.title); Text(row.artistDisplay).font(.caption) }
+                        .frame(minHeight: 44)
+                }
+            }.searchable(text: $search).navigationTitle(wm("map.add"))
+                .toolbar { Button(wm("done")) { choosing = false } }
+        }
+    }
+
+    private func field(_ map: SoundMap) -> some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let edge = max(1, min(size.width, size.height) - 16) * zoom
+            let origin = CGPoint(x: (size.width-edge)/2 + pan.width, y: (size.height-edge)/2 + pan.height)
+            ZStack(alignment: .topLeading) {
+                MapPrint(map: map, stroke: stroke, solution: solution, pins: pins, slots: slots,
+                         origin: origin, edge: edge, ink: ink, solving: solving)
+                if let id = focus, let track = store.track(by: id), let index = map.rowIndex(for: id) {
+                    let row = map.rows[index]
+                    let point = map.positions[index]
+                    HStack {
+                        MobileArtworkImage(artworkHash: track.artworkHash, trackFilePath: nil, size: 60,
+                                           cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
+                        VStack(alignment: .leading) {
+                            Text(track.title).bold()
+                            if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
+                            if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
+                        }.font(.caption.monospacedDigit())
+                    }.padding(6).background(ink.instrumentPaper.color)
+                        .frame(maxWidth: 184)
+                        .offset(x: min(max(0, origin.x + Double(point.x)*edge - 92), max(0, size.width - 184)),
+                                y: origin.y + Double(1-point.y)*edge > size.height/2 ? 0 : max(0, size.height-84))
+                }
+                MapInput { location, delta, pencil, began, ended in
+                    if !draw && !pencil {
+                        pan.width += delta.width
+                        pan.height += delta.height
+                        return
+                    }
+                    let p = MapPoint(Float(max(0, min(1, (location.x-origin.x)/edge))),
+                                     Float(max(0, min(1, 1 - (location.y-origin.y)/edge))))
+                    if began { stroke = [] }
+                    stroke.append(p)
+                    let cell = map.cellCoordinates(for: p)
+                    var best: Float = .infinity
+                    var nearest: UUID?
+                    for x in (cell.x-5)...(cell.x+5) {
+                        for y in (cell.y-5)...(cell.y+5) {
+                            for index in map.rowIndices(inCellX: x, cellY: y) {
+                                let d = map.positions[index] - p
+                                let distance = d.x*d.x + d.y*d.y
+                                if distance < best { best = distance; nearest = map.rows[index].id }
+                            }
+                        }
+                    }
+                    focus = nearest
+                    if ended, let nearest { workspace.select(nearest) }
+                    resolve(final: ended)
+                }
+            }
+            .clipped()
+        }.accessibilityHidden(true)
+    }
+
+    private func runningOrder(wide: Bool) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.frame(minHeight: 44)
+                    Spacer()
+                    Button(wm("map.add")) { choosing = true }.frame(minHeight: 44).disabled(slots.count >= 50)
+                }
+                if let map {
+                    Text(wm("map.coverage") + "  \(map.coverage.measuredCount) / \(map.coverage.provisionalCount) / \(missing)")
+                        .font(.caption.monospacedDigit())
+                    Stepper("\(length)", value: $length, in: max(2, (pins.keys.max() ?? 0)+1)...50)
+                        .onChange(of: length) { _, _ in resolve(final: true) }
+                    if solution?.isApproximate == true { Text(wm("map.approx")).font(.caption) }
+                }
+                if scan != nil {
+                    Button(wm("cancel") + " · \(progress)") { scan?.cancel() }.frame(minHeight: 44)
+                } else if missing > 0 {
+                    Button(wm("map.analyze")) { startScan() }.frame(minHeight: 44)
+                }
+                if !slots.isEmpty {
+                    ViewThatFits {
+                        HStack { commitActions }
+                        VStack(alignment: .leading) { commitActions }
+                    }.disabled(solving || slots.contains(nil))
+                    Button(wm("map.reverse")) { edit { $0.reverse() } }.frame(minHeight: 44)
+                }
+                ForEach(slots.indices, id: \.self) { i in
+                    if wide || expanded || voiceOver || i < 3 {
+                        if let id = slots[i], let row = store.track(by: id) { station(i, row) }
+                        else {
+                            Button("\(i+1) · " + wm("map.gap")) { radius *= 1.5; resolve(final: true) }
+                                .frame(minHeight: 44)
+                        }
+                        Divider()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var commitActions: some View {
+        Button(wm("play")) { commit(.play) }.frame(minHeight: 44)
+        Button(wm("map.append")) { commit(.append) }.frame(minHeight: 44)
+        Button(wm("map.save")) { saving = true }.frame(minHeight: 44)
+    }
+
+    private func station(_ i: Int, _ row: Track) -> some View {
+        HStack {
+            Button {
+                workspace.select(row.id)
+                focus = row.id
+                if pins[i] == nil { pins[i] = row.id } else { pins[i] = nil }
+                length = max(length, i+1)
+            } label: {
+                VStack(alignment: .leading) {
+                    Text("\(i+1)   " + row.title).bold(pins[i] != nil)
+                    if let transition = solution?.transitions.first(where: { $0.toTrackID == row.id }) {
+                        Text(transition.harmonicTransition.reason).font(.caption)
+                    }
+                    if pins[i] != nil { Image(systemName: "pin.fill") }
+                }.frame(minHeight: 44)
+            }.accessibilityHint(wm("map.pin"))
+            Spacer()
+            Button {
+                workspace.select(row.id)
+                if playing == row.id { workspace.stopListening(); playing = nil }
+                else {
+                    playing = row.id
+                    workspace.perform {
+                        try await workspace.audition(MusicSelection(libraryID: store.musicLibraryID, trackID: row.id))
+                        try await Task.sleep(for: .seconds(6))
+                        if playing == row.id { playing = nil }
+                    }
+                }
+            } label: {
+                Image(systemName: playing == row.id ? "stop.fill" : "ear").frame(width: 44, height: 44)
+            }.accessibilityLabel(wm("map.listen"))
+            Menu {
+                Button(wm("up")) { edit { $0.swapAt(i, i-1) } }.disabled(i == 0)
+                Button(wm("down")) { edit { $0.swapAt(i, i+1) } }.disabled(i+1 >= slots.count)
+                Button(wm("remove")) { edit { $0.remove(at: i) } }
+            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel(wm("edit"))
+        }
+    }
+
+    private func edit(_ change: (inout [UUID?]) -> Void) {
+        revision &+= 1
+        solve?.cancel()
+        solving = false
+        change(&slots)
+        solution = nil
+        pins = [:]
+        for (i, id) in slots.enumerated() { pins[i] = id }
+        length = max(2, slots.count)
+        stroke = ids.compactMap { id in map.flatMap { m in m.rowIndex(for: id).map { m.positions[$0] } } }
+    }
+
+    private func commit(_ action: RouteCommit) {
+        let draft = RouteDraft(orderedIDs: ids, pinnedIndices: pins.keys.sorted(), generation: revision)
+        workspace.perform { try await workspace.commit(draft, action: action) }
+    }
+
+    private func resolve(final: Bool) {
+        guard let map, !stroke.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard final || now - lastSolve >= 0.05 else { return }
+        lastSolve = now
+        revision &+= 1
+        solve?.cancel()
+        solving = true
+        let generation = revision
+        let points = stroke, fixed = pins, count = length, corridor = radius
+        solve = Task {
+            let worker = Task.detached(priority: .userInitiated) {
+                try PencilRoute.solve(stroke: points, stops: count, pins: fixed, in: map,
+                                      corridorRadius: corridor, generation: generation)
+            }
+            defer { if revision == generation { solving = false } }
+            do {
+                let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard revision == generation, !Task.isCancelled else { return }
+                solution = result
+                slots = result.stops.map(\.trackID)
+            } catch { if final && revision == generation && !Task.isCancelled { workspace.error = error.localizedDescription } }
+        }
+    }
+
+    private func load(refit: Bool = false, literal: Bool = false) async {
+        loading = true
+        defer { loading = false }
+        let db = store.database, basis = refit ? nil : map?.basis
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                var rows: [MapRow] = []
+                while true {
+                    try Task.checkCancellation()
+                    let page = try await db.mapRows(afterID: rows.last?.id, limit: 512)
+                    rows += page
+                    if page.count < 512 { break }
+                }
+                return try literal ? SoundMapBuilder.buildLiteralBrightnessEnergy(rows) : SoundMapBuilder.build(rows, basis: basis)
+            }.value
+            guard !Task.isCancelled else { return }
+            map = result
+            missing = result.coverage.totalTracks - result.coverage.mappedCount
+            focus = workspace.selection?.trackID
+        } catch SoundMapError.noCoverage { missing = store.tracks.count }
+        catch { workspace.error = error.localizedDescription }
+    }
+
+    private func startScan() {
+        guard !store.musicScanInProgress else { workspace.error = wm("busy"); return }
+        store.musicScanInProgress = true
+        progress = 0
+        scan = Task {
+            defer { store.musicScanInProgress = false; scan = nil }
+            let analyzer = SonicAnalysisEngine()
+            let db = store.database
+            let active = workspace.selection?.trackID
+            let candidates = store.tracks.filter { map?.rowIndex(for: $0.id) == nil }
+                .sorted { $0.id == active && $1.id != active }
+            do {
+                for row in candidates {
+                    try Task.checkCancellation()
+                    while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||
+                          workspace.player.engine.isEngineLoopArmed { try await Task.sleep(for: .seconds(1)) }
+                    guard row.canListenLocally,
+                          !store.sources.contains(where: { $0.id == row.sourceID && $0.isNetwork }) else { continue }
+                    let rev = MapMeasurementWriter.TrackRevision.resolve(for: row)
+                    guard let value = try? await analyzer.analyzeWithMapMeasurement(track: row),
+                          let fresh = try await db.fetchTrack(id: row.id), fresh.filePath == row.filePath,
+                          MapMeasurementWriter.TrackRevision.resolve(for: fresh) == rev else { continue }
+                    try Task.checkCancellation()
+                    guard try await MapMeasurementWriter.persistIfRevisionMatches(value.measurement, for: fresh, to: db) != nil else { continue }
+                    try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: row.id, vector: value.result.vector.toBytes(),
+                                                                        bpm: value.result.estimatedBPM))
+                    progress += 1
+                    await Task.yield()
+                }
+            } catch is CancellationError { return }
+            catch { workspace.error = error.localizedDescription }
+            await load()
+        }
+    }
+}
+
+private struct MapPrint: View {
+    let map: SoundMap
+    let stroke: [MapPoint]
+    let solution: PathSolution?
+    let pins: [Int: UUID]
+    let slots: [UUID?]
+    let origin: CGPoint
+    let edge: CGFloat
+    let ink: WaveKReferencePalette
+    let solving: Bool
+
+    private func project(_ point: MapPoint) -> CGPoint {
+        CGPoint(x: origin.x + Double(point.x)*edge, y: origin.y + Double(1-point.y)*edge)
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            var minor = Path(), major = Path()
+            for contour in map.contours {
+                for line in contour.polylines {
+                    if contour.isIndexContour { major.addLines(line.map(project)) }
+                    else { minor.addLines(line.map(project)) }
+                }
+            }
+            context.stroke(minor, with: .color(ink.steelReference.color), lineWidth: 0.75)
+            context.stroke(major, with: .color(ink.prussian.color), lineWidth: 1.25)
+            var dots = Path()
+            let bounds = CGRect(origin: .zero, size: size)
+            for point in map.positions {
+                let p = project(point)
+                if bounds.contains(p) { dots.addEllipse(in: CGRect(x: p.x-1, y: p.y-1, width: 2, height: 2)) }
+            }
+            context.fill(dots, with: .color(ink.secondaryInk.color))
+            var path = Path()
+            path.addLines(stroke.map(project))
+            context.stroke(path, with: .color(ink.instrumentPaper.color), lineWidth: 4.5)
+            context.stroke(path, with: .color(ink.primaryInk.color), lineWidth: 2.5)
+            context.opacity = solving ? 0.4 : 1
+            for (i, id) in slots.enumerated() {
+                guard let id, let index = map.rowIndex(for: id) else {
+                    if let solution, solution.stops.indices.contains(i) {
+                        let p = project(solution.stops[i].stationPoint)
+                        context.stroke(Path(ellipseIn: CGRect(x: p.x-5,y: p.y-5,width: 10,height: 10)),
+                                       with: .color(ink.oxblood.color), lineWidth: 1.5)
+                    }
+                    continue
+                }
+                let p = project(map.positions[index])
+                let rect = CGRect(x: p.x-10, y: p.y-10, width: 20, height: 20)
+                context.fill(pins[i] == nil ? Path(ellipseIn: rect) : Path(rect),
+                             with: .color(pins[i] == nil ? ink.terracottaLow.color : ink.celadonHigh.color))
+                context.draw(Text(String(i+1)).font(.caption2.bold()).foregroundColor(ink.instrumentPaper.color), at: p)
+            }
+        }
+    }
+}
+
+private struct MapInput: UIViewRepresentable {
+    let sample: (CGPoint, CGSize, Bool, Bool, Bool) -> Void
+    func makeUIView(context: Context) -> Surface { Surface() }
+    func updateUIView(_ view: Surface, context: Context) { view.sample = sample }
+    final class Surface: UIView {
+        var sample: ((CGPoint, CGSize, Bool, Bool, Bool) -> Void)?
+        private func record(_ touches: Set<UITouch>, began: Bool = false, ended: Bool = false) {
+            guard let touch = touches.first else { return }
+            let point = touch.location(in: self), prior = touch.previousLocation(in: self)
+            sample?(point, CGSize(width: point.x-prior.x, height: point.y-prior.y), touch.type == .pencil, began, ended)
+        }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, began: true) }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, ended: true) }
+    }
+}

@@ -433,6 +433,22 @@ public struct CommandPaletteView: View {
     private func buildCandidates() -> [ResolvedEntry] {
         var list: [ResolvedEntry] = []
 
+        for surface in MusicSurface.allCases {
+            list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-" + surface.rawValue,
+                title: surface.musicTitle, subtitle: "", category: "View", systemImage: "waveform", shortcutHint: nil),
+                score: 0) { appState.openMusic(surface) })
+        }
+        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-gatefold",
+            title: musicText("deck.gatefold", "Gatefold"), subtitle: MusicSurface.rehearsal.musicTitle,
+            category: "View", systemImage: "book", shortcutHint: nil),score: 0) {
+                appState.openMusic(.rehearsal,gatefold: true)
+        })
+        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-flight",
+            title: musicText("flight.title", "Listening Room"), subtitle: musicText("flight.count", "3 sample albums · 7 tracks · Offline"),
+            category: "View", systemImage: "headphones", shortcutHint: nil),score: 0) {
+                appState.showsListeningFlight = true
+        })
+
         let destinations: [(SidebarDestination, String, String, String, String?)] = [
             (.home, "Home / Listen Now", "Customizable local listening hub, instant mixes & forgotten gems", "house", nil),
             (.allTracks, "All Tracks", "Main track library", "music.note.list", "⌥⌘1"),

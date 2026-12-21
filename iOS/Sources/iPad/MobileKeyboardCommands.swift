@@ -1,4 +1,5 @@
 import SwiftUI
+import SonoKeepCore
 import UIKit
 
 // MARK: - Text Input Focus Detection (Guards Spacebar Play/Pause)
@@ -204,6 +205,16 @@ public struct MobileKeyboardCommandActions {
     }
 }
 
+private struct MusicCommandKey: FocusedValueKey {
+    typealias Value = (MusicSurface) -> Void
+}
+extension FocusedValues {
+    var musicCommand: ((MusicSurface) -> Void)? {
+        get { self[MusicCommandKey.self] }
+        set { self[MusicCommandKey.self] = newValue }
+    }
+}
+
 private struct MobileKeyboardCommandActionsKey: FocusedValueKey {
     typealias Value = MobileKeyboardCommandActions
 }
@@ -221,6 +232,7 @@ public extension FocusedValues {
 /// Covers every playback, navigation, window, import, sync, and settings shortcut on iPadOS.
 public struct MobileKeyboardCommands: Commands {
     @FocusedValue(\.mobileKeyboardActions) private var actions
+    @FocusedValue(\.musicCommand) private var musicCommand
     @ObservedObject private var focusObserver: MobileTextInputFocusObserver
     @Environment(\.openWindow) private var openWindow
 
@@ -394,6 +406,17 @@ public struct MobileKeyboardCommands: Commands {
             .disabled(actions?.onEditionCompareToggleAB == nil || focusObserver.isEditingText)
         }
 
+        CommandMenu(wm("instruments")) {
+            ForEach(MusicSurface.allCases.indices, id: \.self) { index in
+                let surface = MusicSurface.allCases[index]
+                Button(surface.mobileTitle) {
+                    guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                    musicCommand?(surface)
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(index+1))), modifiers: [.command, .option])
+                .disabled(musicCommand == nil || focusObserver.isEditingText)
+            }
+        }
         CommandMenu("Practice") {
             Button("Set Loop A") { practice { $0.setABLoopStart() } }
                 .keyboardShortcut("[", modifiers: [])

@@ -13,6 +13,8 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
     public var preventClipping: Bool
     public var sampleRate: Double
     public var wasCrossfaded: Bool
+    public var effectiveRate: Double
+    public var isLoopWrap: Bool
 
     public static let empty = MobileGaplessSegmentMarker(
         ringFrame: 0,
@@ -23,7 +25,9 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
         replayGainBypassed: true,
         preventClipping: true,
         sampleRate: 48_000.0,
-        wasCrossfaded: false
+        wasCrossfaded: false,
+        effectiveRate: 1.0,
+        isLoopWrap: false
     )
 
     public init(
@@ -35,7 +39,9 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
         replayGainBypassed: Bool = true,
         preventClipping: Bool = true,
         sampleRate: Double = 48_000.0,
-        wasCrossfaded: Bool = false
+        wasCrossfaded: Bool = false,
+        effectiveRate: Double = 1.0,
+        isLoopWrap: Bool = false
     ) {
         self.ringFrame = ringFrame
         self.markerID = markerID
@@ -46,6 +52,8 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
         self.preventClipping = preventClipping
         self.sampleRate = sampleRate
         self.wasCrossfaded = wasCrossfaded
+        self.effectiveRate = effectiveRate
+        self.isLoopWrap = isLoopWrap
     }
 }
 
@@ -56,6 +64,7 @@ public struct MobileRenderEvent: Sendable, Equatable {
         case segmentAdvanced = 1
         case streamCompleted = 2
         case sleepFadeFinished = 3
+        case practiceWrap = 4
     }
 
     public var kind: Kind
@@ -105,6 +114,10 @@ public final class MobileLockFreePODQueue<Element>: @unchecked Sendable {
 
     public var isEmpty: Bool {
         count == 0
+    }
+
+    public var availableCapacity: Int {
+        max(0, capacity - count)
     }
 
     @discardableResult

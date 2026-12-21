@@ -28,6 +28,10 @@ public struct SignalPathContext: Sendable {
     public var directHALFormat: AudioHALIntegerFormat?
     public var verifiedHardwareState: AudioHALVerifiedHardwareState?
     public var verifiedHardwareSampleRate: Double?
+    public var playbackRate: Double
+    public var appliedPitchCents: Double
+    public var practiceMode: PracticeDriveMode?
+    public var practiceSpeedBypassReason: String?
 
     public init(
         track: Track,
@@ -54,7 +58,11 @@ public struct SignalPathContext: Sendable {
         isDirectHALOutput: Bool = false,
         directHALFormat: AudioHALIntegerFormat? = nil,
         verifiedHardwareState: AudioHALVerifiedHardwareState? = nil,
-        verifiedHardwareSampleRate: Double? = nil
+        verifiedHardwareSampleRate: Double? = nil,
+        playbackRate: Double = 1.0,
+        appliedPitchCents: Double = 0.0,
+        practiceMode: PracticeDriveMode? = nil,
+        practiceSpeedBypassReason: String? = nil
     ) {
         self.track = track
         self.decoderFormat = decoderFormat
@@ -81,6 +89,10 @@ public struct SignalPathContext: Sendable {
         self.directHALFormat = directHALFormat
         self.verifiedHardwareState = verifiedHardwareState
         self.verifiedHardwareSampleRate = verifiedHardwareSampleRate
+        self.playbackRate = playbackRate
+        self.appliedPitchCents = appliedPitchCents
+        self.practiceMode = practiceMode
+        self.practiceSpeedBypassReason = practiceSpeedBypassReason
     }
 }
 
@@ -174,9 +186,43 @@ public enum SignalPathBuilder {
             )
         }
 
-        // 4. DSP stages (EQ, Headphone Correction, Audio Units, Crossfeed, Crossfade)
+        // 4. DSP stages (Speed/Pitch, EQ, Headphone Correction, Audio Units, Crossfeed, Crossfade)
         var anyDSPActive = false
+        let hasRateChange = context.playbackRate.isFinite && abs(context.playbackRate - 1.0) > 1e-6
+        let hasPitchChange = context.appliedPitchCents.isFinite && context.appliedPitchCents != 0.0
         if !context.isDoPActive {
+            if (hasRateChange || hasPitchChange) && context.practiceSpeedBypassReason == nil {
+                anyDSPActive = true
+                let title: String
+                let detail: String
+                if hasRateChange && hasPitchChange {
+                    title = context.practiceMode == .tape ? "Tape Speed & Pitch" : "Practice Speed & Pitch"
+                    detail = String(format: "%.3g× · %+.2f¢", context.playbackRate, context.appliedPitchCents)
+                } else if hasPitchChange {
+                    title = "Pitch Tuning"
+                    detail = String(format: "1.0× · %+.2f¢ (Sinc + WSOLA)", context.appliedPitchCents)
+                } else {
+                    title = "Playback Speed"
+                    detail = String(format: "%.3g× (Pitch Locked)", context.playbackRate)
+                }
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: title,
+                        detail: detail,
+                        isLosslessStep: false
+                    )
+                )
+            } else if let speedBypass = context.practiceSpeedBypassReason, !speedBypass.isEmpty {
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Speed & Pitch Bypassed",
+                        detail: speedBypass,
+                        isLosslessStep: true
+                    )
+                )
+            }
             if context.eqActive {
                 anyDSPActive = true
                 let detail = context.autoEQRouteSummary ?? context.eqDescription ?? "64-bit Double-Precision Biquad EQ"
@@ -269,15 +315,27 @@ public enum SignalPathBuilder {
                     )
                 )
             }
-        } else if let auBypass = context.audioUnitsBypassedReason, !auBypass.isEmpty {
-            nodes.append(
-                SignalPathNode(
-                    stage: "DSP",
-                    title: "Audio Units Bypassed",
-                    detail: auBypass,
-                    isLosslessStep: true
+        } else {
+            if let speedBypass = context.practiceSpeedBypassReason, !speedBypass.isEmpty {
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Speed & Pitch Bypassed",
+                        detail: speedBypass,
+                        isLosslessStep: true
+                    )
                 )
-            )
+            }
+            if let auBypass = context.audioUnitsBypassedReason, !auBypass.isEmpty {
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Audio Units Bypassed",
+                        detail: auBypass,
+                        isLosslessStep: true
+                    )
+                )
+            }
         }
         if !anyDSPActive {
             nodes.append(

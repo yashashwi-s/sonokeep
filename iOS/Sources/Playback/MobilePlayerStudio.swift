@@ -51,6 +51,7 @@ struct MobilePlayerStudio: View {
             }
             .mobileGroupedListSurface()
             .navigationTitle(page == .workspace ? "Customize Workspace" : "Customize Player").navigationBarTitleDisplayMode(.inline)
+            .musicHost()
             .toolbar { Button("Done") { dismiss() } }
             .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         }
@@ -155,6 +156,7 @@ struct MobileListeningRoomControls: View {
         let controller = playback ?? studio.playback
         let look = studio.value.look
         Section("The Listening Room") {
+            ForEach(MusicSurface.allCases, id: \.self) { MusicEntry(surface: $0) }
             if let library {
                 Button {
                     showingHarmonicDial = true

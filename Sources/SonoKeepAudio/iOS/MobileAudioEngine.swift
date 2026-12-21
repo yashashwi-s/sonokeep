@@ -6,26 +6,32 @@ import os
 import SonoKeepCore
 import SonoKeepMetadata
 
-/// Describes a sample-accurate transition between two tracks inside `MobileGaplessDecoderStream`.
+/// Describes a sample-accurate transition or loop wrap inside `MobileGaplessDecoderStream`.
 public struct MobileGaplessTransition: Sendable, Equatable {
     public let frameOffsetInBlock: Int
     public let finishedTrack: Track
     public let nextTrack: Track
     public let nextFormat: DecodedAudioFormat
     public let wasCrossfaded: Bool
+    public let isLoopWrap: Bool
+    public let loopTargetSeconds: Double
 
     public init(
         frameOffsetInBlock: Int,
         finishedTrack: Track,
         nextTrack: Track,
         nextFormat: DecodedAudioFormat,
-        wasCrossfaded: Bool
+        wasCrossfaded: Bool,
+        isLoopWrap: Bool = false,
+        loopTargetSeconds: Double = 0.0
     ) {
         self.frameOffsetInBlock = frameOffsetInBlock
         self.finishedTrack = finishedTrack
         self.nextTrack = nextTrack
         self.nextFormat = nextFormat
         self.wasCrossfaded = wasCrossfaded
+        self.isLoopWrap = isLoopWrap
+        self.loopTargetSeconds = loopTargetSeconds
     }
 }
 
@@ -93,6 +99,11 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     private var stopAtEndOfCurrentTrack: Bool = false
     private var endOfTrackFadeOutSeconds: Double = 0.0
+
+    // Sample-accurate B-exclusive practice loop bounds in primary decoder frames (resolved once including CUE bounds)
+    private var loopStartFrame: Int64?
+    private var loopEndFrame: Int64?
+    private var loopStartSeconds: Double = 0.0
 
     // Bounded scratch buffers for crossfade overlap blending (~32 KB total)
     private var scratchPrimaryL: [Float] = []
@@ -165,6 +176,44 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
             crossfadeFramesElapsed = 0
         }
         lock.unlock()
+    }
+
+    public var isLoopActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return loopStartFrame != nil && loopEndFrame != nil
+    }
+
+    /// Configures a sample-accurate B-exclusive loop window enforced directly inside `readStereoFrames`,
+    /// suppressing crossfade and gapless track handoff while armed.
+    public func setLoopRange(startSeconds: Double?, endSeconds: Double?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let aSec = startSeconds, let bSec = endSeconds,
+              aSec.isFinite, bSec.isFinite, bSec - aSec >= 0.1 else {
+            loopStartFrame = nil
+            loopEndFrame = nil
+            loopStartSeconds = 0.0
+            return
+        }
+        let sr = max(1.0, primaryDecoder.format.sampleRate)
+        let rawStart = max(0, Int64((max(0.0, aSec) * sr).rounded()))
+        var rawEnd = max(rawStart + 1, Int64((max(0.0, bSec) * sr).rounded()))
+        if primaryDecoder.format.totalFrames > 0 {
+            rawEnd = min(rawEnd, primaryDecoder.format.totalFrames)
+        }
+        if rawEnd > rawStart {
+            loopStartFrame = rawStart
+            loopEndFrame = rawEnd
+            loopStartSeconds = Double(rawStart) / sr
+            crossfadeActive = false
+            crossfadeFramesTotal = 0
+            crossfadeFramesElapsed = 0
+        } else {
+            loopStartFrame = nil
+            loopEndFrame = nil
+            loopStartSeconds = 0.0
+        }
     }
 
     /// Preloads `track` and its already-opened decoder for zero-gap transition at EOF.
@@ -243,11 +292,77 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         var totalProduced = 0
         var transitions: [MobileGaplessTransition] = []
         var hitFinalEOF = false
+        var consecutiveZeroLoopReads = 0
 
         while totalProduced < maxFrames {
             let remainingInRequest = maxFrames - totalProduced
             let dstL = left.advanced(by: totalProduced)
             let dstR = right.advanced(by: totalProduced)
+
+            // Sample-accurate B-exclusive practice loop enforcement (suppresses crossfade and preload handoff)
+            if let lStart = loopStartFrame, let lEnd = loopEndFrame, lEnd > lStart {
+                if primaryDecoder.currentFrame >= lEnd {
+                    try primaryDecoder.seek(toFrame: lStart)
+                    primaryResampler.reset()
+                    transitions.append(
+                        MobileGaplessTransition(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: primaryTrack,
+                            nextTrack: primaryTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: false,
+                            isLoopWrap: true,
+                            loopTargetSeconds: loopStartSeconds
+                        )
+                    )
+                }
+
+                let inputRemaining = max(1, lEnd - primaryDecoder.currentFrame)
+                let maxFramesBeforeB: Int
+                if primaryResampler.isIdentity {
+                    maxFramesBeforeB = Int(min(Int64(remainingInRequest), inputRemaining))
+                } else {
+                    let ratio = outputSampleRate / max(1.0, primaryDecoder.format.sampleRate)
+                    let estOut = max(1, Int(floor(Double(inputRemaining) * ratio)))
+                    maxFramesBeforeB = min(remainingInRequest, estOut)
+                }
+
+                let framesRead = try primaryResampler.readStereoFrames(
+                    from: primaryDecoder,
+                    left: dstL,
+                    right: dstR,
+                    maxOutputFrames: maxFramesBeforeB
+                )
+                totalProduced += framesRead
+                primaryOutputFramesProduced += Int64(framesRead)
+
+                if framesRead == 0 {
+                    consecutiveZeroLoopReads += 1
+                    if consecutiveZeroLoopReads >= 2 {
+                        hitFinalEOF = true
+                        break
+                    }
+                } else {
+                    consecutiveZeroLoopReads = 0
+                }
+
+                if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
+                    try primaryDecoder.seek(toFrame: lStart)
+                    primaryResampler.reset()
+                    transitions.append(
+                        MobileGaplessTransition(
+                            frameOffsetInBlock: totalProduced,
+                            finishedTrack: primaryTrack,
+                            nextTrack: primaryTrack,
+                            nextFormat: primaryDecoder.format,
+                            wasCrossfaded: false,
+                            isLoopWrap: true,
+                            loopTargetSeconds: loopStartSeconds
+                        )
+                    )
+                }
+                continue
+            }
 
             // Check whether smart crossfade should engage before primary EOF
             if !stopAtEndOfCurrentTrack,
@@ -338,6 +453,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     nextTrack = nil
                     nextDecoder = nil
                     nextResampler = nil
+                    loopStartFrame = nil
+                    loopEndFrame = nil
+                    loopStartSeconds = 0.0
                     crossfadeActive = false
                     crossfadeFramesTotal = 0
                     crossfadeFramesElapsed = 0
@@ -418,6 +536,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
+                loopStartFrame = nil
+                loopEndFrame = nil
+                loopStartSeconds = 0.0
                 oldDecoder.close()
 
                 transitions.append(
@@ -490,6 +611,16 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         capacityPowerOfTwo: 128,
         defaultValue: .empty
     )
+    let practiceMarkerInQueue = MobileLockFreePODQueue<PracticeLoopMarker>(
+        capacityPowerOfTwo: 64,
+        defaultValue: .empty
+    )
+    let practiceMarkerOutQueue = MobileLockFreePODQueue<PracticeLoopMarker>(
+        capacityPowerOfTwo: 64,
+        defaultValue: .empty
+    )
+    let probeSlabs: ProbeSlabs
+    let privatePCMSource: PrivatePCMSource
     let equalizerDSP: EqualizerDSP
     let replayGainProcessor: ReplayGainProcessor
     let crossfeedDSP: CrossfeedDSP
@@ -505,6 +636,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let outputSampleRateBits = CompatAtomicUInt64(Double(48_000.0).bitPattern)
     let playbackRateBits = CompatAtomicUInt64(Double(1.0).bitPattern)
     let auditionGainLinearBits = CompatAtomicUInt64(UInt64(Float(1.0).bitPattern))
+    let atomicDelayFrames = CompatAtomicUInt64(0)
+    let atomicIsCrossfading = CompatAtomicBool(false)
 
     // Sleep timer fade-out state (written via atomics from MainActor, consumed on RT audio thread)
     let sleepFadeRequested = CompatAtomicBool(false)
@@ -526,9 +659,13 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         convolutionEngine: ConvolutionEngine,
         outputSampleRate: Double,
         playbackRate: Double = 1.0,
-        auditionLinearGain: Float = 1.0
+        auditionLinearGain: Float = 1.0,
+        probeSlabs: ProbeSlabs = ProbeSlabs(),
+        privatePCMSource: PrivatePCMSource = PrivatePCMSource()
     ) {
         self.ringBuffer = ringBuffer
+        self.probeSlabs = probeSlabs
+        self.privatePCMSource = privatePCMSource
         self.equalizerDSP = equalizerDSP
         self.replayGainProcessor = replayGainProcessor
         self.crossfeedDSP = crossfeedDSP
@@ -598,13 +735,35 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
     }
 
+    func setAlgorithmicDelayFrames(_ frames: Int) {
+        atomicDelayFrames.store(UInt64(max(0, frames)), ordering: .releasing)
+    }
+
+    var practiceMarkerAvailableCapacity: Int {
+        practiceMarkerInQueue.availableCapacity
+    }
+
+    @discardableResult
+    func enqueuePracticeLoopMarker(_ marker: PracticeLoopMarker) -> Bool {
+        practiceMarkerInQueue.push(marker)
+    }
+
     /// Real-time audio render method invoked by `AVAudioSourceNode` (and reusable directly in tests).
+    /// Returns `true` when isolated private PCM replay produced the buffer (bypassing normal DSP, telemetry, and probe feedback).
+    @discardableResult
     func render(
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
-    ) {
-        guard frameCount > 0 else { return }
+    ) -> Bool {
+        guard frameCount > 0 else { return false }
+
+        // Isolated private PCM audition/difference replay at final output: bypasses normal ring, DSP, telemetry, and probe feedback.
+        if privatePCMSource.isActive {
+            if privatePCMSource.render(left: left, right: right, count: frameCount, gain: 1.0) {
+                return true
+            }
+        }
 
         let playing = isPlayingFlag.load(ordering: .acquiring)
         let gen = activeGeneration.load(ordering: .acquiring)
@@ -630,33 +789,84 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             smoothMuteGain = 0.0
             left.update(repeating: 0.0, count: frameCount)
             right.update(repeating: 0.0, count: frameCount)
-            return
+            return false
         }
+
+        let probeActive = probeSlabs.enabled
+        if probeActive {
+            probeSlabs.beginChunk()
+        }
+
+        let ringStart = ringBuffer.currentReadFrame
+        var chunkReliable = true
+
+        // Drop stale markers and apply exact sample-0 boundaries before capturing probe media origin
+        while let peeked = segmentQueue.peek(), peeked.generation != gen {
+            _ = segmentQueue.pop()
+        }
+        while let peeked = segmentQueue.peek(),
+              peeked.generation == gen,
+              Int64(bitPattern: peeked.ringFrame &- ringStart) <= 0 {
+            let marker = segmentQueue.pop()!
+            applySegmentMarkerOnAudioThread(marker)
+        }
+        while let peeked = practiceMarkerInQueue.peek(), peeked.transportGeneration != gen {
+            _ = practiceMarkerInQueue.pop()
+        }
+        while let peeked = practiceMarkerInQueue.peek(),
+              peeked.transportGeneration == gen,
+              Int64(bitPattern: peeked.emittedFrame &- ringStart) <= 0 {
+            let marker = practiceMarkerInQueue.pop()!
+            applyPracticeMarkerOnAudioThread(marker)
+        }
+
+        let startOrigin = segmentOriginRingFrame.load(ordering: .relaxed)
+        let startBase = Double(bitPattern: segmentBaseSecondsBits.load(ordering: .relaxed))
+        let probeRate = playbackRate
+        let startDelta = Int64(bitPattern: ringStart &- startOrigin)
+        let probeMediaStart = startBase + (Double(max(0, startDelta)) * probeRate) / max(1.0, sr)
 
         var produced = 0
         while produced < frameCount {
             let chunkMax = frameCount - produced
             let currentRead = ringBuffer.currentReadFrame
 
-            // Drop stale segment markers from older generations
+            // Drop stale segment and practice markers from older generations
             while let peeked = segmentQueue.peek(), peeked.generation != gen {
                 _ = segmentQueue.pop()
             }
+            while let peeked = practiceMarkerInQueue.peek(), peeked.transportGeneration != gen {
+                _ = practiceMarkerInQueue.pop()
+            }
 
-            // Apply any segment marker whose boundary has been reached
+            // Apply any segment or practice marker whose boundary has been reached
             while let peeked = segmentQueue.peek(),
                   peeked.generation == gen,
                   Int64(bitPattern: peeked.ringFrame &- currentRead) <= 0 {
                 let marker = segmentQueue.pop()!
+                if produced > 0 { chunkReliable = false }
                 applySegmentMarkerOnAudioThread(marker)
             }
+            while let peeked = practiceMarkerInQueue.peek(),
+                  peeked.transportGeneration == gen,
+                  Int64(bitPattern: peeked.emittedFrame &- currentRead) <= 0 {
+                let marker = practiceMarkerInQueue.pop()!
+                if produced > 0 { chunkReliable = false }
+                applyPracticeMarkerOnAudioThread(marker)
+            }
 
-            // Split read at the next upcoming segment marker so DSP updates sample-accurately
+            // Split read at the next upcoming segment or practice marker so DSP and rates update sample-accurately
             var readLimit = chunkMax
             if let nextMarker = segmentQueue.peek(), nextMarker.generation == gen {
                 let framesUntilMarker = Int64(bitPattern: nextMarker.ringFrame &- currentRead)
                 if framesUntilMarker > 0 && framesUntilMarker < Int64(readLimit) {
                     readLimit = Int(framesUntilMarker)
+                }
+            }
+            if let nextPractice = practiceMarkerInQueue.peek(), nextPractice.transportGeneration == gen {
+                let framesUntilPractice = Int64(bitPattern: nextPractice.emittedFrame &- currentRead)
+                if framesUntilPractice > 0 && framesUntilPractice < Int64(readLimit) {
+                    readLimit = Int(framesUntilPractice)
                 }
             }
 
@@ -670,6 +880,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 renderedRingFrame.store(ringBuffer.currentReadFrame, ordering: .releasing)
             } else {
                 // Zero-fill underrun or stream completion tail
+                chunkReliable = false
                 let tail = frameCount - produced
                 dstL.update(repeating: 0.0, count: tail)
                 dstR.update(repeating: 0.0, count: tail)
@@ -687,6 +898,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         // Apply click-free 12 ms play/pause envelope
         let targetMute: Float = playing ? 1.0 : 0.0
         if abs(smoothMuteGain - targetMute) > 1e-5 {
+            chunkReliable = false
             let rampFrames = max(1.0, 0.012 * sr)
             let step = Float(1.0 / rampFrames)
             var g = smoothMuteGain
@@ -706,6 +918,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
 
         // Apply smooth sleep timer fade-out envelope
         if sleepFadeActiveOnAudioThread {
+            chunkReliable = false
             let invTotal = 1.0 / Double(max(1, sleepFadeTotalOnAudioThread))
             for i in 0..<frameCount {
                 if sleepFadeRemainingOnAudioThread > 0 {
@@ -727,21 +940,64 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 _ = eventQueue.push(MobileRenderEvent(kind: .sleepFadeFinished, generation: gen))
             }
         }
+
+        // Wait-free read-only Wave M bench probe at final post-DSP PCM handoff
+        if probeActive {
+            let reliable = chunkReliable && !atomicIsCrossfading.load(ordering: .relaxed)
+            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed))
+            probeSlabs.push(
+                left,
+                right,
+                count: frameCount,
+                sampleRate: sr,
+                generation: gen,
+                mediaStart: probeMediaStart,
+                rate: probeRate,
+                reliable: reliable,
+                isDoP: false,
+                delayFrames: delayFrames
+            )
+        }
+
+        return false
+    }
+
+    @inline(__always)
+    private func applyPracticeMarkerOnAudioThread(_ marker: PracticeLoopMarker) {
+        segmentOriginRingFrame.store(marker.emittedFrame, ordering: .releasing)
+        segmentBaseSecondsBits.store(marker.sourceMediaSeconds.bitPattern, ordering: .releasing)
+        let clampedRate = (marker.effectiveRate.isFinite && marker.effectiveRate >= 0.5 && marker.effectiveRate <= 2.0)
+            ? marker.effectiveRate
+            : 1.0
+        playbackRateBits.store(clampedRate.bitPattern, ordering: .releasing)
+        _ = practiceMarkerOutQueue.push(marker)
+        _ = eventQueue.push(
+            MobileRenderEvent(
+                kind: .practiceWrap,
+                generation: marker.transportGeneration,
+                markerID: 0
+            )
+        )
     }
 
     @inline(__always)
     private func applySegmentMarkerOnAudioThread(_ marker: MobileGaplessSegmentMarker) {
-        replayGainProcessor.applyOnAudioThread(
-            linearGain: marker.replayGainLinear,
-            bypassed: marker.replayGainBypassed,
-            preventClipping: marker.preventClipping,
-            sampleRate: marker.sampleRate
-        )
+        if !marker.isLoopWrap {
+            replayGainProcessor.applyOnAudioThread(
+                linearGain: marker.replayGainLinear,
+                bypassed: marker.replayGainBypassed,
+                preventClipping: marker.preventClipping,
+                sampleRate: marker.sampleRate
+            )
+        }
         segmentOriginRingFrame.store(marker.ringFrame, ordering: .releasing)
         segmentBaseSecondsBits.store(marker.trackStartSeconds.bitPattern, ordering: .releasing)
+        if marker.effectiveRate.isFinite && marker.effectiveRate >= 0.5 && marker.effectiveRate <= 2.0 {
+            playbackRateBits.store(marker.effectiveRate.bitPattern, ordering: .releasing)
+        }
         _ = eventQueue.push(
             MobileRenderEvent(
-                kind: .segmentAdvanced,
+                kind: marker.isLoopWrap ? .practiceWrap : .segmentAdvanced,
                 generation: marker.generation,
                 markerID: marker.markerID
             )
@@ -766,6 +1022,10 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
         convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
         stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
+        // Wait-free pre-crossfeed dry tap (only copies when Difference is armed)
+        if probeSlabs.enabled {
+            probeSlabs.captureDry(left, right, count: frameCount)
+        }
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
         let dspActive = auditionGainActive
             || equalizerDSP.isAudioThreadActive
@@ -830,12 +1090,28 @@ private final class MobileActiveStreamBox: @unchecked Sendable {
     }
 }
 
+/// Serial decode-queue-only box carrying the active Wave M `PracticePassProcessor` seamlessly
+/// from `play` / `seek` prefill into `startBackgroundDecodeLoop` without losing filter or WSOLA state.
+private final class MobileDecodePracticeBox: @unchecked Sendable {
+    var processor: PracticePassProcessor?
+    var generation: UInt64 = 0
+    var revision: UInt64 = 0
+    var mediaCursor: Double = 0.0
+
+    func reset() {
+        processor = nil
+        generation = 0
+        revision = 0
+        mediaCursor = 0.0
+    }
+}
+
 /// Native iOS/iPadOS gapless audio engine backed by `AVAudioEngine` + `AVAudioSourceNode`,
 /// bounded wait-free PCM ring buffer, shared `AudioDecoderFactory` (`ExtAudioFile` + `CSonoKeepCodecs`),
 /// shared `EqualizerDSP` / `ReplayGainProcessor` / `CrossfeedDSP`, and full `AVAudioSession`
 /// route change + interruption handling.
 @MainActor
-public final class MobileAudioEngine {
+public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     // MARK: - Callbacks to MobilePlaybackController
 
@@ -903,6 +1179,23 @@ public final class MobileAudioEngine {
     public private(set) var lastStartLatencyMilliseconds: Double = 0
     public private(set) var playbackRate: Double = 1.0
     public private(set) var preservePitch: Bool = true
+    public private(set) var practiceDrive: PracticeDrive = .unity
+    public private(set) var effectivePracticeRatios: DriveRatios = DriveRatios(
+        coupledResampleRatio: 1.0,
+        stretchRatio: 1.0,
+        effectiveMediaRate: 1.0,
+        appliedPitchCents: 0.0,
+        isUnity: true
+    )
+    public private(set) var armedPracticeLoop: TrackPracticeLoop? = nil
+    public private(set) var armedTrainingPlan: TrainingPlan? = nil
+    public private(set) var practicePassIndex: Int = 0
+    /// `true` while the mobile engine owns an armed Wave M practice loop (suspends controller progress-callback loop jumps).
+    public var isEngineLoopArmed: Bool { armedPracticeLoop != nil }
+    /// Wait-free Wave M linked time/frequency/crossfeed bench probe and private preview engine.
+    public let benchProbe: BenchProbeEngine
+    /// Wave M Rehearsal practice drive and pass-ramp coordinator.
+    public let practiceController = PracticeRampController()
 
     /// Requests iOS `AVAudioSession.setPreferredSampleRate` to match track sample rate when
     /// connected to a USB-C DAC or wired hi-res output (default: ON).
@@ -962,7 +1255,12 @@ public final class MobileAudioEngine {
     private var sourceNode: AVAudioSourceNode?
     private var configuredOutputSampleRate: Double = 48_000.0
     public let telemetryTap = AudioTelemetryTap()
-    private var renderContext: MobileAudioRenderContext?
+    private let probeSlabs = ProbeSlabs()
+    private let privatePCMSource = PrivatePCMSource()
+    internal var renderContext: MobileAudioRenderContext?
+    private nonisolated let livePracticeBox = LivePracticeSessionBox()
+    private nonisolated let decodePracticeBox = MobileDecodePracticeBox()
+    private var isPrivateOnlyEngineRunning: Bool = false
 
     private let decodeQueue = DispatchQueue(
         label: "audio.sonokeep.ios.mobileAudioEngine.decode",
@@ -1002,7 +1300,18 @@ public final class MobileAudioEngine {
         self.crossfeedDSP = CrossfeedDSP(preset: .off, sampleRate: 48_000.0)
         self.stereoMatrixDSP = StereoMatrixDSP()
         self.convolutionEngine = ConvolutionEngine()
+        self.benchProbe = BenchProbeEngine(slabs: probeSlabs, replay: privatePCMSource)
         self.liveRGBox.update(settings: replayGainSettings, isSequentialAlbumPlayback: true)
+
+        self.benchProbe.outputRate = { [weak self] in
+            self?.configuredOutputSampleRate
+        }
+        self.benchProbe.ensurePrivateOutputRunning = { [weak self] rate in
+            try self?.ensurePrivateReplayOutputRunning(sampleRate: rate)
+        }
+        self.benchProbe.onPrivateOutputStopped = { [weak self] in
+            self?.cleanupPrivateReplayOutputIfIdle()
+        }
 
         if enableAudioSession {
             configureAudioSessionIfNeeded()
@@ -1195,6 +1504,11 @@ public final class MobileAudioEngine {
         auditionGainTrimDb: Double = 0.0
     ) async throws {
         let tapStart = CFAbsoluteTimeGetCurrent()
+        benchProbe.stopListening()
+        isPrivateOnlyEngineRunning = false
+        if currentTrack?.id != track.id {
+            disarmPracticeInternal(resetDrive: false)
+        }
         isPrivateAuditionActive = privateAudition
         setAuditionGainTrimDb(auditionGainTrimDb)
 
@@ -1249,11 +1563,15 @@ public final class MobileAudioEngine {
         }
         ctx.setAuditionLinearGain(currentAuditionLinearGain)
 
-        let xfadeEnabled = self.crossfadeEnabled
+        let xfadeEnabled = self.crossfadeEnabled && (self.armedPracticeLoop == nil)
         let xfadeDuration = self.crossfadeDurationSeconds
         let stopAtEnd = self.stopAtEndOfCurrentTrack
         let endFadeSec = self.endOfTrackFadeOutSeconds
         let startOffset = max(0.0, startAtSeconds)
+        let armedLoopStart = self.armedPracticeLoop?.startSeconds
+        let armedLoopEnd = self.armedPracticeLoop?.endSeconds
+        let practiceBox = self.livePracticeBox
+        let decodePractice = self.decodePracticeBox
 
         // 4. Open decoder & prime first PCM burst on high-priority decode queue (< 150 ms target)
         let opened: (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool)
@@ -1281,15 +1599,37 @@ public final class MobileAudioEngine {
                             crossfadeDurationSeconds: xfadeDuration
                         )
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
+                        stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
 
                         // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: startOffset)
-                        let activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
-                        let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
-                        ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
-                        self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: targetOutputRate)
-                        self.decodeSpeedDSP.reset()
+                        decodePractice.reset()
+                        decodePractice.generation = gen
+                        decodePractice.mediaCursor = startOffset
+
+                        let practiceSnap = practiceBox.snapshot()
+                        let activeRate: Double
+                        if !practiceSnap.bypassed && practiceSnap.session.active {
+                            let proc = try PracticePassProcessor(
+                                session: practiceSnap.session,
+                                trackID: track.id,
+                                sampleRate: targetOutputRate,
+                                generation: gen,
+                                start: startOffset
+                            )
+                            decodePractice.processor = proc
+                            decodePractice.revision = practiceSnap.revision
+                            activeRate = (try? RehearsalMath.ratios(for: practiceSnap.session.current).effectiveMediaRate) ?? 1.0
+                            ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                            self.decodeSpeedDSP.reset()
+                        } else {
+                            activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
+                            let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
+                            ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                            self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: targetOutputRate)
+                            self.decodeSpeedDSP.reset()
+                        }
 
                         let primeFrames = 4096
                         var pL = [Float](repeating: 0, count: primeFrames)
@@ -1303,7 +1643,35 @@ public final class MobileAudioEngine {
                                 )
                             }
                         }
-                        if result.frames > 0 {
+                        if let proc = decodePractice.processor {
+                            let wraps = result.transitions.filter(\.isLoopWrap).map(\.frameOffsetInBlock)
+                            var cursorRate = activeRate
+                            try proc.process(
+                                left: pL,
+                                right: pR,
+                                count: result.frames,
+                                wraps: wraps,
+                                eof: result.reachedEOF
+                            ) { pcm, marker in
+                                guard !pcm.left.isEmpty else { return }
+                                if var m = marker {
+                                    m.emittedFrame = ctx.ringBuffer.currentWriteFrame
+                                    _ = ctx.enqueuePracticeLoopMarker(m)
+                                    decodePractice.mediaCursor = m.sourceMediaSeconds
+                                    cursorRate = m.effectiveRate
+                                }
+                                let written = pcm.left.withUnsafeBufferPointer { lPtr in
+                                    pcm.right.withUnsafeBufferPointer { rPtr in
+                                        ctx.ringBuffer.write(
+                                            left: lPtr.baseAddress!,
+                                            right: rPtr.baseAddress!,
+                                            frameCount: pcm.left.count
+                                        )
+                                    }
+                                }
+                                decodePractice.mediaCursor += (Double(written) * cursorRate) / max(1.0, targetOutputRate)
+                            }
+                        } else if result.frames > 0 {
                             if self.decodeSpeedDSP.isIdentity {
                                 _ = pL.withUnsafeBufferPointer { lPtr in
                                     pR.withUnsafeBufferPointer { rPtr in
@@ -1395,6 +1763,8 @@ public final class MobileAudioEngine {
         equalizerDSP.sampleRate = targetOutputRate
         crossfeedDSP.sampleRate = targetOutputRate
         convolutionEngine.updateSampleRate(targetOutputRate)
+        ctx.setAlgorithmicDelayFrames(Int((convolutionEngine.latencyMilliseconds * targetOutputRate / 1000.0).rounded()))
+        benchProbe.reset(track: track.id, generation: gen)
 
         let isDSD = (track.format == .dsf || track.format == .dff)
         let dsdLabel = isDSD ? Self.dsdRateLabel(for: track) : nil
@@ -1434,8 +1804,8 @@ public final class MobileAudioEngine {
             startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
         }
 
-        // Preload next track AFTER first audio frames are already live (skipped during private audition)
-        if !privateAudition, let nextTrack {
+        // Preload next track AFTER first audio frames are already live (skipped during private audition or armed practice loop)
+        if !privateAudition, armedPracticeLoop == nil, let nextTrack {
             preloadNextTrack(nextTrack)
         }
     }
@@ -1479,10 +1849,13 @@ public final class MobileAudioEngine {
     public func stop() {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
+        isPrivateOnlyEngineRunning = false
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
         signalDecodeWake()
         stopPollTimer()
+        benchProbe.reset(track: nil, generation: currentGeneration)
+        disarmPracticeInternal(resetDrive: false)
 
         renderContext?.isPlayingFlag.store(false, ordering: .releasing)
         renderContext?.cancelSleepFade()
@@ -1506,13 +1879,14 @@ public final class MobileAudioEngine {
 
     public func seek(to seconds: Double) {
         telemetryTap.requestFlush()
-        guard let ctx = renderContext, currentTrack != nil else { return }
+        guard let ctx = renderContext, let track = currentTrack else { return }
         let target = max(0.0, min(currentTrackDuration > 0 ? currentTrackDuration : seconds, seconds))
         // Bump generation so any active decode loop exits immediately before seeking
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         currentGeneration &+= 1
         let gen = currentGeneration
+        benchProbe.reset(track: track.id, generation: gen)
 
         guard let stream = activeStreamBox.current() else { return }
 
@@ -1522,17 +1896,42 @@ public final class MobileAudioEngine {
         ctx.isPlayingFlag.store(false, ordering: .releasing)
         clearPendingTransitions()
 
+        let practiceBox = self.livePracticeBox
+        let decodePractice = self.decodePracticeBox
+
         decodeQueue.async { [weak self] in
             guard let self else { return }
             do {
                 try stream.seekPrimary(toSeconds: target)
                 let origin = ctx.ringBuffer.flush(consumerIsStopped: !wasPlaying)
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
-                let activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
-                let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
-                ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
-                self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: ctx.outputSampleRate)
-                self.decodeSpeedDSP.reset()
+                decodePractice.reset()
+                decodePractice.generation = gen
+                decodePractice.mediaCursor = target
+
+                let outSR = ctx.outputSampleRate
+                let practiceSnap = practiceBox.snapshot()
+                let activeRate: Double
+                if !practiceSnap.bypassed && practiceSnap.session.active {
+                    let proc = try PracticePassProcessor(
+                        session: practiceSnap.session,
+                        trackID: track.id,
+                        sampleRate: outSR,
+                        generation: gen,
+                        start: target
+                    )
+                    decodePractice.processor = proc
+                    decodePractice.revision = practiceSnap.revision
+                    activeRate = (try? RehearsalMath.ratios(for: practiceSnap.session.current).effectiveMediaRate) ?? 1.0
+                    ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                    self.decodeSpeedDSP.reset()
+                } else {
+                    activeRate = Double(bitPattern: self.desiredPlaybackRateBits.load(ordering: .acquiring))
+                    let activePitch = self.desiredPreservePitch.load(ordering: .acquiring)
+                    ctx.playbackRateBits.store(max(0.5, min(2.0, activeRate)).bitPattern, ordering: .releasing)
+                    self.decodeSpeedDSP.configure(rate: activeRate, preservePitch: activePitch, sampleRate: outSR)
+                    self.decodeSpeedDSP.reset()
+                }
 
                 // Prime immediate post-seek chunk
                 let primeFrames = 2048
@@ -1547,14 +1946,69 @@ public final class MobileAudioEngine {
                         )
                     }
                 }
-                if res.frames > 0 {
-                    _ = pL.withUnsafeBufferPointer { lPtr in
-                        pR.withUnsafeBufferPointer { rPtr in
-                            ctx.ringBuffer.write(
-                                left: lPtr.baseAddress!,
-                                right: rPtr.baseAddress!,
-                                frameCount: res.frames
-                            )
+                if let proc = decodePractice.processor {
+                    let wraps = res.transitions.filter(\.isLoopWrap).map(\.frameOffsetInBlock)
+                    var cursorRate = activeRate
+                    try proc.process(
+                        left: pL,
+                        right: pR,
+                        count: res.frames,
+                        wraps: wraps,
+                        eof: res.reachedEOF
+                    ) { pcm, marker in
+                        guard !pcm.left.isEmpty else { return }
+                        if var m = marker {
+                            m.emittedFrame = ctx.ringBuffer.currentWriteFrame
+                            _ = ctx.enqueuePracticeLoopMarker(m)
+                            decodePractice.mediaCursor = m.sourceMediaSeconds
+                            cursorRate = m.effectiveRate
+                        }
+                        let written = pcm.left.withUnsafeBufferPointer { lPtr in
+                            pcm.right.withUnsafeBufferPointer { rPtr in
+                                ctx.ringBuffer.write(
+                                    left: lPtr.baseAddress!,
+                                    right: rPtr.baseAddress!,
+                                    frameCount: pcm.left.count
+                                )
+                            }
+                        }
+                        decodePractice.mediaCursor += (Double(written) * cursorRate) / max(1.0, outSR)
+                    }
+                } else if res.frames > 0 {
+                    if self.decodeSpeedDSP.isIdentity {
+                        _ = pL.withUnsafeBufferPointer { lPtr in
+                            pR.withUnsafeBufferPointer { rPtr in
+                                ctx.ringBuffer.write(
+                                    left: lPtr.baseAddress!,
+                                    right: rPtr.baseAddress!,
+                                    frameCount: res.frames
+                                )
+                            }
+                        }
+                    } else {
+                        var outL: [Float] = []
+                        var outR: [Float] = []
+                        let stretched = pL.withUnsafeBufferPointer { lPtr in
+                            pR.withUnsafeBufferPointer { rPtr in
+                                self.decodeSpeedDSP.process(
+                                    inputLeft: lPtr.baseAddress!,
+                                    inputRight: rPtr.baseAddress!,
+                                    inputFrames: res.frames,
+                                    outLeft: &outL,
+                                    outRight: &outR
+                                )
+                            }
+                        }
+                        if stretched > 0 {
+                            _ = outL.withUnsafeBufferPointer { lPtr in
+                                outR.withUnsafeBufferPointer { rPtr in
+                                    ctx.ringBuffer.write(
+                                        left: lPtr.baseAddress!,
+                                        right: rPtr.baseAddress!,
+                                        frameCount: stretched
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1590,7 +2044,7 @@ public final class MobileAudioEngine {
     public func preloadNextTrack(_ track: Track?) {
         guard let stream = activeStreamBox.current() else { return }
 
-        if isPrivateAuditionActive {
+        if isPrivateAuditionActive || armedPracticeLoop != nil {
             preloadQueue.async {
                 stream.clearPreloadedNext()
             }
@@ -1685,6 +2139,7 @@ public final class MobileAudioEngine {
     /// Applies Wave 4 Partitioned FFT Convolution settings (wet/dry mix, trim, auto-normalize, enable).
     public func applyConvolutionSettings(_ settings: ConvolutionSettings) {
         convolutionEngine.updateSettings(settings)
+        syncAlgorithmicDelayFrames()
         refreshFormatSnapshotDSPStages()
     }
 
@@ -1692,13 +2147,21 @@ public final class MobileAudioEngine {
     public func loadImpulseResponse(at url: URL) throws -> LoadedImpulseInfo {
         convolutionEngine.updateSampleRate(configuredOutputSampleRate)
         let info = try convolutionEngine.loadImpulseFile(at: url)
+        syncAlgorithmicDelayFrames()
         refreshFormatSnapshotDSPStages()
         return info
     }
 
     public func clearImpulseResponse() {
         convolutionEngine.clearImpulse()
+        syncAlgorithmicDelayFrames()
         refreshFormatSnapshotDSPStages()
+    }
+
+    private func syncAlgorithmicDelayFrames() {
+        let active = convolutionEngine.isAudioThreadActive || convolutionEngine.currentSettings.isEffectivelyActive
+        let delayMs = active ? convolutionEngine.latencyMilliseconds : 0.0
+        renderContext?.setAlgorithmicDelayFrames(Int((delayMs * configuredOutputSampleRate / 1000.0).rounded()))
     }
 
     /// Updates playback speed (`0.5x...2.0x`) and pitch-preservation mode (WSOLA vs varispeed).
@@ -1716,6 +2179,163 @@ public final class MobileAudioEngine {
         if changed, currentTrack != nil {
             seek(to: currentPlaybackTimeSeconds)
         }
+    }
+
+    // MARK: - Wave M Rehearsal Transport & Bench Session Controls
+
+    /// Updates active library identity, clearing transient bench history and cancelling any active practice schedule.
+    public func setLibraryID(_ id: UUID) {
+        benchProbe.setLibraryID(id)
+        disarmPracticeInternal(resetDrive: true)
+        activeStreamBox.current()?.setLoopRange(startSeconds: nil, endSeconds: nil)
+        updateDecodeStreamCrossfade()
+        refreshFormatSnapshotDSPStages()
+    }
+
+    public func applyDrive(_ drive: PracticeDrive) async throws -> DriveRatios {
+        let ratios = try practiceController.apply(drive)
+        practiceDrive = drive
+        armedTrainingPlan = nil
+        practicePassIndex = 0
+        effectivePracticeRatios = ratios
+        livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
+        renderContext?.playbackRateBits.store(max(0.5, min(2.0, ratios.effectiveMediaRate)).bitPattern, ordering: .releasing)
+        refreshFormatSnapshotDSPStages()
+        if currentTrack != nil, activeStreamBox.current() != nil {
+            seek(to: currentPlaybackTimeSeconds)
+        }
+        return ratios
+    }
+
+    public func arm(loop: TrackPracticeLoop, plan: TrainingPlan?) async throws {
+        guard let track = currentTrack else { throw BenchError.unavailable }
+        try practiceController.arm(loop: loop, plan: plan, track: track)
+        armedPracticeLoop = loop
+        armedTrainingPlan = plan
+        practicePassIndex = 0
+        effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
+        livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
+        if let stream = activeStreamBox.current() {
+            stream.clearPreloadedNext()
+            stream.updateCrossfade(enabled: false, durationSeconds: crossfadeDurationSeconds)
+            stream.setLoopRange(startSeconds: loop.startSeconds, endSeconds: loop.endSeconds)
+            seek(to: loop.startSeconds)
+        }
+        refreshFormatSnapshotDSPStages()
+    }
+
+    public func disarm() async {
+        disarmPracticeInternal(resetDrive: false)
+        if let stream = activeStreamBox.current() {
+            stream.setLoopRange(startSeconds: nil, endSeconds: nil)
+            stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
+            if currentTrack != nil {
+                seek(to: currentPlaybackTimeSeconds)
+            }
+        }
+        refreshFormatSnapshotDSPStages()
+    }
+
+    public func boundaries() -> AsyncStream<PassBoundary> {
+        practiceController.boundaries()
+    }
+
+    /// Restores unity rate/pitch and disarms any active rehearsal loop or ramp in one action.
+    public func restorePracticePlayback() async {
+        disarmPracticeInternal(resetDrive: true)
+        if let stream = activeStreamBox.current() {
+            stream.setLoopRange(startSeconds: nil, endSeconds: nil)
+            stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
+            if currentTrack != nil {
+                seek(to: currentPlaybackTimeSeconds)
+            }
+        }
+        refreshFormatSnapshotDSPStages()
+    }
+
+    private func disarmPracticeInternal(resetDrive: Bool) {
+        if resetDrive {
+            practiceController.resetAll()
+            practiceDrive = .unity
+        } else {
+            practiceController.disarm()
+        }
+        armedPracticeLoop = nil
+        armedTrainingPlan = nil
+        practicePassIndex = 0
+        if let ratios = try? RehearsalMath.ratios(for: practiceController.drive) {
+            effectivePracticeRatios = ratios
+        } else {
+            effectivePracticeRatios = DriveRatios(
+                coupledResampleRatio: 1.0,
+                stretchRatio: 1.0,
+                effectiveMediaRate: 1.0,
+                appliedPitchCents: 0.0,
+                isUnity: true
+            )
+        }
+        livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
+    }
+
+    private func ensurePrivateReplayOutputRunning(sampleRate: Double) throws {
+        try ensureAudioGraphConfigured(outputSampleRate: max(8_000.0, sampleRate))
+        if audioEngine?.isRunning != true {
+            startAudioEngineIfNeeded()
+            isPrivateOnlyEngineRunning = true
+        }
+    }
+
+    private func cleanupPrivateReplayOutputIfIdle() {
+        guard isPrivateOnlyEngineRunning, status != .playing else { return }
+        isPrivateOnlyEngineRunning = false
+        audioEngine?.pause()
+    }
+
+    /// Documented internal Wave M test hook for mobile integration tests (`MobileWaveMTests`):
+    /// seeds a headless `MobileAudioRenderContext` wired to this engine's `ProbeSlabs`, `PrivatePCMSource`,
+    /// and `PracticeRampController` without touching `AVAudioSession` or hardware output.
+    public func configureWaveMTestingContext(
+        track: Track,
+        sampleRate: Double = 48_000.0,
+        generation: UInt64 = 1
+    ) {
+        currentTrack = track
+        currentTrackDuration = track.effectiveDurationSeconds
+        currentGeneration = generation
+        configuredOutputSampleRate = max(8_000.0, sampleRate)
+        let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 65_536)
+        let ctx = MobileAudioRenderContext(
+            ringBuffer: ring,
+            equalizerDSP: equalizerDSP,
+            replayGainProcessor: replayGainProcessor,
+            crossfeedDSP: crossfeedDSP,
+            stereoMatrixDSP: stereoMatrixDSP,
+            convolutionEngine: convolutionEngine,
+            outputSampleRate: configuredOutputSampleRate,
+            playbackRate: effectivePracticeRatios.effectiveMediaRate,
+            auditionLinearGain: currentAuditionLinearGain,
+            probeSlabs: probeSlabs,
+            privatePCMSource: privatePCMSource
+        )
+        ctx.resetForNewStream(generation: generation, originRingFrame: 0, baseSeconds: 0.0)
+        ctx.isPlayingFlag.store(true, ordering: .releasing)
+        renderContext = ctx
+        status = .playing
+        benchProbe.reset(track: track.id, generation: generation)
+    }
+
+    /// Documented internal Wave M test hook: drives one render block through the headless mobile render
+    /// context and drains resulting POD practice markers on `@MainActor`.
+    @discardableResult
+    public func renderWaveMTestingBlock(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int
+    ) -> Bool {
+        guard let ctx = renderContext else { return false }
+        let renderedPrivate = ctx.render(left: left, right: right, frameCount: frameCount)
+        drainRenderEventsAndUpdateProgress()
+        return renderedPrivate
     }
 
     /// Returns human-readable labels for every active DSP stage in the mobile signal path.
@@ -1739,7 +2359,18 @@ public final class MobileAudioEngine {
         if crossfeedDSP.isActive {
             labels.append("Crossfeed")
         }
-        if abs(playbackRate - 1.0) > 0.005 {
+        if practiceController.session.active {
+            let hasRate = abs(effectivePracticeRatios.effectiveMediaRate - 1.0) > 1e-6
+            let hasPitch = effectivePracticeRatios.appliedPitchCents != 0.0
+            if hasRate && hasPitch {
+                let prefix = practiceDrive.mode == .tape ? "Tape" : "Practice"
+                labels.append(String(format: "%@ %.3g× (%+.2f¢)", prefix, effectivePracticeRatios.effectiveMediaRate, effectivePracticeRatios.appliedPitchCents))
+            } else if hasPitch {
+                labels.append(String(format: "Pitch Tuning (%+.2f¢)", effectivePracticeRatios.appliedPitchCents))
+            } else if hasRate {
+                labels.append(String(format: "Speed %.3g×", effectivePracticeRatios.effectiveMediaRate))
+            }
+        } else if abs(playbackRate - 1.0) > 0.005 {
             labels.append(String(format: "Speed %.2gx", playbackRate))
         }
         return labels
@@ -1856,6 +2487,8 @@ public final class MobileAudioEngine {
         let speedDSP = decodeSpeedDSP
         let speedRateBits = desiredPlaybackRateBits
         let speedPitchFlag = desiredPreservePitch
+        let practiceBox = livePracticeBox
+        let decodePractice = decodePracticeBox
 
         decodeQueue.async { [weak self] in
             loopActive.store(true, ordering: .releasing)
@@ -1883,6 +2516,122 @@ public final class MobileAudioEngine {
                     continue
                 }
 
+                let practiceSnap = practiceBox.snapshot()
+                if !practiceSnap.bypassed && practiceSnap.session.active {
+                    // Reserve POD marker capacity before reading/emitting corresponding PCM.
+                    if context.practiceMarkerAvailableCapacity < 8 {
+                        wakeCondition.lock()
+                        if cancelGen.load(ordering: .acquiring) == generation {
+                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.02))
+                        }
+                        wakeCondition.unlock()
+                        continue
+                    }
+
+                    do {
+                        if decodePractice.processor == nil
+                            || decodePractice.generation != generation
+                            || decodePractice.revision != practiceSnap.revision {
+                            decodePractice.processor = try PracticePassProcessor(
+                                session: practiceSnap.session,
+                                trackID: stream.currentTrack.id,
+                                sampleRate: outRate,
+                                generation: generation,
+                                start: decodePractice.mediaCursor
+                            )
+                            decodePractice.generation = generation
+                            decodePractice.revision = practiceSnap.revision
+                            speedDSP.reset()
+                        }
+
+                        let toDecode = min(chunkFrames, max(64, free / 4))
+                        let result = try bufL.withUnsafeMutableBufferPointer { lPtr in
+                            try bufR.withUnsafeMutableBufferPointer { rPtr in
+                                try stream.readStereoFrames(
+                                    left: lPtr.baseAddress!,
+                                    right: rPtr.baseAddress!,
+                                    maxFrames: toDecode
+                                )
+                            }
+                        }
+
+                        guard cancelGen.load(ordering: .acquiring) == generation else {
+                            break
+                        }
+
+                        let wraps = result.transitions.filter(\.isLoopWrap).map(\.frameOffsetInBlock)
+                        if let proc = decodePractice.processor {
+                            var cursorRate = proc.currentEffectiveRate
+                            try proc.process(
+                                left: bufL,
+                                right: bufR,
+                                count: result.frames,
+                                wraps: wraps,
+                                eof: result.reachedEOF
+                            ) { pcm, marker in
+                                guard !pcm.left.isEmpty else { return }
+                                let total = pcm.left.count
+                                if var m = marker {
+                                    while context.practiceMarkerAvailableCapacity < 1 {
+                                        guard cancelGen.load(ordering: .acquiring) == generation else { return }
+                                        wakeCondition.lock()
+                                        if cancelGen.load(ordering: .acquiring) == generation {
+                                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.01))
+                                        }
+                                        wakeCondition.unlock()
+                                    }
+                                    m.emittedFrame = context.ringBuffer.currentWriteFrame
+                                    _ = context.enqueuePracticeLoopMarker(m)
+                                    decodePractice.mediaCursor = m.sourceMediaSeconds
+                                    cursorRate = m.effectiveRate
+                                } else {
+                                    cursorRate = proc.currentEffectiveRate
+                                }
+                                var written = 0
+                                while written < total && cancelGen.load(ordering: .acquiring) == generation {
+                                    let step = pcm.left.withUnsafeBufferPointer { lPtr in
+                                        pcm.right.withUnsafeBufferPointer { rPtr in
+                                            context.ringBuffer.write(
+                                                left: lPtr.baseAddress!.advanced(by: written),
+                                                right: rPtr.baseAddress!.advanced(by: written),
+                                                frameCount: total - written
+                                            )
+                                        }
+                                    }
+                                    if step > 0 {
+                                        written += step
+                                    } else {
+                                        wakeCondition.lock()
+                                        if cancelGen.load(ordering: .acquiring) == generation {
+                                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.02))
+                                        }
+                                        wakeCondition.unlock()
+                                    }
+                                }
+                                decodePractice.mediaCursor += (Double(written) * cursorRate) / max(1.0, outRate)
+                            }
+                        }
+
+                        if result.reachedEOF {
+                            context.decoderFinishedFlag.store(true, ordering: .releasing)
+                            break
+                        }
+                    } catch {
+                        context.decoderFinishedFlag.store(true, ordering: .releasing)
+                        let message = error.localizedDescription
+                        Task { @MainActor [weak self] in
+                            guard let self, self.currentGeneration == generation else { return }
+                            self.onError?(message)
+                        }
+                        break
+                    }
+                    continue
+                }
+
+                if decodePractice.processor != nil {
+                    decodePractice.reset()
+                }
+
                 let toDecode = min(chunkFrames, free)
                 let writeOriginFrame = context.ringBuffer.currentWriteFrame
 
@@ -1904,7 +2653,7 @@ public final class MobileAudioEngine {
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
                     if !result.transitions.isEmpty {
                         let (rgSettings, isSeqAlbum) = rgBox.snapshot()
-                        for transition in result.transitions {
+                        for transition in result.transitions where !transition.isLoopWrap {
                             let rg = ReplayGainProcessor.compute(
                                 track: transition.nextTrack,
                                 settings: rgSettings,
@@ -2054,8 +2803,10 @@ public final class MobileAudioEngine {
             stereoMatrixDSP: stereoMatrixDSP,
             convolutionEngine: convolutionEngine,
             outputSampleRate: clampedRate,
-            playbackRate: playbackRate,
-            auditionLinearGain: currentAuditionLinearGain
+            playbackRate: practiceController.session.active ? effectivePracticeRatios.effectiveMediaRate : playbackRate,
+            auditionLinearGain: currentAuditionLinearGain,
+            probeSlabs: probeSlabs,
+            privatePCMSource: privatePCMSource
         )
         self.renderContext = ctx
         self.configuredOutputSampleRate = clampedRate
@@ -2085,8 +2836,8 @@ public final class MobileAudioEngine {
             }
             let leftPtr = rawL.assumingMemoryBound(to: Float.self)
             let rightPtr = rawR.assumingMemoryBound(to: Float.self)
-            ctx.render(left: leftPtr, right: rightPtr, frameCount: count)
-            if meter.isObserverActive {
+            let renderedPrivate = ctx.render(left: leftPtr, right: rightPtr, frameCount: count)
+            if !renderedPrivate && meter.isObserverActive {
                 meter.pushAudioThread(left: leftPtr, right: rightPtr, frameCount: count, sampleRate: clampedRate, isDoP: false)
             }
             return noErr
@@ -2189,11 +2940,13 @@ public final class MobileAudioEngine {
            let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
            reason == .oldDeviceUnavailable {
             // Pause cleanly on headphone unplug or Bluetooth disconnect
+            benchProbe.stopListening()
             if status == .playing {
                 pause()
             }
             onHeadphonesUnplugged?()
         }
+        benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
         refreshCurrentRoute(notify: true)
 
         // If a USB-C DAC or wired device changed the hardware sample rate, reconfigure DSP & graph cleanly.
@@ -2225,6 +2978,7 @@ public final class MobileAudioEngine {
             refreshFormatSnapshotDSPStages()
             return
         }
+        benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
 
         guard let track = currentTrack else {
             configuredOutputSampleRate = clamped
@@ -2258,6 +3012,7 @@ public final class MobileAudioEngine {
         }
         switch type {
         case .began:
+            benchProbe.stopListening()
             wasPlayingBeforeInterruption = (status == .playing)
             if wasPlayingBeforeInterruption {
                 pause()
@@ -2285,6 +3040,8 @@ public final class MobileAudioEngine {
         audioEngine = nil
         sourceNode = nil
         renderContext = nil
+        isPrivateOnlyEngineRunning = false
+        benchProbe.reset(track: savedTrack?.id, generation: currentGeneration)
         configureAudioSessionIfNeeded()
         refreshCurrentRoute(notify: true)
         if let track = savedTrack {
@@ -2367,6 +3124,17 @@ public final class MobileAudioEngine {
                 status = .paused
                 onSleepFadeFinished?()
                 return
+            case .practiceWrap:
+                // Practice loop wrap never triggers track completion, next track, or scrobble.
+                break
+            }
+        }
+
+        if practiceController.drain(ctx.practiceMarkerOutQueue, generation: currentGeneration, trackID: currentTrack?.id) {
+            practicePassIndex = practiceController.passIndex
+            if let updated = try? RehearsalMath.ratios(for: practiceController.drive) {
+                effectivePracticeRatios = updated
+                refreshFormatSnapshotDSPStages()
             }
         }
 
@@ -2395,7 +3163,8 @@ public final class MobileAudioEngine {
     // MARK: - Private Helpers
 
     private func updateDecodeStreamCrossfade() {
-        activeStreamBox.current()?.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
+        let effectiveEnabled = crossfadeEnabled && (armedPracticeLoop == nil)
+        activeStreamBox.current()?.updateCrossfade(enabled: effectiveEnabled, durationSeconds: crossfadeDurationSeconds)
     }
 
     private func reapplyCurrentTrackReplayGain() {

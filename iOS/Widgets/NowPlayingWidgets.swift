@@ -235,6 +235,16 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         if UserDefaults(suiteName: MobileAppGroup.identifier)?.bool(forKey: hideLockScreenTrackTitleDefaultsKey) == true {
             snapshot.hideTrackTitleOnLockScreen = true
         }
+        if snapshot.hideTrackTitleOnLockScreen {
+            if snapshot.hasActiveTrack {
+                snapshot.title = "SonoKeep"
+                snapshot.artist = snapshot.isPlaying ? "Private Listening" : "Paused"
+            }
+            snapshot.album = ""
+            snapshot.formatSummary = ""
+            snapshot.artworkFilePath = nil
+            snapshot.activeSavedQueueName = nil
+        }
         return snapshot
     }
 
@@ -398,6 +408,7 @@ private enum WidgetDeepLinks {
 }
 
 private struct ArtworkThumbnailView: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let artwork: UIImage?
     let cornerRadius: CGFloat
     let accentColor: Color
@@ -407,7 +418,7 @@ private struct ArtworkThumbnailView: View {
     var body: some View {
         GeometryReader { proxy in
             let edge = min(proxy.size.width, proxy.size.height)
-            let vinyl = skin == .vinylSleeve
+            let vinyl = skin == .vinylSleeve && renderingMode == .fullColor
             let side = vinyl ? edge * 0.82 : edge
             ZStack(alignment: .leading) {
                 if vinyl {
@@ -440,7 +451,7 @@ private struct ArtworkThumbnailView: View {
                 if #available(iOS 18.0, *) {
                     Image(uiImage: artwork)
                         .resizable()
-                        .widgetAccentedRenderingMode(.fullColor)
+                        .widgetAccentedRenderingMode(renderingMode == .fullColor ? .fullColor : .desaturated)
                         .scaledToFill()
                 } else {
                     Image(uiImage: artwork)
@@ -453,7 +464,6 @@ private struct ArtworkThumbnailView: View {
                     Image(systemName: "music.note")
                         .font(.title3.weight(.medium))
                         .foregroundStyle(accentColor)
-                        .widgetAccentable()
                 }
             }
         }
@@ -479,7 +489,8 @@ struct NowPlayingWidgetView: View {
     private var ink: Color { oled ? .white : .primary }
     private var detail: Color { oled ? Color(white: 0.84) : .secondary }
     private var accent: Color {
-        oled ? Color(red: 0.51, green: 0.82, blue: 1) : entry.snapshot.accentColor
+        guard renderingMode == .fullColor else { return .primary }
+        return oled ? Color(red: 0.51, green: 0.82, blue: 1) : entry.snapshot.accentColor
     }
 
     var body: some View {
@@ -499,7 +510,7 @@ struct NowPlayingWidgetView: View {
                         Color.clear
                     } else if oled {
                         Color.black
-                    } else if skin == .editorialCard {
+                    } else if skin == .editorialCard && renderingMode == .fullColor {
                         Rectangle().fill(.background)
                             .overlay(Color(red: 0.79, green: 0.56, blue: 0.29).opacity(0.075))
                             .overlay {
@@ -551,8 +562,8 @@ struct NowPlayingWidgetView: View {
     @ViewBuilder
     private var smallView: some View {
         let isStandBy = !showsContainerBackground
-        VStack(alignment: .leading, spacing: isStandBy ? 8 : 6) {
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
                 ArtworkThumbnailView(
                     artwork: entry.artwork,
                     cornerRadius: isStandBy ? 12 : 10,
@@ -579,14 +590,12 @@ struct NowPlayingWidgetView: View {
                 .accessibilityLabel(entry.snapshot.isPlaying ? "Pause" : "Play")
             }
 
-            Spacer(minLength: 4)
-
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.snapshot.title)
                     .font(isStandBy ? .headline.weight(.semibold) : .subheadline.weight(.semibold))
                     .foregroundStyle(ink)
                     .lineLimit(2)
-                    .widgetAccentable(renderingMode == .vibrant)
+                    .layoutPriority(1)
 
                 Text(entry.snapshot.artist)
                     .font(isStandBy ? .subheadline : .caption)
@@ -601,7 +610,7 @@ struct NowPlayingWidgetView: View {
     // MARK: - Home Screen Medium
 
     private var mediumView: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             ArtworkThumbnailView(
                 artwork: entry.artwork,
                 cornerRadius: 12,
@@ -621,19 +630,11 @@ struct NowPlayingWidgetView: View {
                     .foregroundStyle(detail)
                     .lineLimit(1)
 
-                if !entry.snapshot.formatSummary.isEmpty {
-                    Text(entry.snapshot.formatSummary)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(detail)
-                        .lineLimit(1)
-                        .widgetAccentable()
-                }
-
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 transportBar
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: 104, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetURL(WidgetDeepLinks.nowPlaying)
@@ -656,7 +657,6 @@ struct NowPlayingWidgetView: View {
                         Text(entry.snapshot.isPlaying ? "Now Playing" : "SonoKeep")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(accent)
-                            .widgetAccentable()
 
                         Text(entry.snapshot.title)
                             .font(.headline)
@@ -721,7 +721,7 @@ struct NowPlayingWidgetView: View {
                         Text(subtitleLine).font(.subheadline).foregroundStyle(detail)
                         if !entry.snapshot.formatSummary.isEmpty {
                             Text(entry.snapshot.formatSummary).font(.caption.monospacedDigit())
-                                .foregroundStyle(accent).widgetAccentable()
+                                .foregroundStyle(accent)
                         }
                     }
                     .lineLimit(1)
@@ -750,7 +750,6 @@ struct NowPlayingWidgetView: View {
                 Label("Resume Queue", systemImage: "play.fill")
                     .font(.subheadline.bold())
                     .foregroundStyle(accent)
-                    .widgetAccentable()
                 if !entry.snapshot.hideTrackTitleOnLockScreen, entry.snapshot.activeSavedQueueID != nil,
                    let name = entry.snapshot.activeSavedQueueName {
                     Text(name).font(.caption).lineLimit(1)
@@ -811,7 +810,9 @@ struct NowPlayingWidgetView: View {
                 .font(.headline)
                 .lineLimit(1)
 
-            Text(entry.snapshot.hideTrackTitleOnLockScreen ? "Private Listening" : entry.snapshot.artist)
+            Text(entry.snapshot.hideTrackTitleOnLockScreen
+                 ? (entry.snapshot.isPlaying ? "Private Listening" : "Paused")
+                 : entry.snapshot.artist)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -900,7 +901,6 @@ struct NowPlayingWidgetView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(accent)
                     .frame(width: 22)
-                    .widgetAccentable()
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.medium))

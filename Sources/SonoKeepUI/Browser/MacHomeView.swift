@@ -8,6 +8,7 @@ public struct MacHomeView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
 
     public enum ShelfID: String, CaseIterable, Identifiable, Codable {
@@ -70,6 +71,7 @@ public struct MacHomeView: View {
     @AppStorage("sonokeep.macHome.hiddenShelves.v1") private var storedHiddenShelves: String = ""
 
     @State private var showCustomizePopover: Bool = false
+    @State private var resumableTrack: Track?
     @State private var jumpBackInAlbums: [AlbumCardModel] = []
     @State private var unfinishedAlbums: [AlbumCardModel] = []
     @State private var forgottenGemAlbums: [AlbumCardModel] = []
@@ -96,7 +98,15 @@ public struct MacHomeView: View {
 
     private var visibleShelves: [ShelfID] {
         let hidden = hiddenShelfSet
-        return orderedShelves.filter { !hidden.contains($0) }
+        let order = orderedShelves
+        var visible = order.filter { !hidden.contains($0) }
+        // Only adapt the stock order. A saved arrangement always wins.
+        if order == ShelfID.allCases, appState.currentTrack == nil, resumableTrack == nil,
+           jumpBackInAlbums.isEmpty, let index = visible.firstIndex(of: .recentlyAdded) {
+            visible.remove(at: index)
+            visible.insert(.recentlyAdded, at: 0)
+        }
+        return visible
     }
 
     private var timeOfDayGreeting: String {
@@ -111,7 +121,7 @@ public struct MacHomeView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 32) {
                 headerBanner
 
                 if appState.shouldShowEmptyLibrary {
@@ -132,11 +142,11 @@ public struct MacHomeView: View {
                     }
                 }
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 22)
+            .padding(24)
         }
         .background(palette.background)
         .onAppear { recomputeShelves() }
+        .onChange(of: appState.preferences.resumeThresholdMinutes) { _, _ in recomputeShelves() }
         .onChange(of: appState.libraryDataRevision) { _, _ in recomputeShelves() }
         .onChange(of: appState.allTracks.count) { _, _ in recomputeShelves() }
         .onChange(of: appState.currentTrack?.id) { _, _ in recomputeShelves() }
@@ -152,7 +162,7 @@ public struct MacHomeView: View {
         HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(timeOfDayGreeting)
-                    .font(.system(size: max(22, textSize.bodyFontSize + 10), weight: .bold))
+                    .font(palette.headingFont(size: textSize.bodyFontSize + 15))
                     .foregroundStyle(palette.ink)
                 Text(headerSubtitle)
                     .font(SKTokens.bodyFont(textSize))
@@ -268,25 +278,13 @@ public struct MacHomeView: View {
 
     // MARK: - Continue Listening Hero
 
-    private func resolveContinueListeningHeroTrack() -> Track? {
-        if let current = appState.currentTrack {
-            return current
-        }
-        let resumable = appState.allTracks.filter { !$0.isOffline && ($0.resumePositionSeconds ?? 0) > 15 }
-        if let mostRecentResumable = resumable.max(by: { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) }) {
-            return mostRecentResumable
-        }
-        let played = appState.allTracks.filter { !$0.isOffline && $0.lastPlayed != nil }
-        return played.max(by: { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) })
-    }
-
     @ViewBuilder
     private var continueListeningHero: some View {
-        if let track = resolveContinueListeningHeroTrack() {
+        if let track = appState.currentTrack ?? resumableTrack {
             let isCurrent = appState.currentTrack?.id == track.id
             let isPlayingNow = isCurrent && appState.playbackStatus == .playing
             let albumTracks = albumTracksFor(track)
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 CachedArtworkView(
                     hash: track.artworkHash,
                     fallbackPath: track.filePath,
@@ -299,14 +297,23 @@ public struct MacHomeView: View {
                     Text(isCurrent ? (isPlayingNow ? "NOW PLAYING" : "PAUSED") : "CONTINUE LISTENING")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .foregroundStyle(palette.accent)
-                    Text(track.displayTitle)
-                        .font(.title3.weight(.semibold))
+                    let heroHeading = track.album.isEmpty
+                        ? (track.artistDisplay.isEmpty ? track.displayTitle : track.artistDisplay)
+                        : track.album
+                    Text(heroHeading)
+                        .font(palette.headingFont(size: textSize.bodyFontSize + 5))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(track.artistDisplay)\(track.album.isEmpty ? "" : " · \(track.album)")")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(track.displayTitle).lineLimit(1)
+                        if isCurrent {
+                            HomeElapsedTime(progress: appState.playbackProgress)
+                        } else if let position = track.resumePositionSeconds {
+                            Text(SonoKeepFormatters.duration(position)).monospacedDigit().fixedSize()
+                        }
+                    }
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
 
                     HStack(spacing: 8) {
                         Button {
@@ -316,7 +323,7 @@ public struct MacHomeView: View {
                                 Task { await appState.playTrack(track, inContext: albumTracks) }
                             }
                         } label: {
-                            Label(isPlayingNow ? "Pause" : (isCurrent ? "Resume" : "Play"), systemImage: isPlayingNow ? "pause.fill" : "play.fill")
+                            Label(isPlayingNow ? "Pause" : "Resume", systemImage: isPlayingNow ? "pause.fill" : "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(palette.buttonTint)
@@ -349,7 +356,7 @@ public struct MacHomeView: View {
             .background(palette.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             )
         }
     }
@@ -357,7 +364,7 @@ public struct MacHomeView: View {
     // MARK: - Instant Local Mixes Strip
 
     private var instantMixesStrip: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Instant Local Mixes")
                 .font(.headline)
                 .foregroundStyle(palette.ink)
@@ -441,7 +448,7 @@ public struct MacHomeView: View {
             .background(palette.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             )
             .contentShape(Rectangle())
         }
@@ -452,7 +459,7 @@ public struct MacHomeView: View {
     // MARK: - Horizontal Album Shelf
 
     private func albumShelf(title: String, subtitle: String, albums: [AlbumCardModel]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.headline)
@@ -468,7 +475,6 @@ public struct MacHomeView: View {
                         albumCard(card)
                     }
                 }
-                .padding(.vertical, 2)
             }
         }
     }
@@ -543,7 +549,7 @@ public struct MacHomeView: View {
         let manual = Array(appState.manualPlaylists.prefix(8))
         let smart = Array(appState.smartPlaylists.prefix(8))
         if !manual.isEmpty || !smart.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Playlists & Smart Mixes")
                         .font(.headline)
@@ -627,8 +633,7 @@ public struct MacHomeView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.vertical, 2)
-                }
+                    }
             }
         }
     }
@@ -787,8 +792,10 @@ public struct MacHomeView: View {
 
     private func recomputeShelves() {
         recomputeTask?.cancel()
+        let threshold = appState.preferences.resumeThresholdMinutes
         let snapshot = appState.allTracks.filter { !$0.isOffline }
         guard !snapshot.isEmpty else {
+            resumableTrack = nil
             jumpBackInAlbums = []
             unfinishedAlbums = []
             forgottenGemAlbums = []
@@ -841,6 +848,12 @@ public struct MacHomeView: View {
 
             let relFormatter = RelativeDateTimeFormatter()
             relFormatter.unitsStyle = .short
+
+            let resume = snapshot.lazy.filter {
+                ResumePlaybackHelper.shouldResume(durationSeconds: $0.effectiveDurationSeconds,
+                                                  resumePositionSeconds: $0.resumePositionSeconds,
+                                                  thresholdMinutes: threshold)
+            }.max { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) }
 
             // 1. Jump Back In (recently played)
             let recentPlayed = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
@@ -915,6 +928,8 @@ public struct MacHomeView: View {
 
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard !Task.isCancelled else { return }
+                resumableTrack = resume
                 jumpBackInAlbums = Array(recentPlayed)
                 unfinishedAlbums = Array(unfinished)
                 forgottenGemAlbums = Array(forgotten)
@@ -924,5 +939,16 @@ public struct MacHomeView: View {
                 hiResAlbums = Array(hiRes)
             }
         }
+    }
+}
+
+/// Keep playback ticks local to the readout instead of rebuilding every shelf.
+private struct HomeElapsedTime: View {
+    @ObservedObject var progress: PlaybackProgressState
+
+    var body: some View {
+        Text(SonoKeepFormatters.duration(progress.currentTimeSeconds))
+            .monospacedDigit()
+            .fixedSize()
     }
 }

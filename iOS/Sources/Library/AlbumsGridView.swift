@@ -175,9 +175,23 @@ public struct AlbumsGridView: View {
         AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion, search: search)
     }
 
+    private var isCompactGrid: Bool {
+        metrics.containerWidth < 360
+            || studio.value.shelf == .compactRows
+            || studio.value.iPadThumbnailSize == .small
+    }
+
+    private var gridSpacing: CGFloat {
+        isCompactGrid ? MobileDesignTokens.space12 : MobileDesignTokens.space16
+    }
+
+    private var catalogCornerRadius: CGFloat {
+        studio.value.look.coverCornerOverride != nil ? palette.radius : 3
+    }
+
     private var gridColumns: [GridItem] {
         let minWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 220 : 154
-        return [GridItem(.adaptive(minimum: minWidth, maximum: 240), spacing: 16, alignment: .top)]
+        return [GridItem(.adaptive(minimum: minWidth, maximum: 240), spacing: gridSpacing, alignment: .top)]
     }
 
     private static func computeAlbumAnchors(
@@ -209,9 +223,10 @@ public struct AlbumsGridView: View {
 
     private var cellArtworkPointSize: CGFloat {
         if dynamicTypeSize.isAccessibilitySize { return 200 }
+        let spacing = gridSpacing
         let usable = max(320, metrics.containerWidth - metrics.horizontalMargin * 2)
-        let columns = max(2, Int((usable + 16) / 170))
-        let cellWidth = (usable - CGFloat(columns - 1) * 16) / CGFloat(columns)
+        let columns = max(2, Int((usable + spacing) / (154 + spacing)))
+        let cellWidth = (usable - CGFloat(columns - 1) * spacing) / CGFloat(columns)
         return min(200, max(140, cellWidth.rounded(.up)))
     }
 
@@ -356,7 +371,7 @@ public struct AlbumsGridView: View {
                             .padding(.top, 44)
                         } else {
                             let artSize = cellArtworkPointSize
-                            LazyVGrid(columns: gridColumns, spacing: 20) {
+                            LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
                                 ForEach(items.indices, id: \.self) { index in
                                     let album = items[index]
                                     albumGridCell(album, artworkSize: artSize)
@@ -445,56 +460,54 @@ public struct AlbumsGridView: View {
     }
 
     private func albumGridCell(_ album: GroupedAlbum, artworkSize: CGFloat) -> some View {
-        NavigationLink {
+        let canvasRGB = studio.value.oledPureBlackAccessibility ? StudioSRGB.black : palette.studio.surfaces.canvas
+        let matteRGB = palette.studio.surfaces.surface
+        let secondaryLine = albumYearAndEditionLine(for: album)
+
+        return NavigationLink {
             AlbumDetailView(albumID: album.id, store: store)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
                         GeometryReader { geo in
                             let side = max(16, min(geo.size.width, geo.size.height))
-                            MobileFramedArtwork(
-                                style: studio.value.artworkFrame,
+                            MobileCatalogSleeveView(
+                                artworkHash: album.artworkHash,
+                                trackFilePath: album.tracks.first?.filePath,
+                                title: album.title,
+                                subtitle: album.albumArtist,
+                                targetPointSize: artworkSize,
                                 slotSize: side,
-                                cleanCornerRadius: palette.radius
-                            ) {
-                                MobileArtworkImage(
-                                    artworkHash: album.artworkHash,
-                                    trackFilePath: album.tracks.first?.filePath,
-                                    size: artworkSize,
-                                    cornerRadius: 0,
-                                    cache: store.artworkCache,
-                                    showsBorder: false,
-                                    isRawFrameContent: true
-                                )
-                            }
+                                frameStyle: studio.value.artworkFrame,
+                                cleanCornerRadius: catalogCornerRadius,
+                                canvasRGB: canvasRGB,
+                                matteRGB: matteRGB,
+                                cache: store.artworkCache
+                            )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
 
-                Text(album.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-
-                Text(album.albumArtist)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-
-                if let year = album.year {
-                    Text(String(year))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .monospacedDigit()
-                }
-
-                if album.discCount > 1 || album.releaseType != .album {
-                    Text(albumBadgeLine(for: album))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+                    Text(album.albumArtist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+                    if !secondaryLine.isEmpty {
+                        Text(secondaryLine)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .monospacedDigit()
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -546,8 +559,11 @@ public struct AlbumsGridView: View {
         .accessibilityLabel(albumAccessibilityLabel(album))
     }
 
-    private func albumBadgeLine(for album: GroupedAlbum) -> String {
+    private func albumYearAndEditionLine(for album: GroupedAlbum) -> String {
         var parts: [String] = []
+        if let year = album.year, year > 0 {
+            parts.append(String(year))
+        }
         if album.releaseType != .album {
             parts.append(album.releaseType.displayName)
         }

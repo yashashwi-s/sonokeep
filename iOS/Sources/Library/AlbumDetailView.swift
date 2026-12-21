@@ -79,7 +79,16 @@ public struct AlbumDetailView: View {
         .navigationTitle(album?.title ?? "Album")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
+        .musicHost()
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let track = album?.tracks.first {
+                    Menu {
+                        MusicEntry(surface: .rehearsal, track: track, title: wm("deck.open"))
+                        MusicEntry(surface: .lines, track: track)
+                    } label: { Image(systemName: "book.pages").accessibilityLabel(wm("deck.open")) }
+                }
+            }
             ToolbarItem(placement: .principal) {
                 Color.clear
                     .frame(width: 1, height: 1)
@@ -128,9 +137,7 @@ public struct AlbumDetailView: View {
         }
         .sheet(isPresented: $showingNewPhysicalCopy) {
             if let album {
-                PhysicalEditionEditorSheet(existing: nil, initialAlbum: album, store: store) { saved, links in
-                    try? await store.database.upsertPhysicalEdition(saved)
-                    try? await store.database.setPhysicalEditionLinks(editionID: saved.id, links: links)
+                PhysicalEditionEditorSheet(existing: nil, initialAlbum: album, store: store) { _, _ in
                     await reloadPhysicalEditions(for: album)
                 }
                 .mobileSheetTheme()
@@ -138,9 +145,7 @@ public struct AlbumDetailView: View {
         }
         .sheet(item: $editingPhysicalEdition) { edition in
             if let album {
-                PhysicalEditionEditorSheet(existing: edition, initialAlbum: album, store: store) { saved, links in
-                    try? await store.database.upsertPhysicalEdition(saved)
-                    try? await store.database.setPhysicalEditionLinks(editionID: saved.id, links: links)
+                PhysicalEditionEditorSheet(existing: edition, initialAlbum: album, store: store) { _, _ in
                     await reloadPhysicalEditions(for: album)
                 }
                 .mobileSheetTheme()

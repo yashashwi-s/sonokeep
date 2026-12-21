@@ -1076,6 +1076,7 @@ private final class TrackTextCellView: NSTableCellView {
         labelField.drawsBackground = false
         labelField.isEditable = false
         labelField.isSelectable = false
+        labelField.usesSingleLineMode = true
         labelField.lineBreakMode = .byTruncatingTail
         labelField.cell?.truncatesLastVisibleLine = true
         labelField.font = NSFont.systemFont(ofSize: 12)
@@ -1091,7 +1092,8 @@ private final class TrackTextCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 12),
+            // Reserve the same 16 pt even when the title has no glyph.
+            iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 12),
 
             leadingWithoutIconConstraint,
@@ -1122,6 +1124,7 @@ private final class TrackTextCellView: NSTableCellView {
         } else {
             iconView.image = nil
             iconView.isHidden = true
+            leadingWithoutIconConstraint.isActive = false
             leadingWithIconConstraint.isActive = reserveSlot
             leadingWithoutIconConstraint.isActive = !reserveSlot
         }
@@ -2577,7 +2580,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 col.minWidth = 34
                 col.maxWidth = 650
                 col.resizingMask = .userResizingMask
-                col.headerCell.alignment = .left
+                col.headerCell.alignment = cfg.id == "duration" ? .right : .left
                 if cfg.id == "trackNumber" {
                     col.headerToolTip = "Track Number / Position"
                 }
@@ -2998,12 +3001,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     return v
                 }()
 
-                let isPlayingRow = (track.id == currentTrackID)
+                let isPlayingRow = track.id == currentTrackID && playbackStatus != .stopped
                 let valueText = formattedValue(for: colID, track: track, displayIndex: displayIndex)
 
                 cell.insetFirstColumn(tableView.tableColumns.first(where: { !$0.isHidden })?.identifier.rawValue == colID)
                 cell.labelField.stringValue = valueText
-                cell.labelField.alignment = .left
+                cell.labelField.alignment = colID == "duration" ? .right : .left
                 cell.labelField.isEditable = false
                 cell.labelField.isSelectable = false
                 cell.labelField.isBezeled = false
@@ -3030,7 +3033,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let normalColor: NSColor
                 if track.isOffline {
                     normalColor = currentPalette.secondaryInkNSColor
-                } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
+                } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
                     normalColor = accentNS
                 } else if isSecondaryCol {
                     normalColor = currentPalette.secondaryInkNSColor
@@ -3046,11 +3049,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // Minimal contextual symbols; title column reserves a fixed leading slot so all titles align cleanly.
                 let isTitleCol = (colID == "title")
                 cell.toolTip = nil
-                if colID == "trackNumber" && isPlayingRow && playbackStatus != .stopped {
+                if isTitleCol && isPlayingRow && !track.isOffline {
                     let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
-                    cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: false)
-                    cell.labelField.stringValue = ""
-                    cell.toolTip = nil
+                    cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: true)
                 } else if isTitleCol && track.isOffline {
                     cell.setIcon(
                         NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"),
@@ -3152,10 +3153,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return v
             }()
 
-            let isPlayingRow = (summary.id == currentTrackID)
+            let isPlayingRow = summary.id == currentTrackID && playbackStatus != .stopped
             cell.insetFirstColumn(tableView.tableColumns.first(where: { !$0.isHidden })?.identifier.rawValue == colID)
             cell.labelField.stringValue = formattedVirtualizedValue(for: colID, summary: summary, displayIndex: row + 1)
-            cell.labelField.alignment = .left
+            cell.labelField.alignment = colID == "duration" ? .right : .left
             cell.labelField.isEditable = false
             cell.labelField.isSelectable = false
             cell.labelField.isBezeled = false
@@ -3179,7 +3180,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let normalColor: NSColor
             if summary.isOffline {
                 normalColor = currentPalette.secondaryInkNSColor
-            } else if isPlayingRow && playbackStatus != .stopped && (colID == "title" || colID == "trackNumber") {
+            } else if isPlayingRow && (colID == "title" || colID == "trackNumber") {
                 normalColor = accentNS
             } else if isSecondaryCol {
                 normalColor = currentPalette.secondaryInkNSColor
@@ -3190,10 +3191,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             let isTitleCol = (colID == "title")
             cell.toolTip = nil
-            if colID == "trackNumber" && isPlayingRow && playbackStatus != .stopped {
+            if isTitleCol && isPlayingRow && !summary.isOffline {
                 let sym = playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill"
-                cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: false)
-                cell.labelField.stringValue = ""
+                cell.setIcon(NSImage(systemSymbolName: sym, accessibilityDescription: "Now Playing"), tint: accentNS, reserveSlot: true)
             } else if isTitleCol && summary.isOffline {
                 cell.setIcon(NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive"), tint: currentPalette.secondaryInkNSColor, reserveSlot: true)
             } else if isTitleCol && summary.loved {

@@ -93,10 +93,12 @@ public struct OnboardingSheetView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: SKTokens.space16) {
-                    headerSection
-                    choicesList
-                    readOnlyFooterNotice
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 24) {
+                        listeningRoom.frame(width: 370)
+                        importChoices.frame(minWidth: 300)
+                    }
+                    VStack(spacing: 24) { listeningRoom; importChoices }
                 }
                 .padding(SKTokens.space24)
             }
@@ -104,8 +106,21 @@ public struct OnboardingSheetView: View {
             Divider()
             footerBar
         }
-        .frame(minWidth: 500, idealWidth: 530, minHeight: 400, idealHeight: 430)
+        .frame(minWidth: 480, idealWidth: 800, minHeight: 440, idealHeight: 574)
         .background(palette.background)
+    }
+
+    private var listeningRoom: some View {
+        ListeningFlightView(model: appState.listeningFlight, add: pickMusicFolderAndScan, kept: completeOnboarding)
+            .disabled(isImportBusy || appState.databaseOpenError != nil)
+    }
+
+    private var importChoices: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space16) {
+            headerSection
+            choicesList
+            readOnlyFooterNotice
+        }.disabled(appState.listeningFlight.phase == .keeping)
     }
 
     // MARK: - Header
@@ -327,6 +342,7 @@ public struct OnboardingSheetView: View {
     private var footerBar: some View {
         HStack(spacing: SKTokens.space12) {
             Button {
+                appState.listeningFlight.pause()
                 loadDemoAndFinish()
             } label: {
                 HStack(spacing: 6) {
@@ -339,7 +355,7 @@ public struct OnboardingSheetView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.regular)
-            .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport)
+            .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport || appState.listeningFlight.phase == .keeping)
 
             Spacer()
 
@@ -487,7 +503,7 @@ public struct OnboardingSheetView: View {
         Task {
             await appState.loadDemoLibrary()
             isLoadingDemo = false
-            completeOnboarding()
+            if !appState.shouldShowEmptyLibrary { completeOnboarding() }
         }
     }
 

@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import SonoKeepAudio
 import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
@@ -385,60 +387,151 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     // MARK: - Sample Music
 
-    /// Generates and imports the 3-album lossless sample library (*Quiet Harbor*, *Quiet Harbor (2026 Loud Remaster)*,
-    /// and *Nocturnes & Preludes*) with embedded cover art, classical tags, and `.lrc` lyrics.
+    nonisolated static let flightPackID = "audio.sonokeep.listening-room"
+
+    /// Preserve the original, explicitly requested sample library and its classical
+    /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
-        guard let database else { return }
-
-        isImporting = true
-        importProgressText = "Preparing sample library"
-        lastRefusalMessage = nil
-        defer {
-            isImporting = false
-            importProgressText = nil
-        }
-
-        let targetDir = musicDirectoryURL
-        let generatedAlbums: [SampleMusicGenerator.GeneratedSampleAlbum]
-        do {
-            generatedAlbums = try await Task.detached(priority: .userInitiated) {
-                try SampleMusicGenerator().generateSampleLibrary(in: targetDir)
-            }.value
-        } catch {
-            lastImportSummary = "Could not create sample music."
-            return
-        }
-
-        let allAudioURLs = generatedAlbums.flatMap(\.audioFileURLs)
-        var report = MobileImportReport()
-        var newlyImported: [Track] = []
-        var seenHashes = Set<String>()
-
-        for (index, audioURL) in allAudioURLs.enumerated() {
-            importProgressText = "Importing sample track \(index + 1) of \(allAudioURLs.count)"
-            let outcome = await importSingleFileWithSecurityScope(
-                sourceURL: audioURL,
-                preferredFilename: audioURL.lastPathComponent,
-                database: database,
-                inPlace: true,
-                sourceID: nil,
-                linkedRootURL: musicDirectoryURL,
-                seenHashes: &seenHashes
-            )
-            applySingleOutcome(outcome, filename: audioURL.lastPathComponent, to: &report, newlyImported: &newlyImported)
-        }
-
-        // Preserve explicit gapless & studio album classification across all sample albums.
-        for i in newlyImported.indices {
-            newlyImported[i].isGapless = true
-            newlyImported[i].albumType = "album"
-            newlyImported[i].albumReleaseType = .album
-        }
-
-        await finishBatch(newlyImported, report: report, database: database)
+        do { _ = try await keepFlight(nil) }
+        catch { lastImportSummary = error.localizedDescription }
     }
 
-    // MARK: - Music.app Local Library Importer
+    @discardableResult
+    func keepFlight(_ flight: ListeningFlight?) async throws -> FlightReceipt {
+        guard !isImporting, let database else { throw MobileMusicError.busy }
+        isImporting = true
+        importProgressText = wm("flight.preparing")
+        lastRefusalMessage = nil
+        defer { isImporting = false; importProgressText = nil }
+        let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
+        let cache = artworkCacheDirectoryURL
+        let task = Task.detached(priority: .userInitiated) {
+            try await Self.stageFlight(flight, root: root, database: database, cache: cache)
+        }
+        let (receipt, added) = try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: { task.cancel() }
+        applyFinishedReport(MobileImportReport(duplicatesSkipped: receipt.entries.count - added.count), imported: added)
+        return receipt
+    }
+
+    private nonisolated static func digest(_ url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
+                                                database: LibraryDatabase, cache: URL) async throws -> (FlightReceipt, [Track]) {
+        let fm = FileManager.default
+        let prior = try await database.fetchFlightReceipt(packID: flightPackID)
+        let version = prior?.packRevision ?? requested?.revision ?? 0
+        let flight: ListeningFlight?
+        if version == 0 { flight = nil }
+        else if let requested { flight = requested }
+        else { flight = try await ListeningFlightPack.load() }
+        let legacy = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: legacy) }
+        let inputs: [URL]
+        if let flight { inputs = flight.tracks.map { URL(fileURLWithPath: $0.filePath) } }
+        else {
+            try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+            inputs = try SampleMusicGenerator().generateSampleLibrary(in: legacy).flatMap(\.audioFileURLs)
+        }
+        guard inputs.count == 7 else { throw MobileMusicError.invalid }
+        let source = LibrarySource(id: prior?.sourceID ?? UUID(), name: wm("flight.title"),
+                                   rootPath: root.path, watchEnabled: false)
+        let attempt = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var created: [URL] = []
+        var committed = false
+        defer {
+            if !committed {
+                for url in created { try? fm.removeItem(at: url) }
+                if (try? fm.contentsOfDirectory(atPath: attempt.path))?.isEmpty == true {
+                    try? fm.removeItem(at: attempt)
+                }
+            }
+        }
+        var entries: [FlightReceiptEntry] = []
+        var rows: [Track] = [], added: [Track] = []
+        var art: [String: CachedArtwork] = [:]
+        var measurements: [MapMeasurementRecord] = []
+        var features: [SonicFeaturesRecord] = []
+        for (i, input) in inputs.enumerated() {
+            try Task.checkCancellation()
+            let item = flight?.catalogue[i]
+            let key = item?.key ?? "legacy.\(i)"
+            let hash = try digest(input)
+            guard item == nil || item?.sha256 == hash else { throw CocoaError(.fileReadCorruptFile) }
+            let previous = prior?.entries.first { $0.catalogueKey == key && $0.contentDigest == hash }
+            if let previous, let row = try await database.fetchTrack(id: previous.trackID) {
+                let file = URL(fileURLWithPath: row.filePath)
+                if !fm.fileExists(atPath: row.filePath), previous.isOwnedCopy,
+                   file.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") {
+                    try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fm.copyItem(at: input, to: file)
+                    created.append(file)
+                }
+                guard row.canListenLocally, try digest(file) == hash else { throw MobileMusicError.invalid }
+                rows.append(row)
+                entries.append(previous)
+                continue
+            }
+            if let existing = try await database.fetchTrack(contentSHA256: hash),
+               existing.canListenLocally, try digest(URL(fileURLWithPath: existing.filePath)) == hash {
+                entries.append(FlightReceiptEntry(catalogueKey: key, trackID: existing.id,
+                    filePath: existing.filePath, contentDigest: hash, isOwnedCopy: false, artworkHash: existing.artworkHash))
+                rows.append(existing)
+                continue
+            }
+            try fm.createDirectory(at: attempt, withIntermediateDirectories: true)
+            let file = attempt.appendingPathComponent(key + ".wav")
+            try fm.copyItem(at: input, to: file)
+            created.append(file)
+            let lrc = file.deletingPathExtension().appendingPathExtension("lrc")
+            try fm.copyItem(at: input.deletingPathExtension().appendingPathExtension("lrc"), to: lrc)
+            created.append(lrc)
+            guard try digest(file) == hash else { throw CocoaError(.fileReadCorruptFile) }
+            let parsed = try MetadataIO.readTrack(at: file, sourceID: source.id)
+            var row = flight?.tracks[i] ?? parsed.track
+            guard !row.title.isEmpty, row.effectiveDurationSeconds > 0 else { throw MobileMusicError.invalid }
+            if try await database.fetchTrack(id: row.id) != nil { row.id = UUID() }
+            row.dateAdded = Date()
+            row.dateModified = parsed.track.dateModified
+            row.filePath = file.path
+            row.relativePath = attempt.lastPathComponent + "/" + file.lastPathComponent
+            row.contentSHA256 = hash
+            row.fileHash = hash
+            row.lyricsSyncedLRC = try String(contentsOf: lrc, encoding: .utf8)
+            row.isGapless = true
+            row.albumType = "album"
+            row.albumReleaseType = .album
+            let bytes = item.flatMap { flight?.artwork[$0.artworkHash] } ?? parsed.artworks.first?.data
+            guard let bytes, let dims = ArtworkManager.inspectImage(bytes) else { throw MobileMusicError.invalid }
+            row.artworkHash = dims.sha256
+            row.artworkWidth = dims.width
+            row.artworkHeight = dims.height
+            art[dims.sha256] = CachedArtwork(hash: dims.sha256, mimeType: dims.mimeType, width: dims.width,
+                                             height: dims.height, data: bytes)
+            if let item, let fp = flight?.fingerprints[item.trackID] {
+                let analysis = try await SonicAnalysisEngine().analyze(track: row)
+                let scalar = MapMeasurementWriter.record(from: fp, for: row)
+                measurements.append(MapMeasurementWriter.record(from: analysis, for: row, existing: scalar))
+                features.append(SonicFeaturesRecord(trackID: row.id, vector: analysis.vector.toBytes(),
+                                                     bpm: analysis.estimatedBPM))
+            }
+            entries.append(FlightReceiptEntry(catalogueKey: key, trackID: row.id, filePath: file.path,
+                                              contentDigest: hash, artworkHash: row.artworkHash))
+            rows.append(row)
+            added.append(row)
+        }
+        try Task.checkCancellation()
+        let payload = PreparedFlightImport(packID: flightPackID, packRevision: version, source: source,
+            tracks: rows, artworkRecords: Array(art.values), entries: entries,
+            mapMeasurements: measurements, sonicFeatures: features)
+        let receipt = try await database.commitFlight(payload)
+        committed = true
+        for artwork in art.values { writeArtworkToDiskCache(artwork, cacheDirectory: cache) }
+        return (receipt, added)
+    }
 
     public func importFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         guard let database else {

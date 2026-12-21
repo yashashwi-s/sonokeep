@@ -175,7 +175,7 @@ public struct MobileLibraryView: View {
                                     .mobilePointerHover(.highlight)
                                 }
 
-                                Button("Try sample music") {
+                                Button(wm("flight.title")) {
                                     onOpenEmptyStateAction(.trySampleMusic)
                                 }
                                 .buttonStyle(.bordered)

@@ -4,6 +4,7 @@ import SonoKeepCore
 /// Compact native iOS 17.0+ / iPadOS 17.0+ Mini Player bar shown above the tab bar or bottom accessory.
 /// Uses native system materials only with zero decorative glows or custom glass.
 public struct MiniPlayerBar: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject public var controller: MobilePlaybackController
     public var onOpenNowPlaying: () -> Void
     @Environment(\.mobileThemePalette) private var palette
@@ -29,14 +30,16 @@ public struct MiniPlayerBar: View {
                     onPrevious: { Task { await controller.previousTrack() } }
                 )
                 .padding(.vertical, 6)
-
-                MiniPlayerClockProgressBar(clock: controller.clock, accentColor: palette.accentColor)
             }
             .background(.regularMaterial)
+            .overlay(alignment: .bottom) {
+                MiniPlayerClockProgressBar(clock: controller.clock, accentColor: palette.accentColor)
+                    .padding(.horizontal, 14)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(palette.separator.opacity(0.35), lineWidth: 0.5)
+                    .strokeBorder(palette.separator.opacity(0.35), lineWidth: palette.hairlineWidth(displayScale: displayScale))
             )
         }
     }
@@ -201,15 +204,21 @@ private struct MiniPlayerClockProgressBar: View {
     let accentColor: Color
 
     private var progressFraction: Double {
-        guard clock.duration > 0 else { return 0 }
+        guard clock.duration.isFinite, clock.duration > 0, clock.currentTime.isFinite else { return 0 }
         return max(0.0, min(1.0, clock.currentTime / clock.duration))
     }
 
     var body: some View {
-        ProgressView(value: progressFraction)
-            .progressViewStyle(.linear)
-            .tint(accentColor)
-            .scaleEffect(x: 1, y: 0.5, anchor: .bottom)
-            .accessibilityHidden(true)
+        GeometryReader { proxy in
+            Rectangle()
+                .fill(.secondary.opacity(0.18))
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(accentColor)
+                        .frame(width: proxy.size.width * CGFloat(progressFraction))
+                }
+        }
+        .frame(height: 2)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

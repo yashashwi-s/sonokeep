@@ -194,6 +194,112 @@ private func drawVinylDisc(
     }
 }
 
+/// Draws a single crisp 1-physical-pixel (2px under Increase Contrast) neutral inset rule
+/// strictly on the edges where `ArtworkEdgeInkResult` reports `< 1.3:1` contrast against canvas.
+private func drawAdaptiveEdgeRules(
+    in context: inout GraphicsContext,
+    size: CGSize,
+    cornerRadius: CGFloat,
+    edgeInk: ArtworkEdgeInkResult,
+    ruleColor: Color,
+    lineWidth: CGFloat
+) {
+    guard edgeInk.anyEdgeNeedsRule, size.width > 1, size.height > 1 else { return }
+    let inset = lineWidth * 0.5
+    let w = size.width
+    let h = size.height
+    let clampedOuterR = max(0, min(cornerRadius, min(w, h) * 0.5))
+    let innerR = max(0, clampedOuterR - inset)
+
+    if edgeInk.topNeedsRule && edgeInk.bottomNeedsRule && edgeInk.leadingNeedsRule && edgeInk.trailingNeedsRule {
+        let rect = CGRect(x: inset, y: inset, width: max(0, w - lineWidth), height: max(0, h - lineWidth))
+        context.stroke(
+            Path(roundedRect: rect, cornerRadius: innerR),
+            with: .color(ruleColor),
+            lineWidth: lineWidth
+        )
+        return
+    }
+
+    context.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: clampedOuterR))
+    var path = Path()
+
+    let topLeftJoined = edgeInk.topNeedsRule && edgeInk.leadingNeedsRule
+    let topRightJoined = edgeInk.topNeedsRule && edgeInk.trailingNeedsRule
+    let bottomRightJoined = edgeInk.bottomNeedsRule && edgeInk.trailingNeedsRule
+    let bottomLeftJoined = edgeInk.bottomNeedsRule && edgeInk.leadingNeedsRule
+
+    if edgeInk.topNeedsRule {
+        let startX = topLeftJoined ? (inset + innerR) : 0
+        let endX = topRightJoined ? (w - inset - innerR) : w
+        path.move(to: CGPoint(x: startX, y: inset))
+        path.addLine(to: CGPoint(x: endX, y: inset))
+    }
+    if edgeInk.bottomNeedsRule {
+        let startX = bottomLeftJoined ? (inset + innerR) : 0
+        let endX = bottomRightJoined ? (w - inset - innerR) : w
+        path.move(to: CGPoint(x: startX, y: h - inset))
+        path.addLine(to: CGPoint(x: endX, y: h - inset))
+    }
+    if edgeInk.leadingNeedsRule {
+        let startY = topLeftJoined ? (inset + innerR) : 0
+        let endY = bottomLeftJoined ? (h - inset - innerR) : h
+        path.move(to: CGPoint(x: inset, y: startY))
+        path.addLine(to: CGPoint(x: inset, y: endY))
+    }
+    if edgeInk.trailingNeedsRule {
+        let startY = topRightJoined ? (inset + innerR) : 0
+        let endY = bottomRightJoined ? (h - inset - innerR) : h
+        path.move(to: CGPoint(x: w - inset, y: startY))
+        path.addLine(to: CGPoint(x: w - inset, y: endY))
+    }
+
+    if innerR > 0 {
+        if topLeftJoined {
+            path.move(to: CGPoint(x: inset, y: inset + innerR))
+            path.addArc(
+                center: CGPoint(x: inset + innerR, y: inset + innerR),
+                radius: innerR,
+                startAngle: .degrees(180),
+                endAngle: .degrees(270),
+                clockwise: false
+            )
+        }
+        if topRightJoined {
+            path.move(to: CGPoint(x: w - inset - innerR, y: inset))
+            path.addArc(
+                center: CGPoint(x: w - inset - innerR, y: inset + innerR),
+                radius: innerR,
+                startAngle: .degrees(270),
+                endAngle: .degrees(0),
+                clockwise: false
+            )
+        }
+        if bottomRightJoined {
+            path.move(to: CGPoint(x: w - inset, y: h - inset - innerR))
+            path.addArc(
+                center: CGPoint(x: w - inset - innerR, y: h - inset - innerR),
+                radius: innerR,
+                startAngle: .degrees(0),
+                endAngle: .degrees(90),
+                clockwise: false
+            )
+        }
+        if bottomLeftJoined {
+            path.move(to: CGPoint(x: inset + innerR, y: h - inset))
+            path.addArc(
+                center: CGPoint(x: inset + innerR, y: h - inset - innerR),
+                radius: innerR,
+                startAngle: .degrees(90),
+                endAngle: .degrees(180),
+                clockwise: false
+            )
+        }
+    }
+
+    context.stroke(path, with: .color(ruleColor), lineWidth: lineWidth)
+}
+
 // MARK: - MobileFramedArtwork
 
 /// Native iOS/iPadOS physical artwork frame renderer driven strictly by Core `StudioArtworkFrameMetrics`.
@@ -206,19 +312,22 @@ public struct MobileFramedArtwork<Content: View>: View {
     public let accentColor: StudioSRGB?
     public let isDarkOverride: Bool?
     public let inkOverride: StudioSRGB?
+    public let edgeInk: ArtworkEdgeInkResult?
     private let content: () -> Content
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.mobileThemePalette) private var palette
 
     public init(
         style: StudioArtworkFrameStyle,
         slotSize: CGFloat,
-        cleanCornerRadius: CGFloat = 8,
+        cleanCornerRadius: CGFloat = 3,
         artworkPrimary: StudioSRGB? = nil,
         accentColor: StudioSRGB? = nil,
         isDarkOverride: Bool? = nil,
         inkOverride: StudioSRGB? = nil,
+        edgeInk: ArtworkEdgeInkResult? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.style = style
@@ -228,6 +337,7 @@ public struct MobileFramedArtwork<Content: View>: View {
         self.accentColor = accentColor
         self.isDarkOverride = isDarkOverride
         self.inkOverride = inkOverride
+        self.edgeInk = edgeInk
         self.content = content
     }
 
@@ -274,10 +384,29 @@ public struct MobileFramedArtwork<Content: View>: View {
     private func cleanFrame(metrics: StudioArtworkFrameMetrics) -> some View {
         let radius = CGFloat(metrics.imageCornerRadius)
         let side = CGFloat(metrics.imageWidth)
+        let increaseContrast = contrast == .increased || palette.increaseContrast
+        let ruleWidth = MobileDesignTokens.hairlineWidth(displayScale: displayScale, increaseContrast: increaseContrast)
+        let ruleColor = resolvedInk.opacity(increaseContrast ? 0.34 : (isDark ? 0.20 : 0.16))
         return content()
             .frame(width: side, height: side)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                if let edgeInk {
+                    Canvas { ctx, drawSize in
+                        drawAdaptiveEdgeRules(
+                            in: &ctx,
+                            size: drawSize,
+                            cornerRadius: radius,
+                            edgeInk: edgeInk,
+                            ruleColor: ruleColor,
+                            lineWidth: ruleWidth
+                        )
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
     }
 
     // MARK: 2. Gallery Keyline
@@ -905,5 +1034,289 @@ public struct MobileGeometricSleeveFallback: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+// MARK: - Typographic Initials Fallback & Fitted Edge-Luminance Catalog Sleeve (Wave M §3.2)
+
+/// Deterministic typographic initials fallback rendered on a neutral matte for albums without cover art.
+public struct MobileTypographicSleeveFallback: View {
+    public let title: String
+    public let subtitle: String?
+    public let size: CGFloat
+    public let matteColor: Color
+
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        size: CGFloat,
+        matteColor: Color
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.size = size
+        self.matteColor = matteColor
+    }
+
+    public static func initials(title: String, subtitle: String? = nil) -> String {
+        let stopWords: Set<String> = ["the", "a", "an", "of", "and", "in", "on", "at", "to", "for"]
+        func extract(from raw: String) -> String {
+            let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { return "" }
+            let words = cleaned
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+            guard !words.isEmpty else {
+                return String(cleaned.prefix(2)).uppercased()
+            }
+            let meaningful = words.filter { !stopWords.contains($0.lowercased()) }
+            let pool = meaningful.count >= 2 ? meaningful : words
+            if pool.count >= 2 {
+                return "\(pool[0].prefix(1))\(pool[1].prefix(1))".uppercased()
+            }
+            return String(pool[0].prefix(2)).uppercased()
+        }
+        let primary = extract(from: title)
+        if !primary.isEmpty { return primary }
+        if let subtitle {
+            let secondary = extract(from: subtitle)
+            if !secondary.isEmpty { return secondary }
+        }
+        return "SK"
+    }
+
+    public var body: some View {
+        let monogram = Self.initials(title: title, subtitle: subtitle)
+        let px = MobileDesignTokens.hairlineWidth(displayScale: displayScale)
+        ZStack {
+            matteColor
+            VStack(spacing: max(4, size * 0.06)) {
+                Text(monogram)
+                    .font(palette.headingFont(.title2, baseSize: max(14, size * 0.28)))
+                    .tracking(size >= 80 ? 1.2 : 0.4)
+                    .foregroundStyle(palette.primaryInk.opacity(0.68))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                if size >= 72 {
+                    Rectangle()
+                        .fill(palette.separator)
+                        .frame(width: max(18, size * 0.22), height: px)
+                }
+            }
+            .padding(.horizontal, max(4, size * 0.10))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Fitted, edge-luminance-framed catalog sleeve backed by `MobileArtworkCache`.
+/// Preserves the whole cover on a neutral matte, renders typographic initials when art is missing,
+/// and guarantees fast scrolling never displays a previous album's artwork or edge ink.
+public struct MobileCatalogSleeveView: View {
+    public let artworkHash: String?
+    public let trackFilePath: String?
+    public let title: String
+    public let subtitle: String?
+    public let targetPointSize: CGFloat
+    public let slotSize: CGFloat
+    public let frameStyle: StudioArtworkFrameStyle
+    public let cleanCornerRadius: CGFloat
+    public let canvasRGB: StudioSRGB
+    public let matteRGB: StudioSRGB
+    public let overlayCorner: ArtworkOverlayCorner
+    public let cache: MobileArtworkCache
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var loadedImage: UIImage?
+    @State private var loadedImageTaskID: String?
+    @State private var loadedEdgeInk: ArtworkEdgeInkResult?
+    @State private var loadedEdgeInkKey: EdgeInkKey?
+
+    private struct EdgeInkKey: Equatable {
+        let artworkHash: String?
+        let trackFilePath: String?
+        let canvasHex: String
+        let matteHex: String
+        let corner: ArtworkOverlayCorner
+    }
+
+    public init(
+        artworkHash: String?,
+        trackFilePath: String? = nil,
+        title: String,
+        subtitle: String? = nil,
+        targetPointSize: CGFloat,
+        slotSize: CGFloat,
+        frameStyle: StudioArtworkFrameStyle,
+        cleanCornerRadius: CGFloat = 3,
+        canvasRGB: StudioSRGB,
+        matteRGB: StudioSRGB,
+        overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
+        cache: MobileArtworkCache = .shared
+    ) {
+        self.artworkHash = artworkHash
+        self.trackFilePath = trackFilePath
+        self.title = title
+        self.subtitle = subtitle
+        self.targetPointSize = max(16, targetPointSize)
+        self.slotSize = max(16, slotSize)
+        self.frameStyle = frameStyle
+        self.cleanCornerRadius = cleanCornerRadius
+        self.canvasRGB = canvasRGB
+        self.matteRGB = matteRGB
+        self.overlayCorner = overlayCorner
+        self.cache = cache
+    }
+
+    private var maxPixelSize: Int {
+        max(32, Int((targetPointSize * displayScale).rounded(.up)))
+    }
+
+    private var imageTaskID: String {
+        "\(artworkHash ?? "")|\(trackFilePath ?? "")|\(maxPixelSize)"
+    }
+
+    private var edgeInkKey: EdgeInkKey {
+        EdgeInkKey(
+            artworkHash: artworkHash,
+            trackFilePath: trackFilePath,
+            canvasHex: canvasRGB.hexString,
+            matteHex: matteRGB.hexString,
+            corner: overlayCorner
+        )
+    }
+
+    public var body: some View {
+        let currentImageTaskID = imageTaskID
+        let currentEdgeKey = edgeInkKey
+        let syncImage = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+        let displayImage = (loadedImageTaskID == currentImageTaskID ? loadedImage : nil) ?? syncImage
+
+        let missingFallbackInk = MobileArtworkCache.missingArtworkEdgeInk(
+            canvasRGB: canvasRGB,
+            matteRGB: matteRGB,
+            overlayCorner: overlayCorner
+        )
+        let syncEdgeInk = cache.cachedEdgeInk(
+            forHash: artworkHash,
+            trackFilePath: trackFilePath,
+            canvasRGB: canvasRGB,
+            matteRGB: matteRGB,
+            overlayCorner: overlayCorner
+        )
+        let resolvedEdgeInk: ArtworkEdgeInkResult = {
+            guard displayImage != nil else {
+                return missingFallbackInk
+            }
+            if let syncEdgeInk {
+                return syncEdgeInk
+            }
+            if loadedEdgeInkKey == currentEdgeKey, let loadedEdgeInk {
+                return loadedEdgeInk
+            }
+            return missingFallbackInk
+        }()
+
+        MobileFramedArtwork(
+            style: frameStyle,
+            slotSize: slotSize,
+            cleanCornerRadius: cleanCornerRadius,
+            edgeInk: resolvedEdgeInk
+        ) {
+            ZStack {
+                if let displayImage {
+                    matteRGB.color
+                    Image(uiImage: displayImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    MobileTypographicSleeveFallback(
+                        title: title,
+                        subtitle: subtitle,
+                        size: slotSize,
+                        matteColor: matteRGB.color
+                    )
+                }
+            }
+        }
+        .task(id: currentImageTaskID) {
+            if let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) {
+                loadedImage = cached
+                loadedImageTaskID = currentImageTaskID
+                if let hit = cache.cachedEdgeInk(
+                    forHash: artworkHash,
+                    trackFilePath: trackFilePath,
+                    canvasRGB: canvasRGB,
+                    matteRGB: matteRGB,
+                    overlayCorner: overlayCorner
+                ) {
+                    loadedEdgeInk = hit
+                    loadedEdgeInkKey = currentEdgeKey
+                } else if let sampled = await cache.loadEdgeInk(
+                    artworkHash: artworkHash,
+                    trackFilePath: trackFilePath,
+                    canvasRGB: canvasRGB,
+                    matteRGB: matteRGB,
+                    overlayCorner: overlayCorner
+                ), !Task.isCancelled {
+                    loadedEdgeInk = sampled
+                    loadedEdgeInkKey = currentEdgeKey
+                }
+                return
+            }
+
+            let image = await cache.loadImage(
+                artworkHash: artworkHash,
+                trackFilePath: trackFilePath,
+                maxPixelSize: maxPixelSize
+            )
+            guard !Task.isCancelled else { return }
+            loadedImage = image
+            loadedImageTaskID = currentImageTaskID
+
+            if image == nil {
+                loadedEdgeInk = missingFallbackInk
+                loadedEdgeInkKey = currentEdgeKey
+            } else if let hit = cache.cachedEdgeInk(
+                forHash: artworkHash,
+                trackFilePath: trackFilePath,
+                canvasRGB: canvasRGB,
+                matteRGB: matteRGB,
+                overlayCorner: overlayCorner
+            ) {
+                loadedEdgeInk = hit
+                loadedEdgeInkKey = currentEdgeKey
+            } else if let sampled = await cache.loadEdgeInk(
+                artworkHash: artworkHash,
+                trackFilePath: trackFilePath,
+                canvasRGB: canvasRGB,
+                matteRGB: matteRGB,
+                overlayCorner: overlayCorner
+            ), !Task.isCancelled {
+                loadedEdgeInk = sampled
+                loadedEdgeInkKey = currentEdgeKey
+            }
+        }
+        .onChange(of: currentEdgeKey) { _, nextKey in
+            if let hit = cache.cachedEdgeInk(
+                forHash: artworkHash,
+                trackFilePath: trackFilePath,
+                canvasRGB: canvasRGB,
+                matteRGB: matteRGB,
+                overlayCorner: overlayCorner
+            ) {
+                loadedEdgeInk = hit
+                loadedEdgeInkKey = nextKey
+            } else if loadedEdgeInkKey != nextKey {
+                loadedEdgeInk = nil
+                loadedEdgeInkKey = nil
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

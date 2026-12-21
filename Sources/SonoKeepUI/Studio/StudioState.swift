@@ -662,6 +662,9 @@ extension AppState {
     }
 
     public func stopPlayback() {
+        if activeAlbumSessionTracker != nil {
+            endAlbumSessionOnInterrupt()
+        }
         playbackEngine.stop()
         playbackStatus = .stopped
     }

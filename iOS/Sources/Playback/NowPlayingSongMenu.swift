@@ -40,6 +40,8 @@ struct NowPlayingSongMenu: View {
 
     var body: some View {
         Menu {
+            ForEach(MusicSurface.allCases, id: \.self) { MusicEntry(surface: $0, track: track) }
+            Divider()
             Button("Customize Player", systemImage: "slider.horizontal.3") { customizing = true }
             Button("Harmonic Dial", systemImage: "dial.medium") { destination = .harmonicDial(track) }
             Button("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath") {

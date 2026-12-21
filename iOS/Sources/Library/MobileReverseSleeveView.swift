@@ -92,6 +92,7 @@ struct MobileReverseSleeveView: View {
                 .allowsHitTesting(turned)
                 .accessibilityHidden(!turned)
             }
+            .musicHost()
             .navigationTitle(turned ? Text("Reverse Sleeve") : Text(album.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -129,6 +130,7 @@ struct MobileReverseSleeveView: View {
 }
 
 struct MobileLinerPaper: View {
+    @Environment(\.musicWorkspace) private var music
     let document: AlbumLinerDocument
     let style: StudioLinerTreatment
     let showEditions: (() -> Void)?
@@ -224,7 +226,17 @@ struct MobileLinerPaper: View {
 
     @ViewBuilder private func credit(_ role: LocalizedStringKey, _ names: [String]) -> some View {
         if !names.isEmpty {
-            Text(role).bold() + Text(verbatim: "  " + names.joined(separator: ", "))
+            if music != nil {
+                Text(role).bold()
+                ForEach(names, id: \.self) { name in
+                    MusicEntry(surface: .lines, track: document.discs.first?.tracks.first?.track,
+                               credit: CreditID(kind: name == document.discs.first?.tracks.first?.track.orchestra
+                                                ? .orchestra : .contributor, displayName: name), title: name)
+                        .underline()
+                }
+            } else {
+                Text(role).bold() + Text(verbatim: "  " + names.joined(separator: ", "))
+            }
         }
     }
 

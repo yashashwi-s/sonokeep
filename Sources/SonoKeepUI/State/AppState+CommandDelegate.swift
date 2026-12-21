@@ -367,6 +367,9 @@ extension AppState {
             updateExternalNowPlaying()
             showToast("Restarted Track", detail: track.displayTitle)
         } else {
+            if activeAlbumSessionTracker != nil {
+                endAlbumSessionOnInterrupt()
+            }
             invalidateContinuousAutoDJ(clearSelectedSource: true)
             autoDJPreviewTask?.cancel()
             queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
@@ -417,6 +420,9 @@ extension AppState {
             await flushCurrentPlayDurationIfRecorded(for: track)
         }
         playbackEngine.stop()
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
         #if !MAC_APP_STORE
         if preferences.discordPresenceEnabled {
             await discordPresence.clearPresence()

@@ -12,6 +12,8 @@ public struct TransportBarView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @Environment(\.displayScale) private var displayScale
+    @State private var showVolumePopover = false
     @State private var cueMarkers: [Double] = []
     @State private var showEQPopover: Bool = false
     @State private var showSleepTimerPopover: Bool = false
@@ -29,62 +31,65 @@ public struct TransportBarView: View {
     private var popoverArrowEdge: Edge { placement == .top ? .bottom : .top }
     private func shows(_ extra: StudioTransportExtra) -> Bool { appState.studioWorkspace.transportExtras.contains(extra) }
 
+    private var isRadioLive: Bool {
+        let radio = appState.internetRadioPlayer
+        return !appState.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+    }
+
     public var body: some View {
-        VStack(spacing: 0) {
-            if placement == .bottom {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-            }
+        GeometryReader { geo in
+            let barWidth = geo.size.width
+            let isCompactWidth = barWidth < 1040
+            let useSymmetricCenter = barWidth >= 780
+            let sideSpacing: CGFloat = isCompactWidth ? 8 : 16
+            let centerWidth = min(
+                480,
+                max(useSymmetricCenter ? 250 : 204, barWidth * (isCompactWidth ? 0.30 : 0.34))
+            )
+            let symmetricSideWidth = max(180, (barWidth - 24 - centerWidth - sideSpacing * 2) / 2)
 
-            GeometryReader { geo in
-                let barWidth = geo.size.width
-                let isCompactWidth = barWidth < 1040
-                let useSymmetricCenter = barWidth >= 780
-                let sideSpacing: CGFloat = isCompactWidth ? 10 : 16
-                let centerWidth = min(
-                    480,
-                    max(isCompactWidth ? 250 : 320, barWidth * (isCompactWidth ? 0.30 : 0.34))
+            HStack(spacing: sideSpacing) {
+                leftTrackSection(
+                    showInlineRating: !isCompactWidth && symmetricSideWidth >= 350,
+                    compactFormatBadge: isCompactWidth
                 )
-                let symmetricSideWidth = max(180, (barWidth - 24 - centerWidth - sideSpacing * 2) / 2)
+                .frame(
+                    minWidth: useSymmetricCenter ? symmetricSideWidth : 0,
+                    idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                    maxWidth: useSymmetricCenter ? symmetricSideWidth : .infinity,
+                    alignment: .leading
+                )
 
-                HStack(spacing: sideSpacing) {
-                    leftTrackSection(
-                        showInlineRating: !isCompactWidth,
-                        compactFormatBadge: isCompactWidth
-                    )
+                centerTransportSection
+                    .frame(width: centerWidth)
+
+                rightUtilitySection(compact: isCompactWidth, narrow: !useSymmetricCenter,
+                                    sideWidth: symmetricSideWidth)
                     .frame(
-                        minWidth: useSymmetricCenter ? symmetricSideWidth : 180,
+                        minWidth: useSymmetricCenter ? symmetricSideWidth : nil,
                         idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                        maxWidth: useSymmetricCenter ? symmetricSideWidth : .infinity,
-                        alignment: .leading
+                        maxWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                        alignment: .trailing
                     )
-
-                    centerTransportSection
-                        .frame(width: centerWidth)
-
-                    rightUtilitySection(compact: isCompactWidth)
-                        .frame(
-                            minWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                            idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                            maxWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                            alignment: .trailing
-                        )
-                        .fixedSize(horizontal: !useSymmetricCenter, vertical: false)
-                }
-                .padding(.horizontal, 12)
-                .frame(width: barWidth, height: height)
+                    .fixedSize(horizontal: !useSymmetricCenter, vertical: false)
             }
-            .frame(height: height)
-            .background(palette.resolved?.transportBackground.color ?? palette.surface)
-
-            if placement == .top {
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            .padding(.horizontal, 12)
+            .frame(width: barWidth, height: geo.size.height)
+            .onChange(of: useSymmetricCenter) { _, symmetric in
+                if symmetric && showVolumePopover {
+                    showVolumePopover = false
+                }
             }
         }
         .frame(height: height)
+        .background(palette.resolved?.transportBackground.color ?? palette.surface)
+        .overlay(alignment: placement == .bottom ? .top : .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .onAppear {
             cueMarkers = appState.waveformCueMarkers()
         }
@@ -221,7 +226,7 @@ public struct TransportBarView: View {
 
                         Spacer(minLength: 4)
 
-                        if shows(.love) {
+                        if shows(.love) && !compactFormatBadge {
                             Button {
                                 let nextLoved = !track.isLoved
                                 Task { await appState.setTrackLoved(trackID: track.id, isLoved: nextLoved) }
@@ -237,7 +242,7 @@ public struct TransportBarView: View {
                             .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
                         }
 
-                        if shows(.rating) && (showInlineRating || height > 60) {
+                        if shows(.rating) && showInlineRating {
                             PlayerStarRatingControl(
                                 rating: track.rating,
                                 isSkippedInAutomation: track.isSkippedInAutomation,
@@ -312,7 +317,7 @@ public struct TransportBarView: View {
         }
     }
 
-    // MARK: - Center Section (5 Primary Controls + Hero 22pt Waveform Seekbar)
+    // MARK: - Center Section
 
     private var hasActiveStatusChips: Bool {
         appState.stopAfterCurrent
@@ -323,29 +328,22 @@ public struct TransportBarView: View {
     }
 
     private var centerTransportSection: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-
-                transportControlButtons
-                    .fixedSize()
-                    .layoutPriority(2)
-
+        VStack(spacing: 2) {
+            ViewThatFits(in: .horizontal) {
                 if hasActiveStatusChips {
-                    Spacer(minLength: 8)
-
-                    transportStatusChips
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-                } else {
-                    Spacer(minLength: 0)
+                    HStack(spacing: 8) {
+                        transportControlButtons
+                        transportStatusChips
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+                transportControlButtons
             }
             .frame(maxWidth: .infinity)
 
             TransportTimelineView(
                 progress: appState.playbackProgress,
-                isIdle: appState.currentTrack == nil,
+                isIdle: appState.currentTrack == nil || isRadioLive,
                 fallbackDurationSeconds: appState.currentTrack?.effectiveDurationSeconds ?? 0,
                 cueMarkers: cueMarkers,
                 abLoop: appState.abLoop
@@ -509,10 +507,6 @@ public struct TransportBarView: View {
                 .help("Sleep Timer Active")
                 .accessibilityLabel("Sleep Timer")
                 .accessibilityValue(sleepTimerAccessibilitySummary)
-                .popover(isPresented: $showSleepTimerPopover, arrowEdge: popoverArrowEdge) {
-                    sleepTimerPopover
-                        .skThemedPresentation(appState: appState)
-                }
             }
 
             if appState.isPlaybackSpeedAltered {
@@ -559,36 +553,33 @@ public struct TransportBarView: View {
         }
     }
 
-    // MARK: - Right Utility Section (Strictly 4 Controls: Output, EQ, Queue, Volume)
+    // MARK: - Right Utility Section
 
-    private func rightUtilitySection(compact: Bool) -> some View {
+    private func rightUtilitySection(compact: Bool, narrow: Bool, sideWidth: CGFloat) -> some View {
         HStack(spacing: compact ? 8 : 12) {
-            // 0. Practice & Named A–B Loops (100% Free)
-            let hasLoopOrSaved = appState.abLoop.pointASeconds != nil
-                || appState.abLoop.pointBSeconds != nil
-            Button {
-                appState.refreshPracticeLoopsForCurrentTrack()
-                showPracticePopover.toggle()
-            } label: {
-                Text("A–B")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(hasLoopOrSaved ? palette.playerAccent : palette.secondaryInk)
-                    .padding(.horizontal, 5)
-                    .frame(height: 22)
-                    .background(
-                        hasLoopOrSaved ? palette.accentSoftFill : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Practice & Named A–B Loops")
-            .accessibilityLabel("Practice A–B Loops")
-            .accessibilityValue(appState.abLoop.isActive ? "Active" : "\(appState.currentTrackPracticeLoops.count) saved")
-            .popover(isPresented: $showPracticePopover, arrowEdge: popoverArrowEdge) {
-                StudioPracticePopover()
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
+            if !compact {
+                // 0. Practice & Named A–B Loops (100% Free)
+                let hasLoopOrSaved = appState.abLoop.pointASeconds != nil
+                    || appState.abLoop.pointBSeconds != nil
+                Button {
+                    appState.refreshPracticeLoopsForCurrentTrack()
+                    showPracticePopover.toggle()
+                } label: {
+                    Text("A–B")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(hasLoopOrSaved ? palette.playerAccent : palette.secondaryInk)
+                        .padding(.horizontal, 5)
+                        .frame(height: 22)
+                        .background(
+                            hasLoopOrSaved ? palette.accentSoftFill : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Practice & Named A–B Loops")
+                .accessibilityLabel("Practice A–B Loops")
+                .accessibilityValue(appState.abLoop.isActive ? "Active" : "\(appState.currentTrackPracticeLoops.count) saved")
             }
 
             // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
@@ -600,7 +591,7 @@ public struct TransportBarView: View {
                 appState.showAudioOutputPopover.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    if shows(.signalPath) && !compact {
+                    if shows(.signalPath) && !compact && sideWidth >= 400 {
                         let deviceName = appState.activeOutputDevice?.name ?? "System"
                         ViewThatFits(in: .horizontal) {
                             Text("Output · \(deviceName)")
@@ -612,7 +603,7 @@ public struct TransportBarView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        .frame(maxWidth: 170, alignment: .trailing)
+                        .frame(maxWidth: min(170, sideWidth - 320), alignment: .trailing)
                     }
                     if isPlaying && shows(.signalPath) {
                         Circle()
@@ -635,7 +626,7 @@ public struct TransportBarView: View {
                     .skThemedPresentation(appState: appState)
             }
 
-            if shows(.eq) {
+            if shows(.eq) && !narrow {
                 // 2. EQ & Audio DSP
                 let dspActive = appState.preferences.eqEnabled
                     || appState.preferences.activeHeadphoneProfileID != nil
@@ -652,13 +643,6 @@ public struct TransportBarView: View {
                 .help("Equalizer & Effects (⇧⌘E)")
                 .accessibilityLabel("Equalizer and Effects")
                 .accessibilityValue(dspActive ? "Active" : "Bypassed")
-                .popover(isPresented: $showEQPopover, arrowEdge: popoverArrowEdge) {
-                    EQAndDSPView(isPopover: true) {
-                        showEQPopover = false
-                        appState.destination = .eqAndDSP
-                    }
-                    .skThemedPresentation(appState: appState)
-                }
             }
 
             if shows(.queue) {
@@ -693,7 +677,32 @@ public struct TransportBarView: View {
 
             // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
             if shows(.volume) {
-                TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
+                if narrow {
+                    let isExclusive = appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
+                    Button { showVolumePopover.toggle() } label: {
+                        Image(systemName: appState.isMuted ? "speaker.slash" : "speaker.wave.2")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(appState.isMuted ? palette.tertiaryInk : palette.secondaryInk)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("In-App Volume")
+                    .accessibilityLabel("Volume")
+                    .accessibilityValue(
+                        AppVolumeFormatter.accessibilityValue(
+                            for: appState.volume,
+                            isMuted: appState.isMuted,
+                            isExclusiveBitPerfect: isExclusive
+                        )
+                    )
+                    .popover(isPresented: $showVolumePopover, arrowEdge: popoverArrowEdge) {
+                        TransportAppVolumeControlView(sliderWidth: 112).padding(12)
+                            .skThemedPresentation(appState: appState)
+                    }
+                } else {
+                    TransportAppVolumeControlView(showReadout: false, sliderWidth: compact ? 68 : 84)
+                }
             }
 
             // 5. Transport More Menu (Playback Speed, Bookmarks, Skip in Automation)
@@ -702,6 +711,28 @@ public struct TransportBarView: View {
                 ? "1× · Bypassed"
                 : appState.formattedPlaybackSpeedBadge
             Menu {
+                if narrow && shows(.eq) {
+                    Button("Equalizer & Effects…") { showEQPopover = true }
+                }
+                if let track = appState.currentTrack, !appState.isABXBlindSessionActive {
+                    if compact && shows(.love) {
+                        Button(track.isLoved ? "Unlove Track" : "Love Track") {
+                            Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
+                        }
+                    }
+                    if shows(.rating) && (compact || sideWidth < 350) {
+                        Menu("Rating") {
+                            ForEach(0...10, id: \.self) { step in
+                                Button(step == 0 ? "Clear Rating" : String(format: "%.1f ★", Double(step) / 2)) {
+                                    Task { await appState.setTrackRating(trackID: track.id, rating: step * 10) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if appState.abLoop.pointASeconds != nil || appState.abLoop.pointBSeconds != nil {
+                    Button("Clear A–B Loop") { appState.clearABLoop() }
+                }
                 Button("Playback Speed… (\(speedMenuBadge))") {
                     appState.showPlaybackSpeedPopover = true
                 }
@@ -737,9 +768,9 @@ public struct TransportBarView: View {
                 }
                 .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: hasActiveStatusChips ? "ellipsis.circle.fill" : "ellipsis.circle")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.secondaryInk)
+                    .foregroundStyle(hasActiveStatusChips ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 22, height: 22)
             }
             .menuStyle(.borderlessButton)
@@ -747,6 +778,22 @@ public struct TransportBarView: View {
             .fixedSize()
             .help("More playback controls (Playback Speed, Bookmarks, Automation)")
             .accessibilityLabel("More playback controls")
+            .popover(isPresented: $showSleepTimerPopover, arrowEdge: popoverArrowEdge) {
+                sleepTimerPopover
+                    .skThemedPresentation(appState: appState)
+            }
+            .popover(isPresented: $showPracticePopover, arrowEdge: popoverArrowEdge) {
+                StudioPracticePopover()
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
+            }
+            .popover(isPresented: $showEQPopover, arrowEdge: popoverArrowEdge) {
+                EQAndDSPView(isPopover: true) {
+                    showEQPopover = false
+                    appState.destination = .eqAndDSP
+                }
+                .skThemedPresentation(appState: appState)
+            }
             .popover(isPresented: $appState.showPlaybackSpeedPopover, arrowEdge: popoverArrowEdge) {
                 PlaybackSpeedPopoverView()
                     .environmentObject(appState)
@@ -1064,6 +1111,8 @@ private struct TransportIconButtonStyle: ButtonStyle {
 private struct TransportTimelineView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    @GestureState private var dragX: CGFloat?
     @State private var bands: [Float] = []
     @State private var reason: String?
     private var style: StudioSeekbarStyle { state.studioWorkspace.seekbarStyle }
@@ -1088,9 +1137,33 @@ private struct TransportTimelineView: View {
         return fallbackDurationSeconds
     }
 
+    private var waveformHeight: CGFloat {
+        state.studioWorkspace.transportHeight == .compact ? 16 : 24
+    }
+
+    // The sign and the longest possible time are measured with the actual label font.
+    private func timeLabel(_ value: String, alignment: Alignment) -> some View {
+        let safeCurrent = progress.currentTimeSeconds.isFinite ? max(0, progress.currentTimeSeconds) : 0
+        let safeDuration = effectiveDuration.isFinite ? max(0, effectiveDuration) : 0
+        let maxTime = max(safeDuration, safeCurrent)
+        let longest = (safeDuration > 0 || maxTime >= 3600)
+            ? WaveformSeekbarView.formatTimestamp(maxTime)
+            : "00:00"
+        return Text("-\(longest)")
+            .hidden()
+            .overlay(alignment: alignment) { Text(value) }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(palette.secondaryInk)
+            .fixedSize()
+    }
+
     private var trailingTimestampText: String {
-        if showRemainingTime && effectiveDuration > 0 {
-            let remaining = max(0, effectiveDuration - progress.currentTimeSeconds)
+        guard effectiveDuration.isFinite && effectiveDuration > 0 else {
+            return "--:--"
+        }
+        if showRemainingTime {
+            let safeCurrent = progress.currentTimeSeconds.isFinite ? max(0, progress.currentTimeSeconds) : 0
+            let remaining = max(0, effectiveDuration - safeCurrent)
             return "-\(WaveformSeekbarView.formatTimestamp(remaining))"
         }
         return WaveformSeekbarView.formatTimestamp(effectiveDuration)
@@ -1099,10 +1172,7 @@ private struct TransportTimelineView: View {
     var body: some View {
         HStack(spacing: 8) {
             if !isIdle {
-                Text(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 46, alignment: .trailing)
+                timeLabel(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds), alignment: .trailing)
             }
 
             let envelope = progress.spectralWaveformEnvelope
@@ -1129,7 +1199,52 @@ private struct TransportTimelineView: View {
                 bands = frame.isAvailable ? frame.spectrum24 : []
             })
             .help(style == .miniSpectrum ? (reduceMotion ? "Spectrum paused for Reduce Motion" : reason ?? "Live Mini-Spectrum") : style.displayName)
-            .frame(height: state.studioWorkspace.transportHeight == .studio ? 32 : 22)
+            .frame(height: waveformHeight)
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($dragX) { value, position, _ in
+                position = value.location.x
+            })
+            .overlay {
+                if effectiveDuration.isFinite && effectiveDuration > 0 {
+                    GeometryReader { proxy in
+                        let width = proxy.size.width
+                        let pixel = SKTokens.hairlineWidth(displayScale: displayScale)
+                        let safeCurrent = progress.currentTimeSeconds.isFinite ? max(0, progress.currentTimeSeconds) : 0
+                        let timeX = width * CGFloat(min(1, max(0, safeCurrent / effectiveDuration)))
+                        let rawX = dragX ?? timeX
+                        let x = min(max(0, width - pixel), max(0, (rawX / pixel).rounded() * pixel))
+                        // SpectralWaveformPrint already draws its own full-depth pixel.
+                        let measured = style == .waveformBar && !(envelope?.peaks ?? progress.currentWaveform).isEmpty
+                        ZStack(alignment: .topLeading) {
+                            if !measured && dragX == nil {
+                                Rectangle().fill(palette.ink)
+                                    .frame(width: pixel, height: proxy.size.height)
+                                    .offset(x: x)
+                            }
+                            Rectangle().fill(palette.ink)
+                                .frame(width: 5 * pixel, height: 2 * pixel)
+                                .offset(x: min(max(0, width - 5 * pixel), max(0, x - 2 * pixel)))
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .frame(height: state.studioWorkspace.transportHeight == .compact ? 30 : 36)
+            .background {
+                // Only the exposed padding accepts this gesture. The original surface
+                // retains bookmark hit testing, its drag loupe and a single seek on release.
+                GeometryReader { proxy in
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                guard effectiveDuration.isFinite, effectiveDuration > 0, proxy.size.width > 0 else { return }
+                                // Ignore drags aborted well outside the timeline strip vertically.
+                                guard abs(value.location.y - proxy.size.height * 0.5) <= 64 else { return }
+                                let fraction = min(1, max(0, value.location.x / proxy.size.width))
+                                onSeek(Double(fraction) * effectiveDuration)
+                            })
+                }
+            }
             .opacity(isIdle ? 0.35 : 1.0)
             .disabled(isIdle)
             .allowsHitTesting(!isIdle)
@@ -1139,10 +1254,7 @@ private struct TransportTimelineView: View {
                 Button {
                     showRemainingTime.toggle()
                 } label: {
-                    Text(trailingTimestampText)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(palette.secondaryInk)
-                        .frame(width: 50, alignment: .leading)
+                    timeLabel(trailingTimestampText, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .help("Click to toggle remaining vs total duration")

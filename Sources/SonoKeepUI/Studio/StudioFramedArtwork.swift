@@ -190,6 +190,112 @@ private enum StudioArtworkFrameDrawing {
             lineWidth: pixel
         )
     }
+
+    /// Draws a single crisp 1-physical-pixel (2px under Increase Contrast) neutral inset rule
+    /// strictly on the edges where `ArtworkEdgeInkResult` reports `< 1.3:1` contrast against canvas.
+    static func drawAdaptiveEdgeRules(
+        in context: inout GraphicsContext,
+        size: CGSize,
+        cornerRadius: CGFloat,
+        edgeInk: ArtworkEdgeInkResult,
+        ruleColor: Color,
+        lineWidth: CGFloat
+    ) {
+        guard edgeInk.anyEdgeNeedsRule, size.width > 1, size.height > 1 else { return }
+        let inset = lineWidth * 0.5
+        let w = size.width
+        let h = size.height
+        let clampedOuterR = max(0, min(cornerRadius, min(w, h) * 0.5))
+        let innerR = max(0, clampedOuterR - inset)
+
+        if edgeInk.topNeedsRule && edgeInk.bottomNeedsRule && edgeInk.leadingNeedsRule && edgeInk.trailingNeedsRule {
+            let rect = CGRect(x: inset, y: inset, width: max(0, w - lineWidth), height: max(0, h - lineWidth))
+            context.stroke(
+                Path(roundedRect: rect, cornerRadius: innerR),
+                with: .color(ruleColor),
+                lineWidth: lineWidth
+            )
+            return
+        }
+
+        context.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: clampedOuterR))
+        var path = Path()
+
+        let topLeftJoined = edgeInk.topNeedsRule && edgeInk.leadingNeedsRule
+        let topRightJoined = edgeInk.topNeedsRule && edgeInk.trailingNeedsRule
+        let bottomRightJoined = edgeInk.bottomNeedsRule && edgeInk.trailingNeedsRule
+        let bottomLeftJoined = edgeInk.bottomNeedsRule && edgeInk.leadingNeedsRule
+
+        if edgeInk.topNeedsRule {
+            let startX = topLeftJoined ? (inset + innerR) : 0
+            let endX = topRightJoined ? (w - inset - innerR) : w
+            path.move(to: CGPoint(x: startX, y: inset))
+            path.addLine(to: CGPoint(x: endX, y: inset))
+        }
+        if edgeInk.bottomNeedsRule {
+            let startX = bottomLeftJoined ? (inset + innerR) : 0
+            let endX = bottomRightJoined ? (w - inset - innerR) : w
+            path.move(to: CGPoint(x: startX, y: h - inset))
+            path.addLine(to: CGPoint(x: endX, y: h - inset))
+        }
+        if edgeInk.leadingNeedsRule {
+            let startY = topLeftJoined ? (inset + innerR) : 0
+            let endY = bottomLeftJoined ? (h - inset - innerR) : h
+            path.move(to: CGPoint(x: inset, y: startY))
+            path.addLine(to: CGPoint(x: inset, y: endY))
+        }
+        if edgeInk.trailingNeedsRule {
+            let startY = topRightJoined ? (inset + innerR) : 0
+            let endY = bottomRightJoined ? (h - inset - innerR) : h
+            path.move(to: CGPoint(x: w - inset, y: startY))
+            path.addLine(to: CGPoint(x: w - inset, y: endY))
+        }
+
+        if innerR > 0 {
+            if topLeftJoined {
+                path.move(to: CGPoint(x: inset, y: inset + innerR))
+                path.addArc(
+                    center: CGPoint(x: inset + innerR, y: inset + innerR),
+                    radius: innerR,
+                    startAngle: .degrees(180),
+                    endAngle: .degrees(270),
+                    clockwise: false
+                )
+            }
+            if topRightJoined {
+                path.move(to: CGPoint(x: w - inset - innerR, y: inset))
+                path.addArc(
+                    center: CGPoint(x: w - inset - innerR, y: inset + innerR),
+                    radius: innerR,
+                    startAngle: .degrees(270),
+                    endAngle: .degrees(0),
+                    clockwise: false
+                )
+            }
+            if bottomRightJoined {
+                path.move(to: CGPoint(x: w - inset, y: h - inset - innerR))
+                path.addArc(
+                    center: CGPoint(x: w - inset - innerR, y: h - inset - innerR),
+                    radius: innerR,
+                    startAngle: .degrees(0),
+                    endAngle: .degrees(90),
+                    clockwise: false
+                )
+            }
+            if bottomLeftJoined {
+                path.move(to: CGPoint(x: inset + innerR, y: h - inset))
+                path.addArc(
+                    center: CGPoint(x: inset + innerR, y: h - inset - innerR),
+                    radius: innerR,
+                    startAngle: .degrees(90),
+                    endAngle: .degrees(180),
+                    clockwise: false
+                )
+            }
+        }
+
+        context.stroke(path, with: .color(ruleColor), lineWidth: lineWidth)
+    }
 }
 
 // MARK: - Physical Artwork Frame Renderer (Mac Native)
@@ -203,6 +309,7 @@ public struct StudioFramedArtwork<Content: View>: View {
     public let artworkPrimaryColor: StudioSRGB?
     public let accentColor: StudioSRGB?
     public let suppressCompactDisc: Bool
+    public let edgeInk: ArtworkEdgeInkResult?
     @ViewBuilder public let content: () -> Content
 
     @Environment(\.displayScale) private var displayScale
@@ -213,10 +320,11 @@ public struct StudioFramedArtwork<Content: View>: View {
     public init(
         style: StudioArtworkFrameStyle,
         size: CGFloat,
-        cleanCornerRadius: CGFloat = 8,
+        cleanCornerRadius: CGFloat = 3,
         artworkPrimaryColor: StudioSRGB? = nil,
         accentColor: StudioSRGB? = nil,
         suppressCompactDisc: Bool = false,
+        edgeInk: ArtworkEdgeInkResult? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.style = style
@@ -225,6 +333,7 @@ public struct StudioFramedArtwork<Content: View>: View {
         self.artworkPrimaryColor = artworkPrimaryColor
         self.accentColor = accentColor
         self.suppressCompactDisc = suppressCompactDisc
+        self.edgeInk = edgeInk
         self.content = content
     }
 
@@ -271,16 +380,34 @@ public struct StudioFramedArtwork<Content: View>: View {
     private func cleanFrame(_ m: StudioArtworkFrameMetrics) -> some View {
         let radius = CGFloat(m.imageCornerRadius)
         let px = CGFloat(m.pixel)
+        let ruleWidth = increaseContrast ? (px * 2) : px
+        let neutralInk = palette.resolved?.surfaces.text.color ?? palette.ink
+        let adaptiveRuleColor = neutralInk.opacity(increaseContrast ? 0.34 : (isDark ? 0.20 : 0.16))
         return content()
             .frame(width: CGFloat(m.imageWidth), height: CGFloat(m.imageHeight))
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(increaseContrast ? 0.22 : 0.08), lineWidth: max(px, 0.5))
+            .overlay {
+                if let edgeInk {
+                    Canvas { context, drawSize in
+                        StudioArtworkFrameDrawing.drawAdaptiveEdgeRules(
+                            in: &context,
+                            size: drawSize,
+                            cornerRadius: radius,
+                            edgeInk: edgeInk,
+                            ruleColor: adaptiveRuleColor,
+                            lineWidth: ruleWidth
+                        )
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            )
+                } else {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(increaseContrast ? 0.22 : 0.08), lineWidth: ruleWidth)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 
     // MARK: - 2. Gallery Keyline (.keyline)
@@ -863,6 +990,85 @@ public struct StudioGeometricSleeveFallback: View {
                 .padding(.bottom, max(4, size / 14.0))
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Typographic Missing-Art Sleeve Fallback (Wave M §3.2)
+
+/// Deterministic typographic initials fallback for albums without cover art.
+public struct StudioTypographicSleeveFallback: View {
+    public let title: String
+    public let subtitle: String?
+    public let size: CGFloat
+    public let matteColor: Color?
+
+    @Environment(\.skPalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        size: CGFloat,
+        matteColor: Color? = nil
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.size = size
+        self.matteColor = matteColor
+    }
+
+    public static func initials(title: String, subtitle: String? = nil) -> String {
+        let stopWords: Set<String> = ["the", "a", "an", "of", "and", "in", "on", "at", "to", "for"]
+        func extract(from raw: String) -> String {
+            let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { return "" }
+            let words = cleaned
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+            guard !words.isEmpty else {
+                return String(cleaned.prefix(2)).uppercased()
+            }
+            let meaningful = words.filter { !stopWords.contains($0.lowercased()) }
+            let pool = meaningful.count >= 2 ? meaningful : words
+            if pool.count >= 2 {
+                let first = pool[0].prefix(1)
+                let second = pool[1].prefix(1)
+                return "\(first)\(second)".uppercased()
+            }
+            return String(pool[0].prefix(2)).uppercased()
+        }
+        let primary = extract(from: title)
+        if !primary.isEmpty { return primary }
+        if let subtitle {
+            let secondary = extract(from: subtitle)
+            if !secondary.isEmpty { return secondary }
+        }
+        return "SK"
+    }
+
+    public var body: some View {
+        let monogram = Self.initials(title: title, subtitle: subtitle)
+        let bg = matteColor ?? palette.resolved?.surfaces.surface.color ?? palette.surface
+        let px = SKTokens.hairlineWidth(displayScale: displayScale)
+        ZStack {
+            bg
+            VStack(spacing: max(4, size * 0.06)) {
+                Text(monogram)
+                    .font(palette.headingFont(size: max(12, size * 0.28)))
+                    .tracking(size >= 80 ? 1.2 : 0.4)
+                    .foregroundStyle(palette.ink.opacity(0.68))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                if size >= 72 {
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(width: max(18, size * 0.22), height: px)
+                }
+            }
+            .padding(.horizontal, max(4, size * 0.10))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
     }
 }

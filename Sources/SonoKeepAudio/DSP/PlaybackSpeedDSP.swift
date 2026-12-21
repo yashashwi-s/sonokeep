@@ -1,4 +1,6 @@
 import Foundation
+import Accelerate
+import SonoKeepCore
 
 /// Stereo playback speed processor supporting `0.5x...2.0x` tempo scaling with optional pitch preservation (B5).
 /// Runs off the real-time HAL thread inside the decoder feeder stage so hardware sample rate never switches
@@ -21,8 +23,6 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     // WSOLA overlap-add tail buffers (length = synthesisHop)
     private var prevTailLeft: [Float] = []
     private var prevTailRight: [Float] = []
-    private var prevNaturalNextLeft: [Float] = []
-    private var prevNaturalNextRight: [Float] = []
     private var hasPreviousFrame: Bool = false
 
     private var windowSize: Int = 1024
@@ -37,7 +37,20 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
 
     public var currentRate: Double { rate }
     public var isPitchPreserved: Bool { preservePitch }
-    public var isIdentity: Bool { abs(rate - 1.0) < 0.001 }
+    private var precise = false
+    public var isIdentity: Bool { precise ? rate == 1 : abs(rate - 1.0) < 0.001 }
+
+    /// Practice has validated independent pitch and tempo. A one-cent change
+    /// must survive even when it is inside the legacy speed control's detent.
+    func configurePracticeStretch(_ ratio: Double) throws {
+        guard ratio.isFinite, RehearsalMath.internalStretchRatioRange.contains(ratio) else {
+            throw RehearsalMathError.unsupportedStretchRatio(ratio)
+        }
+        precise = true
+        rate = ratio
+        preservePitch = true
+        reset()
+    }
 
     /// Number of unread input frames still buffered inside the time-scaler.
     public var bufferedInputFrameCount: Int {
@@ -52,6 +65,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         let modeChanged = (preservePitch != self.preservePitch)
         let nextIsIdentity = abs(clampedRate - 1.0) < 0.001
         let identityChanged = (nextIsIdentity != self.isIdentity)
+        precise = false
         self.rate = clampedRate
         self.preservePitch = preservePitch
         self.sampleRate = clampedSR
@@ -73,8 +87,6 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         for i in 0..<prevTailLeft.count {
             prevTailLeft[i] = 0
             prevTailRight[i] = 0
-            prevNaturalNextLeft[i] = 0
-            prevNaturalNextRight[i] = 0
         }
     }
 
@@ -192,8 +204,6 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         }
         prevTailLeft = [Float](repeating: 0, count: synthesisHop)
         prevTailRight = [Float](repeating: 0, count: synthesisHop)
-        prevNaturalNextLeft = [Float](repeating: 0, count: synthesisHop)
-        prevNaturalNextRight = [Float](repeating: 0, count: synthesisHop)
     }
 
     private func processWSOLA(outLeft: inout [Float], outRight: inout [Float]) -> Int {
@@ -240,9 +250,6 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             for i in 0..<hop {
                 prevTailLeft[i] = inLeft[chosenStart + hop + i]
                 prevTailRight[i] = inRight[chosenStart + hop + i]
-                let natIdx = chosenStart + hop + i
-                prevNaturalNextLeft[i] = inLeft[natIdx]
-                prevNaturalNextRight[i] = inRight[natIdx]
             }
             hasPreviousFrame = true
             readCursor += analysisHop
@@ -260,30 +267,35 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
 
     private func bestCorrelationOffset(minStart: Int, maxStart: Int) -> Int {
         let hop = synthesisHop
-        // Coarse step of 2 samples then fine refine around best match -> 2x faster, imperceptibly identical
-        var bestPos = minStart
-        var bestScore: Float = -Float.greatestFiniteMagnitude
-        let step = max(1, hop / 256)
-
-        var pos = minStart
-        while pos <= maxStart {
-            var corr: Float = 0
-            var energy: Float = 1e-6
-            var i = 0
-            while i < hop {
-                let refM = prevNaturalNextLeft[i] + prevNaturalNextRight[i]
-                let candM = inLeft[pos + i] + inRight[pos + i]
-                corr += refM * candM
-                energy += candM * candM
-                i += 4
+        // One offset for both channels. Choosing the stronger reference also
+        // works for pure side signals which cancel completely in a mono sum.
+        var l: Float = 0, r: Float = 0
+        vDSP_svesq(prevTailLeft, 1, &l, vDSP_Length(hop))
+        vDSP_svesq(prevTailRight, 1, &r, vDSP_Length(hop))
+        guard max(l, r) > 1e-12 else { return (minStart + maxStart) / 2 }
+        let reference = l >= r ? prevTailLeft : prevTailRight
+        let input = l >= r ? inLeft : inRight
+        return reference.withUnsafeBufferPointer { ref in
+            input.withUnsafeBufferPointer { signal in
+                let stride = max(1, hop / 256)
+                let count = vDSP_Length(hop / stride)
+                var best = -Float.infinity
+                var position = minStart
+                func evaluate(_ i: Int) {
+                    var dot: Float = 0, energy: Float = 0
+                    let start = signal.baseAddress! + i
+                    vDSP_dotpr(ref.baseAddress!, stride, start, stride, &dot, count)
+                    vDSP_svesq(start, stride, &energy, count)
+                    let score = dot / sqrtf(max(1e-16, energy))
+                    if score > best { best = score; position = i }
+                }
+                let step = max(1, hop / 512)
+                for i in Swift.stride(from: minStart, through: maxStart, by: step) { evaluate(i) }
+                if step > 1 {
+                    for i in max(minStart, position-step)...min(maxStart, position+step) { evaluate(i) }
+                }
+                return position
             }
-            let score = corr / sqrtf(energy)
-            if score > bestScore {
-                bestScore = score
-                bestPos = pos
-            }
-            pos += step
         }
-        return bestPos
     }
 }

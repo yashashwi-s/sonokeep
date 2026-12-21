@@ -36,6 +36,7 @@ public struct NowPlayingView: View {
                         stage: settings.listening.mobileStage, stageStyle: settings.look.stageStyle,
                         selectedPanel: selectedPanel,
                         onDismiss: onDismiss, onEditTags: onEditTags)
+            .musicHost()
     }
 
     private var playerSettings: MobileStudioSettings {
