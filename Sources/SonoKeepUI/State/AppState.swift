@@ -407,7 +407,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var masteringAtlasMeasureTask: Task<Void, Never>?
     internal var harmonicAnalysisTask: Task<Void, Never>?
     internal var harmonicFlowPlanTask: Task<Void, Never>?
-    internal var suppressNextEngineStopAlbumSessionEnd: Bool = false
 
     // C4 Multi-Library Switcher State
     @Published public var libraryCatalog: [LibraryCatalogEntry] = []
@@ -2527,14 +2526,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
                 guard let self else { return }
-                if status == .stopped && self.suppressNextEngineStopAlbumSessionEnd {
-                    self.playbackStatus = status
-                    self.suppressNextEngineStopAlbumSessionEnd = false
-                    return
-                }
-                if status != .stopped {
-                    self.suppressNextEngineStopAlbumSessionEnd = false
-                }
                 self.playbackStatus = status
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.handleAlbumSessionPlaybackStatusChanged(status)
@@ -2545,6 +2536,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     Task { await self.discordPresence.clearPresence() }
                 }
                 #endif
+            }
+            .store(in: &cancellables)
+
+        // Restore gapless next-track preloading whenever an armed rehearsal practice loop disarms.
+        playbackEngine.$armedPracticeLoop
+            .map { $0 != nil }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isArmed in
+                guard let self, !isArmed, self.playbackStatus != .stopped else { return }
+                self.preloadNextInEngine()
             }
             .store(in: &cancellables)
 

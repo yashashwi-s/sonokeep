@@ -365,10 +365,6 @@ public extension AppState {
 
         if !isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID)
             || !editionCompareState.isAuditioning {
-            let wasPrivateEngineAudition = playbackEngine.isPrivateABXAuditionActive
-            if wasPrivateEngineAudition {
-                suppressNextEngineStopAlbumSessionEnd = true
-            }
             endABXBlindSession()
             return
         }
@@ -389,9 +385,6 @@ public extension AppState {
         editionCompareState.isAuditioning = false
         editionCompareState.isSwitching = false
         if wasAuditioning {
-            if wasPrivateEngineAudition {
-                suppressNextEngineStopAlbumSessionEnd = true
-            }
             endABXBlindSession()
         }
     }
@@ -1574,15 +1567,10 @@ public extension AppState {
         }
         var updated = edition
         updated.updatedAt = Date()
-        try? await targetDB.upsertPhysicalEdition(updated)
-        guard !Task.isCancelled,
-              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
-            return
-        }
         let links = linkedTrackIDs.map {
             PhysicalEditionLink(editionID: updated.id, trackID: $0, role: role)
         }
-        try? await targetDB.setPhysicalEditionLinks(editionID: updated.id, links: links)
+        try? await targetDB.savePhysicalEdition(updated, replaceLinks: true, links: links)
         guard !Task.isCancelled,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return

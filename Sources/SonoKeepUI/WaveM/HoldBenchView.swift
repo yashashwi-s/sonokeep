@@ -216,7 +216,11 @@ struct HoldBenchView: View {
                 if let pin { Text(String(format: "%.3f s", pin.seconds)) }
             }
             if let a = model.a, let b = model.b {
-                Text(String(format: "Δ %+.2f ms   %+.2f Hz   %+.2f dB", (b.seconds-a.seconds)*1000,b.hz-a.hz,b.db-a.db))
+                let dHz = b.hz - a.hz
+                let deltaHzText = abs(dHz) >= 1000
+                    ? String(format: "%+.0f Hz", dHz)
+                    : String(format: "%+.1f Hz", dHz)
+                Text("\(String(format: "Δ %+.2f ms", (b.seconds - a.seconds) * 1000))   \(deltaHzText)   \(String(format: "%+.2f dB", b.db - a.db))")
                     .foregroundStyle(ink.celadonHigh.color)
             }
             Spacer()
@@ -242,7 +246,7 @@ struct HoldBenchView: View {
                 }.labelsHidden().fixedSize()
                 Text(musicText("bench.isolated", "Crossfeed only · isolated replay"))
                 Spacer()
-                Text(String(format: "D %d   %.3f ms   %.1f Hz", response.delaySamples, response.delaySeconds*1000, hz))
+                Text("\(String(format: "D %d   %.3f ms", response.delaySamples, response.delaySeconds * 1000))   \(formattedFrequency(hz))")
                 if let phase = response.relativePhaseRadians { Text(String(format: "φ %+.2f°", phase*180/Double.pi)) }
             }.monospacedDigit()
             HStack(spacing: 20) {

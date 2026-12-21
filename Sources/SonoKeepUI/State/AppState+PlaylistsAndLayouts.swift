@@ -371,6 +371,9 @@ extension AppState {
         if let currentID = currentTrack?.id, ids.contains(currentID) {
             playbackEngine.stop()
             currentTrack = nil
+            if activeAlbumSessionTracker != nil {
+                endAlbumSessionOnInterrupt()
+            }
         }
 
         // Keep manual playlists clean of removed track IDs

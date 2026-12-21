@@ -962,6 +962,13 @@ final class WaveLWorkspaceTests: XCTestCase {
         state.playbackEngine.onOutputDeviceLostStop?("Reference DAC")
         try await Task.sleep(for: .milliseconds(25))
         assertPriorSettingsRestored("onOutputDeviceLostStop")
+
+        // Removing the currently playing track from the library stops playback and must also end the Album Session.
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        await state.removeTracksFromLibrary([albumTracks[0].id])
+        assertPriorSettingsRestored("removeTracksFromLibrary(currentTrack)")
     }
 
     func testWaveLCrossLibraryGenerationGuardCancelsScansAndPreventsStaleWrites() async throws {

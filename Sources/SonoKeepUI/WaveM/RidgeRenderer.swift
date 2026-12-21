@@ -43,17 +43,23 @@ struct RidgeRenderer: View {
             var lower = context
             lower.translateBy(x: 0, y: scopeHeight+12)
             let maxHz = min(20_000.0, max(40.0, frame.sampleRate / 2.0))
+            let skew: CGFloat = flat ? 0.0 : CGFloat(BenchGeometry.defaultObliqueSkewFraction)
+            let span: CGFloat = 1.0 - skew
             var wfGrid = Path()
             for tickHz in [20.0, 200.0, 2_000.0, maxHz] where tickHz <= maxHz + 1.0 {
-                let frac = log(tickHz / 20.0) / log(maxHz / 20.0)
-                let gx = waterfall.width * CGFloat(max(0.0, min(1.0, frac)))
-                wfGrid.move(to: CGPoint(x: gx, y: 0))
-                wfGrid.addLine(to: CGPoint(x: gx, y: waterfall.height))
+                let frac = CGFloat(max(0.0, min(1.0, log(tickHz / 20.0) / log(maxHz / 20.0))))
+                let frontX = waterfall.width * (frac * span)
+                let backX = waterfall.width * (frac * span + skew)
+                wfGrid.move(to: CGPoint(x: backX, y: 0))
+                wfGrid.addLine(to: CGPoint(x: frontX, y: waterfall.height))
             }
             for step in 0...4 {
-                let gy = waterfall.height * CGFloat(step) / 4.0
-                wfGrid.move(to: CGPoint(x: 0, y: gy))
-                wfGrid.addLine(to: CGPoint(x: waterfall.width, y: gy))
+                let progress = CGFloat(step) / 4.0
+                let gy = waterfall.height * progress
+                let leftX = waterfall.width * (skew * (1.0 - progress))
+                let rightX = leftX + waterfall.width * span
+                wfGrid.move(to: CGPoint(x: leftX, y: gy))
+                wfGrid.addLine(to: CGPoint(x: rightX, y: gy))
             }
             lower.stroke(wfGrid, with: .color(ink.steelReference.color.opacity(0.28)), lineWidth: 0.5)
             let width = max(2, Int(size.width))
