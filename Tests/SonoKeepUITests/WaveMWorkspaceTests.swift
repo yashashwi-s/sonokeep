@@ -210,6 +210,48 @@ final class WaveMWorkspaceTests: XCTestCase {
         XCTAssertFalse(state.privateListen.active)
     }
 
+    func testMacFlightKeepRepairsDeletedOwnedSampleFileAndBoundedWorkspaceStack() async throws {
+        let state = try await library()
+        let model = state.listeningFlight
+        await model.prepare()
+        let keptFirst = await model.keep()
+        XCTAssertTrue(keptFirst, model.message ?? "")
+        let receipt = try XCTUnwrap(model.receipt)
+        let firstEntry = try XCTUnwrap(receipt.entries.first)
+        XCTAssertTrue(firstEntry.isOwnedCopy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstEntry.filePath))
+
+        // Delete the owned sample file on disk and re-run Keep -> must repair in place without error.
+        try FileManager.default.removeItem(atPath: firstEntry.filePath)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: firstEntry.filePath))
+        let repaired = await model.keep()
+        XCTAssertTrue(repaired, model.message ?? "")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstEntry.filePath))
+        XCTAssertEqual(model.receipt?.entries, receipt.entries)
+
+        // Repeated workspace tab switching must deduplicate existing pages and stay bounded.
+        let workspace = state.musicWorkspace
+        let keptTracks = try await state.database.fetchTracks(ids: receipt.trackIDs)
+        state.openMusic(.map, track: keptTracks.first)
+        for _ in 0..<10 {
+            workspace.navigate(.bench)
+            workspace.navigate(.lines)
+            workspace.navigate(.rehearsal)
+            workspace.navigate(.map)
+        }
+        XCTAssertLessThanOrEqual(workspace.stack.count, 4)
+
+        // Closing the workspace must restore non-unity practice drive back to unity.
+        _ = try await state.playbackEngine.applyDrive(.init(mode: .lock, rate: 0.75, targetReferenceHz: 432))
+        XCTAssertFalse(state.playbackEngine.effectivePracticeRatios.isUnity)
+        workspace.close()
+        for _ in 0..<50 where state.playbackEngine.practiceDrive != .unity {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.playbackEngine.practiceDrive, .unity)
+        XCTAssertTrue(state.playbackEngine.effectivePracticeRatios.isUnity)
+    }
+
     func testLeaseRejectsConcurrentOwnerAndStaleRelease() async throws {
         let state = try await library()
         let token = try await state.privateListen.acquire(state,owner: id(1))

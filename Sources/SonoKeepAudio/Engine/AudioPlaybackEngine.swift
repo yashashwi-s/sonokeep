@@ -2559,6 +2559,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Invoked on the main actor when playback pauses automatically because the active output device disconnected.
     public var onOutputDeviceDisconnectedPause: ((_ disconnectedDeviceName: String?) -> Void)?
+    public var onOutputDeviceLostStop: ((_ disconnectedDeviceName: String?) -> Void)?
 
     /// Single authoritative protected-output DSP bypass status shared across the engine, menus, popover, and badges (B5).
     public struct ProtectedOutputDSPStatus: Equatable, Sendable {
@@ -2772,6 +2773,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         refreshBitPerfectAndSignalPath()
     }
 
+    internal func setCurrentTrackForTesting(_ track: Track?, durationSeconds: Double) {
+        self.currentTrack = track
+        self.durationSeconds = durationSeconds
+    }
+
     /// Forces a live signal-path and protected-output refresh after Audio Unit chain edits.
     public func refreshSignalPathForAudioUnits() {
         refreshBitPerfectAndSignalPath()
@@ -2866,6 +2872,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private let liveSpeedConfig = LivePlaybackSpeedConfigBox()
     private let livePracticeBox = LivePracticeSessionBox()
     private var isPrivateOnlyAVEngineRunning: Bool = false
+    private var didTemporarilyResumeMainOutputForPrivateReplay: Bool = false
 
     /// Monotonic generation counter incremented at the start of `play`, `stop`, and `seek`
     /// to drop stale async continuations, reader events, and render callbacks.
@@ -3192,6 +3199,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func playInternal(track: Track, startAt seconds: Double, isPrivateAudition: Bool) async throws {
         benchProbe.stopListening()
         isPrivateOnlyAVEngineRunning = false
+        didTemporarilyResumeMainOutputForPrivateReplay = false
         playbackGeneration &+= 1
         let generation = playbackGeneration
         setStatus(.loading)
@@ -3692,6 +3700,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         if needsOutputRebuildOnResume || (halOutputStream == nil && avEngine == nil) {
             needsOutputRebuildOnResume = false
+            didTemporarilyResumeMainOutputForPrivateReplay = false
             let resumePos = currentTimeSeconds
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -3756,6 +3765,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
         }
 
+        didTemporarilyResumeMainOutputForPrivateReplay = false
         renderState.startFade(to: 1.0, durationMs: min(30.0, pauseFadeMilliseconds), actionOnComplete: .none)
         setStatus(.playing)
         startRenderEventTimer()
@@ -3778,6 +3788,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
         isPrivateOnlyAVEngineRunning = false
+        didTemporarilyResumeMainOutputForPrivateReplay = false
         benchProbe.reset(track: nil, generation: playbackGeneration)
         disarmPracticeInternal(resetDrive: false)
         stopPositionTimer()
@@ -3889,6 +3900,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Sets A-B loop start point A (defaults to `currentTimeSeconds`).
     /// Swaps A and B automatically if A is placed after an existing point B.
     public func setLoopPointA(_ seconds: Double? = nil) {
+        let hadPractice = armedPracticeLoop != nil || armedTrainingPlan != nil
+        if hadPractice {
+            disarmPracticeInternal(resetDrive: false)
+        }
         let raw = seconds ?? currentTimeSeconds
         let clamped = clampLoopSeconds(raw)
         if let existingB = abLoop.pointBSeconds, clamped > existingB {
@@ -3898,11 +3913,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         syncABLoopToFeeder()
         updateFeederTransitionAllowance()
+        if hadPractice {
+            refreshBitPerfectAndSignalPath()
+        }
     }
 
     /// Sets A-B loop end point B (defaults to `currentTimeSeconds`).
     /// Swaps A and B automatically if B < A.
     public func setLoopPointB(_ seconds: Double? = nil) {
+        let hadPractice = armedPracticeLoop != nil || armedTrainingPlan != nil
+        if hadPractice {
+            disarmPracticeInternal(resetDrive: false)
+        }
         let raw = seconds ?? currentTimeSeconds
         let clamped = clampLoopSeconds(raw)
         if let existingA = abLoop.pointASeconds, clamped < existingA {
@@ -3912,14 +3934,24 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         syncABLoopToFeeder()
         updateFeederTransitionAllowance()
+        if hadPractice {
+            refreshBitPerfectAndSignalPath()
+        }
     }
 
     /// Clears both A-B loop markers and resumes normal linear playback.
     public func clearABLoop() {
+        let hadPractice = armedPracticeLoop != nil || armedTrainingPlan != nil
+        if hadPractice {
+            disarmPracticeInternal(resetDrive: false)
+        }
         abLoop = ABLoopState()
         isABLoopSeeking = false
         syncABLoopToFeeder()
         updateFeederTransitionAllowance()
+        if hadPractice {
+            refreshBitPerfectAndSignalPath()
+        }
     }
 
     // MARK: - Wave M Rehearsal Transport & Library Session Management
@@ -4046,7 +4078,31 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func ensurePrivateReplayOutputRunning(sampleRate: Double) throws {
         guard !isProtectedOutputBypassingDSP else { throw BenchError.unavailable }
         if halOutputStream?.isRunning == true || avEngine?.isRunning == true {
+            // If main playback is paused while its pause-fade is still completing, record that we
+            // own pausing the output once isolated private replay ends (and block late .pauseWhenSilent).
+            if status == .paused {
+                didTemporarilyResumeMainOutputForPrivateReplay = true
+            }
             return
+        }
+        if let hal = halOutputStream {
+            do {
+                try hal.start()
+                didTemporarilyResumeMainOutputForPrivateReplay = true
+                return
+            } catch {
+                // Fall back to a temporary AVAudioEngine without closing the paused HAL stream;
+                // mark resume rebuild only because the paused HAL stream failed to restart.
+                needsOutputRebuildOnResume = true
+            }
+        } else if let engine = avEngine {
+            do {
+                try engine.start()
+                didTemporarilyResumeMainOutputForPrivateReplay = true
+                return
+            } catch {
+                needsOutputRebuildOnResume = true
+            }
         }
         let dev = resolveActiveOutputDevice()
         try startAVAudioEngine(sampleRate: max(8_000.0, sampleRate), deviceID: dev?.deviceID)
@@ -4054,9 +4110,33 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func cleanupPrivateReplayOutputIfIdle() {
-        guard isPrivateOnlyAVEngineRunning, status != .playing else { return }
-        isPrivateOnlyAVEngineRunning = false
-        teardownOutputStreamsOnly(releaseHog: false)
+        if didTemporarilyResumeMainOutputForPrivateReplay {
+            didTemporarilyResumeMainOutputForPrivateReplay = false
+            if status != .playing {
+                halOutputStream?.pause()
+                avEngine?.pause()
+                stopRenderEventTimer()
+                if isExclusiveModeActive {
+                    deviceManager.releaseAllHogModes()
+                    isExclusiveModeActive = false
+                    refreshBitPerfectAndSignalPath()
+                }
+            }
+        }
+        if isPrivateOnlyAVEngineRunning {
+            isPrivateOnlyAVEngineRunning = false
+            if status != .playing {
+                removeAVEngineConfigObserver()
+                if let engine = avEngine {
+                    engine.stop()
+                    if let node = sourceNode {
+                        engine.detach(node)
+                    }
+                }
+                avEngine = nil
+                sourceNode = nil
+            }
+        }
     }
 
     private func syncABLoopToFeeder() {
@@ -4248,6 +4328,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func teardownOutputStreamsOnly(releaseHog: Bool) {
+        didTemporarilyResumeMainOutputForPrivateReplay = false
+        isPrivateOnlyAVEngineRunning = false
         removeAVEngineConfigObserver()
 
         halOutputStream?.close()
@@ -4818,8 +4900,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         guard generation == playbackGeneration else { return }
         switch action {
         case .pauseWhenSilent:
-            // Drop stale pause fade completion if playback already resumed or stopped
-            guard status == .paused else { return }
+            // Drop stale pause fade completion if playback already resumed, stopped,
+            // or if isolated private PCM replay is actively using the output stream.
+            guard status == .paused, !renderState.privatePCMSource.isActive else { return }
             halOutputStream?.pause()
             avEngine?.pause()
             stopRenderEventTimer()
@@ -4989,6 +5072,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 setStatus(.stopped)
             }
             refreshBitPerfectAndSignalPath()
+            onOutputDeviceLostStop?(lostDeviceName)
             return
         }
 

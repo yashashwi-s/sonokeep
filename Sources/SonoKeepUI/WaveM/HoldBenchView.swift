@@ -106,8 +106,8 @@ struct HoldBenchView: View {
                 Picker("", selection: $model.settings.fsPerDiv) {
                     ForEach([Float(0.05),0.1,0.25,0.5,1], id: \.self) { Text("\($0.formatted()) FS/div").tag($0) }
                 }.labelsHidden().frame(width: 116)
-                Toggle("2× FFT", isOn: $model.settings.longFFTMode)
-                Toggle(musicText("bench.flat", "Flat"), isOn: $model.isFlat)
+                benchToggle("2× FFT", isOn: $model.settings.longFFTMode)
+                benchToggle(musicText("bench.flat", "Flat"), isOn: $model.isFlat)
                 Spacer()
                 Button(musicText("bench.difference", "Difference")) { model.difference.toggle() }
                 Button(model.held == nil ? musicText("bench.hold", "Hold") : musicText("bench.live", "Live")) {
@@ -135,10 +135,35 @@ struct HoldBenchView: View {
         .onDisappear { unsubscribe() }
     }
 
+    private func benchToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Rectangle()
+                    .fill(isOn.wrappedValue ? ink.primaryInk.color : Color.clear)
+                    .frame(width: 9, height: 9)
+                    .overlay(Rectangle().stroke(ink.primaryInk.color, lineWidth: 1))
+                Text(title)
+                    .font(.system(size: 12, weight: isOn.wrappedValue ? .semibold : .regular))
+                    .foregroundStyle(ink.primaryInk.color)
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 26)
+            .overlay(Rectangle().stroke(ink.secondaryInk.color.opacity(0.7), lineWidth: 0.75))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+    }
+
+    private func formattedFrequency(_ hz: Double) -> String {
+        hz >= 1000 ? String(format: "%.0f Hz", hz) : String(format: "%.1f Hz", hz)
+    }
+
     private func diagnostics(_ frame: BenchFrame) -> some View {
         HStack {
             Text(musicText("bench.pcm", "Engine PCM · post DSP"))
-            Text(String(format: "%.0f Hz  /  N %d  /  Δf %.5f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
+            Text(String(format: "%.0f Hz  /  N %d  /  Δf %.2f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
             Spacer()
             if frame.droppedGapCount > 0 || frame.isUncertainMapping {
                 Text(musicText("bench.gap", "Capture interrupted")).foregroundStyle(ink.oxblood.color)
@@ -146,7 +171,7 @@ struct HoldBenchView: View {
                 Text("LOCK").foregroundStyle(ink.celadonHigh.color)
             }
             if let reading = model.reading {
-                Text(String(format: "%.4f s   %.4f Hz   %.2f dBFS", reading.seconds, reading.hz, reading.db))
+                Text("\(String(format: "%.3f s", reading.seconds))   \(formattedFrequency(reading.hz))   \(String(format: "%.2f dBFS", reading.db))")
             }
         }.font(.system(size: 12, design: .monospaced))
     }
@@ -162,8 +187,9 @@ struct HoldBenchView: View {
                     })
             }
             HStack {
-                Text("20 Hz"); Spacer(); Text("200"); Spacer(); Text("2k"); Spacer()
-                Text("\(min(20000, Int(frame.sampleRate/2))) Hz")
+                let nyquist = min(20000, Int(frame.sampleRate/2))
+                Text("20 Hz"); Spacer(); Text("200 Hz"); Spacer(); Text("2 kHz"); Spacer()
+                Text(nyquist >= 1000 ? "\(nyquist / 1000) kHz" : "\(nyquist) Hz")
             }.font(.caption.monospacedDigit())
             if model.held != nil && frame.ridgeTimestamps.count > 1 {
                 Slider(value: Binding(get: { Double(model.row) }, set: { hold(at: Int($0)) }),
@@ -213,7 +239,7 @@ struct HoldBenchView: View {
             HStack {
                 Picker("", selection: $model.preset) {
                     ForEach(CrossfeedPreset.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                }.labelsHidden().frame(width: 146)
+                }.labelsHidden().fixedSize()
                 Text(musicText("bench.isolated", "Crossfeed only · isolated replay"))
                 Spacer()
                 Text(String(format: "D %d   %.3f ms   %.1f Hz", response.delaySamples, response.delaySeconds*1000, hz))

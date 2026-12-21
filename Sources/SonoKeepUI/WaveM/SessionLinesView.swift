@@ -27,8 +27,8 @@ final class CreditJourney {
         result = response
         var widths: [UUID: Double] = [:]
         for occurrence in response.discographyOccurrences + response.transfers.map(\.fromOccurrence) {
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
-            widths[occurrence.trackID] = ceil((occurrence.trackTitle as NSString).size(withAttributes: attrs).width) + 24
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11)]
+            widths[occurrence.trackID] = ceil((occurrence.trackTitle as NSString).size(withAttributes: attrs).width) + 26
         }
         plan = TransitLayout.arrange(response, laneLimit: 4, captionWidths: widths)
         index = 0
@@ -208,9 +208,17 @@ struct SessionLinesView: View {
                                 let i = stop.routeOrderNumber-1
                                 Button { choose(i) } label: {
                                     VStack(spacing: 2) {
-                                        Text("\(i+1)").font(.caption.bold())
-                                        Spacer().frame(height: 22)
-                                        Text(journey.evidence(stop).first?.trackTitle ?? "").lineLimit(1).font(.caption)
+                                        Text("\(i+1)")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .padding(.horizontal, 4)
+                                            .background(ink.instrumentPaper.color)
+                                        Spacer().frame(height: 20)
+                                        Text(journey.evidence(stop).first?.trackTitle ?? "")
+                                            .lineLimit(1)
+                                            .font(.system(size: 11))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1.5)
+                                            .background(ink.instrumentPaper.color)
                                     }
                                     .frame(width: min(164,plan.columns[stop.columnIndex].width*factor-4), height: 56)
                                     .contentShape(Rectangle())
@@ -278,6 +286,25 @@ struct SessionLinesView: View {
             }
             if stop.routeOrderNumber == journey.index+1 {
                 c.stroke(Path(CGRect(x: p.x-14,y: p.y-12,width: 28,height: 24)), with: .color(ink.terracottaLow.color), lineWidth: 1)
+            }
+        }
+        // Draw explicit terminus nodes only at true dead-end rail endpoints not covered by a stop or another segment.
+        for (segIdx, segment) in plan.segments.enumerated() {
+            guard let end = segment.points.last else { continue }
+            let coveredByStop = plan.stops.contains { stop in
+                abs(stop.position.x - end.x) < 1.0 && abs(stop.position.y - end.y) < 1.0
+            }
+            let connectedToOtherSegment = plan.segments.enumerated().contains { otherIdx, other in
+                guard otherIdx != segIdx else { return false }
+                return other.points.contains { pt in abs(pt.x - end.x) < 1.0 && abs(pt.y - end.y) < 1.0 }
+            }
+            if !coveredByStop && !connectedToOtherSegment {
+                let p = CGPoint(x: end.x * scale, y: end.y)
+                let cap = Path(ellipseIn: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11))
+                c.fill(cap, with: .color(paper))
+                c.stroke(cap, with: .color(colors[segment.laneIndex]), lineWidth: 2.5)
+                let dot = Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4))
+                c.fill(dot, with: .color(colors[segment.laneIndex]))
             }
         }
     }

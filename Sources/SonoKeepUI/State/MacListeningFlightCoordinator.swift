@@ -313,6 +313,27 @@ enum FlightImport {
     static let packID = "audio.sonokeep.listening-room"
     static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x",$0) }.joined() }
 
+    private static func isPathStrictlyUnder(_ url: URL, root: URL) -> Bool {
+        let std = url.standardizedFileURL
+        let resolvedRoot = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let prefix = resolvedRoot.hasSuffix("/") ? resolvedRoot : resolvedRoot + "/"
+        var cursor = std
+        var tail: [String] = []
+        let fm = FileManager.default
+        while !fm.fileExists(atPath: cursor.path) {
+            let parent = cursor.deletingLastPathComponent()
+            if parent.path == cursor.path { break }
+            tail.append(cursor.lastPathComponent)
+            cursor = parent
+        }
+        var resolved = cursor.resolvingSymlinksInPath()
+        for component in tail.reversed() {
+            guard component != "..", component != "." else { return false }
+            resolved.appendPathComponent(component)
+        }
+        return resolved.standardizedFileURL.path.hasPrefix(prefix)
+    }
+
     static func commit(_ flight: ListeningFlight, db: LibraryDatabase, root: URL) async throws -> FlightReceipt {
         let fm = FileManager.default
         let prior = try await db.fetchFlightReceipt(packID: packID)
@@ -320,7 +341,13 @@ enum FlightImport {
         let source = LibrarySource(id: prior?.sourceID ?? UUID(), name: "Listening Room",rootPath: root.path,watchEnabled: false)
         var committed = false
         var created = false
-        defer { if created && !committed { try? fm.removeItem(at: attempt) } }
+        var repairedFiles = [URL]()
+        defer {
+            if !committed {
+                for url in repairedFiles { try? fm.removeItem(at: url) }
+                if created { try? fm.removeItem(at: attempt) }
+            }
+        }
         var tracks = [Track](), entries = [FlightReceiptEntry]()
         var records = [MapMeasurementRecord](), vectors = [SonicFeaturesRecord]()
         let analyzer = SonicAnalysisEngine()
@@ -329,9 +356,39 @@ enum FlightImport {
             guard var track = flight.tracks.first(where: { $0.id == entry.trackID }) else { throw MusicWorkspaceError.unavailable }
             let old = prior?.entries.first { $0.catalogueKey == entry.key }
             if let old, let existing = try await db.fetchTrack(id: old.trackID) {
-                guard existing.filePath == old.filePath, old.contentDigest == entry.sha256,
-                      LocalMapScan.readable(existing), try hash(Data(contentsOf: URL(fileURLWithPath: old.filePath))) == entry.sha256
-                else { throw MusicWorkspaceError.unavailable }
+                guard existing.filePath == old.filePath, old.contentDigest == entry.sha256 else {
+                    throw MusicWorkspaceError.unavailable
+                }
+                let existingURL = URL(fileURLWithPath: old.filePath)
+                let isReadableMatching = LocalMapScan.readable(existing)
+                    && (try? hash(Data(contentsOf: existingURL))) == entry.sha256
+                if !isReadableMatching,
+                   old.isOwnedCopy,
+                   isPathStrictlyUnder(existingURL, root: root) {
+                    let existedBefore = fm.fileExists(atPath: existingURL.path)
+                    try fm.createDirectory(at: existingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let audioName = entry.audioPath
+                    guard audioName == (audioName as NSString).lastPathComponent else { throw MusicWorkspaceError.unavailable }
+                    let audioData = try Data(contentsOf: flight.directory.appendingPathComponent(audioName))
+                    guard hash(audioData) == flight.digests[audioName], hash(audioData) == entry.sha256 else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    try audioData.write(to: existingURL, options: .atomic)
+                    if !existedBefore { repairedFiles.append(existingURL) }
+                    let lyricsName = entry.lyricsPath
+                    if lyricsName == (lyricsName as NSString).lastPathComponent,
+                       let lyricsData = try? Data(contentsOf: flight.directory.appendingPathComponent(lyricsName)),
+                       hash(lyricsData) == flight.digests[lyricsName] {
+                        let lrcURL = existingURL.deletingPathExtension().appendingPathExtension("lrc")
+                        let lrcExistedBefore = fm.fileExists(atPath: lrcURL.path)
+                        try? lyricsData.write(to: lrcURL, options: .atomic)
+                        if !lrcExistedBefore { repairedFiles.append(lrcURL) }
+                    }
+                }
+                guard LocalMapScan.readable(existing),
+                      try hash(Data(contentsOf: existingURL)) == entry.sha256 else {
+                    throw MusicWorkspaceError.unavailable
+                }
                 tracks.append(existing); entries.append(old)
                 continue
             }

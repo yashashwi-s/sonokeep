@@ -942,10 +942,11 @@ public struct PhysicalEditionEditorSheet: View {
             didExplicitlyModifyLinks: didExplicitlyModifyLinks,
             now: now
         )
-        try await database.upsertPhysicalEdition(edition)
-        if !isEditingExisting || didExplicitlyModifyLinks {
-            try await database.setPhysicalEditionLinks(editionID: edition.id, links: resolvedLinks)
-        }
+        try await database.savePhysicalEdition(
+            edition,
+            replaceLinks: !isEditingExisting || didExplicitlyModifyLinks,
+            links: resolvedLinks
+        )
         return resolvedLinks
     }
 }

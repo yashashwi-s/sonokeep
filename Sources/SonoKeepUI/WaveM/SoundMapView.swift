@@ -151,7 +151,15 @@ struct SoundMapView: View {
                         Text(musicText("map.draw", "Draw")).tag(true)
                         Text(musicText("map.pan", "Pan")).tag(false)
                     }.labelsHidden().pickerStyle(.segmented).frame(width: 140)
-                    Slider(value: $model.zoom, in: 1...10).frame(width: 92).accessibilityLabel(musicText("map.zoom", "Zoom"))
+                    HStack(spacing: 6) {
+                        Text(musicText("map.zoom", "Zoom"))
+                            .font(.caption)
+                            .foregroundStyle(ink.secondaryInk.color)
+                        Slider(value: $model.zoom, in: 1...10)
+                            .frame(width: 84)
+                            .accessibilityLabel(musicText("map.zoom", "Zoom"))
+                    }
+                    Divider().frame(height: 14)
                     Stepper("\(model.count)", value: Binding(get: { model.count }, set: {
                         model.resize($0); model.solve(on: page)
                     }), in: 2...50).monospacedDigit()
@@ -282,8 +290,20 @@ struct SoundMapView: View {
 
     private func loupe(_ map: SoundMap, _ i: Int, _ scale: MapScale) -> some View {
         let point = scale.screen(map.positions[i])
-        let sign: Double = point.x < scale.size.width/2 ? 1 : -1
-        let center = CGPoint(x: point.x + sign*145, y: min(max(62, point.y-88), max(62, scale.size.height-62)))
+        let cardWidth: Double = 226
+        let margin: Double = 14
+        let halfCard = cardWidth / 2
+        // Prefer placing the loupe outward into open archival margin away from the route center.
+        let outwardSign: Double = point.x < scale.size.width / 2 ? -1 : 1
+        let preferredX = point.x + outwardSign * 172
+        let centerX: Double = {
+            if preferredX - halfCard >= margin && preferredX + halfCard <= scale.size.width - margin {
+                return preferredX
+            }
+            let inwardX = point.x - outwardSign * 172
+            return min(max(halfCard + margin, inwardX), max(halfCard + margin, scale.size.width - halfCard - margin))
+        }()
+        let center = CGPoint(x: centerX, y: min(max(62, point.y - 60), max(62, scale.size.height - 62)))
         let row = map.rows[i]
         return ZStack(alignment: .topLeading) {
             Path { p in p.move(to: point); p.addLine(to: center) }.stroke(ink.terracottaLow.color, lineWidth: 1)
@@ -374,7 +394,7 @@ struct SoundMapView: View {
                                 model.toggle(index); model.solve(on: page)
                             }.buttonStyle(.plain).foregroundStyle(ink.celadonHigh.color)
                         }
-                        .frame(width: 112, alignment: .leading).padding(.vertical, 5)
+                        .frame(width: 96, alignment: .leading).padding(.vertical, 5)
                         .overlay(alignment: .top) {
                             (id == page.selection?.trackID ? ink.terracottaLow.color : ink.steelReference.color).frame(height: 1)
                         }
@@ -390,7 +410,16 @@ struct SoundMapView: View {
                     }
                 }
             }
-        }.frame(height: 54)
+            .padding(.trailing, 20)
+        }
+        .frame(height: 54)
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 24)
+            }
+        )
     }
 
     private var actions: some View {

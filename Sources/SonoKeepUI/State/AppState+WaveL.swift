@@ -1363,9 +1363,12 @@ public extension AppState {
             tracker.resumed(at: Date())
             activeAlbumSessionTracker = tracker
         case .stopped:
-            if !isSwitchingLibrary && !suppressNextEngineStopAlbumSessionEnd {
-                endAlbumSessionOnInterrupt()
-            }
+            // Do NOT end an active Album Session on raw engine `.stopped`: non-gapless natural
+            // track advances briefly emit `.stopped` from `handleStreamCompleted` before
+            // `handleTrackDidFinish` advances to the next track. All genuine termination paths
+            // (explicit stop, queue completion, stop-after-current, queue replacement, library
+            // switch, playback error, sleep expiry, and unrecoverable device loss) end explicitly.
+            break
         case .loading:
             break
         }

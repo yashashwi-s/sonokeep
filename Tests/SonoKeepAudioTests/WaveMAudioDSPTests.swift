@@ -932,4 +932,47 @@ final class WaveMAudioDSPTests: XCTestCase {
             XCTAssertNotNil(track.artworkHash.flatMap { flight.artwork[$0] })
         }
     }
+
+    @MainActor
+    func testClearAndEditABLoopDisarmsArmedPracticeLoop() async throws {
+        let engine = AudioPlaybackEngine()
+        let track = Track(
+            id: UUID(),
+            filePath: "/tmp/synthetic-practice.wav",
+            format: .wav,
+            durationSeconds: 30.0,
+            title: "Practice Study",
+            artists: ["Test Ensemble"],
+            album: "Etudes"
+        )
+        engine.setCurrentTrackForTesting(track, durationSeconds: 30.0)
+        let loop = TrackPracticeLoop(
+            trackID: track.id,
+            trackPath: track.filePath,
+            name: "Bar 1–8",
+            startSeconds: 2.0,
+            endSeconds: 10.0
+        )
+
+        // 1) clearABLoop disarms an armed practice loop and training plan.
+        try await engine.arm(loop: loop, plan: TrainingPlan())
+        XCTAssertNotNil(engine.armedPracticeLoop)
+        XCTAssertNotNil(engine.armedTrainingPlan)
+        engine.clearABLoop()
+        XCTAssertNil(engine.armedPracticeLoop)
+        XCTAssertNil(engine.armedTrainingPlan)
+
+        // 2) setLoopPointA and setLoopPointB also disarm any armed practice session.
+        try await engine.arm(loop: loop, plan: TrainingPlan())
+        XCTAssertNotNil(engine.armedPracticeLoop)
+        engine.setLoopPointA(4.0)
+        XCTAssertNil(engine.armedPracticeLoop)
+        XCTAssertNil(engine.armedTrainingPlan)
+
+        try await engine.arm(loop: loop, plan: TrainingPlan())
+        XCTAssertNotNil(engine.armedPracticeLoop)
+        engine.setLoopPointB(12.0)
+        XCTAssertNil(engine.armedPracticeLoop)
+        XCTAssertNil(engine.armedTrainingPlan)
+    }
 }

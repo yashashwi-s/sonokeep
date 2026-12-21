@@ -479,6 +479,21 @@ extension LibraryDatabase {
         }
     }
 
+    /// Atomically persists a `PhysicalEdition` and optionally replaces its `physical_edition_links`
+    /// in a single SQLite transaction so a link-write failure never leaves partial edition edits behind.
+    public func savePhysicalEdition(
+        _ edition: PhysicalEdition,
+        replaceLinks: Bool,
+        links: [PhysicalEditionLink]
+    ) throws {
+        try withTransaction {
+            try upsertPhysicalEdition(edition)
+            if replaceLinks {
+                try setPhysicalEditionLinks(editionID: edition.id, links: links)
+            }
+        }
+    }
+
     /// Replaces every link of `editionID` with `links` (links for other editions are ignored).
     public func setPhysicalEditionLinks(editionID: UUID, links: [PhysicalEditionLink]) throws {
         let handle = try requireHandle()

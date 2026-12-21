@@ -920,12 +920,17 @@ final class WaveLWorkspaceTests: XCTestCase {
         await state.playTracks([otherTrack])
         assertPriorSettingsRestored("playTracks()")
 
-        // 4. Non-gapless engine `.stopped` mid-transition must NOT end session prematurely,
-        //    whereas explicit `handleStop()` and `restartTrack(otherTrack)` MUST end & restore settings!
+        // 4. Non-gapless engine `.stopped` mid-transition via the real Combine `$status` sink MUST NOT
+        //    end the session prematurely, whereas explicit `handleStop()`, `restartTrack(otherTrack)`,
+        //    playback error, sleep expiry, and unrecoverable device loss MUST end & restore settings!
         configurePriorSettings()
         await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
-        state.playbackStatus = .stopped
+        state.playbackEngine.setStatusForTesting(.playing)
+        try await Task.sleep(for: .milliseconds(25))
+        state.playbackEngine.setStatusForTesting(.stopped)
+        try await Task.sleep(for: .milliseconds(35))
+        XCTAssertEqual(state.playbackStatus, .stopped, "Combine $status sink must deliver .stopped to AppState")
         XCTAssertNotNil(state.activeAlbumSessionTracker, "Raw engine .stopped during non-gapless transition must not prematurely end Album Session")
         XCTAssertEqual(state.shuffleMode, .off, "Repeat/shuffle must remain suppressed until queue genuinely finishes or user explicitly stops")
         await state.handleStop()
@@ -936,6 +941,27 @@ final class WaveLWorkspaceTests: XCTestCase {
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         await state.restartTrack(otherTrack)
         assertPriorSettingsRestored("restartTrack(otherTrack)")
+
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        state.playbackEngine.onPlaybackError?(albumTracks[0], CocoaError(.fileReadCorruptFile))
+        try await Task.sleep(for: .milliseconds(25))
+        assertPriorSettingsRestored("onPlaybackError")
+
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        state.playbackEngine.onSleepTimerExpired?()
+        try await Task.sleep(for: .milliseconds(25))
+        assertPriorSettingsRestored("onSleepTimerExpired")
+
+        configurePriorSettings()
+        await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
+        XCTAssertNotNil(state.activeAlbumSessionTracker)
+        state.playbackEngine.onOutputDeviceLostStop?("Reference DAC")
+        try await Task.sleep(for: .milliseconds(25))
+        assertPriorSettingsRestored("onOutputDeviceLostStop")
     }
 
     func testWaveLCrossLibraryGenerationGuardCancelsScansAndPreventsStaleWrites() async throws {

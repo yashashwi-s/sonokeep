@@ -33,34 +33,25 @@ struct GatefoldView: View {
     }
 
     var body: some View {
-        VStack {
-            HStack {
-                Button(deck.fraction < 0.5 ? musicText("deck.open", "Open gatefold") : musicText("deck.close", "Close gatefold")) {
-                    settle(deck.fraction < 0.5)
-                }
-                Spacer()
-                Button(musicText("flight.compare", "Edition Compare")) { workspace.state.openEditionCompare(trackA: track) }
-            }
-            GeometryReader { proxy in
-                let side = max(1,min(proxy.size.width/2,proxy.size.height))
-                let projection = GatefoldLayout.project(openFraction: deck.fraction, leafWidth: side)
-                ZStack {
-                    rightLeaf.frame(width: side,height: side).offset(x: side/2)
-                        .opacity(deck.fraction == 0 ? 0 : 1)
-                        .allowsHitTesting(deck.fraction == 1).accessibilityHidden(deck.fraction != 1)
-                    index.frame(width: side,height: side)
-                        .modifier(GatefoldFace(amount: deck.fraction,inside: true)).offset(x: -side/2)
-                        .allowsHitTesting(deck.fraction == 1).accessibilityHidden(deck.fraction != 1)
-                    cover.frame(width: side,height: side)
-                        .modifier(GatefoldFace(amount: deck.fraction,inside: false)).offset(x: side/2)
-                        .accessibilityHidden(deck.fraction >= 0.5)
-                    ink.primaryInk.color.opacity(projection.contactShadowOpacity*0.24)
-                        .frame(width: 8,height: side).allowsHitTesting(false)
-                    Rectangle().fill(Color.clear).frame(width: 32,height: side)
-                        .contentShape(Rectangle()).offset(x: -projection.projectedOuterEdgeOffset)
-                        .gesture(fold(side))
-                }.frame(width: proxy.size.width,height: proxy.size.height)
-            }
+        GeometryReader { proxy in
+            let side = max(1, min(proxy.size.width / 2, proxy.size.height))
+            let projection = GatefoldLayout.project(openFraction: deck.fraction, leafWidth: side)
+            ZStack {
+                rightLeaf.frame(width: side, height: side).offset(x: side / 2)
+                    .opacity(deck.fraction == 0 ? 0 : 1)
+                    .allowsHitTesting(deck.fraction == 1).accessibilityHidden(deck.fraction != 1)
+                index.frame(width: side, height: side)
+                    .modifier(GatefoldFace(amount: deck.fraction, inside: true)).offset(x: -side / 2)
+                    .allowsHitTesting(deck.fraction == 1).accessibilityHidden(deck.fraction != 1)
+                cover.frame(width: side, height: side)
+                    .modifier(GatefoldFace(amount: deck.fraction, inside: false)).offset(x: side / 2)
+                    .accessibilityHidden(deck.fraction >= 0.5)
+                ink.primaryInk.color.opacity(projection.contactShadowOpacity * 0.24)
+                    .frame(width: 8, height: side).allowsHitTesting(false)
+                Rectangle().fill(Color.clear).frame(width: 32, height: side)
+                    .contentShape(Rectangle()).offset(x: -projection.projectedOuterEdgeOffset)
+                    .gesture(fold(side))
+            }.frame(width: proxy.size.width, height: proxy.size.height)
         }.task(id: track.id) { await prepare() }
     }
 

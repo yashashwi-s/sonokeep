@@ -87,12 +87,23 @@ final class MusicWorkspace: MusicRouting {
         next.lines.origin = credit
         next.deck.showSleeve = gatefold
         stack.append(next)
+        if stack.count > 16 {
+            stack.removeFirst(stack.count - 16)
+        }
         state.showsMusicWorkspace = true
     }
 
     func navigate(_ surface: MusicSurface) {
         guard surface != page?.surface else { return }
-        show(.init(surface: surface, selection: page?.selection))
+        let currentSelection = page?.selection
+        if let existingIndex = stack.lastIndex(where: { $0.surface == surface && $0.selection == currentSelection }) {
+            stopPreview()
+            let existing = stack.remove(at: existingIndex)
+            stack.append(existing)
+            state.showsMusicWorkspace = true
+            return
+        }
+        show(.init(surface: surface, selection: currentSelection))
     }
 
     func select(_ id: UUID) {
@@ -109,6 +120,12 @@ final class MusicWorkspace: MusicRouting {
 
     func close() {
         stopPreview()
+        let engine = state.playbackEngine
+        if engine.armedPracticeLoop != nil || engine.armedTrainingPlan != nil || !engine.effectivePracticeRatios.isUnity || engine.practiceDrive != .unity {
+            Task { @MainActor in
+                await engine.restorePracticePlayback()
+            }
+        }
         stack.removeAll()
         state.showsMusicWorkspace = false
     }

@@ -128,14 +128,14 @@ public final class MobileLiveActivityCoordinator {
         }
 
         var bounded = state
-        if encodedCount(bounded) <= limit {
-            return bounded
-        }
 
-        // Pass 0: defensively bound abnormally long `accentRawValue` before shrinking user-visible metadata.
+        // Pass 0: always defensively bound abnormally long `accentRawValue` before returning or shrinking user-visible metadata.
         if bounded.accentRawValue.utf8.count > 64 {
             bounded.accentRawValue = "system"
-            if encodedCount(bounded) <= limit { return bounded }
+        }
+
+        if encodedCount(bounded) <= limit {
+            return bounded
         }
 
         // Pass 1: apply generous initial UTF-8 byte caps on secondary fields first so short fields stay intact.

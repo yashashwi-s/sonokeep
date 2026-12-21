@@ -2628,9 +2628,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackEngine.onPlaybackError = { [weak self] failedTrack, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.endAlbumSessionOnInterrupt()
                 let detail = failedTrack.map { "\($0.displayTitle): \(error.localizedDescription)" }
                     ?? error.localizedDescription
                 self.showToast("Playback Error", detail: detail, isError: true)
+            }
+        }
+
+        playbackEngine.onSleepTimerExpired = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.endAlbumSessionOnInterrupt()
             }
         }
 
@@ -2639,6 +2646,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 let detail = disconnectedName.map { "\($0) disconnected" } ?? "Audio output disconnected"
                 self.showToast("Playback Paused", detail: detail)
+            }
+        }
+
+        playbackEngine.onOutputDeviceLostStop = { [weak self] disconnectedName in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.endAlbumSessionOnInterrupt()
+                let detail = disconnectedName.map { "\($0) disconnected — no fallback output available" }
+                    ?? "Audio output lost — no fallback output available"
+                self.showToast("Playback Stopped", detail: detail, isError: true)
             }
         }
 
@@ -4340,6 +4357,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } catch {
             playbackEngine.stop()
             playbackStatus = .stopped
+            endAlbumSessionOnInterrupt()
             showToast("Playback Error", detail: error.localizedDescription, isError: true)
             return false
         }

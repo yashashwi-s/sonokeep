@@ -588,6 +588,21 @@ final class MobileWaveLTests: XCTestCase {
             XCTAssertLessThanOrEqual(encodedBounded.count, 3_200)
             XCTAssertLessThan(encodedBounded.count, 4_096)
 
+            // Abnormally long accentRawValue must ALWAYS be clamped to "system" even when total JSON is under cap
+            let shortWithHugeAccent = SonoKeepPlaybackAttributes.ContentState(
+                trackTitle: "Short",
+                artistName: "Artist",
+                albumName: "Album",
+                formatBadge: "FLAC",
+                isPlaying: true,
+                progress: 0.1,
+                elapsedSeconds: 10,
+                durationSeconds: 100,
+                accentRawValue: String(repeating: "a", count: 1_500)
+            )
+            let boundedAccent = MobileLiveActivityCoordinator.boundedContentState(shortWithHugeAccent)
+            XCTAssertEqual(boundedAccent.accentRawValue, "system")
+
             // Paused state leaves sideEndDate nil and keeps sideRemainingSeconds for paused fallback
             let pausedPayload = MobileLiveActivityCoordinator.makeContentState(
                 track: longTrack,

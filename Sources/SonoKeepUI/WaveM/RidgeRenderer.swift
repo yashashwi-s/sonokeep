@@ -42,6 +42,20 @@ struct RidgeRenderer: View {
             upper.stroke(scope, with: .color(ink.primaryInk.color), lineWidth: weight)
             var lower = context
             lower.translateBy(x: 0, y: scopeHeight+12)
+            let maxHz = min(20_000.0, max(40.0, frame.sampleRate / 2.0))
+            var wfGrid = Path()
+            for tickHz in [20.0, 200.0, 2_000.0, maxHz] where tickHz <= maxHz + 1.0 {
+                let frac = log(tickHz / 20.0) / log(maxHz / 20.0)
+                let gx = waterfall.width * CGFloat(max(0.0, min(1.0, frac)))
+                wfGrid.move(to: CGPoint(x: gx, y: 0))
+                wfGrid.addLine(to: CGPoint(x: gx, y: waterfall.height))
+            }
+            for step in 0...4 {
+                let gy = waterfall.height * CGFloat(step) / 4.0
+                wfGrid.move(to: CGPoint(x: 0, y: gy))
+                wfGrid.addLine(to: CGPoint(x: waterfall.width, y: gy))
+            }
+            lower.stroke(wfGrid, with: .color(ink.steelReference.color.opacity(0.28)), lineWidth: 0.5)
             let width = max(2, Int(size.width))
             let rows = min(48, frame.waterfallRidges.count)
             for index in (0..<rows).reversed() {

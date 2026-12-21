@@ -93,6 +93,7 @@ struct RehearsalView: View {
     var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
     @State private var draggingEnd: Bool?
 
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let track = page.track {
@@ -102,7 +103,16 @@ struct RehearsalView: View {
                     }
                     Text(track.album).font(.headline)
                     Spacer()
-                    if !deck.showSleeve {
+                    if deck.showSleeve {
+                        Button(deck.fraction < 0.5 ? musicText("deck.open", "Open gatefold") : musicText("deck.close", "Close gatefold")) {
+                            withAnimation(reduceMotion ? nil : .interpolatingSpring(mass: 1, stiffness: 1024, damping: 64)) {
+                                deck.fraction = deck.fraction < 0.5 ? 1 : 0
+                            }
+                        }
+                        Button(musicText("flight.compare", "Edition Compare")) {
+                            workspace.state.openEditionCompare(trackA: track)
+                        }
+                    } else {
                         Menu(musicText("deck.loops", "Saved loops")) {
                             ForEach(deck.loops) { loop in
                                 Button(loop.name) {
