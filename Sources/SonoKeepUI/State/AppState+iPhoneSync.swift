@@ -275,6 +275,55 @@ public final class MacIPhoneSyncController: ObservableObject {
                     }
                     return state.applyRemoteStudioCustomisation(incoming)
                 }
+            },
+            onStudioLinkControl: { command, _ in
+                guard let state = await MainActor.run(body: { () -> AppState? in
+                    guard let s = weakState.value,
+                          s.activeLibraryGeneration == boundLibraryGeneration,
+                          !s.isSwitchingLibrary else {
+                        return nil
+                    }
+                    return s
+                }) else {
+                    return nil
+                }
+                return await state.applyStudioLinkControlCommand(command)
+            },
+            studioLinkMetersProvider: { _ in
+                await MainActor.run {
+                    guard let state = weakState.value,
+                          state.activeLibraryGeneration == boundLibraryGeneration,
+                          !state.isSwitchingLibrary else {
+                        return StudioLinkMeterPayload()
+                    }
+                    return state.makeStudioLinkMeterPayload()
+                }
+            },
+            onStudioLinkHandoff: { payload, _ in
+                guard let state = await MainActor.run(body: { () -> AppState? in
+                    guard let s = weakState.value,
+                          s.activeLibraryGeneration == boundLibraryGeneration,
+                          !s.isSwitchingLibrary else {
+                        return nil
+                    }
+                    return s
+                }) else {
+                    return payload
+                }
+                return await state.applyStudioLinkHandoff(payload)
+            },
+            onSidecarSync: { bundle, _ in
+                guard let state = await MainActor.run(body: { () -> AppState? in
+                    guard let s = weakState.value,
+                          s.activeLibraryGeneration == boundLibraryGeneration,
+                          !s.isSwitchingLibrary else {
+                        return nil
+                    }
+                    return s
+                }) else {
+                    return SKS3SidecarBundle(originDeviceID: "mac")
+                }
+                return await state.mergeAndExportSKS3SidecarBundle(bundle, originDeviceID: "mac")
             }
         )
 

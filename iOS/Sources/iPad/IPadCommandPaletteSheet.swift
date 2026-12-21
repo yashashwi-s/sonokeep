@@ -81,10 +81,16 @@ struct IPadCommandPaletteSheet: View {
         var destinations: [IPadSidebarDestination] = [.home]
         destinations += MobileLibraryCategory.allCases.map { .library($0) }
         destinations += MobileCollectionDestination.allCases.map { .collection($0) }
-        destinations += [.search, .openSubsonic, .radio, .listeningJournal, .macSync, .importMusic, .settings]
+        destinations += [.search, .openSubsonic, .radio, .listeningJournal, .studioLink, .macSync, .importMusic, .settings]
         let navigation = destinations.map { item in
             Result(.navigate(item), item.title, item.systemImage,
-                   keywords: item == .openSubsonic ? "OpenSubsonic Navidrome" : item == .importMusic ? "Import" : "")
+                   keywords: item == .openSubsonic ? "OpenSubsonic Navidrome"
+                       : item == .studioLink ? "Studio Link Mac Console Remote VU LUFS TLS-PSK"
+                       : item == .importMusic ? "Import" : "")
+        }
+        let waveNInstruments = MobileWaveNInstrument.allCases.map { instrument in
+            Result(.navigate(.waveN(instrument)), instrument.title, instrument.systemImage,
+                   detail: instrument.subtitle, keywords: instrument.searchKeywords)
         }
         let hasTrack = state.currentTrack != nil
         let loved = state.currentTrack?.isLoved == true
@@ -115,6 +121,7 @@ struct IPadCommandPaletteSheet: View {
         }
         var sections = [
             Grouping(id: "Navigate", rows: filtered(navigation)),
+            Grouping(id: "Studio Instruments", rows: filtered(waveNInstruments)),
             Grouping(id: "Playback & Workspace", rows: filtered(commands)),
             Grouping(id: "Saved Queues", rows: filtered(sessions))
         ]
@@ -186,9 +193,10 @@ struct IPadCommandPaletteSheet: View {
                 }
             }
         }
+        .mobilePresentationSizingPage()
         .onAppear { focused = true }
         .sheet(isPresented: $presentingMusic, onDismiss: { music?.close(); dismiss() }) {
-            if let music { MusicNavigation(workspace: music) }
+            if let music { MusicNavigation(workspace: music).mobilePresentationSizingPage() }
         }
         .onChange(of: query) { _, _ in selected = nil }
         .task(id: term) {

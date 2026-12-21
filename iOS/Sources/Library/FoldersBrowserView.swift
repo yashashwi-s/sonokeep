@@ -1,17 +1,113 @@
 import SonoKeepCore
 import SwiftUI
 
-/// Hierarchical folder browser built from track file paths and linked `LibrarySource` folders.
+public enum MobileFolderBrowseMode: String, CaseIterable, Identifiable, Sendable {
+    case hierarchical
+    case flat
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .hierarchical: return "Hierarchical"
+        case .flat: return "Flat / Linear"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .hierarchical: return "list.bullet.indent"
+        case .flat: return "list.bullet"
+        }
+    }
+}
+
+public enum MobileFolderSortOption: String, CaseIterable, Identifiable, Sendable {
+    case name
+    case trackCount
+    case date
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .name: return "Name"
+        case .trackCount: return "Track Count"
+        case .date: return "Date Added"
+        }
+    }
+}
+
+/// Hierarchical & Flat folder browser built from track file paths and linked `LibrarySource` folders.
 public struct FoldersBrowserView: View {
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage("audio.sonokeep.folders.browseMode.v1") private var browseModeRaw: String = MobileFolderBrowseMode.hierarchical.rawValue
+    @AppStorage("audio.sonokeep.folders.sortOption.v1") private var sortOptionRaw: String = MobileFolderSortOption.name.rawValue
+    @State private var searchText: String = ""
 
     public init(store: MobileLibraryStore) {
         self.store = store
     }
 
+    private var browseMode: MobileFolderBrowseMode {
+        get { MobileFolderBrowseMode(rawValue: browseModeRaw) ?? .hierarchical }
+        nonmutating set { browseModeRaw = newValue.rawValue }
+    }
+
+    private var sortOption: MobileFolderSortOption {
+        get { MobileFolderSortOption(rawValue: sortOptionRaw) ?? .name }
+        nonmutating set { sortOptionRaw = newValue.rawValue }
+    }
+
+    private var displayedFolders: [MobileFolderNode] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base: [MobileFolderNode]
+        if browseMode == .flat || !query.isEmpty {
+            let flattened = store.allFlattenedFolders()
+            let nonEmpty = browseMode == .flat
+                ? flattened.filter { !$0.tracks.isEmpty }
+                : flattened
+            if query.isEmpty {
+                base = nonEmpty
+            } else {
+                base = nonEmpty.filter {
+                    $0.name.localizedCaseInsensitiveContains(query)
+                        || $0.path.localizedCaseInsensitiveContains(query)
+                }
+            }
+        } else {
+            base = store.folders
+        }
+
+        switch sortOption {
+        case .name:
+            return base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .trackCount:
+            return base.sorted { lhs, rhs in
+                let lc = browseMode == .flat ? lhs.tracks.count : lhs.totalTrackCount
+                let rc = browseMode == .flat ? rhs.tracks.count : rhs.totalTrackCount
+                if lc != rc { return lc > rc }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        case .date:
+            var latestByPath: [String: Date] = [:]
+            for folder in base {
+                let sample = browseMode == .flat ? folder.tracks : folder.allTracksRecursive
+                latestByPath[folder.path] = sample.map(\.dateAdded).max() ?? .distantPast
+            }
+            return base.sorted { lhs, rhs in
+                let ld = latestByPath[lhs.path] ?? .distantPast
+                let rd = latestByPath[rhs.path] ?? .distantPast
+                if ld != rd { return ld > rd }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        }
+    }
+
     public var body: some View {
+        let visible = displayedFolders
         Group {
             if store.folders.isEmpty {
                 ContentUnavailableView(
@@ -19,8 +115,10 @@ public struct FoldersBrowserView: View {
                     systemImage: "folder",
                     description: Text("Folders appear once local audio files are imported or linked.")
                 )
+            } else if visible.isEmpty {
+                ContentUnavailableView.search(text: searchText)
             } else {
-                List(store.folders) { folder in
+                List(visible) { folder in
                     NavigationLink {
                         FolderNodeDetailView(node: folder, store: store)
                     } label: {
@@ -33,7 +131,35 @@ public struct FoldersBrowserView: View {
                 .background(palette.canvasBackground)
             }
         }
+        .searchable(text: $searchText, prompt: "Search folders")
         .navigationTitle("Folders")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Browse Mode", selection: Binding(
+                        get: { browseMode },
+                        set: { browseMode = $0 }
+                    )) {
+                        ForEach(MobileFolderBrowseMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+                    Divider()
+                    Picker("Sort By", selection: Binding(
+                        get: { sortOption },
+                        set: { sortOption = $0 }
+                    )) {
+                        ForEach(MobileFolderSortOption.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                } label: {
+                    Label("Folder View & Sort", systemImage: browseMode == .flat ? "list.bullet" : "line.3.horizontal.decrease.circle")
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Folder layout and sort")
+            }
+        }
     }
 
     private func folderRowLabel(_ folder: MobileFolderNode) -> some View {
@@ -48,12 +174,19 @@ public struct FoldersBrowserView: View {
                 Text(folder.name)
                     .font(.body)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                let subfolderSummary = folder.subfolders.isEmpty
-                    ? MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)
-                    : "\(folder.subfolders.count) \(folder.subfolders.count == 1 ? "folder" : "folders") · \(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount))"
-                Text(subfolderSummary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if browseMode == .flat {
+                    Text("\(MobileLibraryFormatting.songCountLabel(folder.tracks.count)) · \(folder.path)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                } else {
+                    let subfolderSummary = folder.subfolders.isEmpty
+                        ? MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)
+                        : "\(folder.subfolders.count) \(folder.subfolders.count == 1 ? "folder" : "folders") · \(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount))"
+                    Text(subfolderSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

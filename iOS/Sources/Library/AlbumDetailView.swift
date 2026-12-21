@@ -102,6 +102,7 @@ public struct AlbumDetailView: View {
             if let tracks = tracksToEditTags {
                 MobileTagEditorSheet(tracks: tracks, store: store)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
         .sheet(isPresented: Binding(
@@ -111,6 +112,7 @@ public struct AlbumDetailView: View {
             if let ids = tracksToAddToPlaylist {
                 AddToPlaylistSheet(trackIDs: ids, store: store)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
         .sheet(isPresented: $isEditingAlbumNote) {
@@ -123,6 +125,7 @@ public struct AlbumDetailView: View {
                     albumNote = updated
                 }
                 .mobileSheetTheme()
+                .mobilePresentationSizingPage()
             }
         }
         .confirmSongRemoval($removal, store: store) {
@@ -134,6 +137,7 @@ public struct AlbumDetailView: View {
         .sheet(item: $editionCompareTrack) { track in
             MobileEditionCompareView(trackA: track, store: store, playback: studio.playback)
                 .mobileSheetTheme()
+                .mobilePresentationSizingPage()
         }
         .sheet(isPresented: $showingNewPhysicalCopy) {
             if let album {
@@ -141,6 +145,7 @@ public struct AlbumDetailView: View {
                     await reloadPhysicalEditions(for: album)
                 }
                 .mobileSheetTheme()
+                .mobilePresentationSizingPage()
             }
         }
         .sheet(item: $editingPhysicalEdition) { edition in
@@ -149,6 +154,7 @@ public struct AlbumDetailView: View {
                     await reloadPhysicalEditions(for: album)
                 }
                 .mobileSheetTheme()
+                .mobilePresentationSizingPage()
             }
         }
         .confirmationDialog("Start Album Session", isPresented: $showingSessionDialog, titleVisibility: .visible) {
@@ -1007,6 +1013,7 @@ private struct AlbumBookletButton: View {
                         }
                     }
             }.mobileSheetTheme()
+                .mobilePresentationSizingPage()
         }
     }
 }

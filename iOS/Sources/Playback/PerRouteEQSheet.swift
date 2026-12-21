@@ -15,6 +15,10 @@ public struct PerRouteEQSheet: View {
     @State private var selectedBand: UUID?
     @State private var previewTask: Task<Void, Never>?
     @State private var expanded = false
+    @State private var showingSavePresetAlert = false
+    @State private var newPresetName = ""
+    @State private var importingAPO = false
+    @State private var apoStatusMessage: String?
 
     private enum Page: String, CaseIterable {
         case equalizer = "Equalizer"
@@ -78,9 +82,11 @@ public struct PerRouteEQSheet: View {
                         responseSection.id(profile)
                         if tab == .equalizer {
                             presetSection
+                            ToneConsoleSection(controller: controller)
                             graphicSection.id(profile)
                             if selectedRoute.supportsHeadphoneDSP { headphoneSection }
                         } else {
+                            presetSection
                             parametricSection.id(profile)
                         }
                         Section {
@@ -117,6 +123,28 @@ public struct PerRouteEQSheet: View {
         }
         .presentationBackground(.regularMaterial)
         .mobilePresentationSizingPage()
+        .alert("Save EQ Preset", isPresented: $showingSavePresetAlert) {
+            TextField("Preset Name", text: $newPresetName)
+            Button("Save") {
+                let saved = controller.saveCustomEQPreset(name: newPresetName, from: currentSettings)
+                change(custom: false) { $0.presetID = saved.id }
+                newPresetName = ""
+            }
+            Button("Cancel", role: .cancel) { newPresetName = "" }
+        } message: {
+            Text("Save the current preamp, graphic, and parametric bands as a reusable custom preset.")
+        }
+        .fileImporter(isPresented: $importingAPO, allowedContentTypes: [.plainText, .text]) { result in
+            importEqualizerAPO(result)
+        }
+        .alert("EqualizerAPO Import", isPresented: Binding(
+            get: { apoStatusMessage != nil },
+            set: { if !$0 { apoStatusMessage = nil } }
+        )) {
+            Button("OK") { apoStatusMessage = nil }
+        } message: {
+            Text(apoStatusMessage ?? "")
+        }
         .fullScreenCover(isPresented: $expanded) {
             NavigationStack {
                 ScrollView {
@@ -250,11 +278,25 @@ public struct PerRouteEQSheet: View {
     }
 
     private var presetSection: some View {
-        Section("Profile") {
+        let activeCustomPreset = controller.customEQPresets.first(where: { $0.id == currentSettings.presetID })
+        let exportName = activeCustomPreset?.name
+            ?? EQPreset.builtIn(id: currentSettings.presetID)?.name
+            ?? (activeDeviceName ?? selectedRoute.displayName)
+        let exportDoc = EqualizerAPOTransferDocument(
+            filename: exportName,
+            text: EqualizerAPOCodec.export(
+                name: exportName,
+                preampDb: currentSettings.preampDb,
+                bands: currentSettings.parametricBands
+            )
+        )
+
+        return Section("Profile & Presets") {
             Picker("Preset", selection: Binding(
                 get: { currentSettings.presetID },
                 set: { id in
-                    if let preset = EQPreset.builtIn(id: id) {
+                    if let preset = EQPreset.builtIn(id: id)
+                        ?? controller.customEQPresets.first(where: { $0.id == id }) {
                         controller.applyEQPreset(preset, for: selectedRoute, deviceName: activeDeviceName)
                     }
                 }
@@ -262,14 +304,90 @@ public struct PerRouteEQSheet: View {
                 ForEach(EQPreset.builtIns) { preset in
                     Text(preset.name).tag(preset.id)
                 }
-                if EQPreset.builtIn(id: currentSettings.presetID) == nil {
+                if !controller.customEQPresets.isEmpty {
+                    Divider()
+                    ForEach(controller.customEQPresets) { preset in
+                        Text(preset.name).tag(preset.id)
+                    }
+                }
+                if EQPreset.builtIn(id: currentSettings.presetID) == nil && activeCustomPreset == nil {
                     Text("Custom").tag(currentSettings.presetID)
                 }
             }
             SoundSlider("Preamp", value: setting(\.preampDb, custom: true), in: -18...18,
                         step: 0.5, format: formatDb, onEdit: editingChanged)
+                .disabled(!currentSettings.isEnabled)
+
+            HStack(spacing: 12) {
+                Button {
+                    newPresetName = activeCustomPreset?.name ?? ""
+                    showingSavePresetAlert = true
+                } label: {
+                    Label("Save Preset", systemImage: "square.and.arrow.down")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+
+                if let activeCustomPreset {
+                    Spacer()
+                    Button(role: .destructive) {
+                        controller.deleteCustomEQPreset(id: activeCustomPreset.id)
+                        change(custom: false) { $0.presetID = "custom" }
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    importingAPO = true
+                } label: {
+                    Label("Import EqualizerAPO .txt", systemImage: "doc.badge.plus")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+
+                Spacer()
+
+                ShareLink(
+                    item: exportDoc,
+                    preview: SharePreview("\(exportName).txt")
+                ) {
+                    Label("Export .txt", systemImage: "square.and.arrow.up")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+            }
         }
-        .disabled(!currentSettings.isEnabled)
+    }
+
+    private func importEqualizerAPO(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let defaultName = url.deletingPathExtension().lastPathComponent
+            let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
+            guard !parsed.bands.isEmpty else {
+                apoStatusMessage = parsed.warnings.first ?? "No valid EqualizerAPO filter bands were found in this file."
+                return
+            }
+            var updated = currentSettings
+            updated.isEnabled = true
+            updated.preampDb = max(-18.0, min(18.0, parsed.preampDb))
+            updated.parametricBands = Array(parsed.bands.prefix(max(1, EqualizerDSP.maxActiveBands - 10)))
+            let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
+            updated.presetID = saved.id
+            controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
+            let warnText = parsed.warnings.isEmpty ? "" : " (\(parsed.warnings.count) warning\(parsed.warnings.count == 1 ? "" : "s"))"
+            apoStatusMessage = "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText)."
+        } catch {
+            apoStatusMessage = error.localizedDescription
+        }
     }
 
     private var graphicColumns: [GridItem] {
@@ -788,6 +906,68 @@ private struct EQResponseGraph: View {
     }
 }
 
+private struct EqualizerAPOTransferDocument: Transferable {
+    let filename: String
+    let text: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { doc in
+            Data(doc.text.utf8)
+        }
+        .suggestedFileName("SonoKeep-EQ.txt")
+    }
+}
+
+private struct ToneConsoleSection: View {
+    @ObservedObject var controller: MobilePlaybackController
+
+    private func formatMacro(_ value: Double) -> String {
+        let db = value * 0.6
+        if abs(value) < 0.05 { return "0 (0.0 dB)" }
+        return String(format: "%+.1f (%+.1f dB)", value, db)
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Enable Tone Console", isOn: $controller.toneConsoleSettings.isEnabled)
+            if controller.toneConsoleSettings.isEnabled {
+                SoundSlider("Sub-Bass (55 Hz)", value: $controller.toneConsoleSettings.subBass,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+                SoundSlider("Warmth (180 Hz)", value: $controller.toneConsoleSettings.warmth,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+                SoundSlider("Vocal Presence (2.4 kHz)", value: $controller.toneConsoleSettings.vocalPresence,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+                SoundSlider("Sibilance De-Ess (6.8 kHz)", value: $controller.toneConsoleSettings.sibilanceDeEss,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: { value in
+                                let db = -value * 0.6
+                                if abs(value) < 0.05 { return "0 (0.0 dB)" }
+                                return String(format: "%+.1f (%+.1f dB)", value, db)
+                            })
+                SoundSlider("Treble Sparkle (9.5 kHz)", value: $controller.toneConsoleSettings.trebleSparkle,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+                SoundSlider("Air (14.5 kHz)", value: $controller.toneConsoleSettings.air,
+                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+
+                let recPreamp = ToneConsoleMapper.recommendedPreampDb(for: controller.toneConsoleSettings)
+                if recPreamp < -0.05 {
+                    LabeledContent("Auto Headroom Trim", value: formatDb(recPreamp))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+
+                Button("Reset Tone Console") {
+                    controller.toneConsoleSettings = ToneConsoleSettings(isEnabled: true)
+                }
+                .disabled(!controller.toneConsoleSettings.isEffectivelyActive)
+            }
+        } header: {
+            Text("Tone Console")
+        } footer: {
+            Text("Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.")
+        }
+    }
+}
+
 private struct AudioLabSections: View {
     @ObservedObject var controller: MobilePlaybackController
     @State private var importing = false
@@ -795,12 +975,94 @@ private struct AudioLabSections: View {
     @State private var loadError: String?
 
     var body: some View {
+        clippingAndFineTrimSection
+        nightContourSection
         matrix
         convolution
-        Section("Transitions & Loudness") {
+        Section("Transitions, Silence & Loudness") {
             Toggle("Sweet Fades", isOn: $controller.transitionSettings.sweetFadesEnabled)
             Toggle("Preserve Gapless Albums", isOn: $controller.transitionSettings.preserveGaplessAlbums)
+            Toggle("Silence Trimmer", isOn: $controller.transitionSettings.skipSilenceEnabled)
+            if controller.transitionSettings.skipSilenceEnabled {
+                SoundSlider("Silence Threshold", value: $controller.transitionSettings.silenceThresholdDb,
+                            in: -60...(-28), step: 1, format: { String(format: "%.0f dBFS", $0) })
+            }
             Toggle("Loudness Levelling", isOn: $controller.loudnessLevellingEnabled)
+        }
+    }
+
+    private var clippingAndFineTrimSection: some View {
+        let metrics = controller.clippingMetrics
+        let hasClipped = metrics.clippedSampleCount > 0
+        return Section {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(hasClipped ? Color.red : Color.green.opacity(0.75))
+                    .frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hasClipped ? "Clipping Detected" : "Output Headroom Clean")
+                        .font(.subheadline.weight(.semibold))
+                    if hasClipped {
+                        let peakOvershootDb = metrics.peakLinear > 1.0 ? 20.0 * log10(Double(metrics.peakLinear)) : 0.0
+                        Text("\(metrics.clippedSampleCount.formatted()) clipped samples · Peak +\(String(format: "%.2f", peakOvershootDb)) dB")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("0 clipped samples since last reset")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button("Reset") {
+                    controller.resetClippingCounter()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!hasClipped)
+            }
+            if hasClipped && metrics.suggestedAttenuationDb < -0.05 {
+                Button("Apply \(formatDb(metrics.suggestedAttenuationDb)) Headroom Trim") {
+                    controller.applySuggestedHeadroomAttenuation()
+                }
+                .frame(minHeight: 44)
+            }
+
+            SoundSlider("Fine Digital Trim (\(controller.telemetry.outputRouteName))",
+                        value: $controller.fineDigitalTrimDb,
+                        in: -24...0, step: 0.5, format: formatDb)
+        } header: {
+            Text("Clipping Guard & Per-DAC Fine Trim")
+        } footer: {
+            Text("Fine digital volume trim (-24 to 0 dB) is remembered per output device for sensitive IEMs and USB DACs.")
+        }
+    }
+
+    private var nightContourSection: some View {
+        let nc = controller.nightContourSettings
+        return Section {
+            Toggle("Night Contour (ISO 226:2023)", isOn: $controller.nightContourSettings.isEnabled)
+            if nc.isEnabled {
+                SoundSlider("Reference SPL Anchor",
+                            value: $controller.nightContourSettings.referenceSPLdB,
+                            in: 65...90, step: 1,
+                            format: { String(format: "%.0f dB SPL", $0) })
+                LabeledContent("Active Compensation") {
+                    Text(String(format: "Bass %+.1f dB · Treble %+.1f dB", nc.computedBassBoostDb, nc.computedTrebleBoostDb))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Estimated Listening Level") {
+                    Text(String(format: "%.0f dB SPL", nc.estimatedSPLdB))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Night Contour")
+        } footer: {
+            Text("Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL.")
         }
     }
 

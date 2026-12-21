@@ -33,9 +33,12 @@ public struct WaveformSeekbarView: View {
     public let duration: Double
     public let cueMarkerProgresses: [Double]
     public let bookmarks: [TrackBookmark]
+    public let marginalia: [TrackMarginalia]
     public let abLoop: ABLoopState
     public let onSeek: (Double) -> Void
     public let onSelectBookmark: ((TrackBookmark) -> Void)?
+    public let onSelectMarginalia: ((TrackMarginalia) -> Void)?
+    public let onOpenAnnotatedFolio: (() -> Void)?
 
     public struct BookmarkCluster: Equatable, Sendable {
         public let centerX: CGFloat
@@ -98,6 +101,7 @@ public struct WaveformSeekbarView: View {
     @State private var dragProgress: Double = 0
     @State private var hoverProgress: Double? = nil
     @State private var hoveredCluster: BookmarkCluster? = nil
+    @State private var hoveredMarginalia: TrackMarginalia? = nil
     @FocusState private var isFocused: Bool
 
     public init(
@@ -112,9 +116,12 @@ public struct WaveformSeekbarView: View {
         duration: Double,
         cueMarkerProgresses: [Double] = [],
         bookmarks: [TrackBookmark] = [],
+        marginalia: [TrackMarginalia] = [],
         abLoop: ABLoopState = ABLoopState(),
         onSeek: @escaping (Double) -> Void,
-        onSelectBookmark: ((TrackBookmark) -> Void)? = nil
+        onSelectBookmark: ((TrackBookmark) -> Void)? = nil,
+        onSelectMarginalia: ((TrackMarginalia) -> Void)? = nil,
+        onOpenAnnotatedFolio: (() -> Void)? = nil
     ) {
         self.peaks = peaks
         self.rms = rms
@@ -127,9 +134,12 @@ public struct WaveformSeekbarView: View {
         self.duration = duration
         self.cueMarkerProgresses = cueMarkerProgresses
         self.bookmarks = bookmarks
+        self.marginalia = marginalia
         self.abLoop = abLoop
         self.onSeek = onSeek
         self.onSelectBookmark = onSelectBookmark
+        self.onSelectMarginalia = onSelectMarginalia
+        self.onOpenAnnotatedFolio = onOpenAnnotatedFolio
     }
 
     private var activeProgress: Double {
@@ -184,6 +194,16 @@ public struct WaveformSeekbarView: View {
                                 }
                                 return
                             }
+                            if isClick,
+                               let hitNote = nearestMarginalia(toX: value.location.x, width: width, threshold: 7) {
+                                isDragging = false
+                                if let onSelectMarginalia {
+                                    onSelectMarginalia(hitNote)
+                                } else {
+                                    onSeek(hitNote.timestampSeconds)
+                                }
+                                return
+                            }
                             let finalProgress = clampedUnit(Double(value.location.x / width))
                             dragProgress = finalProgress
                             isDragging = false
@@ -196,18 +216,25 @@ public struct WaveformSeekbarView: View {
                         guard duration > 0 else {
                             hoverProgress = nil
                             hoveredCluster = nil
+                            hoveredMarginalia = nil
                             return
                         }
                         hoverProgress = clampedUnit(Double(location.x / width))
                         if let hit = clusters.min(by: { abs($0.centerX - location.x) < abs($1.centerX - location.x) }),
                            abs(hit.centerX - location.x) <= 7 {
                             hoveredCluster = hit
+                            hoveredMarginalia = nil
+                        } else if let note = nearestMarginalia(toX: location.x, width: width, threshold: 7) {
+                            hoveredCluster = nil
+                            hoveredMarginalia = note
                         } else {
                             hoveredCluster = nil
+                            hoveredMarginalia = nil
                         }
                     case .ended:
                         hoverProgress = nil
                         hoveredCluster = nil
+                        hoveredMarginalia = nil
                     }
                 }
 
@@ -242,6 +269,36 @@ public struct WaveformSeekbarView: View {
                     )
                     .position(x: clampedX, y: midY)
                     .allowsHitTesting(false)
+                } else if let note = hoveredMarginalia, !isDragging, duration > 0 {
+                    let rawX = CGFloat(clampedUnit(note.timestampSeconds / duration)) * width
+                    let clampedX = min(max(rawX, 68), max(68, width - 68))
+                    let midY = max(9, geometry.size.height * 0.5)
+                    let isBooklet = note.category == .bookletAnchor
+                    let preview = note.note.count > 28 ? String(note.note.prefix(27)) + "…" : note.note
+                    let pageSuffix = note.bookletPageIndex.map { " · p.\($0 + 1)" } ?? ""
+
+                    HStack(spacing: 4) {
+                        Image(systemName: isBooklet ? "book.closed.fill" : "text.alignleft")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(isBooklet ? SKTokens.braunSignalOrange : palette.accentText)
+                        Text("\(Self.formatTimestamp(note.timestampSeconds))\(pageSuffix) · \(preview)")
+                            .font(SKTokens.monoCaption(textSize, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                            .strokeBorder(
+                                (isBooklet ? SKTokens.braunSignalOrange : palette.accent).opacity(0.70),
+                                lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+                            )
+                    )
+                    .position(x: clampedX, y: midY)
+                    .allowsHitTesting(false)
                 } else if let tipProg = tooltipProgress, duration > 0 {
                     let tipTime = tipProg * duration
                     let rawX = CGFloat(tipProg) * width
@@ -273,6 +330,12 @@ public struct WaveformSeekbarView: View {
                 .strokeBorder(isFocused && duration > 0 ? palette.playerAccent : Color.clear, lineWidth: 1.25)
         )
         .contextMenu {
+            if let onOpenAnnotatedFolio {
+                Button("Annotated Folio…") { onOpenAnnotatedFolio() }
+                if musicEntry != nil {
+                    Divider()
+                }
+            }
             if let musicEntry {
                 Button(MusicSurface.bench.musicTitle) { musicEntry(.bench) }
                 Button(MusicSurface.rehearsal.musicTitle) { musicEntry(.rehearsal) }
@@ -338,6 +401,7 @@ public struct WaveformSeekbarView: View {
         }
 
         drawCueMarkers(in: &context, size: size)
+        drawMarginaliaMarkers(in: &context, size: size)
         drawBookmarkMarkers(in: &context, size: size, clusters: bookmarkClusters)
         drawABLoopBrackets(in: &context, size: size)
 
@@ -427,6 +491,54 @@ public struct WaveformSeekbarView: View {
                 with: .color(printStyle.reference.secondaryInk.color),
                 lineWidth: 1 / displayScale
             )
+        }
+    }
+
+    private func nearestMarginalia(toX x: CGFloat, width: CGFloat, threshold: CGFloat) -> TrackMarginalia? {
+        guard duration > 0, width > 1, !marginalia.isEmpty else { return nil }
+        var best: TrackMarginalia?
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for item in marginalia {
+            let itemX = CGFloat(clampedUnit(item.timestampSeconds / duration)) * width
+            let dist = abs(itemX - x)
+            if dist <= threshold && dist < bestDist {
+                bestDist = dist
+                best = item
+            }
+        }
+        return best
+    }
+
+    private func drawMarginaliaMarkers(in context: inout GraphicsContext, size: CGSize) {
+        guard duration > 0, !marginalia.isEmpty else { return }
+        let hairline = max(1.0 / displayScale, 0.75)
+        for item in marginalia {
+            let prog = clampedUnit(item.timestampSeconds / duration)
+            let rawX = CGFloat(prog) * size.width
+            let x = min(max((rawX * displayScale).rounded() / displayScale + 0.5 / displayScale, 2.0), max(2.0, size.width - 2.0))
+            let isHovered = (hoveredMarginalia?.id == item.id)
+            let markerColor: Color = item.category == .bookletAnchor
+                ? SKTokens.braunSignalOrange
+                : palette.playerAccent
+
+            var stem = Path()
+            stem.move(to: CGPoint(x: x, y: 2.0))
+            stem.addLine(to: CGPoint(x: x, y: size.height - 1.5))
+            context.stroke(
+                stem,
+                with: .color(markerColor.opacity(isHovered ? 1.0 : 0.80)),
+                lineWidth: isHovered ? 1.5 : hairline
+            )
+
+            // Subtle archival bottom foot dot to distinguish marginalia from top-capped bookmarks
+            let dotRadius: CGFloat = isHovered ? 2.4 : 1.8
+            let dotRect = CGRect(
+                x: x - dotRadius,
+                y: max(1.0, size.height - dotRadius * 2.0 - 0.5),
+                width: dotRadius * 2.0,
+                height: dotRadius * 2.0
+            )
+            context.fill(Path(ellipseIn: dotRect), with: .color(markerColor))
         }
     }
 

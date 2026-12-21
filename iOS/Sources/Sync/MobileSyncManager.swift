@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -292,6 +293,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
     private let studioDefaults: UserDefaults
+    private let albumNotesStore: LocalAlbumNotesStore?
     private let studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)?
     private let onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Void)?
     #if canImport(UIKit)
@@ -315,12 +317,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         autoSyncDebounceSeconds: TimeInterval = 2.0,
         autoSyncCooldownSeconds: TimeInterval = 15.0,
         studioDefaults: UserDefaults = .standard,
+        albumNotesStore: LocalAlbumNotesStore? = nil,
         studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
         onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Void)? = nil
     ) {
         self.database = database
         self.pskStore = pskStore
         self.studioDefaults = studioDefaults
+        self.albumNotesStore = albumNotesStore
         self.studioCustomisationProvider = studioCustomisationProvider
         self.onStudioCustomisationReceived = onStudioCustomisationReceived
         self.scheduler = scheduler ?? MobileSyncScheduler(
@@ -791,6 +795,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     }
                 }
             )
+
+            // 5.5 Additive SKS3 collector sidecar sync (play_history/events, album notes, physical editions,
+            // bookmarks, practice loops, marginalia, saved queues, and hearing dose).
+            // Non-fatal if the paired Mac runs an SKS2-only build without `.sidecarSync`.
+            let sidecarAppliedCount: Int
+            do {
+                _ = try await syncSidecarBundle(using: session)
+                sidecarAppliedCount = 1
+            } catch {
+                sidecarAppliedCount = 0
+            }
+            _ = sidecarAppliedCount
 
             // 6. Finalize watermarks and persist peer state.
             // Never jump `peer.lastOutSeq` to `postPullLocalSeq`: edits made during the transfer
@@ -2649,6 +2665,234 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         discoveredMacs.contains(where: { $0.peerID == peerID })
     }
 
+    /// Creates an authenticated TLS 1.2 PSK `SyncClientSession` for Studio Link or SKS3 sidecar sync.
+    public func makeStudioLinkSession(forPeerID peerID: String) -> SyncClientSession? {
+        guard let endpoint = resolveSyncEndpoint(forPeerID: peerID) else { return nil }
+        return SyncClientSession(
+            endpoint: endpoint,
+            serverPeerID: peerID,
+            clientPeerID: localPeerID,
+            pskStore: pskStore
+        )
+    }
+
+    // MARK: - N5 SKS3 Full-Fidelity Collector Sidecar Sync
+
+    /// Collects all local collector sidecar entities into an `SKS3SidecarBundle`.
+    public func buildLocalSidecarBundle() async throws -> SKS3SidecarBundle {
+        let playEvents = try await database.fetchPlayEvents(limit: 5_000)
+        let albumNotes = await albumNotesStore?.allNotes() ?? []
+        let physicalEditions = try await database.fetchAllPhysicalEditions()
+        var physicalEditionLinks: [PhysicalEditionLink] = []
+        for edition in physicalEditions {
+            let links = try await database.fetchPhysicalEditionLinks(editionID: edition.id)
+            physicalEditionLinks.append(contentsOf: links)
+        }
+        let bookmarks = try await database.fetchAllBookmarks()
+        let practiceLoops = try await database.fetchAllPracticeLoops()
+        let marginalia = try await database.fetchAllTrackMarginalia()
+        let savedQueues = try await database.fetchSavedQueues()
+        let hearingDoseRecords = try await database.fetchHearingDoseDailyHistory(limit: 365)
+
+        return SKS3SidecarBundle(
+            originDeviceID: localPeerID,
+            playEvents: playEvents,
+            albumNotes: albumNotes,
+            physicalEditions: physicalEditions,
+            physicalEditionLinks: physicalEditionLinks,
+            bookmarks: bookmarks,
+            practiceLoops: practiceLoops,
+            marginalia: marginalia,
+            savedQueues: savedQueues,
+            hearingDoseRecords: hearingDoseRecords
+        )
+    }
+
+    /// Merges an incoming remote `SKS3SidecarBundle` non-destructively into local SQLite + `LocalAlbumNotesStore`.
+    @discardableResult
+    public func applyRemoteSidecarBundle(_ remote: SKS3SidecarBundle) async throws -> Int {
+        var appliedCount = 0
+
+        // 1. Play events & play_history (deduplicated by trackID + 1-second timestamp bucket)
+        if !remote.playEvents.isEmpty {
+            let existingEvents = try await database.fetchPlayEvents(limit: 10_000)
+            var existingKeys = Set(existingEvents.map { "\($0.trackID.uuidString)|\(Int64($0.playedAt.timeIntervalSince1970))" })
+            for event in remote.playEvents {
+                let key = "\(event.trackID.uuidString)|\(Int64(event.playedAt.timeIntervalSince1970))"
+                guard existingKeys.insert(key).inserted else { continue }
+                _ = try await database.insertPlayEvent(
+                    trackID: event.trackID,
+                    playedAt: event.playedAt,
+                    durationSeconds: event.durationSeconds,
+                    completed: event.completed
+                )
+                if let track = try? await database.fetchTrack(id: event.trackID) {
+                    try? await database.insertPlayHistoryEntry(PlayHistoryEntry(
+                        trackID: event.trackID,
+                        trackTitle: track.displayTitle,
+                        artistDisplay: track.artistDisplay,
+                        album: track.album,
+                        playedAt: event.playedAt,
+                        durationPlayedSeconds: event.durationSeconds,
+                        completed: event.completed
+                    ))
+                }
+                appliedCount += 1
+            }
+        }
+
+        // 2. Album notes (LWW by updatedAt per albumKey)
+        if let notesStore = albumNotesStore, !remote.albumNotes.isEmpty {
+            for incoming in remote.albumNotes where !incoming.isEmpty {
+                let local = await notesStore.note(forKey: incoming.albumKey)
+                if local == nil || incoming.updatedAt > (local?.updatedAt ?? .distantPast) {
+                    _ = try? await notesStore.save(incoming)
+                    appliedCount += 1
+                }
+            }
+        }
+
+        // 3. Physical editions (LWW by updatedAt) + union-merged edition links
+        if !remote.physicalEditions.isEmpty {
+            let existingByID = Dictionary(
+                uniqueKeysWithValues: (try await database.fetchAllPhysicalEditions()).map { ($0.id, $0) }
+            )
+            var editionsToUpsert: [PhysicalEdition] = []
+            for incoming in remote.physicalEditions {
+                if let local = existingByID[incoming.id], local.updatedAt >= incoming.updatedAt {
+                    continue
+                }
+                editionsToUpsert.append(incoming)
+            }
+            if !editionsToUpsert.isEmpty {
+                try await database.upsertPhysicalEditions(editionsToUpsert)
+                appliedCount += editionsToUpsert.count
+            }
+        }
+
+        if !remote.physicalEditionLinks.isEmpty {
+            let grouped = Dictionary(grouping: remote.physicalEditionLinks, by: \.editionID)
+            for (editionID, incomingLinks) in grouped {
+                let localLinks = (try? await database.fetchPhysicalEditionLinks(editionID: editionID)) ?? []
+                var byTrackID: [UUID: PhysicalEditionLink] = Dictionary(
+                    uniqueKeysWithValues: localLinks.map { ($0.trackID, $0) }
+                )
+                var changed = false
+                for link in incomingLinks {
+                    if let existing = byTrackID[link.trackID], existing.createdAt >= link.createdAt {
+                        continue
+                    }
+                    byTrackID[link.trackID] = link
+                    changed = true
+                }
+                if changed {
+                    try await database.setPhysicalEditionLinks(
+                        editionID: editionID,
+                        links: Array(byTrackID.values)
+                    )
+                    appliedCount += incomingLinks.count
+                }
+            }
+        }
+
+        // 4. Track bookmarks (idempotent merge by ID)
+        if !remote.bookmarks.isEmpty {
+            let existingIDs = Set((try await database.fetchAllBookmarks()).map(\.id))
+            for bookmark in remote.bookmarks where !existingIDs.contains(bookmark.id) {
+                try await database.upsertBookmark(bookmark)
+                appliedCount += 1
+            }
+        }
+
+        // 5. Practice loops (LWW by updatedAt)
+        if !remote.practiceLoops.isEmpty {
+            let existingByID = Dictionary(
+                uniqueKeysWithValues: (try await database.fetchAllPracticeLoops()).map { ($0.id, $0) }
+            )
+            for loop in remote.practiceLoops {
+                if let local = existingByID[loop.id], local.updatedAt >= loop.updatedAt {
+                    continue
+                }
+                try await database.upsertPracticeLoop(loop)
+                appliedCount += 1
+            }
+        }
+
+        // 6. Track marginalia (LWW by updatedAt)
+        if !remote.marginalia.isEmpty {
+            let existingByID = Dictionary(
+                uniqueKeysWithValues: (try await database.fetchAllTrackMarginalia()).map { ($0.id, $0) }
+            )
+            var toUpsert: [TrackMarginalia] = []
+            for item in remote.marginalia {
+                if let local = existingByID[item.id], local.updatedAt >= item.updatedAt {
+                    continue
+                }
+                toUpsert.append(item)
+            }
+            if !toUpsert.isEmpty {
+                try await database.upsertTrackMarginalia(toUpsert)
+                appliedCount += toUpsert.count
+            }
+        }
+
+        // 7. Saved queues (LWW by updatedAt)
+        if !remote.savedQueues.isEmpty {
+            let existingByID = Dictionary(
+                uniqueKeysWithValues: (try await database.fetchSavedQueues()).map { ($0.id, $0) }
+            )
+            for queue in remote.savedQueues {
+                if let local = existingByID[queue.id], local.updatedAt >= queue.updatedAt {
+                    continue
+                }
+                try await database.upsertSavedQueue(queue)
+                appliedCount += 1
+            }
+        }
+
+        // 8. Hearing dose daily records (preserve larger cumulative exposure / newer timestamp per day)
+        if !remote.hearingDoseRecords.isEmpty {
+            for incoming in remote.hearingDoseRecords {
+                let local = try await database.fetchHearingDoseDaily(dayKey: incoming.dayKey)
+                if let local {
+                    if incoming.listeningSeconds > local.listeningSeconds || incoming.updatedAt > local.updatedAt {
+                        try await database.upsertHearingDoseDaily(incoming)
+                        appliedCount += 1
+                    }
+                } else {
+                    try await database.upsertHearingDoseDaily(incoming)
+                    appliedCount += 1
+                }
+            }
+        }
+
+        return appliedCount
+    }
+
+    /// Exchanges SKS3 collector sidecar state over an already connected `SyncClientSession`.
+    @discardableResult
+    public func syncSidecarBundle(using session: SyncClientSession) async throws -> SKS3SidecarBundle {
+        let local = try await buildLocalSidecarBundle()
+        let remote = try await session.syncSidecarBundle(local)
+        _ = try await applyRemoteSidecarBundle(remote)
+        return remote
+    }
+
+    /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.
+    @discardableResult
+    public func syncSidecarBundle(preferredPeerIDString: String? = nil) async throws -> SKS3SidecarBundle {
+        try await reloadPairedPeers()
+        guard let peer = selectTargetPeerForSync(preferredPeerID: preferredPeerIDString) else {
+            throw MobileSyncClientError.noPairedMac
+        }
+        guard let session = makeStudioLinkSession(forPeerID: peer.peerID) else {
+            throw MobileSyncClientError.pairedMacNotInRange(peer.displayName)
+        }
+        try await session.connect(timeoutSeconds: 10.0)
+        defer { Task { await session.disconnect() } }
+        return try await syncSidecarBundle(using: session)
+    }
+
     private func resolveSyncEndpoint(forPeerID peerID: String) -> NWEndpoint? {
         if let discovered = discoveredMacs.first(where: { $0.peerID == peerID }) {
             return discovered.endpoint
@@ -2773,5 +3017,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             partial.append(Character(UnicodeScalar(UInt8(value))))
         }
         return identifier.isEmpty ? "iPhone" : identifier
+    }
+}
+
+private struct MobileSyncManagerEnvironmentKey: EnvironmentKey {
+    static let defaultValue: MobileSyncManager? = nil
+}
+
+public extension EnvironmentValues {
+    var mobileSyncManager: MobileSyncManager? {
+        get { self[MobileSyncManagerEnvironmentKey.self] }
+        set { self[MobileSyncManagerEnvironmentKey.self] = newValue }
     }
 }

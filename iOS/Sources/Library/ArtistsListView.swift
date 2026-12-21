@@ -184,8 +184,21 @@ public struct ArtistsListView: View {
         }
         .navigationTitle("Artists")
         .toolbar {
-            if studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !artistAnchors.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Group Artists By", selection: $store.groupArtistsByTrackArtist) {
+                        Text("Album Artist").tag(false)
+                        Text("Track Artist").tag(true)
+                    }
+                    Divider()
+                    Toggle("Split Multi-Value Artists", isOn: $store.splitMultiValueArtists)
+                } label: {
+                    Label("Artist Grouping", systemImage: "line.3.horizontal.decrease.circle")
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Artist grouping options")
+
+                if studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !artistAnchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: artistAnchors,
                         activeLetter: activeAlphabetLetter
@@ -198,7 +211,7 @@ public struct ArtistsListView: View {
                 }
             }
         }
-        .task(id: store.searchIndexVersion) {
+        .task(id: "\(store.searchIndexVersion)-\(store.groupArtistsByTrackArtist)-\(store.splitMultiValueArtists)") {
             let snapshot = store.artists
             let computed = await Task.detached(priority: .userInitiated) {
                 Self.computeArtistAnchors(snapshot)

@@ -206,7 +206,10 @@ private struct MusicHost: ViewModifier {
                 presented = true
             })
             .sheet(isPresented: $presented, onDismiss: { workspace?.close() }) {
-                if let workspace { MusicNavigation(workspace: workspace) }
+                if let workspace {
+                    MusicNavigation(workspace: workspace)
+                        .mobilePresentationSizingPage()
+                }
             }
     }
 }

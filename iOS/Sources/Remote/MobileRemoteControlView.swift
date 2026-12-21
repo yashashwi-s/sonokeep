@@ -1,27 +1,47 @@
 import SwiftUI
 import SonoKeepCore
+import SonoKeepSync
 
-/// Native iPhone & iPad Remote Control for SonoKeep on macOS ("SonoKeep Remote").
-/// Lets you control your Mac's bit-perfect DAC playback, volume, queue, and library search from across the room.
+/// Native iPhone & iPad Remote Control for SonoKeep on macOS ("SonoKeep Remote" + Studio Link).
+/// Supports encrypted SKS2 TLS-PSK Studio Link Console alongside upgraded local Wi-Fi HTTP Remote
+/// with interactive playback scrubbing, album artwork, HAL output switching, EQ bypass toggle,
+/// and persistent connection lifecycle across tab navigation.
 public struct MobileRemoteControlView: View {
-    @StateObject private var client = MobileRemoteControlClient()
+    @ObservedObject private var client: MobileRemoteControlClient
+    @ObservedObject private var studioLink: StudioLinkSessionController
+
     @State private var searchText: String = ""
     @State private var draftVolume: Double = 1
     @State private var isDraggingVolume = false
     @State private var volumeCommit: UUID?
+    @State private var draftElapsed: Double = 0
+    @State private var isScrubbingElapsed = false
     @State private var showsToken = false
     @State private var confirmingForget = false
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedHALDevice: String = "System Default"
 
-    public init() {}
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobileSyncManager) private var syncManager
+
+    public init(
+        client: MobileRemoteControlClient = .shared,
+        studioLink: StudioLinkSessionController = .shared
+    ) {
+        self.client = client
+        self.studioLink = studioLink
+    }
 
     public var body: some View {
         List {
+            studioLinkEntrySection
+
             if !client.canDisconnect { nearbySection }
             connectionSection
 
             if client.isConnected {
                 nowPlayingSection
+                halAndDSPQuickControlsSection
                 macSearchSection
                 if !client.snapshot.queue.isEmpty {
                     Section("Mac Up Next (\(client.snapshot.queue.count))") {
@@ -55,10 +75,19 @@ public struct MobileRemoteControlView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Mac Remote")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { client.startDiscovery() }
+        .onAppear {
+            client.startDiscovery()
+            syncManager?.startDiscovery()
+            if !isDraggingVolume, volumeCommit == nil {
+                draftVolume = Double(client.snapshot.volume)
+            }
+            if !isScrubbingElapsed {
+                draftElapsed = client.snapshot.elapsedSeconds
+            }
+        }
         .onDisappear {
+            // Keep active Mac connection alive across tab navigation; only pause Bonjour discovery.
             client.stopDiscovery()
-            client.disconnect()
             showsToken = false
         }
         .onChange(of: scenePhase) { _, phase in
@@ -72,6 +101,7 @@ public struct MobileRemoteControlView: View {
         .onChange(of: client.connectionState) { _, state in
             if state != .connected {
                 isDraggingVolume = false
+                isScrubbingElapsed = false
                 volumeCommit = nil
             }
             if client.canDisconnect { showsToken = false }
@@ -80,6 +110,38 @@ public struct MobileRemoteControlView: View {
         .onChange(of: client.snapshot.volume) { _, newVol in
             guard !isDraggingVolume, volumeCommit == nil else { return }
             draftVolume = Double(newVol)
+        }
+        .onChange(of: client.snapshot.elapsedSeconds) { _, newElapsed in
+            guard !isScrubbingElapsed else { return }
+            draftElapsed = newElapsed
+        }
+    }
+
+    // MARK: - Encrypted Studio Link Entry
+
+    private var studioLinkEntrySection: some View {
+        Section {
+            NavigationLink {
+                StudioLinkConsoleView(console: studioLink)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Studio Link Console (TLS-PSK)")
+                            .font(.headline)
+                        Text(studioLink.connectionState.isConnected
+                             ? "Connected · 30 Hz live VU, LUFS, HAL switcher & handoff"
+                             : "Encrypted 30 Hz Mac Hi-Fi Console, HAL output & one-tap handoff")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        } header: {
+            Text("Encrypted Studio Link")
         }
     }
 
@@ -186,17 +248,31 @@ public struct MobileRemoteControlView: View {
             Text("Local Wi-Fi Connection")
         } footer: {
             if !client.canDisconnect {
-                Text("Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Enter its pairing token here. Use only on trusted Wi-Fi. Remote commands use unencrypted HTTP.")
+                Text("Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Connection stays active while switching tabs until you tap Disconnect.")
             }
         }
     }
 
     private var nowPlayingSection: some View {
         let s = client.snapshot
+        let matchedTrack = s.trackID.flatMap { library?.track(by: $0) }
+        let duration = max(1.0, s.durationSeconds)
+        let displayedElapsed = isScrubbingElapsed ? draftElapsed : min(duration, max(0, s.elapsedSeconds))
+
         return Section("Now Playing on \(s.hostName.isEmpty ? "Mac" : s.hostName)") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    MobileArtworkImage(
+                        artworkHash: s.artworkHash ?? matchedTrack?.artworkHash,
+                        trackFilePath: matchedTrack?.filePath,
+                        size: 64,
+                        cornerRadius: MobileDesignTokens.artworkCompactRadius,
+                        showsBorder: true
+                    )
+                    .frame(width: 64, height: 64)
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(s.title)
                             .font(.headline)
                             .lineLimit(1)
@@ -204,19 +280,51 @@ public struct MobileRemoteControlView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        if !s.formatBadge.isEmpty {
+                            Text(s.formatBadge)
+                                .font(.caption2.monospaced().weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.secondary.opacity(0.15), in: Capsule())
+                        }
                     }
-                    Spacer()
-                    if !s.formatBadge.isEmpty {
-                        Text(s.formatBadge)
-                            .font(.caption2.monospaced().weight(.semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.secondary.opacity(0.15), in: Capsule())
-                    }
+                    Spacer(minLength: 0)
                 }
 
                 if s.durationSeconds > 1 {
-                    ProgressView(value: min(s.durationSeconds, max(0, s.elapsedSeconds)), total: s.durationSeconds)
+                    VStack(spacing: 4) {
+                        Slider(
+                            value: Binding(
+                                get: { displayedElapsed },
+                                set: { draftElapsed = $0 }
+                            ),
+                            in: 0...duration
+                        ) { editing in
+                            isScrubbingElapsed = editing
+                            if editing {
+                                draftElapsed = s.elapsedSeconds
+                            } else {
+                                let target = draftElapsed
+                                Task { await client.send(.init(action: .seek, seconds: target)) }
+                            }
+                        }
+                        .accessibilityLabel("Mac playback position")
+                        .accessibilityValue("\(MobileLibraryFormatting.trackDuration(displayedElapsed)) of \(MobileLibraryFormatting.trackDuration(duration))")
+                        .accessibilityAdjustableAction { direction in
+                            let delta: Double = direction == .increment ? 15 : -15
+                            let target = min(duration, max(0, displayedElapsed + delta))
+                            draftElapsed = target
+                            Task { await client.send(.init(action: .seek, seconds: target)) }
+                        }
+
+                        HStack {
+                            Text(MobileLibraryFormatting.trackDuration(displayedElapsed))
+                            Spacer()
+                            Text("−\(MobileLibraryFormatting.trackDuration(max(0, duration - displayedElapsed)))")
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    }
                 }
 
                 ViewThatFits(in: .horizontal) {
@@ -259,6 +367,51 @@ public struct MobileRemoteControlView: View {
             }
             .padding(.vertical, 4)
         }
+    }
+
+    // MARK: - HAL Output Selector & EQ Bypass (via Paired TLS-PSK Studio Link)
+
+    private var halAndDSPQuickControlsSection: some View {
+        Section("Mac Output & DSP") {
+            Picker("HAL Output Device", selection: $selectedHALDevice) {
+                ForEach(studioLink.availableOutputDevices, id: \.self) { name in
+                    Text(name).tag(name)
+                }
+            }
+            .onChange(of: selectedHALDevice) { _, next in
+                Task {
+                    await ensureStudioLinkAndSend(
+                        StudioLinkControlCommand(action: .selectOutputDevice, stringValue: next)
+                    )
+                }
+            }
+
+            Toggle(
+                "Bypass Mac EQ",
+                isOn: Binding(
+                    get: { studioLink.eqBypassed },
+                    set: { _ in
+                        Task {
+                            await ensureStudioLinkAndSend(
+                                StudioLinkControlCommand(action: .toggleEQBypass)
+                            )
+                        }
+                    }
+                )
+            )
+            .disabled((syncManager?.pairedPeers.isEmpty ?? true) && !studioLink.connectionState.isConnected)
+        }
+    }
+
+    private func ensureStudioLinkAndSend(_ command: StudioLinkControlCommand) async {
+        if !studioLink.connectionState.isConnected,
+           let syncManager,
+           let peer = syncManager.pairedPeers.first(where: { syncManager.isPeerInRange($0.peerID) })
+                ?? syncManager.pairedPeers.first {
+            await studioLink.connect(peer: peer, using: syncManager)
+        }
+        guard studioLink.connectionState.isConnected else { return }
+        await studioLink.sendControl(command)
     }
 
     private func commitVolume() {

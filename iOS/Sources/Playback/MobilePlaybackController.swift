@@ -1,4 +1,5 @@
 import Security
+import AVFoundation
 import SonoKeepIntegrations
 import Foundation
 import os
@@ -21,6 +22,46 @@ public struct MobileImplicitSessionSnapshot: Codable, Sendable, Equatable {
     public let queueSourceLabel: String?
     public let updatedAt: Date
     public var originalPositions: [Int]? = nil
+    public var shuffleMode: ShuffleMode? = nil
+}
+
+/// Shared App Group sleep timer payload read by Live Activity / Dynamic Island extensions.
+public struct MobileSleepTimerLiveSnapshot: Codable, Sendable, Equatable {
+    public static let defaultsKey = "audio.sonokeep.mobile.sleepTimerLiveSnapshot.v1"
+
+    public let modeRawValue: String
+    public let targetDate: Date?
+    public let remainingSongs: Int?
+    public let updatedAt: Date
+
+    public init(modeRawValue: String, targetDate: Date? = nil, remainingSongs: Int? = nil, updatedAt: Date = Date()) {
+        self.modeRawValue = modeRawValue
+        self.targetDate = targetDate
+        self.remainingSongs = remainingSongs
+        self.updatedAt = updatedAt
+    }
+
+    public var badgeKey: String {
+        let targetStamp = targetDate.map { String(Int($0.timeIntervalSince1970.rounded())) } ?? "none"
+        let songsStamp = remainingSongs.map(String.init) ?? "none"
+        return "\(modeRawValue)|\(targetStamp)|\(songsStamp)"
+    }
+}
+
+/// Lightweight persisted target entry written to the shared App Group container so iOS 18
+/// Control Center widgets can list Playlists and Saved Queues without opening SQLite.
+public struct MobileControlTargetEntry: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let kind: String
+    public let title: String
+    public let subtitle: String
+
+    public init(id: String, kind: String, title: String, subtitle: String) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+    }
 }
 
 /// Lightweight snapshot of the user's playback context captured before entering private
@@ -163,6 +204,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         static let gesturePreferences = "audio.sonokeep.mobile.gesturePreferences.v1"
         static let lyricsOffsets = "audio.sonokeep.mobile.lyricsOffsets.v1"
         static let savedQueueSessionStates = "audio.sonokeep.mobile.savedQueueSessionStates.v1"
+        static let replayGainSettings = "audio.sonokeep.mobile.replayGainSettings.v1"
+        static let useSkipIntervalOnLockScreen = "audio.sonokeep.mobile.useSkipIntervalOnLockScreen.v1"
+        static let lockScreenSkipIntervalSeconds = "audio.sonokeep.mobile.lockScreenSkipIntervalSeconds.v1"
+        static let nightContourSettings = "audio.sonokeep.mobile.nightContourSettings.v1"
+        static let fineDigitalTrimByRoute = "audio.sonokeep.mobile.fineDigitalTrimByRoute.v1"
+        static let pauseFadeMilliseconds = "audio.sonokeep.mobile.pauseFadeMilliseconds.v1"
+        static let customEQPresets = "audio.sonokeep.mobile.customEQPresets.v1"
+        static let toneConsoleSettings = "audio.sonokeep.mobile.toneConsoleSettings.v1"
+        static let sleepTimerFadeOutSeconds = "audio.sonokeep.mobile.sleepTimerFadeOutSeconds.v1"
+        static let artworkSwipeNavigatesAlbums = "audio.sonokeep.mobile.artworkSwipeNavigatesAlbums.v1"
+        static let pauseOnVolumeZero = "audio.sonokeep.mobile.pauseOnVolumeZero.v1"
+        static let previousTrackRestartThreshold = "audio.sonokeep.mobile.previousTrackRestartThreshold.v1"
+        static let bluetoothAutoResumeDevices = "audio.sonokeep.mobile.bluetoothAutoResumeDevices.v1"
+        static let eqBypassedGroupKey = "audio.sonokeep.mobile.eqBypassed.v1"
     }
 
     // MARK: - MobilePlaybackControlling Published Properties
@@ -208,6 +263,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
     @Published public private(set) var currentQueueIndex: Int = 0
     @Published public private(set) var isShuffleEnabled: Bool = false
+    @Published public private(set) var shuffleMode: ShuffleMode = .off
+    public var isShuffled: Bool { shuffleMode != .off }
+    @Published public var stopAfterCurrentTrack: Bool = false {
+        didSet {
+            guard stopAfterCurrentTrack != oldValue else { return }
+            refreshPreloadedNextTrack()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        }
+    }
     // A track ID identifies a recording, not an occurrence. Keep original positions
     // alongside shuffled entries, so repeats, edits and insertions survive unshuffle.
     private var originalPositions: [Int]?
@@ -244,12 +308,77 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    private var isSyncingReplayGain = false
+
     @Published public var loudnessLevellingEnabled: Bool {
         didSet {
             userDefaults.set(loudnessLevellingEnabled, forKey: DefaultsKey.loudnessLevelling)
+            if !isSyncingReplayGain {
+                isSyncingReplayGain = true
+                if loudnessLevellingEnabled && replayGainSettings.mode == .off {
+                    replayGainSettings.mode = .auto
+                } else if !loudnessLevellingEnabled && replayGainSettings.mode != .off {
+                    replayGainSettings.mode = .off
+                }
+                isSyncingReplayGain = false
+            }
             syncReplayGainSettingsToEngine()
             if loudnessLevellingEnabled {
                 startBackgroundLoudnessScan()
+            }
+        }
+    }
+
+    @Published public var replayGainSettings: ReplayGainSettings {
+        didSet {
+            let clampedPreamp = max(-12.0, min(12.0, replayGainSettings.preampDb))
+            let clampedNonRG = max(-12.0, min(6.0, replayGainSettings.nonReplayGainPreampDb))
+            if clampedPreamp != replayGainSettings.preampDb || clampedNonRG != replayGainSettings.nonReplayGainPreampDb {
+                replayGainSettings.preampDb = clampedPreamp
+                replayGainSettings.nonReplayGainPreampDb = clampedNonRG
+                return
+            }
+            persistCodable(replayGainSettings, forKey: DefaultsKey.replayGainSettings)
+            if !isSyncingReplayGain {
+                isSyncingReplayGain = true
+                let nextEnabled = replayGainSettings.mode != .off
+                if loudnessLevellingEnabled != nextEnabled {
+                    loudnessLevellingEnabled = nextEnabled
+                }
+                isSyncingReplayGain = false
+            }
+            syncReplayGainSettingsToEngine()
+            if replayGainSettings.mode != .off {
+                startBackgroundLoudnessScan()
+            }
+        }
+    }
+
+    @Published public var useSkipIntervalOnLockScreen: Bool {
+        didSet {
+            userDefaults.set(useSkipIntervalOnLockScreen, forKey: DefaultsKey.useSkipIntervalOnLockScreen)
+            if enableSystemIntegration {
+                nowPlayingController.setSkipIntervalCommandsEnabled(
+                    useSkipIntervalOnLockScreen,
+                    intervalSeconds: lockScreenSkipIntervalSeconds
+                )
+            }
+        }
+    }
+
+    @Published public var lockScreenSkipIntervalSeconds: Double {
+        didSet {
+            let clamped = max(5.0, min(60.0, lockScreenSkipIntervalSeconds))
+            if clamped != lockScreenSkipIntervalSeconds {
+                lockScreenSkipIntervalSeconds = clamped
+                return
+            }
+            userDefaults.set(lockScreenSkipIntervalSeconds, forKey: DefaultsKey.lockScreenSkipIntervalSeconds)
+            if enableSystemIntegration {
+                nowPlayingController.setSkipIntervalCommandsEnabled(
+                    useSkipIntervalOnLockScreen,
+                    intervalSeconds: lockScreenSkipIntervalSeconds
+                )
             }
         }
     }
@@ -261,15 +390,111 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var isSleepTimerTimedActive: Bool = false
     @Published public private(set) var sleepTimerEndOfSong: Bool = false
     @Published public private(set) var sleepTimerMode: MobileSleepTimerMode = .off
+    @Published public private(set) var sleepTimerRemainingSongs: Int? = nil
+    @Published public var sleepTimerFadeOutSeconds: Double {
+        didSet {
+            let clamped = max(2.0, min(15.0, sleepTimerFadeOutSeconds))
+            if abs(clamped - sleepTimerFadeOutSeconds) > 0.001 {
+                sleepTimerFadeOutSeconds = clamped
+                return
+            }
+            userDefaults.set(sleepTimerFadeOutSeconds, forKey: DefaultsKey.sleepTimerFadeOutSeconds)
+            refreshPreloadedNextTrack()
+        }
+    }
+    public var sleepTimerEndDate: Date? { sleepTimerTargetDate }
+    public var hasActiveSleepTimer: Bool {
+        sleepTimerMode != .off || sleepTimerRemainingSongs != nil
+    }
     @Published public private(set) var lastPlaybackError: String?
 
-    // MARK: - Wave M2 Audio Lab, Speed, Loop, Bookmarks, Lyrics Sync & Gestures (100% Free)
+    // MARK: - Wave M2 & Wave N Audio Lab, Speed, Loop, Bookmarks, Lyrics Sync & Gestures (100% Free)
 
     @Published public var isEQBypassedForCompare: Bool = false {
         didSet {
             applyActiveRouteEQToEngine()
+            syncEQBypassToSharedGroup()
         }
     }
+    @Published public var customEQPresets: [EQPreset] {
+        didSet {
+            persistCodable(customEQPresets, forKey: DefaultsKey.customEQPresets)
+        }
+    }
+    @Published public var toneConsoleSettings: ToneConsoleSettings {
+        didSet {
+            persistCodable(toneConsoleSettings, forKey: DefaultsKey.toneConsoleSettings)
+            applyActiveRouteEQToEngine()
+        }
+    }
+    @Published public var nightContourSettings: NightContourSettings {
+        didSet {
+            if nightContourSettings.isEnabled && !oldValue.isEnabled && enableSystemIntegration {
+                let liveVolume = max(0.001, min(1.0, Double(AVAudioSession.sharedInstance().outputVolume)))
+                if abs(nightContourSettings.listeningVolumeLinear - liveVolume) > 0.015 {
+                    nightContourSettings.listeningVolumeLinear = liveVolume
+                    return
+                }
+            }
+            persistCodable(nightContourSettings, forKey: DefaultsKey.nightContourSettings)
+            engine.applyNightContourSettings(nightContourSettings)
+            syncEngineDSPStagesToTelemetry()
+        }
+    }
+    @Published public var fineDigitalTrimDb: Double {
+        didSet {
+            let clamped = max(-24.0, min(0.0, fineDigitalTrimDb))
+            if abs(clamped - fineDigitalTrimDb) > 0.001 {
+                fineDigitalTrimDb = clamped
+                return
+            }
+            let routeKey = Self.fineTrimRouteKey(kind: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
+            fineDigitalTrimByRoute[routeKey] = fineDigitalTrimDb
+            persistCodable(fineDigitalTrimByRoute, forKey: DefaultsKey.fineDigitalTrimByRoute)
+            engine.fineDigitalTrimDb = fineDigitalTrimDb
+            syncEngineDSPStagesToTelemetry()
+        }
+    }
+    @Published public var pauseFadeMilliseconds: Double {
+        didSet {
+            let clamped = max(12.0, min(500.0, pauseFadeMilliseconds))
+            if abs(clamped - pauseFadeMilliseconds) > 0.01 {
+                pauseFadeMilliseconds = clamped
+                return
+            }
+            userDefaults.set(pauseFadeMilliseconds, forKey: DefaultsKey.pauseFadeMilliseconds)
+            engine.pauseFadeMilliseconds = pauseFadeMilliseconds
+        }
+    }
+    @Published public private(set) var clippingMetrics: ClippingMetrics = .zero
+    @Published public private(set) var todayHearingDose: HearingDoseDailyRecord? = nil
+
+    @Published public var artworkSwipeNavigatesAlbums: Bool {
+        didSet {
+            userDefaults.set(artworkSwipeNavigatesAlbums, forKey: DefaultsKey.artworkSwipeNavigatesAlbums)
+        }
+    }
+    @Published public var pauseOnVolumeZero: Bool {
+        didSet {
+            userDefaults.set(pauseOnVolumeZero, forKey: DefaultsKey.pauseOnVolumeZero)
+        }
+    }
+    @Published public var previousTrackRestartThresholdSeconds: Double {
+        didSet {
+            let clamped = max(1.0, min(10.0, previousTrackRestartThresholdSeconds))
+            if abs(clamped - previousTrackRestartThresholdSeconds) > 0.001 {
+                previousTrackRestartThresholdSeconds = clamped
+                return
+            }
+            userDefaults.set(previousTrackRestartThresholdSeconds, forKey: DefaultsKey.previousTrackRestartThreshold)
+        }
+    }
+    @Published public var bluetoothAutoResumeDeviceNames: Set<String> {
+        didSet {
+            persistCodable(Array(bluetoothAutoResumeDeviceNames).sorted(), forKey: DefaultsKey.bluetoothAutoResumeDevices)
+        }
+    }
+    @Published public private(set) var queueUndoRevision: UInt64 = 0
     @Published public private(set) var eqUndoHistory: [PerRouteEQStore] = []
     public var canUndoEQChange: Bool { !eqUndoHistory.isEmpty }
 
@@ -509,6 +734,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastWidgetReloadDate: Date = .distantPast
     private var lastNowPlayingProgressPush: Date = .distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
+    private var outputVolumeObservation: NSKeyValueObservation?
+    private var fineDigitalTrimByRoute: [String: Double] = [:]
+    private var pendingHearingDoseSeconds: Double = 0.0
+    private var pendingHearingDoseSPLWeightedSeconds: Double = 0.0
+    private var lastHearingDoseFlushDate: Date = .distantPast
+    private var activeSleepTimerBadgeKey: String? = nil
 
     // MARK: - Initialization
 
@@ -529,7 +760,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             self.database = try? LibraryDatabase(url: MobileAppGroup.databaseURL)
         }
 
-        self.engine = engine ?? MobileAudioEngine(enableAudioSession: enableSystemIntegration)
+        let resolvedEngine = engine ?? MobileAudioEngine(enableAudioSession: enableSystemIntegration)
+        self.engine = resolvedEngine
         self.albumSessionController = MobileAlbumSessionController(database: self.database)
         self.nowPlayingController = NowPlayingController()
         self.loudnessScanner = self.database.map { MobileLoudnessBackgroundScanner(database: $0) }
@@ -551,11 +783,49 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let storedXfadeDur = userDefaults.double(forKey: DefaultsKey.crossfadeDuration)
         self.crossfadeDurationSeconds = storedXfadeDur > 0 ? max(0.5, min(12.0, storedXfadeDur)) : 4.0
 
+        let initialLoudnessEnabled: Bool
         if userDefaults.object(forKey: DefaultsKey.loudnessLevelling) != nil {
-            self.loudnessLevellingEnabled = userDefaults.bool(forKey: DefaultsKey.loudnessLevelling)
+            initialLoudnessEnabled = userDefaults.bool(forKey: DefaultsKey.loudnessLevelling)
         } else {
-            self.loudnessLevellingEnabled = true
+            initialLoudnessEnabled = true
         }
+        if let storedRG = Self.loadCodable(ReplayGainSettings.self, from: userDefaults, key: DefaultsKey.replayGainSettings) {
+            self.replayGainSettings = storedRG
+            self.loudnessLevellingEnabled = storedRG.mode != .off
+        } else {
+            self.loudnessLevellingEnabled = initialLoudnessEnabled
+            self.replayGainSettings = ReplayGainSettings(
+                mode: initialLoudnessEnabled ? .auto : .off,
+                preampDb: 0.0,
+                nonReplayGainPreampDb: -4.0,
+                preventClipping: true
+            )
+        }
+
+        self.useSkipIntervalOnLockScreen = userDefaults.bool(forKey: DefaultsKey.useSkipIntervalOnLockScreen)
+        let storedSkipInterval = userDefaults.double(forKey: DefaultsKey.lockScreenSkipIntervalSeconds)
+        self.lockScreenSkipIntervalSeconds = storedSkipInterval >= 5.0 ? min(60.0, storedSkipInterval) : 15.0
+
+        let storedSleepFade = userDefaults.double(forKey: DefaultsKey.sleepTimerFadeOutSeconds)
+        self.sleepTimerFadeOutSeconds = storedSleepFade >= 2.0 ? min(15.0, storedSleepFade) : 5.0
+
+        self.customEQPresets = Self.loadCodable([EQPreset].self, from: userDefaults, key: DefaultsKey.customEQPresets) ?? []
+        self.toneConsoleSettings = Self.loadCodable(ToneConsoleSettings.self, from: userDefaults, key: DefaultsKey.toneConsoleSettings) ?? .flat
+        self.nightContourSettings = Self.loadCodable(NightContourSettings.self, from: userDefaults, key: DefaultsKey.nightContourSettings) ?? NightContourSettings()
+        let initialFineTrimMap = Self.loadCodable([String: Double].self, from: userDefaults, key: DefaultsKey.fineDigitalTrimByRoute) ?? [:]
+        self.fineDigitalTrimByRoute = initialFineTrimMap
+        let initialRouteKey = Self.fineTrimRouteKey(kind: resolvedEngine.currentRouteKind, deviceName: resolvedEngine.currentRouteName)
+        let storedTrim = initialFineTrimMap[initialRouteKey] ?? 0.0
+        self.fineDigitalTrimDb = max(-24.0, min(0.0, storedTrim))
+        let storedPauseFade = userDefaults.double(forKey: DefaultsKey.pauseFadeMilliseconds)
+        self.pauseFadeMilliseconds = storedPauseFade >= 12.0 ? min(500.0, storedPauseFade) : 12.0
+
+        self.artworkSwipeNavigatesAlbums = userDefaults.bool(forKey: DefaultsKey.artworkSwipeNavigatesAlbums)
+        self.pauseOnVolumeZero = userDefaults.bool(forKey: DefaultsKey.pauseOnVolumeZero)
+        let storedRestartThreshold = userDefaults.double(forKey: DefaultsKey.previousTrackRestartThreshold)
+        self.previousTrackRestartThresholdSeconds = storedRestartThreshold >= 1.0 ? min(10.0, storedRestartThreshold) : 3.0
+        let storedBTDevices = Self.loadCodable([String].self, from: userDefaults, key: DefaultsKey.bluetoothAutoResumeDevices) ?? []
+        self.bluetoothAutoResumeDeviceNames = Set(storedBTDevices)
 
         self.stereoMatrixSettings = Self.loadCodable(StereoMatrixSettings.self, from: userDefaults, key: DefaultsKey.stereoMatrix) ?? StereoMatrixSettings()
         self.convolutionSettings = Self.loadCodable(ConvolutionSettings.self, from: userDefaults, key: DefaultsKey.convolution) ?? ConvolutionSettings()
@@ -588,6 +858,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         self.engine.crossfadeDurationSeconds = self.crossfadeDurationSeconds
         self.engine.matchUSBDACSampleRate = self.matchUSBDACSampleRate
         self.engine.transitionIntelligenceSettings = self.transitionSettings
+        self.engine.applyNightContourSettings(self.nightContourSettings)
+        self.engine.fineDigitalTrimDb = self.fineDigitalTrimDb
+        self.engine.pauseFadeMilliseconds = self.pauseFadeMilliseconds
         self.engine.applyStereoMatrixSettings(self.stereoMatrixSettings)
         self.engine.applyConvolutionSettings(self.convolutionSettings)
         if let storedIRPath = self.convolutionSettings.impulseFilePath,
@@ -609,6 +882,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         wireEngineCallbacks()
         syncReplayGainSettingsToEngine()
         applyActiveRouteEQToEngine()
+        syncEQBypassToSharedGroup()
+        syncSleepTimerLiveSnapshot()
 
         if enableSystemIntegration {
             wireRemoteCommands()
@@ -620,6 +895,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         Task { @MainActor [weak self] in
             await self?.refreshSavedQueues()
+            await self?.refreshTodayHearingDose()
         }
     }
 
@@ -628,6 +904,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         scrobbleTransport?.session.invalidateAndCancel()
         sleepTimerTickTask?.cancel()
         assetLoadTask?.cancel()
+        outputVolumeObservation?.invalidate()
         for obs in lifecycleObservers {
             NotificationCenter.default.removeObserver(obs)
         }
@@ -642,7 +919,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             elapsedSeconds: currentTime.isFinite ? max(0, currentTime) : 0,
             isShuffleEnabled: isShuffleEnabled, repeatMode: repeatMode,
             activeSavedQueueID: activeSavedQueueID, queueSourceLabel: queueSourceLabel,
-            updatedAt: Date(), originalPositions: originalPositions
+            updatedAt: Date(), originalPositions: originalPositions,
+            shuffleMode: shuffleMode
         )
         persistCodable(snapshot, forKey: DefaultsKey.implicitSession)
     }
@@ -706,6 +984,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self.currentQueueIndex = restored
                 self.currentTime = elapsed
                 self.isShuffleEnabled = snapshot.isShuffleEnabled
+                self.shuffleMode = snapshot.shuffleMode ?? (snapshot.isShuffleEnabled ? .tracks : .off)
                 if snapshot.isShuffleEnabled, let original = snapshot.originalPositions,
                    original.count == snapshot.queueTrackIDs.count {
                     self.originalPositions = indices.map { original[$0] }
@@ -757,6 +1036,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         savedQueueSwitchGeneration += 1
         activeSavedQueueID = nil
         isShuffleEnabled = false
+        shuffleMode = .off
         originalPositions = nil
         queue = tracks
         currentQueueIndex = safeIndex
@@ -789,6 +1069,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func pausePlayback() {
         recordListeningWallClockTick()
+        flushPendingHearingDoseIfNeeded(force: true)
         albumSessionController.handlePaused()
         let engineStatusBefore = engine.status
         engine.pause()
@@ -856,8 +1137,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func previousTrack() async {
         guard !queue.isEmpty else { return }
-        // Standard player convention: > 3 seconds in restarts the current song
-        if currentTime > 3.0 {
+        // Configurable restart threshold (default 3.0 s; user selectable 2s / 3s / 5s)
+        if currentTime > previousTrackRestartThresholdSeconds {
             seek(to: 0.0)
             return
         }
@@ -871,6 +1152,62 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } else if repeatMode == .all {
             currentQueueIndex = queue.count - 1
             await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        } else {
+            seek(to: 0.0)
+        }
+    }
+
+    /// Jumps to the first track of the next distinct album in the active queue (Poweramp-style album skip).
+    public func nextAlbum() async {
+        guard !queue.isEmpty, queue.indices.contains(currentQueueIndex) else { return }
+        let currentKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
+        if let nextIndex = ((currentQueueIndex + 1)..<queue.count).first(where: {
+            AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
+        }) {
+            await playQueueIndex(nextIndex)
+            return
+        }
+        if repeatMode == .all,
+           let wrappedIndex = (0..<currentQueueIndex).first(where: {
+               AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
+           }) {
+            await playQueueIndex(wrappedIndex)
+        }
+    }
+
+    /// Jumps to the start of the current album (if partway through) or the first track of the preceding album in the queue.
+    public func previousAlbum() async {
+        guard !queue.isEmpty, queue.indices.contains(currentQueueIndex) else { return }
+        let currentKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
+        var currentAlbumStart = currentQueueIndex
+        while currentAlbumStart > 0,
+              AlbumGrouper.canonicalAlbumKey(for: queue[currentAlbumStart - 1]) == currentKey {
+            currentAlbumStart -= 1
+        }
+        if currentQueueIndex > currentAlbumStart || currentTime > previousTrackRestartThresholdSeconds {
+            if currentQueueIndex == currentAlbumStart {
+                seek(to: 0.0)
+            } else {
+                await playQueueIndex(currentAlbumStart)
+            }
+            return
+        }
+        if currentAlbumStart > 0 {
+            let prevAlbumKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentAlbumStart - 1])
+            var prevAlbumStart = currentAlbumStart - 1
+            while prevAlbumStart > 0,
+                  AlbumGrouper.canonicalAlbumKey(for: queue[prevAlbumStart - 1]) == prevAlbumKey {
+                prevAlbumStart -= 1
+            }
+            await playQueueIndex(prevAlbumStart)
+        } else if repeatMode == .all {
+            let lastAlbumKey = AlbumGrouper.canonicalAlbumKey(for: queue[queue.count - 1])
+            var lastAlbumStart = queue.count - 1
+            while lastAlbumStart > 0,
+                  AlbumGrouper.canonicalAlbumKey(for: queue[lastAlbumStart - 1]) == lastAlbumKey {
+                lastAlbumStart -= 1
+            }
+            await playQueueIndex(lastAlbumStart)
         } else {
             seek(to: 0.0)
         }
@@ -896,6 +1233,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         playbackGeneration += 1
         checkpointSession()
         recordListeningWallClockTick()
+        flushPendingHearingDoseIfNeeded(force: true)
+        stopAfterCurrentTrack = false
         let trackID = playSessionTrackID
         let playedAt = playSessionRecordedAt
         let accum = playSessionAccumulatedSeconds
@@ -1002,6 +1341,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if queue.count < 2 {
             originalPositions = nil
             isShuffleEnabled = false
+            shuffleMode = .off
         }
 
         if queue.isEmpty {
@@ -1057,6 +1397,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func applyAlbumSessionPlaybackState(_ state: AlbumSessionPlaybackState) {
         isShuffleEnabled = state.shuffleEnabled
+        shuffleMode = state.shuffleEnabled ? .tracks : .off
         if !state.shuffleEnabled {
             originalPositions = nil
         }
@@ -1085,6 +1426,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         savedQueueSwitchGeneration += 1
         activeSavedQueueID = nil
         isShuffleEnabled = false
+        shuffleMode = .off
         originalPositions = nil
         queue = tracks
         currentQueueIndex = 0
@@ -1107,6 +1449,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queue = prefix + orderedUpcoming
         originalPositions = nil
         isShuffleEnabled = false
+        shuffleMode = .off
         refreshPreloadedNextTrack()
         persistActiveSavedQueueSnapshotAsync()
     }
@@ -1293,6 +1636,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queueSourceLabel = snapshot.queueSourceLabel
         activeSavedQueueID = snapshot.activeSavedQueueID
         isShuffleEnabled = snapshot.isShuffleEnabled
+        shuffleMode = snapshot.isShuffleEnabled ? .tracks : .off
         originalPositions = snapshot.originalPositions
         repeatMode = snapshot.repeatMode
 
@@ -1352,6 +1696,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         lastPlaybackError = nil
         originalPositions = nil
         isShuffleEnabled = false
+        shuffleMode = .off
+        stopAfterCurrentTrack = false
         queue = []
         currentQueueIndex = 0
         currentTrack = nil
@@ -1378,6 +1724,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 persistImplicitSession()
             }
             let widgetQueue = savedQueues.first { $0.id == activeSavedQueueID } ?? savedQueues.first
+            publishControlQueuesToSharedGroup()
             if previousWidgetQueue?.id != widgetQueue?.id || previousWidgetQueue?.name != widgetQueue?.name {
                 updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
             }
@@ -1509,6 +1856,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let restoredSession = sessionState(forSavedQueue: saved.id)
         activeSavedQueueID = saved.id
         isShuffleEnabled = restoredSession.isShuffleEnabled && resolvedTracks.count > 1
+        shuffleMode = isShuffleEnabled ? .tracks : .off
         if isShuffleEnabled, let positions = restoredSession.originalPositions,
            positions.count == saved.trackIDs.count {
             originalPositions = saved.trackIDs.indices.compactMap {
@@ -1672,6 +2020,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentQueueIndex = max(0, min(snap.queue.count - 1, snap.currentQueueIndex))
         currentTime = snap.elapsedSeconds
         isShuffleEnabled = snap.isShuffleEnabled
+        shuffleMode = snap.isShuffleEnabled ? .tracks : .off
         originalPositions = snap.originalPositions
         let saved = savedQueues.first { $0.id == snap.activeSavedQueueID }
         activeSavedQueueID = saved?.id
@@ -1722,6 +2071,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if undoStack.count == 15 { undoStack.removeFirst() }
         undoStack.append(snapshot)
         queueUndoDescription = snapshot.label
+        queueUndoRevision &+= 1
         redoStack.removeAll()
         queueRedoDescription = nil
     }
@@ -1852,6 +2202,74 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func undoLastEQChange() {
         guard let previous = eqUndoHistory.popLast() else { return }
         perRouteEQ = previous
+    }
+
+    @discardableResult
+    public func saveCustomEQPreset(name: String, from settings: EQSettings) -> EQPreset {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalName = trimmed.isEmpty ? "Custom Preset" : trimmed
+        let preset = EQPreset(
+            id: "user-\(UUID().uuidString)",
+            name: finalName,
+            preampDb: settings.preampDb,
+            graphicGainsDb: settings.graphicGainsDb,
+            parametricBands: settings.parametricBands
+        )
+        customEQPresets.removeAll { $0.name.localizedCaseInsensitiveCompare(finalName) == .orderedSame }
+        customEQPresets.append(preset)
+        return preset
+    }
+
+    public func deleteCustomEQPreset(id: String) {
+        customEQPresets.removeAll { $0.id == id }
+    }
+
+    public func resetClippingCounter() {
+        engine.resetClippingCounter()
+        clippingMetrics = .zero
+    }
+
+    public func applySuggestedHeadroomAttenuation() {
+        let attenuation = clippingMetrics.suggestedAttenuationDb
+        guard attenuation < -0.05 else {
+            resetClippingCounter()
+            return
+        }
+        let route = telemetry.outputRouteKind
+        let deviceName = telemetry.outputRouteName
+        var updated = perRouteEQ.settings(for: route, deviceName: deviceName)
+        updated.preampDb = max(-24.0, min(12.0, ((updated.preampDb + attenuation) * 10.0).rounded() / 10.0))
+        updated.isEnabled = true
+        updateEQSettings(
+            updated,
+            for: route,
+            deviceName: perRouteEQ.hasDeviceOverride(for: deviceName) ? deviceName : nil
+        )
+        resetClippingCounter()
+    }
+
+    public func setBluetoothAutoResume(_ enabled: Bool, forDeviceName name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = bluetoothAutoResumeDeviceNames
+        if enabled {
+            updated.insert(trimmed)
+        } else {
+            updated.remove(trimmed)
+        }
+        bluetoothAutoResumeDeviceNames = updated
+    }
+
+    public func isBluetoothAutoResumeEnabled(forDeviceName name: String) -> Bool {
+        bluetoothAutoResumeDeviceNames.contains(name.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    public func refreshTodayHearingDose() async {
+        guard let database else { return }
+        let key = HearingDoseMath.dayKey(for: Date())
+        if let record = try? await database.fetchHearingDoseDaily(dayKey: key) {
+            todayHearingDose = record
+        }
     }
 
     private func recordEQUndoSnapshot() {
@@ -2253,11 +2671,29 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Applies a route change (automatically triggered by `AVAudioSession.routeChangeNotification`
     /// and directly callable from tests).
     public func handleRouteChange(kind: AudioOutputRouteKind, name: String) {
+        let previousKind = telemetry.outputRouteKind
+        let previousName = telemetry.outputRouteName
         telemetry.outputRouteKind = kind
         telemetry.outputRouteName = name
         telemetry.outputSampleRateHz = engine.configuredSampleRateHz
         telemetry.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
+
+        let routeKey = Self.fineTrimRouteKey(kind: kind, deviceName: name)
+        let restoredTrim = max(-24.0, min(0.0, fineDigitalTrimByRoute[routeKey] ?? 0.0))
+        if abs(restoredTrim - fineDigitalTrimDb) > 0.001 {
+            fineDigitalTrimDb = restoredTrim
+        }
         applyActiveRouteEQToEngine()
+
+        let routeChanged = (previousKind != kind) || (previousName != name)
+        let isBluetoothOrCar = (kind == .bluetooth || kind == .airPods || kind == .carPlay)
+        if routeChanged && isBluetoothOrCar
+            && isBluetoothAutoResumeEnabled(forDeviceName: name)
+            && !isPlaying
+            && currentTrack != nil
+            && playbackStatus == .paused {
+            resumePlayback()
+        }
     }
 
     // MARK: - Love, Rating & Repeat Mode
@@ -2336,25 +2772,91 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Toggles obedient shuffle on the active queue without interrupting the currently playing track.
     public func toggleShuffle() {
-        guard !albumSessionController.isSessionActive else { return }
-        guard queue.count > 1 else { return }
-        if let positions = originalPositions {
-            let order = queue.indices.sorted { positions[$0] < positions[$1] }
-            let playing = order.firstIndex(of: currentQueueIndex) ?? 0
-            queue = order.map { queue[$0] }
-            currentQueueIndex = playing
-            originalPositions = nil
-            isShuffleEnabled = false
-        } else {
-            var positions = Array(queue.indices)
-            let upcoming = min(queue.count, currentQueueIndex + 1)
-            positions[upcoming...].shuffle()
-            originalPositions = positions
-            queue = positions.map { queue[$0] }
-            isShuffleEnabled = true
+        setShuffleMode(isShuffleEnabled ? .off : .tracks)
+    }
+
+    /// Cycles shuffle mode: Off → Tracks → Albums → Off.
+    public func cycleShuffleMode() {
+        switch shuffleMode {
+        case .off: setShuffleMode(.tracks)
+        case .tracks: setShuffleMode(.albums)
+        case .albums: setShuffleMode(.off)
         }
+    }
+
+    /// Applies explicit `ShuffleMode` (`.off`, `.tracks`, `.albums`) while preserving exact unshuffle order.
+    public func setShuffleMode(_ mode: ShuffleMode) {
+        if mode != .off {
+            guard !albumSessionController.isSessionActive else { return }
+            guard queue.count > 1 else { return }
+        }
+        guard mode != shuffleMode else { return }
+
+        if mode == .off {
+            if let positions = originalPositions {
+                let order = queue.indices.sorted { positions[$0] < positions[$1] }
+                let playing = order.firstIndex(of: currentQueueIndex) ?? 0
+                queue = order.map { queue[$0] }
+                currentQueueIndex = playing
+            }
+            originalPositions = nil
+            shuffleMode = .off
+            isShuffleEnabled = false
+            refreshPreloadedNextTrack()
+            persistActiveSavedQueueSnapshotAsync()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+            return
+        }
+
+        let positions = originalPositions ?? Array(queue.indices)
+        let upcomingStart = min(queue.count, currentQueueIndex + 1)
+        let prefixIndices = Array(0..<upcomingStart)
+        let upcomingIndices = Array(upcomingStart..<queue.count)
+
+        let reorderedUpcoming: [Int]
+        switch mode {
+        case .off:
+            reorderedUpcoming = upcomingIndices
+        case .tracks:
+            reorderedUpcoming = upcomingIndices.shuffled()
+        case .albums:
+            // Preserve each album's internal track order (using original positions when transitioning from track shuffle)
+            // and shuffle whole album blocks cleanly.
+            let sortedByOriginal = upcomingIndices.sorted { positions[$0] < positions[$1] }
+            var blocksByKey: [String: [Int]] = [:]
+            var keyOrder: [String] = []
+            for idx in sortedByOriginal {
+                let key = AlbumGrouper.canonicalAlbumKey(for: queue[idx])
+                if blocksByKey[key] == nil {
+                    keyOrder.append(key)
+                }
+                blocksByKey[key, default: []].append(idx)
+            }
+            let currentKey = queue.indices.contains(currentQueueIndex)
+                ? AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
+                : nil
+            var leadingBlock: [Int] = []
+            var otherBlocks: [[Int]] = []
+            for key in keyOrder {
+                guard let block = blocksByKey[key] else { continue }
+                if let currentKey, key == currentKey {
+                    leadingBlock = block
+                } else {
+                    otherBlocks.append(block)
+                }
+            }
+            otherBlocks.shuffle()
+            reorderedUpcoming = leadingBlock + otherBlocks.flatMap { $0 }
+        }
+
+        let fullOrder = prefixIndices + reorderedUpcoming
+        originalPositions = fullOrder.map { positions[$0] }
+        queue = fullOrder.map { queue[$0] }
+        shuffleMode = mode
+        isShuffleEnabled = true
         refreshPreloadedNextTrack()
         persistActiveSavedQueueSnapshotAsync()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
     /// Keeps playback controller's in-memory track snapshots synchronized after library tag or love edits.
@@ -2379,13 +2881,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    // MARK: - Sleep Timer (Presets, Custom Minutes, and "End of this song")
+    // MARK: - Sleep Timer (Presets, Custom Minutes, Stop After N Songs, Extend, Fade-Out)
 
     public func setSleepTimer(minutes: Int?) {
         sleepTimerTickTask?.cancel()
         sleepTimerTickTask = nil
         sleepFadeTriggered = false
         sleepTimerEndOfSong = false
+        sleepTimerRemainingSongs = nil
         engine.cancelSleepFadeOut()
 
         guard let minutes, minutes > 0 else {
@@ -2394,6 +2897,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             isSleepTimerTimedActive = false
             sleepTimerMode = .off
             refreshPreloadedNextTrack()
+            syncSleepTimerLiveSnapshot()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
             return
         }
 
@@ -2404,7 +2909,47 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isSleepTimerTimedActive = true
         sleepTimerMode = .timed
         refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        startTimedSleepTimerTickLoop()
+    }
 
+    public func extendSleepTimer(byMinutes minutes: Int) {
+        guard minutes > 0, isSleepTimerTimedActive, let existingTarget = sleepTimerTargetDate else { return }
+        let base = max(Date(), existingTarget)
+        let newTarget = base.addingTimeInterval(Double(minutes) * 60.0)
+        sleepTimerTargetDate = newTarget
+        sleepTimerRemainingSeconds = max(0.0, newTarget.timeIntervalSinceNow)
+        if sleepFadeTriggered {
+            sleepFadeTriggered = false
+            engine.cancelSleepFadeOut()
+        }
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        if sleepTimerTickTask == nil {
+            startTimedSleepTimerTickLoop()
+        }
+    }
+
+    public func setSleepTimer(songs count: Int) {
+        let clamped = max(1, min(10, count))
+        sleepTimerTickTask?.cancel()
+        sleepTimerTickTask = nil
+        sleepTimerTargetDate = nil
+        sleepTimerRemainingSeconds = nil
+        isSleepTimerTimedActive = false
+        sleepFadeTriggered = false
+        sleepTimerRemainingSongs = clamped
+        sleepTimerEndOfSong = (clamped == 1)
+        sleepTimerMode = (clamped == 1) ? .endOfSong : .off
+        engine.cancelSleepFadeOut()
+        refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+    }
+
+    private func startTimedSleepTimerTickLoop() {
+        sleepTimerTickTask?.cancel()
         sleepTimerTickTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -2412,8 +2957,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 let remaining = max(0.0, targetDate.timeIntervalSinceNow)
                 self.sleepTimerRemainingSeconds = remaining
 
-                // Trigger smooth 5-second fade out right before countdown hits zero
-                if remaining <= 5.0 && !self.sleepFadeTriggered {
+                // Trigger smooth user-configured fade-out right before countdown hits zero
+                let fadeWindow = self.sleepTimerFadeOutSeconds
+                if remaining <= fadeWindow && !self.sleepFadeTriggered {
                     self.sleepFadeTriggered = true
                     if self.isPlaying {
                         self.engine.beginSleepFadeOut(durationSeconds: max(0.5, remaining))
@@ -2435,12 +2981,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = nil
         isSleepTimerTimedActive = false
         sleepFadeTriggered = false
+        sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = true
         sleepTimerMode = .endOfSong
 
-        // Prevent gapless advance and apply a gentle fade-out at the end of the current track
-        engine.setStopAtEndOfCurrentTrack(true, fadeOutSeconds: 2.5)
+        // Prevent gapless advance and apply gentle fade-out at the end of the current track
+        engine.setStopAtEndOfCurrentTrack(true, fadeOutSeconds: sleepTimerFadeOutSeconds)
         refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
     public func setSleepTimerEndOfAlbum() {
@@ -2450,10 +2999,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = nil
         isSleepTimerTimedActive = false
         sleepFadeTriggered = false
+        sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = false
         sleepTimerMode = .endOfAlbum
         engine.cancelSleepFadeOut()
         refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
     public func setSleepTimerEndOfQueue() {
@@ -2463,10 +3015,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = nil
         isSleepTimerTimedActive = false
         sleepFadeTriggered = false
+        sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = false
         sleepTimerMode = .endOfQueue
         engine.cancelSleepFadeOut()
         refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
     public func cancelSleepTimer() {
@@ -2476,10 +3031,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = nil
         isSleepTimerTimedActive = false
         sleepTimerEndOfSong = false
+        sleepTimerRemainingSongs = nil
         sleepTimerMode = .off
         sleepFadeTriggered = false
         engine.cancelSleepFadeOut()
         refreshPreloadedNextTrack()
+        syncSleepTimerLiveSnapshot()
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
     public func clearPlaybackError() {
@@ -2531,6 +3089,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// background IO / poll cadence to keep screen-off RAM < 50 MB and minimize wakeups.
     public func handleEnterBackground() {
         checkpointSession()
+        flushPendingHearingDoseIfNeeded(force: true)
         currentArtworkImage = nil
         engine.setBackgroundPlaybackMode(true)
         Task { @MainActor in
@@ -2715,7 +3274,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func nextTrackCandidate() -> Track? {
         guard !queue.isEmpty else { return nil }
-        if sleepTimerEndOfSong || sleepTimerMode == .endOfSong { return nil }
+        if stopAfterCurrentTrack { return nil }
+        if sleepTimerEndOfSong || sleepTimerMode == .endOfSong || sleepTimerRemainingSongs == 1 { return nil }
         if repeatMode == .one, queue.indices.contains(currentQueueIndex) {
             return queue[currentQueueIndex]
         }
@@ -2740,9 +3300,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func refreshPreloadedNextTrack() {
         guard currentTrack != nil else { return }
         let next = nextTrackCandidate()
-        let shouldStopAtEnd = (sleepTimerMode == .endOfSong)
+        let shouldStopAtEnd = stopAfterCurrentTrack
+            || (sleepTimerMode == .endOfSong)
+            || (sleepTimerRemainingSongs == 1)
             || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && next == nil)
-        engine.setStopAtEndOfCurrentTrack(shouldStopAtEnd, fadeOutSeconds: 2.5)
+        let fadeDuration = stopAfterCurrentTrack ? 0.25 : sleepTimerFadeOutSeconds
+        engine.setStopAtEndOfCurrentTrack(shouldStopAtEnd, fadeOutSeconds: fadeDuration)
         if let cur = currentTrack {
             engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: cur, next: next)
         }
@@ -2867,6 +3430,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self.lastPlaybackError = message
             }
         }
+
+        engine.onClippingMetricsChanged = { [weak self] metrics in
+            guard let self else { return }
+            self.clippingMetrics = metrics
+        }
     }
 
     private func handleGaplessAdvance(
@@ -2923,6 +3491,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await self?.refreshBookmarksForCurrentTrack()
             await self?.refreshPracticeLoopsForCurrentTrack()
         }
+        if let remainingSongs = sleepTimerRemainingSongs {
+            let nextCount = remainingSongs - 1
+            if nextCount <= 0 {
+                completeSleepTimerStop()
+                return
+            } else {
+                sleepTimerRemainingSongs = nextCount
+                if nextCount == 1 {
+                    sleepTimerEndOfSong = true
+                    sleepTimerMode = .endOfSong
+                }
+                syncSleepTimerLiveSnapshot()
+            }
+        }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         persistActiveSavedQueueSnapshotAsync()
@@ -2941,6 +3523,32 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard generation == playbackGeneration else { return }
         currentTime = 0
         persistImplicitSession()
+
+        if stopAfterCurrentTrack {
+            stopAfterCurrentTrack = false
+            engine.stop()
+            isPlaying = false
+            playbackStatus = .stopped
+            currentTime = 0.0
+            persistActiveSavedQueueSnapshotAsync()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+            return
+        }
+
+        if let remainingSongs = sleepTimerRemainingSongs {
+            if remainingSongs <= 1 {
+                completeSleepTimerStop()
+                return
+            } else {
+                let nextCount = remainingSongs - 1
+                sleepTimerRemainingSongs = nextCount
+                if nextCount == 1 {
+                    sleepTimerEndOfSong = true
+                    sleepTimerMode = .endOfSong
+                }
+                syncSleepTimerLiveSnapshot()
+            }
+        }
 
         if sleepTimerEndOfSong || sleepTimerMode == .endOfSong {
             completeSleepTimerStop()
@@ -2994,12 +3602,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = nil
         isSleepTimerTimedActive = false
         sleepTimerEndOfSong = false
+        sleepTimerRemainingSongs = nil
         sleepTimerMode = .off
         sleepFadeTriggered = false
         engine.cancelSleepFadeOut()
         engine.pause()
         isPlaying = false
         playbackStatus = currentTrack == nil ? .stopped : .paused
+        syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         Task { @MainActor in
             await persistActiveSavedQueueSnapshotIfNeeded()
@@ -3148,10 +3758,66 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let delta = now.timeIntervalSince(last)
             if delta > 0 && delta < 10.0 {
                 playSessionAccumulatedSeconds += delta
+                accumulateHearingDose(seconds: delta, now: now)
             }
         }
         playSessionLastTickWallTime = now
         checkScrobbleThreshold()
+    }
+
+    private func estimatedCurrentSPLdB() -> Double {
+        let outputLinear: Double
+        if enableSystemIntegration {
+            outputLinear = max(0.001, Double(AVAudioSession.sharedInstance().outputVolume))
+        } else {
+            outputLinear = max(0.001, nightContourSettings.listeningVolumeLinear)
+        }
+        let volumeAttenuationDb = max(0.0, -20.0 * log10(outputLinear))
+        let spl = nightContourSettings.referenceSPLdB - volumeAttenuationDb + fineDigitalTrimDb
+        return max(30.0, min(115.0, spl))
+    }
+
+    private func accumulateHearingDose(seconds: Double, now: Date) {
+        guard seconds > 0 else { return }
+        let spl = estimatedCurrentSPLdB()
+        let todayKey = HearingDoseMath.dayKey(for: now)
+        let baseline = (todayHearingDose?.dayKey == todayKey) ? todayHearingDose : nil
+        todayHearingDose = HearingDoseMath.accumulate(
+            existing: baseline,
+            addSeconds: seconds,
+            atSPLdB: spl,
+            now: now
+        )
+        pendingHearingDoseSeconds += seconds
+        pendingHearingDoseSPLWeightedSeconds += seconds * pow(10.0, spl / 10.0)
+        flushPendingHearingDoseIfNeeded(force: false, now: now)
+    }
+
+    private func flushPendingHearingDoseIfNeeded(force: Bool, now: Date = Date()) {
+        guard pendingHearingDoseSeconds >= (force ? 0.5 : 15.0)
+                || (force && pendingHearingDoseSeconds > 0.1) else {
+            return
+        }
+        guard force || now.timeIntervalSince(lastHearingDoseFlushDate) >= 15.0 else {
+            return
+        }
+        let addSeconds = pendingHearingDoseSeconds
+        let weightedEnergy = pendingHearingDoseSPLWeightedSeconds
+        pendingHearingDoseSeconds = 0.0
+        pendingHearingDoseSPLWeightedSeconds = 0.0
+        lastHearingDoseFlushDate = now
+        let avgEnergy = max(1e-12, weightedEnergy / max(1e-6, addSeconds))
+        let equivalentSPL = max(30.0, min(115.0, 10.0 * log10(avgEnergy)))
+        guard let database else { return }
+        Task { @MainActor [weak self, database] in
+            if let persisted = try? await database.recordHearingDoseExposure(
+                addSeconds: addSeconds,
+                atSPLdB: equivalentSPL,
+                now: now
+            ) {
+                self?.todayHearingDose = persisted
+            }
+        }
     }
 
     private func playThresholdSeconds(for track: Track) -> Double {
@@ -3206,6 +3872,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func finalizePlaySessionDurationIfNeeded() async {
         recordListeningWallClockTick()
+        flushPendingHearingDoseIfNeeded(force: true)
         await checkAndRecordPlayThresholdIfCrossed()
         if playSessionHasRecordedPlay,
            let trackID = playSessionTrackID,
@@ -3222,9 +3889,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - DSP & Telemetry Synchronization
 
     private func applyActiveRouteEQToEngine() {
-        let effective = isEQBypassedForCompare
-            ? EQSettings.flat
-            : perRouteEQ.settings(for: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
+        var effective: EQSettings
+        if isEQBypassedForCompare {
+            effective = EQSettings.flat
+        } else {
+            effective = perRouteEQ.settings(for: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
+            if toneConsoleSettings.isEffectivelyActive {
+                let macroBands = ToneConsoleMapper.parametricBands(for: toneConsoleSettings)
+                let macroPreamp = ToneConsoleMapper.recommendedPreampDb(for: toneConsoleSettings)
+                effective.parametricBands.append(contentsOf: macroBands)
+                effective.preampDb = max(-24.0, min(12.0, effective.preampDb + macroPreamp))
+                effective.isEnabled = true
+            }
+        }
         engine.applyEQSettings(effective)
         syncEngineDSPStagesToTelemetry()
     }
@@ -3237,14 +3914,69 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func syncReplayGainSettingsToEngine() {
-        engine.replayGainSettings = ReplayGainSettings(
-            mode: loudnessLevellingEnabled ? .auto : .off,
-            preampDb: 0.0,
-            nonReplayGainPreampDb: -4.0,
-            preventClipping: true
-        )
+        engine.replayGainSettings = replayGainSettings
         telemetry.replayGainDB = engine.currentFormatSnapshot.replayGainDB
         syncEngineDSPStagesToTelemetry()
+    }
+
+    private static func fineTrimRouteKey(kind: AudioOutputRouteKind, deviceName: String) -> String {
+        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? kind.rawValue : "\(kind.rawValue)::\(trimmed)"
+    }
+
+    private func syncEQBypassToSharedGroup() {
+        UserDefaults(suiteName: MobileAppGroup.identifier)?.set(
+            isEQBypassedForCompare,
+            forKey: DefaultsKey.eqBypassedGroupKey
+        )
+        if enableSystemIntegration {
+            if #available(iOS 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+        }
+    }
+
+    private func syncSleepTimerLiveSnapshot() {
+        let groupDefaults = UserDefaults(suiteName: MobileAppGroup.identifier)
+        if let songs = sleepTimerRemainingSongs, songs > 0 {
+            let snap = MobileSleepTimerLiveSnapshot(
+                modeRawValue: "songs",
+                targetDate: nil,
+                remainingSongs: songs
+            )
+            activeSleepTimerBadgeKey = snap.badgeKey
+            if let data = try? JSONEncoder().encode(snap) {
+                groupDefaults?.set(data, forKey: MobileSleepTimerLiveSnapshot.defaultsKey)
+            }
+        } else if sleepTimerMode != .off {
+            let snap = MobileSleepTimerLiveSnapshot(
+                modeRawValue: sleepTimerMode.rawValue,
+                targetDate: sleepTimerTargetDate,
+                remainingSongs: nil
+            )
+            activeSleepTimerBadgeKey = snap.badgeKey
+            if let data = try? JSONEncoder().encode(snap) {
+                groupDefaults?.set(data, forKey: MobileSleepTimerLiveSnapshot.defaultsKey)
+            }
+        } else {
+            activeSleepTimerBadgeKey = nil
+            groupDefaults?.removeObject(forKey: MobileSleepTimerLiveSnapshot.defaultsKey)
+        }
+    }
+
+    private func publishControlQueuesToSharedGroup() {
+        let entries = savedQueues.map { saved in
+            MobileControlTargetEntry(
+                id: saved.id.uuidString,
+                kind: "savedQueue",
+                title: saved.name,
+                subtitle: "\(saved.trackIDs.count) song\(saved.trackIDs.count == 1 ? "" : "s")"
+            )
+        }
+        let url = MobileAppGroup.containerURL.appendingPathComponent("control-queues.json", isDirectory: false)
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     private func applyFormatSnapshotToTelemetry(
@@ -3494,6 +4226,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 await self?.addBookmark()
             }
         }
+        nowPlayingController.setSkipIntervalCommandsEnabled(
+            useSkipIntervalOnLockScreen,
+            intervalSeconds: lockScreenSkipIntervalSeconds
+        )
         nowPlayingController.activate()
     }
 
@@ -3581,7 +4317,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 isLoved: isCurrentTrackLoved,
                 hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
                 sessionSideLabel: albumSessionController.sessionSideLabel,
-                sideRemainingSeconds: albumSessionController.sideRemainingSeconds
+                sideRemainingSeconds: albumSessionController.sideRemainingSeconds,
+                sleepTimerBadgeKey: activeSleepTimerBadgeKey
             )
         }
 
@@ -3661,6 +4398,22 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
 
         lifecycleObservers = [bg, fg, mem, cmd]
+
+        outputVolumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            let volume = Double(session.outputVolume)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.nightContourSettings.isEnabled {
+                    let clampedLinear = max(0.001, min(1.0, volume))
+                    if abs(self.nightContourSettings.listeningVolumeLinear - clampedLinear) > 0.015 {
+                        self.nightContourSettings.listeningVolumeLinear = clampedLinear
+                    }
+                }
+                if self.pauseOnVolumeZero && volume <= 0.001 && self.isPlaying {
+                    self.pausePlayback()
+                }
+            }
+        }
     }
 
     private func persistPerRouteEQ() {

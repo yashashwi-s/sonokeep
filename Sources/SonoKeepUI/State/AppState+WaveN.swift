@@ -1,0 +1,1519 @@
+import AppKit
+import Combine
+import CryptoKit
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+import SonoKeepMetadata
+import SonoKeepAudio
+import SonoKeepIntegrations
+import SonoKeepSync
+
+// MARK: - Copy Track Info Formats (Desktop Power Gem)
+
+public enum TrackCopyFormat: String, CaseIterable, Identifiable, Sendable {
+    case artistTitleSpec
+    case markdownTracklist
+    case tabSeparated
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .artistTitleSpec: return "Artist – Title [Format · DR]"
+        case .markdownTracklist: return "Markdown Tracklist"
+        case .tabSeparated: return "Tab-Separated"
+        }
+    }
+}
+
+// MARK: - Wave N: Mac Desktop Power Scoop, Tiny Delighters & Reference Instruments
+
+@MainActor
+public extension AppState {
+
+    // MARK: - Persistence Keys
+
+    private enum WaveNDefaultsKey {
+        static let preventIdleSleep = "sonokeep.waveN.preventIdleSleepDuringPlayback"
+        static let cursorFollowsPlayback = "sonokeep.waveN.cursorFollowsPlayback"
+        static let playbackFollowsCursor = "sonokeep.waveN.playbackFollowsCursor"
+        static let autoSkipLowRatedInShuffle = "sonokeep.waveN.autoSkipLowRatedInShuffle"
+        static let keepPlayingInMenuBarOnClose = "sonokeep.waveN.keepPlayingInMenuBarOnClose"
+        static let nightContourJSON = "sonokeep.waveN.nightContourSettings"
+        static let toneConsoleJSON = "sonokeep.waveN.toneConsoleSettings"
+        static let fineDigitalTrimDb = "sonokeep.waveN.fineDigitalTrimDb"
+        static let fineDigitalTrimByDeviceJSON = "sonokeep.waveN.fineDigitalTrimByDevice"
+        static let travelVaultPolicyJSON = "sonokeep.waveN.travelVaultPolicy"
+        static let earMatchPinsJSON = "sonokeep.waveN.earMatchNotchPins"
+    }
+
+    // MARK: - Bootstrap & Library Switch Lifecycle
+
+    func loadWaveNPreferencesAndState() async {
+        guard !isSecondaryWindow else { return }
+        let defaults = UserDefaults.standard
+
+        if defaults.object(forKey: WaveNDefaultsKey.preventIdleSleep) != nil {
+            preventIdleSleepDuringPlayback = defaults.bool(forKey: WaveNDefaultsKey.preventIdleSleep)
+        }
+        if defaults.object(forKey: WaveNDefaultsKey.cursorFollowsPlayback) != nil {
+            cursorFollowsPlayback = defaults.bool(forKey: WaveNDefaultsKey.cursorFollowsPlayback)
+        }
+        if defaults.object(forKey: WaveNDefaultsKey.playbackFollowsCursor) != nil {
+            playbackFollowsCursor = defaults.bool(forKey: WaveNDefaultsKey.playbackFollowsCursor)
+        }
+        if defaults.object(forKey: WaveNDefaultsKey.autoSkipLowRatedInShuffle) != nil {
+            autoSkipLowRatedInShuffle = defaults.bool(forKey: WaveNDefaultsKey.autoSkipLowRatedInShuffle)
+        }
+        if defaults.object(forKey: WaveNDefaultsKey.keepPlayingInMenuBarOnClose) != nil {
+            keepPlayingInMenuBarOnClose = defaults.bool(forKey: WaveNDefaultsKey.keepPlayingInMenuBarOnClose)
+        }
+        if let data = defaults.data(forKey: WaveNDefaultsKey.nightContourJSON),
+           let decoded = try? JSONDecoder().decode(NightContourSettings.self, from: data) {
+            nightContourSettings = decoded
+        }
+        if let data = defaults.data(forKey: WaveNDefaultsKey.toneConsoleJSON),
+           let decoded = try? JSONDecoder().decode(ToneConsoleSettings.self, from: data) {
+            toneConsoleSettings = decoded
+        }
+        if defaults.object(forKey: WaveNDefaultsKey.fineDigitalTrimDb) != nil {
+            let stored = defaults.double(forKey: WaveNDefaultsKey.fineDigitalTrimDb)
+            fineDigitalTrimDb = stored.isFinite ? max(-24.0, min(0.0, stored)) : 0.0
+        }
+        if let data = defaults.data(forKey: WaveNDefaultsKey.travelVaultPolicyJSON),
+           let decoded = try? JSONDecoder().decode(TravelVaultBudgetPolicy.self, from: data) {
+            travelVaultPolicy = decoded
+        }
+        if let data = defaults.data(forKey: WaveNDefaultsKey.earMatchPinsJSON),
+           let decoded = try? JSONDecoder().decode([EarMatchNotchPin].self, from: data) {
+            earMatchNotchPins = decoded
+        }
+
+        applyWaveNPreferencesToEngine()
+        await refreshWaveNDatabaseState()
+    }
+
+    func applyWaveNPreferencesToEngine() {
+        guard !isSecondaryWindow else { return }
+        syncNightContourInputsToEngine()
+        playbackEngine.fineDigitalTrimDb = fineDigitalTrimDb
+        clippingMetrics = playbackEngine.clippingMetrics
+    }
+
+    func refreshWaveNDatabaseState() async {
+        guard !isSecondaryWindow else { return }
+        let expectedGen = waveNLibraryGeneration
+        let db = database
+        let todayKey = HearingDoseMath.dayKey(for: Date())
+        let loadedDose = try? await db.fetchHearingDoseDaily(dayKey: todayKey)
+        let loadedLedger = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? []
+        guard waveNLibraryGeneration == expectedGen else { return }
+        self.todayHearingDose = loadedDose
+        self.vaultLedgerEntries = loadedLedger
+        if let currentID = currentTrack?.id {
+            await refreshTrackMarginalia(for: currentID)
+        }
+    }
+
+    func resetWaveNStateForLibrarySwitch() {
+        waveNLibraryGeneration &+= 1
+        stopNeedleDrop()
+        cancelFadeOutAndStop(restoreVolume: true)
+        stopEarMatchProbe()
+        releaseIdleSleepAssertion()
+        vaultIntegrityScanTask?.cancel()
+        vaultIntegrityScanTask = nil
+        isRunningVaultIntegrityScan = false
+        vaultIntegrityScanProgress = nil
+        stopAfterCurrentAlbum = false
+        stopAfterTrackID = nil
+        lyricsSyncOffsetSeconds = 0.0
+        lastTriggeredBookletAnchorID = nil
+        hearingDoseLastTickTime = nil
+        hearingDosePendingSeconds = 0.0
+        trackMarginalia = []
+        vaultLedgerEntries = []
+        todayHearingDose = nil
+        scratchTracksByID.removeAll()
+        showAnnotatedFolioPopover = false
+        isPressingForensicsPresented = false
+    }
+
+    // MARK: - 1. Prevent Mac Idle Sleep During Playback
+
+    public var isIdleSleepAssertionActive: Bool {
+        if let primary = primaryState { return primary.isIdleSleepAssertionActive }
+        return idleSleepActivityToken != nil
+    }
+
+    func updateIdleSleepAssertionForCurrentPlaybackState() {
+        guard !isSecondaryWindow else { return }
+        let shouldHold = preventIdleSleepDuringPlayback && playbackStatus == .playing
+        if shouldHold {
+            if idleSleepActivityToken == nil {
+                idleSleepActivityToken = ProcessInfo.processInfo.beginActivity(
+                    options: [.idleSystemSleepDisabled],
+                    reason: "SonoKeep active audio playback"
+                )
+            }
+        } else {
+            releaseIdleSleepAssertion()
+        }
+    }
+
+    func releaseIdleSleepAssertion() {
+        if let token = idleSleepActivityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            idleSleepActivityToken = nil
+        }
+    }
+
+    public func setPreventIdleSleepDuringPlayback(_ enabled: Bool) {
+        if let primary = primaryState {
+            primary.setPreventIdleSleepDuringPlayback(enabled)
+            return
+        }
+        preventIdleSleepDuringPlayback = enabled
+        UserDefaults.standard.set(enabled, forKey: WaveNDefaultsKey.preventIdleSleep)
+        updateIdleSleepAssertionForCurrentPlaybackState()
+    }
+
+    public func setKeepPlayingInMenuBarOnClose(_ enabled: Bool) {
+        if let primary = primaryState {
+            primary.setKeepPlayingInMenuBarOnClose(enabled)
+            return
+        }
+        keepPlayingInMenuBarOnClose = enabled
+        UserDefaults.standard.set(enabled, forKey: WaveNDefaultsKey.keepPlayingInMenuBarOnClose)
+    }
+
+    // MARK: - 2. Needle Drop Quick-Audition Mode
+
+    /// Computes the canonical needle-drop seek offset: `min(30s, duration * startFraction)`.
+    public nonisolated static func needleDropSeekPosition(
+        durationSeconds: Double,
+        startFraction: Double = 0.25
+    ) -> Double {
+        guard durationSeconds.isFinite, durationSeconds > 0 else { return 0.0 }
+        let clampedFraction = max(0.0, min(0.95, startFraction.isFinite ? startFraction : 0.25))
+        return min(30.0, durationSeconds * clampedFraction)
+    }
+
+    public func startNeedleDrop(
+        secondsPerTrack: Double = 15.0,
+        startFraction: Double = 0.25
+    ) async {
+        if let primary = primaryState {
+            await primary.startNeedleDrop(secondsPerTrack: secondsPerTrack, startFraction: startFraction)
+            return
+        }
+        let clampedDuration = max(0.05, min(120.0, secondsPerTrack.isFinite ? secondsPerTrack : 15.0))
+        let clampedFraction = max(0.0, min(0.95, startFraction.isFinite ? startFraction : 0.25))
+
+        needleDropTask?.cancel()
+        needleDropSecondsPerTrack = clampedDuration
+        needleDropStartFraction = clampedFraction
+        isNeedleDropActive = true
+
+        // Populate queue from visible/library tracks if nothing is currently queued
+        if queueTrackIDs.isEmpty {
+            let sourcePool = !displayedTracks.isEmpty ? displayedTracks : allTracks
+            let playable = sourcePool.filter { !$0.isOffline }
+            guard !playable.isEmpty else {
+                isNeedleDropActive = false
+                showToast("Needle Drop", detail: "No playable tracks available")
+                return
+            }
+            cacheResolvedTracks(playable)
+            queueManager.replaceQueue(playable.map(\.id), startAt: 0, tracksByID: tracksByID)
+            syncQueueSnapshot()
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+            if currentTrack == nil, let first = playable.first {
+                currentTrack = first
+            }
+        } else if currentTrack == nil {
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        } else if playbackStatus == .paused {
+            playbackEngine.resume()
+        }
+
+        guard isNeedleDropActive else { return }
+
+        if let activeTrack = currentTrack {
+            let dur = max(playbackProgress.durationSeconds, activeTrack.effectiveDurationSeconds)
+            let seekTarget = Self.needleDropSeekPosition(durationSeconds: dur, startFraction: clampedFraction)
+            await seekInternalPreservingNeedleDrop(to: seekTarget)
+        }
+
+        let startGen = waveNLibraryGeneration
+        needleDropTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isNeedleDropActive, self.waveNLibraryGeneration == startGen else { return }
+                let nanos = UInt64((self.needleDropSecondsPerTrack * 1_000_000_000.0).rounded())
+                do {
+                    try await Task.sleep(nanoseconds: max(10_000_000, nanos))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, self.isNeedleDropActive, self.waveNLibraryGeneration == startGen else { return }
+                let advanced = await self.performNeedleDropAdvanceStep()
+                if !advanced {
+                    self.stopNeedleDrop()
+                    return
+                }
+            }
+        }
+
+        showToast(
+            "Needle Drop Active",
+            detail: "\(Int(clampedDuration.rounded()))s per track · starts at \(Int((clampedFraction * 100).rounded()))%"
+        )
+    }
+
+    public func stopNeedleDrop() {
+        if let primary = primaryState {
+            primary.stopNeedleDrop()
+            return
+        }
+        needleDropTask?.cancel()
+        needleDropTask = nil
+        if isNeedleDropActive {
+            isNeedleDropActive = false
+        }
+    }
+
+    @discardableResult
+    internal func performNeedleDropAdvanceStep() async -> Bool {
+        guard isNeedleDropActive else { return false }
+        guard let nextID = queueManager.nextTrack(manual: true) else {
+            playbackEngine.stop()
+            return false
+        }
+        syncQueueSnapshot()
+        let started = await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        if !started, let resolved = await resolveFullTrack(id: nextID) {
+            currentTrack = resolved
+        }
+        if let active = currentTrack {
+            let dur = max(playbackProgress.durationSeconds, active.effectiveDurationSeconds)
+            let seekTarget = Self.needleDropSeekPosition(durationSeconds: dur, startFraction: needleDropStartFraction)
+            await seekInternalPreservingNeedleDrop(to: seekTarget)
+        }
+        return true
+    }
+
+    private func seekInternalPreservingNeedleDrop(to seconds: Double) async {
+        lastObservedPlaybackTime = seconds
+        playbackProgress.currentTimeSeconds = seconds
+        try? await playbackEngine.seek(to: seconds)
+        updateExternalNowPlaying()
+    }
+
+    // MARK: - 3. Cursor Follows Playback & Playback Follows Cursor
+
+    public func setCursorFollowsPlayback(_ enabled: Bool) {
+        if let primary = primaryState {
+            primary.setCursorFollowsPlayback(enabled)
+            return
+        }
+        cursorFollowsPlayback = enabled
+        UserDefaults.standard.set(enabled, forKey: WaveNDefaultsKey.cursorFollowsPlayback)
+        if enabled, let track = currentTrack {
+            handleCursorFollowsPlaybackIfNeeded(newTrack: track)
+        }
+    }
+
+    public func setPlaybackFollowsCursor(_ enabled: Bool) {
+        if let primary = primaryState {
+            primary.setPlaybackFollowsCursor(enabled)
+            return
+        }
+        playbackFollowsCursor = enabled
+        UserDefaults.standard.set(enabled, forKey: WaveNDefaultsKey.playbackFollowsCursor)
+        preloadNextInEngine()
+    }
+
+    internal func handleCursorFollowsPlaybackIfNeeded(newTrack: Track?) {
+        guard cursorFollowsPlayback, let track = newTrack else { return }
+        if selectedTrackIDs != [track.id] {
+            selectedTrackIDs = [track.id]
+        }
+        NotificationCenter.default.post(
+            name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
+            object: track.id,
+            userInfo: [
+                "trackID": track.id,
+                "stateID": ObjectIdentifier(self)
+            ]
+        )
+    }
+
+    internal func resolvePlaybackFollowsCursorTarget(excluding finishedTrackID: UUID) async -> Track? {
+        guard playbackFollowsCursor else { return nil }
+        guard let candidateID = selectedTrackIDs.first(where: { $0 != finishedTrackID }) else {
+            return nil
+        }
+        guard let track = await resolveFullTrack(id: candidateID), !track.isOffline else {
+            return nil
+        }
+        return track
+    }
+
+    // MARK: - 4. One-Click "Play Random Album" (⌥⌘R)
+
+    @discardableResult
+    public func playRandomAlbum(unheardOnly: Bool = false) async -> GroupedAlbum? {
+        if let primary = primaryState {
+            return await primary.playRandomAlbum(unheardOnly: unheardOnly)
+        }
+        if isVirtualizedLibraryMode && allTracks.isEmpty && displayedTracks.isEmpty {
+            await ensureAllTracksHydratedIfNeeded()
+        }
+        let poolSource = !displayedTracks.isEmpty ? displayedTracks : allTracks
+        let playablePool = poolSource.filter { !$0.isOffline }
+        let allGrouped = AlbumGrouper.group(tracks: playablePool).filter { !$0.tracks.isEmpty }
+        guard !allGrouped.isEmpty else {
+            showToast("Play Random Album", detail: "No playable albums in current view")
+            return nil
+        }
+
+        let heardKeys = Set(heardInFullSessions.map(\.albumKey))
+        var candidates = allGrouped
+        if unheardOnly {
+            let unheard = allGrouped.filter { album in
+                !heardKeys.contains(album.id) && album.tracks.allSatisfy { $0.playCount == 0 }
+            }
+            if !unheard.isEmpty {
+                candidates = unheard
+            }
+        }
+
+        // Prefer a different album from the currently playing one when 2+ candidates exist
+        if candidates.count > 1, let cur = currentTrack {
+            let currentKey = AlbumGrouper.canonicalAlbumKey(for: cur)
+            let others = candidates.filter { $0.id != currentKey }
+            if !others.isEmpty {
+                candidates = others
+            }
+        }
+
+        guard let picked = candidates.randomElement() else { return nil }
+        await startAlbumSession(
+            albumKey: picked.id,
+            title: picked.title,
+            artist: picked.albumArtist,
+            tracks: picked.tracks
+        )
+        showToast("Random Album", detail: "\(picked.title) — \(picked.albumArtist)")
+        return picked
+    }
+
+    // MARK: - 5. Stop After Current Album, Per-Queued-Row Stop Fence & Fade Out (3s)
+
+    public func toggleStopAfterTrack(_ trackID: UUID) {
+        if let primary = primaryState {
+            primary.toggleStopAfterTrack(trackID)
+            return
+        }
+        if stopAfterTrackID == trackID {
+            stopAfterTrackID = nil
+            showToast("Stop Fence Cleared")
+        } else {
+            stopAfterTrackID = trackID
+            let name = queuedTrack(for: trackID)?.displayTitle ?? "selected track"
+            showToast("Will Stop After", detail: name)
+        }
+    }
+
+    internal func shouldStopAfterTrackFinished(_ finished: Track) -> (shouldStop: Bool, reason: String?) {
+        if stopAfterCurrent {
+            return (true, "Stop After Current Track")
+        }
+        if let fenceID = stopAfterTrackID, fenceID == finished.id {
+            return (true, "Queued Stop Fence")
+        }
+        if stopAfterCurrentAlbum {
+            let finishedAlbumKey = AlbumGrouper.canonicalAlbumKey(for: finished)
+            let nextID = queueManager.upcomingTrackIDs.first
+            if let nextID, let nextTrack = queuedTrack(for: nextID) {
+                let nextAlbumKey = AlbumGrouper.canonicalAlbumKey(for: nextTrack)
+                if nextAlbumKey != finishedAlbumKey {
+                    return (true, "End of Album")
+                }
+            } else {
+                return (true, "End of Album")
+            }
+        }
+        return (false, nil)
+    }
+
+    internal func shouldSuppressNextTrackPreloadForWaveN() -> Bool {
+        if stopAfterCurrent { return true }
+        if let current = currentTrack {
+            if let fenceID = stopAfterTrackID, fenceID == current.id {
+                return true
+            }
+            if stopAfterCurrentAlbum {
+                let currentAlbumKey = AlbumGrouper.canonicalAlbumKey(for: current)
+                if let nextID = queueManager.upcomingTrackIDs.first,
+                   let nextTrack = queuedTrack(for: nextID) {
+                    if AlbumGrouper.canonicalAlbumKey(for: nextTrack) != currentAlbumKey {
+                        return true
+                    }
+                } else {
+                    return true
+                }
+            }
+            if playbackFollowsCursor,
+               let cursorID = selectedTrackIDs.first(where: { $0 != current.id }),
+               cursorID != queueManager.upcomingTrackIDs.first {
+                return true
+            }
+        }
+        if autoSkipLowRatedInShuffle && shuffleMode != .off,
+           let nextID = queueManager.upcomingTrackIDs.first,
+           let nextTrack = queuedTrack(for: nextID),
+           shouldAutoSkipInShuffle(nextTrack) {
+            return true
+        }
+        return false
+    }
+
+    public func fadeOutAndStop(seconds: Double = 3.0) {
+        if let primary = primaryState {
+            primary.fadeOutAndStop(seconds: seconds)
+            return
+        }
+        stopNeedleDrop()
+        cancelFadeOutAndStop(restoreVolume: false)
+
+        let clampedDuration = max(0.1, min(30.0, seconds.isFinite ? seconds : 3.0))
+        guard playbackStatus == .playing else {
+            stopPlayback()
+            return
+        }
+
+        let startVolume = volume
+        let steps = max(4, Int((clampedDuration * 25.0).rounded()))
+        let stepNanos = UInt64((clampedDuration / Double(steps) * 1_000_000_000.0).rounded())
+        let startGen = waveNLibraryGeneration
+
+        fadeOutStopTask = Task { @MainActor [weak self] in
+            defer {
+                if let self {
+                    self.fadeOutStopTask = nil
+                }
+            }
+            for step in 1...steps {
+                do {
+                    try await Task.sleep(nanoseconds: max(5_000_000, stepNanos))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, let self, self.waveNLibraryGeneration == startGen else { return }
+                let t = Float(step) / Float(steps)
+                let ramped = startVolume * max(0.0, 1.0 - t)
+                self.playbackEngine.volume = ramped
+            }
+            guard !Task.isCancelled, let self, self.waveNLibraryGeneration == startGen else { return }
+            self.stopPlayback()
+            // Restore the user's pre-fade volume so the next Play starts cleanly at normal level
+            self.playbackEngine.volume = startVolume
+            self.volume = startVolume
+        }
+    }
+
+    internal func cancelFadeOutAndStop(restoreVolume: Bool) {
+        guard fadeOutStopTask != nil else { return }
+        fadeOutStopTask?.cancel()
+        fadeOutStopTask = nil
+        if restoreVolume {
+            playbackEngine.volume = volume
+        }
+    }
+
+    // MARK: - 6. Auto-Skip ≤ 1★ Tracks in Shuffle
+
+    public func setAutoSkipLowRatedInShuffle(_ enabled: Bool) {
+        if let primary = primaryState {
+            primary.setAutoSkipLowRatedInShuffle(enabled)
+            return
+        }
+        autoSkipLowRatedInShuffle = enabled
+        UserDefaults.standard.set(enabled, forKey: WaveNDefaultsKey.autoSkipLowRatedInShuffle)
+        preloadNextInEngine()
+    }
+
+    /// Returns `true` when Shuffle is active, the preference is enabled, and the track is explicitly rated `≤ 1★` (`1...20` on 0...100 scale; unrated `0` is never skipped).
+    public func shouldAutoSkipInShuffle(_ track: Track) -> Bool {
+        autoSkipLowRatedInShuffle && shuffleMode != .off && track.rating > 0 && track.rating <= 20
+    }
+
+    // MARK: - 7. Smart Playlist Evaluation (with `.playlist` membership wired)
+
+    public func evaluateSmartPlaylist(
+        _ playlist: SmartPlaylist,
+        against tracks: [Track]? = nil,
+        randomSeed: UInt64? = nil
+    ) -> [Track] {
+        let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return smartPlaylistEvaluator.evaluate(
+            playlist,
+            tracks: tracks ?? allTracks,
+            virtualTagDefinitions: virtualTags,
+            sourceNames: sourceNames,
+            randomSeed: randomSeed,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists
+        )
+    }
+
+    // MARK: - 8. Night Contour (ISO 226:2023), Fine Digital Trim & Headroom Clipping
+
+    public var currentTrackEstimatedLUFS: Double {
+        if let rgDb = currentTrack?.replayGainTrackDb, rgDb.isFinite {
+            // ReplayGain 2.0 reference is -18.0 LUFS: trackLUFS = -18.0 - replayGainTrackDb
+            return max(-36.0, min(0.0, -18.0 - rgDb))
+        }
+        return -14.0
+    }
+
+    public func updateNightContourSettings(_ updated: NightContourSettings) {
+        if let primary = primaryState {
+            primary.updateNightContourSettings(updated)
+            return
+        }
+        var synced = updated
+        synced.listeningVolumeLinear = effectiveNightContourLinearVolume()
+        synced.targetTrackLUFS = currentTrackEstimatedLUFS
+        nightContourSettings = synced
+        playbackEngine.nightContourSettings = synced
+        if let encoded = try? JSONEncoder().encode(synced) {
+            UserDefaults.standard.set(encoded, forKey: WaveNDefaultsKey.nightContourJSON)
+        }
+    }
+
+    internal func syncNightContourInputsToEngine() {
+        guard !isSecondaryWindow else { return }
+        var updated = nightContourSettings
+        let linear = effectiveNightContourLinearVolume()
+        let lufs = currentTrackEstimatedLUFS
+        if abs(updated.listeningVolumeLinear - linear) > 1e-4 || abs(updated.targetTrackLUFS - lufs) > 1e-2 {
+            updated.listeningVolumeLinear = linear
+            updated.targetTrackLUFS = lufs
+            nightContourSettings = updated
+        }
+        if playbackEngine.nightContourSettings != nightContourSettings {
+            playbackEngine.nightContourSettings = nightContourSettings
+        }
+    }
+
+    private func effectiveNightContourLinearVolume() -> Double {
+        let volLinear = Double(AudioPlaybackEngine.perceptualVolumeToLinear(volume))
+        let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
+        return max(0.001, min(1.0, volLinear * trimLinear))
+    }
+
+    public func setFineDigitalTrimDb(_ db: Double) {
+        if let primary = primaryState {
+            primary.setFineDigitalTrimDb(db)
+            return
+        }
+        let clamped = db.isFinite ? max(-24.0, min(0.0, (db * 10.0).rounded() / 10.0)) : 0.0
+        fineDigitalTrimDb = clamped
+        playbackEngine.fineDigitalTrimDb = clamped
+        UserDefaults.standard.set(clamped, forKey: WaveNDefaultsKey.fineDigitalTrimDb)
+        if let deviceUID = activeOutputDevice?.uid {
+            var map = loadFineTrimByDeviceMap()
+            map[deviceUID] = clamped
+            saveFineTrimByDeviceMap(map)
+        }
+        syncNightContourInputsToEngine()
+    }
+
+    internal func loadFineTrimForActiveOutputDeviceIfStored() {
+        guard !isSecondaryWindow, let deviceUID = activeOutputDevice?.uid else { return }
+        let map = loadFineTrimByDeviceMap()
+        if let stored = map[deviceUID] {
+            let clamped = max(-24.0, min(0.0, stored))
+            if abs(fineDigitalTrimDb - clamped) > 0.01 {
+                fineDigitalTrimDb = clamped
+                playbackEngine.fineDigitalTrimDb = clamped
+                syncNightContourInputsToEngine()
+            }
+        }
+    }
+
+    private func loadFineTrimByDeviceMap() -> [String: Double] {
+        guard let data = UserDefaults.standard.data(forKey: WaveNDefaultsKey.fineDigitalTrimByDeviceJSON),
+              let decoded = try? JSONDecoder().decode([String: Double].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private func saveFineTrimByDeviceMap(_ map: [String: Double]) {
+        if let data = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(data, forKey: WaveNDefaultsKey.fineDigitalTrimByDeviceJSON)
+        }
+    }
+
+    public func resetClippingCounter() {
+        if let primary = primaryState {
+            primary.resetClippingCounter()
+            return
+        }
+        playbackEngine.resetClippingCounter()
+        clippingMetrics = .zero
+    }
+
+    /// Applies the clipping detector's suggested headroom attenuation cleanly into Stereo Matrix digital headroom
+    /// and clears the latched clipping counter.
+    @discardableResult
+    public func applySuggestedHeadroomAttenuation(overrideMetrics: ClippingMetrics? = nil) -> Double {
+        if let primary = primaryState {
+            return primary.applySuggestedHeadroomAttenuation(overrideMetrics: overrideMetrics)
+        }
+        let metrics = overrideMetrics ?? clippingMetrics
+        let suggested = metrics.suggestedAttenuationDb
+        guard suggested < -0.05 else { return preferences.stereoMatrixSettings.headroomDb }
+
+        var matrix = preferences.stereoMatrixSettings
+        let combined = max(-12.0, min(0.0, ((matrix.headroomDb + suggested) * 10.0).rounded() / 10.0))
+        matrix.isEnabled = true
+        matrix.headroomDb = combined
+        updateStereoMatrixSettings(matrix)
+        resetClippingCounter()
+        showToast(
+            "Headroom Applied",
+            detail: String(format: "Digital headroom set to %.1f dB", combined)
+        )
+        return combined
+    }
+
+    // MARK: - 9. Tone Console, EqualizerAPO Import/Export & EarMatch Bench
+
+    public func updateToneConsoleSettings(_ settings: ToneConsoleSettings) {
+        if let primary = primaryState {
+            primary.updateToneConsoleSettings(settings)
+            return
+        }
+        toneConsoleSettings = settings
+        if let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: WaveNDefaultsKey.toneConsoleJSON)
+        }
+    }
+
+    /// Maps active Tone Console macro sliders into transparent parametric EQ bands + conservative headroom preamp.
+    public func applyToneConsoleToParametricEQ() {
+        if let primary = primaryState {
+            primary.applyToneConsoleToParametricEQ()
+            return
+        }
+        var activeSettings = toneConsoleSettings
+        activeSettings.isEnabled = true
+        updateToneConsoleSettings(activeSettings)
+
+        let bands = ToneConsoleMapper.parametricBands(for: activeSettings)
+        let preamp = ToneConsoleMapper.recommendedPreampDb(for: activeSettings)
+        playbackEngine.equalizer.parametricBands = bands
+        playbackEngine.equalizer.preampDb = preamp
+        persistLiveEqualizerSettings(enableEQ: true)
+        showToast(
+            "Tone Console Applied",
+            detail: bands.isEmpty ? "Flat neutral response" : "\(bands.count) mastering bands · Preamp \(String(format: "%.1f dB", preamp))"
+        )
+    }
+
+    @discardableResult
+    public func importEqualizerAPOText(_ text: String, defaultName: String = "Imported APO Profile") -> EqualizerAPOParsedProfile {
+        if let primary = primaryState {
+            return primary.importEqualizerAPOText(text, defaultName: defaultName)
+        }
+        let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
+        guard !parsed.bands.isEmpty else {
+            showToast("EqualizerAPO Import", detail: "No valid Filter lines found.", isError: true)
+            return parsed
+        }
+        let preset = EQPreset(
+            id: "apo-\(UUID().uuidString)",
+            name: parsed.name,
+            preampDb: parsed.preampDb,
+            graphicGainsDb: Array(repeating: 0.0, count: 10),
+            parametricBands: parsed.bands,
+            isBuiltIn: false
+        )
+        playbackEngine.equalizer.preampDb = preset.preampDb
+        playbackEngine.equalizer.graphicGainsDb = preset.graphicGainsDb
+        playbackEngine.equalizer.parametricBands = preset.parametricBands
+        if !preferences.eqEnabled {
+            setEqualizerMasterEnabled(true)
+        }
+        saveEQPreset(preset)
+        showToast(
+            "Imported EqualizerAPO Profile",
+            detail: "\(preset.name) (\(parsed.bands.count) bands · \(String(format: "%.1f dB", parsed.preampDb)))"
+        )
+        return parsed
+    }
+
+    public func presentImportEqualizerAPOPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Import EqualizerAPO / AutoEQ Profile (.txt)"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let baseName = url.deletingPathExtension().lastPathComponent
+            _ = importEqualizerAPOText(text, defaultName: baseName)
+        } catch {
+            showToast("EqualizerAPO Import Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    public func exportCurrentEQAsEqualizerAPOCodecText() -> String {
+        EqualizerAPOCodec.export(
+            name: activeEQPreset.name,
+            preampDb: playbackEngine.equalizer.preampDb,
+            bands: playbackEngine.equalizer.parametricBands
+        )
+    }
+
+    public func previewEarMatchProbe() async {
+        if let primary = primaryState {
+            await primary.previewEarMatchProbe()
+            return
+        }
+        do {
+            isEarMatchPreviewActive = true
+            try await playbackEngine.previewEarMatch(earMatchProbeConfig)
+        } catch {
+            isEarMatchPreviewActive = false
+            showToast("EarMatch Probe Unavailable", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    public func stopEarMatchProbe() {
+        if let primary = primaryState {
+            primary.stopEarMatchProbe()
+            return
+        }
+        playbackEngine.stopEarMatchPreview()
+        isEarMatchPreviewActive = false
+    }
+
+    public func dropEarMatchNotchPin(
+        frequencyHz: Double? = nil,
+        gainDb: Double = -3.0,
+        q: Double = 5.0,
+        note: String = ""
+    ) {
+        if let primary = primaryState {
+            primary.dropEarMatchNotchPin(frequencyHz: frequencyHz, gainDb: gainDb, q: q, note: note)
+            return
+        }
+        let freq = frequencyHz ?? earMatchProbeConfig.frequencyHz
+        let pin = EarMatchNotchPin(frequencyHz: freq, gainDb: gainDb, q: q, note: note)
+        earMatchNotchPins.append(pin)
+        persistEarMatchNotchPins()
+    }
+
+    public func removeEarMatchNotchPin(id: UUID) {
+        if let primary = primaryState {
+            primary.removeEarMatchNotchPin(id: id)
+            return
+        }
+        earMatchNotchPins.removeAll { $0.id == id }
+        persistEarMatchNotchPins()
+    }
+
+    public func applyEarMatchNotchesToParametricEQ() {
+        if let primary = primaryState {
+            primary.applyEarMatchNotchesToParametricEQ()
+            return
+        }
+        guard !earMatchNotchPins.isEmpty else { return }
+        var bands = playbackEngine.equalizer.parametricBands
+        let pinBands = earMatchNotchPins.map { $0.asEQBand() }
+        let pinIDs = Set(pinBands.map(\.id))
+        bands.removeAll { pinIDs.contains($0.id) }
+        bands.append(contentsOf: pinBands)
+        playbackEngine.equalizer.parametricBands = bands
+        persistLiveEqualizerSettings(enableEQ: true)
+        showToast("EarMatch Notches Applied", detail: "\(pinBands.count) resonance filters added to Parametric EQ")
+    }
+
+    public func exportEarMatchNotchesAsAPO() -> String {
+        EqualizerAPOCodec.export(
+            name: "SonoKeep EarMatch Notches",
+            preampDb: 0.0,
+            bands: earMatchNotchPins.map { $0.asEQBand() }
+        )
+    }
+
+    private func persistEarMatchNotchPins() {
+        if let data = try? JSONEncoder().encode(earMatchNotchPins) {
+            UserDefaults.standard.set(data, forKey: WaveNDefaultsKey.earMatchPinsJSON)
+        }
+    }
+
+    // MARK: - 10. Periodic Offline Hearing Dose Accumulation (NIOSH / WHO-ITU)
+
+    internal func handleHearingDoseStatusChanged(_ status: PlaybackStatus) {
+        guard !isSecondaryWindow else { return }
+        if status == .playing {
+            hearingDoseLastTickTime = Date()
+        } else {
+            flushPendingHearingDose(force: true)
+            hearingDoseLastTickTime = nil
+        }
+    }
+
+    internal func handleWaveNPlaybackTimeTick(elapsed: Double) {
+        guard !isSecondaryWindow else { return }
+        if playbackStatus == .playing {
+            let now = Date()
+            if let last = hearingDoseLastTickTime {
+                let delta = now.timeIntervalSince(last)
+                if delta > 0 && delta <= 5.0 {
+                    hearingDosePendingSeconds += delta
+                }
+            }
+            hearingDoseLastTickTime = now
+            if hearingDosePendingSeconds >= 10.0 {
+                flushPendingHearingDose(force: false)
+            }
+        }
+        checkBookletAnchorAutoJump(at: elapsed)
+    }
+
+    internal func flushPendingHearingDose(force: Bool) {
+        guard !isSecondaryWindow else { return }
+        let slice = hearingDosePendingSeconds
+        guard slice >= (force ? 0.5 : 10.0) else { return }
+        hearingDosePendingSeconds = 0.0
+        let estimatedSPL = nightContourSettings.estimatedSPLdB
+        let db = database
+        let expectedGen = waveNLibraryGeneration
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let updated = try? await db.recordHearingDoseExposure(addSeconds: slice, atSPLdB: estimatedSPL) {
+                guard self.waveNLibraryGeneration == expectedGen else { return }
+                self.todayHearingDose = updated
+            }
+        }
+    }
+
+    // MARK: - 11. Track Marginalia & Annotated Folio
+
+    public func refreshTrackMarginaliaForCurrentTrack() {
+        guard let trackID = currentTrack?.id else {
+            trackMarginalia = []
+            return
+        }
+        Task { await refreshTrackMarginalia(for: trackID) }
+    }
+
+    public func refreshTrackMarginalia(for trackID: UUID) async {
+        let expectedGen = waveNLibraryGeneration
+        let db = database
+        let loaded = (try? await db.fetchTrackMarginalia(trackID: trackID)) ?? []
+        guard waveNLibraryGeneration == expectedGen else { return }
+        if currentTrack?.id == trackID || selectedTrackIDs.contains(trackID) || trackMarginalia.first?.trackID == trackID {
+            self.trackMarginalia = loaded
+        }
+    }
+
+    @discardableResult
+    public func addTrackMarginalia(
+        trackID: UUID,
+        timestampSeconds: Double,
+        note: String,
+        category: MarginaliaCategory = .listening,
+        bookletPageIndex: Int? = nil
+    ) async -> TrackMarginalia? {
+        if let primary = primaryState {
+            return await primary.addTrackMarginalia(
+                trackID: trackID,
+                timestampSeconds: timestampSeconds,
+                note: note,
+                category: category,
+                bookletPageIndex: bookletPageIndex
+            )
+        }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let item = TrackMarginalia(
+            trackID: trackID,
+            timestampSeconds: max(0.0, timestampSeconds),
+            note: trimmed,
+            category: category,
+            bookletPageIndex: bookletPageIndex
+        )
+        do {
+            try await database.upsertTrackMarginalia(item)
+            let refreshed = try await database.fetchTrackMarginalia(trackID: trackID)
+            if currentTrack?.id == trackID || trackMarginalia.allSatisfy({ $0.trackID == trackID }) {
+                self.trackMarginalia = refreshed
+            }
+            return item
+        } catch {
+            showToast("Marginalia Save Failed", detail: error.localizedDescription, isError: true)
+            return nil
+        }
+    }
+
+    public func deleteTrackMarginalia(id: UUID, trackID: UUID) async {
+        if let primary = primaryState {
+            await primary.deleteTrackMarginalia(id: id, trackID: trackID)
+            return
+        }
+        do {
+            try await database.deleteTrackMarginalia(id: id)
+            let refreshed = try await database.fetchTrackMarginalia(trackID: trackID)
+            self.trackMarginalia = refreshed
+        } catch {
+            showToast("Marginalia Delete Failed", detail: error.localizedDescription, isError: true)
+        }
+    }
+
+    public func exportTrackMarginaliaMarkdown(for track: Track, items: [TrackMarginalia]? = nil) async -> String {
+        let resolvedItems: [TrackMarginalia]
+        if let items {
+            resolvedItems = items
+        } else {
+            resolvedItems = (try? await database.fetchTrackMarginalia(trackID: track.id)) ?? []
+        }
+        return MarginaliaExporter.markdown(track: track, items: resolvedItems)
+    }
+
+    public func exportTrackMarginaliaJSON(for track: Track, items: [TrackMarginalia]? = nil) async throws -> Data {
+        let resolvedItems: [TrackMarginalia]
+        if let items {
+            resolvedItems = items
+        } else {
+            resolvedItems = (try? await database.fetchTrackMarginalia(trackID: track.id)) ?? []
+        }
+        return try MarginaliaExporter.jsonData(track: track, items: resolvedItems)
+    }
+
+    private func checkBookletAnchorAutoJump(at elapsedSeconds: Double) {
+        guard let track = currentTrack, !trackMarginalia.isEmpty else { return }
+        let anchors = trackMarginalia
+            .filter { $0.trackID == track.id && $0.category == .bookletAnchor && $0.bookletPageIndex != nil }
+            .sorted { $0.timestampSeconds < $1.timestampSeconds }
+        guard !anchors.isEmpty else { return }
+        let activeAnchor = anchors.last(where: { $0.timestampSeconds <= elapsedSeconds + 0.15 })
+        guard let activeAnchor,
+              activeAnchor.id != lastTriggeredBookletAnchorID,
+              let pageIndex = activeAnchor.bookletPageIndex else {
+            return
+        }
+        lastTriggeredBookletAnchorID = activeAnchor.id
+        _ = DigitalBookletWindowController.navigateOpenBookletIfPresent(for: track, toPDFPageIndex: pageIndex)
+    }
+
+    // MARK: - 12. Vault Integrity Ledger (FLAC MD5 & SHA-256)
+
+    public func refreshVaultLedgerEntries(limit: Int = 500) async {
+        let expectedGen = waveNLibraryGeneration
+        let entries = (try? await database.fetchVaultLedgerEntries(limit: limit)) ?? []
+        guard waveNLibraryGeneration == expectedGen else { return }
+        self.vaultLedgerEntries = entries
+    }
+
+    @discardableResult
+    public func runVaultIntegrityScan(tracks targetTracks: [Track]? = nil, limit: Int = 200) async -> [VaultLedgerEntry] {
+        if let primary = primaryState {
+            return await primary.runVaultIntegrityScan(tracks: targetTracks, limit: limit)
+        }
+        vaultIntegrityScanTask?.cancel()
+        let sourceTracks = targetTracks ?? (allTracks.isEmpty ? displayedTracks : allTracks)
+        let batch = Array(sourceTracks.prefix(max(1, limit)))
+        guard !batch.isEmpty else { return [] }
+
+        isRunningVaultIntegrityScan = true
+        vaultIntegrityScanProgress = (0, batch.count)
+        let expectedGen = waveNLibraryGeneration
+        let db = database
+
+        let task = Task { @MainActor [weak self] () -> [VaultLedgerEntry] in
+            defer {
+                if let self, self.waveNLibraryGeneration == expectedGen {
+                    self.isRunningVaultIntegrityScan = false
+                    self.vaultIntegrityScanProgress = nil
+                    self.vaultIntegrityScanTask = nil
+                }
+            }
+            var recorded: [VaultLedgerEntry] = []
+            recorded.reserveCapacity(batch.count)
+
+            for (idx, track) in batch.enumerated() {
+                if Task.isCancelled { break }
+                let entry = await Task.detached(priority: .utility) {
+                    Self.verifyTrackForVaultLedger(track)
+                }.value
+                if Task.isCancelled { break }
+                try? await db.upsertVaultLedgerEntry(entry)
+                recorded.append(entry)
+                if let self, self.waveNLibraryGeneration == expectedGen {
+                    self.vaultIntegrityScanProgress = (idx + 1, batch.count)
+                }
+            }
+
+            if let self, self.waveNLibraryGeneration == expectedGen {
+                self.vaultLedgerEntries = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? recorded
+            }
+            return recorded
+        }
+        vaultIntegrityScanTask = Task {
+            await withTaskCancellationHandler {
+                _ = await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        }
+        return await task.value
+    }
+
+    private nonisolated static func verifyTrackForVaultLedger(_ track: Track) -> VaultLedgerEntry {
+        let url = URL(fileURLWithPath: track.filePath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return VaultLedgerEntry(
+                trackID: track.id,
+                filePath: track.filePath,
+                verifiedAt: Date(),
+                flacMD5Valid: nil,
+                sha256Hex: nil,
+                decodedPCMSHA256: nil,
+                status: .missing,
+                detail: "File not found on disk"
+            )
+        }
+
+        let fileSHA256 = computeFileSHA256(url: url)
+        let integrity = AudioIntegrityVerifier.verify(track: track)
+        var flacMD5Valid: Bool? = nil
+        var detail = integrity.detail
+
+        if track.format == .flac {
+            if let headerMD5 = extractFLACStreamInfoMD5Hex(url: url) {
+                let isZeroSignature = headerMD5.allSatisfy { $0 == "0" }
+                if isZeroSignature {
+                    flacMD5Valid = nil
+                    detail = "\(integrity.detail) · FLAC MD5 unset"
+                } else {
+                    flacMD5Valid = (integrity.status == .verified)
+                    detail = (integrity.status == .verified)
+                        ? "FLAC STREAMINFO MD5 \(headerMD5.prefix(12))… · \(integrity.detail)"
+                        : "FLAC verify failed · \(integrity.detail)"
+                }
+            }
+        }
+
+        let decodedPCMSHA256 = computeDecodedPCMSHA256(track: track)
+        let status: VaultVerificationStatus
+        switch integrity.status {
+        case .verified:
+            status = (flacMD5Valid == false) ? .mismatch : .verified
+        case .warning, .corrupt:
+            status = .mismatch
+        case .missing:
+            status = .missing
+        }
+
+        return VaultLedgerEntry(
+            trackID: track.id,
+            filePath: track.filePath,
+            verifiedAt: Date(),
+            flacMD5Valid: flacMD5Valid,
+            sha256Hex: fileSHA256,
+            decodedPCMSHA256: decodedPCMSHA256,
+            status: status,
+            detail: detail
+        )
+    }
+
+    private nonisolated static func computeFileSHA256(url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while autoreleasepool(invoking: {
+            let chunk = (try? handle.read(upToCount: 65_536)) ?? nil
+            if let chunk, !chunk.isEmpty {
+                hasher.update(data: chunk)
+                return true
+            }
+            return false
+        }) {}
+        let digest = hasher.finalize()
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func extractFLACStreamInfoMD5Hex(url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url),
+              let header = try? handle.read(upToCount: 42),
+              header.count >= 42 else {
+            return nil
+        }
+        try? handle.close()
+        // "fLaC" magic + metadata block type 0 (STREAMINFO) + 34 bytes payload (bytes 26..<42 = 16-byte MD5)
+        guard header[0] == 0x66, header[1] == 0x4C, header[2] == 0x61, header[3] == 0x43 else {
+            return nil
+        }
+        let blockType = header[4] & 0x7F
+        guard blockType == 0 else { return nil }
+        return header[26..<42].map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func computeDecodedPCMSHA256(track: Track) -> String? {
+        guard let decoder = try? AudioDecoderFactory.open(track: track) else { return nil }
+        defer { decoder.close() }
+        let channels = max(1, decoder.format.channels)
+        let chunkFrames = 8_192
+        var buf = [Float](repeating: 0, count: chunkFrames * channels)
+        var hasher = SHA256()
+        var totalFrames = 0
+        let maxFrames = 48_000 * 600
+        while totalFrames < maxFrames {
+            let toRead = min(chunkFrames, maxFrames - totalFrames)
+            guard let read = try? buf.withUnsafeMutableBufferPointer({ ptr in
+                try decoder.readFrames(into: ptr.baseAddress!, maxFrames: toRead)
+            }), read > 0 else {
+                break
+            }
+            buf.withUnsafeBytes { raw in
+                let byteCount = read * channels * MemoryLayout<Float>.size
+                hasher.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: byteCount))
+            }
+            totalFrames += read
+        }
+        guard totalFrames > 0 else { return nil }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - 13. Travel Vault Budget Planner
+
+    public func updateTravelVaultPolicy(_ policy: TravelVaultBudgetPolicy) {
+        if let primary = primaryState {
+            primary.updateTravelVaultPolicy(policy)
+            return
+        }
+        travelVaultPolicy = policy
+        if let data = try? JSONEncoder().encode(policy) {
+            UserDefaults.standard.set(data, forKey: WaveNDefaultsKey.travelVaultPolicyJSON)
+        }
+    }
+
+    public func computeTravelVaultPlan(tracks: [Track]? = nil) -> TravelVaultPlan {
+        let pool = (tracks ?? allTracks).filter { !$0.isOffline }
+        return TravelVaultPlanner.plan(tracks: pool, policy: travelVaultPolicy)
+    }
+
+    // MARK: - 14. Custom Formatted "Copy Track Info" (⇧⌘C)
+
+    public nonisolated static func formattedTrackInfo(
+        for tracks: [Track],
+        format: TrackCopyFormat
+    ) -> String {
+        guard !tracks.isEmpty else { return "" }
+        switch format {
+        case .artistTitleSpec:
+            return tracks.map { track in
+                let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                var specParts: [String] = [track.formatBadge]
+                if let dr = track.dynamicRangeDR {
+                    specParts.append("DR\(dr)")
+                }
+                return "\(artist) – \(track.displayTitle) [\(specParts.joined(separator: " · "))]"
+            }.joined(separator: "\n")
+
+        case .markdownTracklist:
+            return tracks.enumerated().map { idx, track in
+                let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                let dur = SonoKeepFormatters.duration(track.effectiveDurationSeconds)
+                let dr = track.dynamicRangeDR.map { " · DR\($0)" } ?? ""
+                return "\(idx + 1). **\(track.displayTitle)** — \(artist) (`\(track.formatBadge)\(dr)` · \(dur))"
+            }.joined(separator: "\n")
+
+        case .tabSeparated:
+            let header = ["Artist", "Title", "Album", "Year", "Format", "DR", "Duration"].joined(separator: "\t")
+            let rows = tracks.map { track in
+                [
+                    track.artistDisplay,
+                    track.displayTitle,
+                    track.album,
+                    track.year.map(String.init) ?? "",
+                    track.formatBadge,
+                    track.dynamicRangeDR.map { "DR\($0)" } ?? "",
+                    SonoKeepFormatters.duration(track.effectiveDurationSeconds)
+                ].joined(separator: "\t")
+            }
+            return ([header] + rows).joined(separator: "\n")
+        }
+    }
+
+    public func copyTrackInfo(tracks: [Track]? = nil, format: TrackCopyFormat = .artistTitleSpec) {
+        let resolved: [Track]
+        if let tracks, !tracks.isEmpty {
+            resolved = tracks
+        } else if !selectedTracks.isEmpty {
+            resolved = selectedTracks
+        } else if let current = currentTrack {
+            resolved = [current]
+        } else {
+            return
+        }
+        let text = Self.formattedTrackInfo(for: resolved, format: format)
+        guard !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showToast("Copied Track Info", detail: "\(resolved.count) \(resolved.count == 1 ? "track" : "tracks") · \(format.displayName)")
+    }
+
+    // MARK: - 15. Scratch "Play Without Importing" (Option-Drop)
+
+    public func playScratchURLsWithoutImporting(_ urls: [URL]) async {
+        if let primary = primaryState {
+            await primary.playScratchURLsWithoutImporting(urls)
+            return
+        }
+        let audioURLs = urls.filter { url in
+            url.isFileURL && AudioFormat.isSupportedInCurrentBuild(fileExtension: url.pathExtension)
+        }
+        guard !audioURLs.isEmpty else { return }
+
+        let parsedTracks: [Track] = await Task.detached(priority: .userInitiated) {
+            var list: [Track] = []
+            for url in audioURLs {
+                if let (track, _) = try? MetadataIO.readTrack(at: url, sourceID: nil) {
+                    list.append(track)
+                }
+            }
+            return list
+        }.value
+
+        guard !parsedTracks.isEmpty else {
+            showToast("Scratch Playback", detail: "Could not read dropped audio files.", isError: true)
+            return
+        }
+
+        for track in parsedTracks {
+            scratchTracksByID[track.id] = track
+            cacheResolvedTrack(track)
+        }
+        var metaMap = tracksByID
+        for track in parsedTracks { metaMap[track.id] = track }
+        queueManager.replaceQueue(parsedTracks.map(\.id), startAt: 0, tracksByID: metaMap, preserveOrder: true)
+        syncQueueSnapshot()
+        await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        showToast(
+            "Playing Without Importing",
+            detail: parsedTracks.count == 1 ? parsedTracks[0].displayTitle : "\(parsedTracks.count) scratch tracks"
+        )
+    }
+
+    // MARK: - 16. Live In-Panel Lyrics Sync Offset Nudge
+
+    public func nudgeLyricsSyncOffset(byMilliseconds ms: Int) {
+        if let primary = primaryState {
+            primary.nudgeLyricsSyncOffset(byMilliseconds: ms)
+            return
+        }
+        let next = lyricsSyncOffsetSeconds + (Double(ms) / 1000.0)
+        lyricsSyncOffsetSeconds = max(-30.0, min(30.0, (next * 1000.0).rounded() / 1000.0))
+    }
+
+    public func resetLyricsSyncOffset() {
+        if let primary = primaryState {
+            primary.resetLyricsSyncOffset()
+            return
+        }
+        lyricsSyncOffsetSeconds = 0.0
+    }
+
+    // MARK: - 17. StudioLink Remote Telemetry & Control + SKS3 Sidecar Sync Helpers
+
+    public func makeStudioLinkMeterPayload() -> StudioLinkMeterPayload {
+        let telemetry = playbackEngine.telemetryTap.distributor.latestSnapshot
+        let track = currentTrack
+        let activeRate: Double
+        if telemetry.isAvailable && telemetry.sampleRate > 0 {
+            activeRate = telemetry.sampleRate
+        } else if let devRate = activeOutputDevice?.nominalSampleRate, devRate > 0 {
+            activeRate = devRate
+        } else {
+            activeRate = Double(track?.sampleRate ?? 44_100)
+        }
+        return StudioLinkMeterPayload(
+            leftRMSdBFS: telemetry.isAvailable ? Double(telemetry.leftRMSdBFS) : -120.0,
+            rightRMSdBFS: telemetry.isAvailable ? Double(telemetry.rightRMSdBFS) : -120.0,
+            leftPeakdBFS: telemetry.isAvailable ? Double(telemetry.leftPeakHolddBFS) : -120.0,
+            rightPeakdBFS: telemetry.isAvailable ? Double(telemetry.rightPeakHolddBFS) : -120.0,
+            momentaryLUFS: telemetry.isAvailable ? Double(telemetry.momentaryLUFS) : -70.0,
+            shortTermLUFS: telemetry.isAvailable ? Double(telemetry.shortTermLUFS) : -70.0,
+            integratedLUFS: telemetry.isAvailable ? Double(telemetry.integratedLUFS) : -70.0,
+            correlation: telemetry.isAvailable ? Double(telemetry.phaseCorrelation) : 1.0,
+            clippedSampleCount: Int(min(UInt64(Int.max), clippingMetrics.clippedSampleCount)),
+            sampleRateHz: activeRate,
+            bitDepth: track?.bitDepth ?? 16,
+            outputDeviceName: activeOutputDevice?.name ?? "System Output",
+            isBitPerfect: signalPath.badge == .bitPerfect,
+            trackTitle: track?.displayTitle ?? "",
+            artistName: track?.artistDisplay ?? "",
+            albumName: track?.album ?? "",
+            currentTimeSeconds: playbackProgress.currentTimeSeconds,
+            durationSeconds: max(playbackProgress.durationSeconds, track?.effectiveDurationSeconds ?? 0),
+            isPlaying: playbackStatus == .playing,
+            updatedAt: Date()
+        )
+    }
+
+    public func applyStudioLinkControlCommand(_ command: StudioLinkControlCommand) async -> StudioLinkMeterPayload {
+        switch command.action {
+        case .play:
+            await handlePlay()
+        case .pause:
+            await handlePause()
+        case .togglePlayPause:
+            togglePlayPause()
+        case .next:
+            await nextTrack()
+        case .previous:
+            await previousTrack()
+        case .stop:
+            await handleStop()
+        case .seek:
+            if let seconds = command.doubleValue {
+                seek(to: max(0.0, seconds))
+            }
+        case .setVolume:
+            if let vol = command.doubleValue {
+                isMuted = false
+                volume = Float(max(0.0, min(1.0, vol)))
+            }
+        case .selectOutputDevice:
+            if let uid = command.stringValue,
+               let device = outputDevices.first(where: { $0.uid == uid }) {
+                selectOutputDevice(device)
+            }
+        case .toggleEQBypass:
+            setEqualizerMasterEnabled(!preferences.eqEnabled)
+        case .requestHandoff:
+            break
+        }
+        return makeStudioLinkMeterPayload()
+    }
+
+    public func applyStudioLinkHandoff(_ incoming: StudioLinkHandoffPayload) async -> StudioLinkHandoffPayload {
+        if !incoming.queueTrackIDs.isEmpty {
+            let resolved = await resolveFullTracks(ids: incoming.queueTrackIDs)
+            if !resolved.isEmpty {
+                let startIdx = max(0, min(resolved.count - 1, incoming.currentIndex))
+                await playTracks(resolved, startAt: startIdx)
+                if incoming.positionSeconds > 0.5 {
+                    seek(to: incoming.positionSeconds)
+                }
+                if !incoming.isPlaying && playbackStatus == .playing {
+                    playbackEngine.pause()
+                }
+            }
+        }
+        return StudioLinkHandoffPayload(
+            originDeviceName: Host.current().localizedName ?? "SonoKeep Mac",
+            queueTrackIDs: queueTrackIDs,
+            currentIndex: queueCurrentIndex ?? 0,
+            positionSeconds: playbackProgress.currentTimeSeconds,
+            isPlaying: playbackStatus == .playing,
+            albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
+            capturedAt: Date()
+        )
+    }
+
+    public func mergeAndExportSKS3SidecarBundle(_ incoming: SKS3SidecarBundle, originDeviceID: String) async -> SKS3SidecarBundle {
+        // Merge incoming collector sidecars safely (idempotent upserts; never drop existing records)
+        if !incoming.marginalia.isEmpty {
+            try? await database.upsertTrackMarginalia(incoming.marginalia)
+        }
+        for dose in incoming.hearingDoseRecords {
+            let existing = try? await database.fetchHearingDoseDaily(dayKey: dose.dayKey)
+            if existing == nil || dose.updatedAt > (existing?.updatedAt ?? .distantPast) {
+                try? await database.upsertHearingDoseDaily(dose)
+            }
+        }
+        for edition in incoming.physicalEditions {
+            let links = incoming.physicalEditionLinks.filter { $0.editionID == edition.id }
+            try? await database.savePhysicalEdition(edition, replaceLinks: !links.isEmpty, links: links)
+        }
+        for note in incoming.albumNotes {
+            let existing = await albumNotesStore.note(forKey: note.albumKey)
+            if existing == nil || note.updatedAt > (existing?.updatedAt ?? .distantPast) {
+                _ = try? await albumNotesStore.save(note)
+            }
+        }
+        for bm in incoming.bookmarks {
+            try? await database.upsertBookmark(bm)
+        }
+        for loop in incoming.practiceLoops {
+            try? await database.upsertPracticeLoop(loop)
+        }
+        for queue in incoming.savedQueues {
+            try? await database.upsertSavedQueue(queue)
+        }
+
+        await refreshWaveNDatabaseState()
+
+        let localMarginalia = (try? await database.fetchAllTrackMarginalia()) ?? []
+        let localDose = (try? await database.fetchHearingDoseDailyHistory(limit: 30)) ?? []
+        let localEditions = (try? await database.fetchAllPhysicalEditions()) ?? []
+        var localLinks: [PhysicalEditionLink] = []
+        for edition in localEditions {
+            if let links = try? await database.fetchPhysicalEditionLinks(editionID: edition.id) {
+                localLinks.append(contentsOf: links)
+            }
+        }
+        let localBookmarks = (try? await database.fetchAllBookmarks()) ?? []
+        let localLoops = (try? await database.fetchAllPracticeLoops()) ?? []
+        let localSavedQueues = (try? await database.fetchSavedQueues()) ?? []
+        let localNotes = await albumNotesStore.allNotes()
+
+        return SKS3SidecarBundle(
+            originDeviceID: originDeviceID,
+            playEvents: [],
+            albumNotes: localNotes,
+            physicalEditions: localEditions,
+            physicalEditionLinks: localLinks,
+            bookmarks: localBookmarks,
+            practiceLoops: localLoops,
+            marginalia: localMarginalia,
+            savedQueues: localSavedQueues,
+            hearingDoseRecords: localDose
+        )
+    }
+
+    // MARK: - Wave N Navigation Shortcuts
+
+    public func openNightContourAndClipping() {
+        eqConsoleTab = .dspLab
+        destination = .eqAndDSP
+    }
+
+    public func openToneConsoleAndEarMatch() {
+        eqConsoleTab = .equalizer
+        destination = .eqAndDSP
+    }
+
+    public func openPressingForensics() {
+        isPressingForensicsPresented = true
+    }
+
+    public func openAnnotatedFolio() {
+        refreshTrackMarginaliaForCurrentTrack()
+        showAnnotatedFolioPopover = true
+    }
+}

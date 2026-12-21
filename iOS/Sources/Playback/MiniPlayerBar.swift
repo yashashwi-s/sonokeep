@@ -19,15 +19,17 @@ public struct MiniPlayerBar: View {
 
     public var body: some View {
         if let track = controller.currentTrack {
+            let canSkipForward = controller.currentQueueIndex + 1 < controller.queue.count || controller.repeatMode == .all
             VStack(spacing: 0) {
                 PhoneMiniPlayerRow(
                     track: track, isPlaying: controller.isPlaying,
-                    canSkipForward: controller.currentQueueIndex + 1 < controller.queue.count || controller.repeatMode == .all,
+                    canSkipForward: canSkipForward,
                     inline: false, artwork: artworkThumbnail,
                     onExpand: onOpenNowPlaying,
                     onPlayPause: { controller.togglePlayPause() },
                     onNext: { Task { await controller.nextTrack() } },
-                    onPrevious: { Task { await controller.previousTrack() } }
+                    onPrevious: { Task { await controller.previousTrack() } },
+                    onSwipeDownDismiss: { controller.stopPlayback() }
                 )
                 .padding(.vertical, 6)
             }
@@ -41,6 +43,42 @@ public struct MiniPlayerBar: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(palette.separator.opacity(0.35), lineWidth: palette.hairlineWidth(displayScale: displayScale))
             )
+            .contextMenu {
+                Button {
+                    controller.togglePlayPause()
+                } label: {
+                    Label(controller.isPlaying ? "Pause" : "Play", systemImage: controller.isPlaying ? "pause.fill" : "play.fill")
+                }
+                Button {
+                    Task { await controller.nextTrack() }
+                } label: {
+                    Label("Next Song", systemImage: "forward.fill")
+                }
+                .disabled(!canSkipForward)
+                Button {
+                    controller.stopAfterCurrentTrack.toggle()
+                    MobileHaptics.selectionConfirmed()
+                } label: {
+                    Label(
+                        controller.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
+                        systemImage: controller.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
+                    )
+                }
+                Button {
+                    Task {
+                        _ = await controller.addBookmark()
+                        MobileHaptics.selectionConfirmed()
+                    }
+                } label: {
+                    Label("Bookmark", systemImage: "bookmark")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    controller.clearQueue()
+                } label: {
+                    Label("Clear Queue", systemImage: "trash")
+                }
+            }
         }
     }
 
@@ -95,6 +133,7 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
     let onPlayPause: () -> Void
     let onNext: () -> Void
     let onPrevious: () -> Void
+    var onSwipeDownDismiss: (() -> Void)? = nil
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileStudio) private var studio
@@ -191,6 +230,8 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
                     }
                 } else if axis == .vertical, delta.height <= -36 {
                     onExpand()
+                } else if axis == .vertical, delta.height >= 36, let onSwipeDownDismiss {
+                    onSwipeDownDismiss()
                 } else {
                     return
                 }

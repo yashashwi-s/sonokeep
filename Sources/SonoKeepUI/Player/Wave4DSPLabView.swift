@@ -36,6 +36,8 @@ public struct Wave4DSPLabView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             hairline
+            NightContourAndClippingPanel()
+            hairline
             sweetFadesCard
         }
         .onDisappear {

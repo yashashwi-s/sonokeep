@@ -21,18 +21,15 @@ struct MobileGatefold: View {
 
     var body: some View {
         if let selection = workspace.selection, let track = store.track(by: selection.trackID) {
-            let album = store.album(containing: track.id)
+            let album = store.album(containing: track.id) ?? AlbumGrouper.group(tracks: [track]).first
             let rows = album?.tracks ?? [track]
-            let single = rows.count == 1
             VStack(spacing: 8) {
-                if !single {
-                    HStack {
-                        Button(practice ? wm("deck.open") : wm("deck.title")) { practice.toggle() }.frame(minHeight: 44)
-                        Spacer()
-                        Button(wm("flight.compare")) { comparing = true }.frame(minHeight: 44)
-                    }
+                HStack {
+                    Button(practice ? wm("deck.open") : wm("deck.title")) { practice.toggle() }.frame(minHeight: 44)
+                    Spacer()
+                    Button(wm("flight.compare")) { comparing = true }.frame(minHeight: 44)
                 }
-                if single || practice {
+                if practice {
                     MobileRehearsal(workspace: workspace, player: workspace.player, track: track,
                                     initial: selection.mediaRange).id(track.id)
                 } else if let album {
@@ -91,6 +88,7 @@ struct MobileGatefold: View {
             }
             .sheet(isPresented: $comparing) {
                 MobileEditionCompareView(trackA: track, store: store, playback: workspace.player)
+                    .mobilePresentationSizingPage()
             }
         } else { Text(wm("unavailable")) }
     }

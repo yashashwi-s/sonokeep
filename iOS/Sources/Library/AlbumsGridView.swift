@@ -160,6 +160,8 @@ public struct AlbumsGridView: View {
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
     @State private var removal: SongRemoval?
+    @AppStorage("audio.sonokeep.albumsGrid.columnCount.v1") private var pinnedColumnCount: Int = 0
+    @State private var pinchStartColumnCount: Int? = nil
 
     public init(
         store: MobileLibraryStore,
@@ -189,9 +191,27 @@ public struct AlbumsGridView: View {
         studio.value.look.coverCornerOverride != nil ? palette.radius : 3
     }
 
+    private var automaticColumnCount: Int {
+        let spacing = gridSpacing
+        let usable = max(320, metrics.containerWidth - metrics.horizontalMargin * 2)
+        return min(6, max(2, Int((usable + spacing) / (154 + spacing))))
+    }
+
+    private var effectiveColumnCount: Int {
+        if (2...6).contains(pinnedColumnCount) {
+            return pinnedColumnCount
+        }
+        return automaticColumnCount
+    }
+
     private var gridColumns: [GridItem] {
-        let minWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 220 : 154
-        return [GridItem(.adaptive(minimum: minWidth, maximum: 240), spacing: gridSpacing, alignment: .top)]
+        if dynamicTypeSize.isAccessibilitySize {
+            return [GridItem(.adaptive(minimum: 220, maximum: 280), spacing: gridSpacing, alignment: .top)]
+        }
+        if (2...6).contains(pinnedColumnCount) {
+            return Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: pinnedColumnCount)
+        }
+        return [GridItem(.adaptive(minimum: 154, maximum: 240), spacing: gridSpacing, alignment: .top)]
     }
 
     private static func computeAlbumAnchors(
@@ -225,9 +245,9 @@ public struct AlbumsGridView: View {
         if dynamicTypeSize.isAccessibilitySize { return 200 }
         let spacing = gridSpacing
         let usable = max(320, metrics.containerWidth - metrics.horizontalMargin * 2)
-        let columns = max(2, Int((usable + spacing) / (154 + spacing)))
+        let columns = max(2, effectiveColumnCount)
         let cellWidth = (usable - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-        return min(200, max(140, cellWidth.rounded(.up)))
+        return min(240, max(100, cellWidth.rounded(.up)))
     }
 
     public var body: some View {
@@ -288,6 +308,15 @@ public struct AlbumsGridView: View {
                     Picker("View", selection: $presentation) {
                         ForEach(Presentation.allCases, id: \.self) { mode in
                             Label(LocalizedStringKey(mode.rawValue), systemImage: mode.icon).tag(mode)
+                        }
+                    }
+                    if presentation == .grid {
+                        Divider()
+                        Picker("Columns", selection: $pinnedColumnCount) {
+                            Text("Automatic").tag(0)
+                            ForEach(2...6, id: \.self) { count in
+                                Text("\(count) Columns").tag(count)
+                            }
                         }
                     }
                     if presentation == .rack {
@@ -392,6 +421,42 @@ public struct AlbumsGridView: View {
                     }
                     .padding(.top, 8)
                 }
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            guard !dynamicTypeSize.isAccessibilitySize else { return }
+                            let base = pinchStartColumnCount ?? effectiveColumnCount
+                            if pinchStartColumnCount == nil {
+                                pinchStartColumnCount = base
+                            }
+                            let delta: Int
+                            if value.magnification > 1.38 {
+                                delta = -2
+                            } else if value.magnification > 1.16 {
+                                delta = -1
+                            } else if value.magnification < 0.72 {
+                                delta = 2
+                            } else if value.magnification < 0.86 {
+                                delta = 1
+                            } else {
+                                delta = 0
+                            }
+                            let target = min(6, max(2, base + delta))
+                            if target != effectiveColumnCount {
+                                if reduceMotion {
+                                    pinnedColumnCount = target
+                                } else {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        pinnedColumnCount = target
+                                    }
+                                }
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                            }
+                        }
+                        .onEnded { _ in
+                            pinchStartColumnCount = nil
+                        }
+                )
 
                 if studio.value.showAlphabetIndex && !albumAnchors.isEmpty {
                     MobileAlphabetIndexRail(
@@ -514,6 +579,7 @@ public struct AlbumsGridView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.lift)
+        .mobileDraggableTracks(album.tracks)
         .contextMenu {
             Button {
                 store.playAlbum(album, shuffled: false)

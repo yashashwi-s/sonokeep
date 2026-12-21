@@ -55,5 +55,55 @@ public struct SonoKeepAppShortcuts: AppShortcutsProvider {
             shortTitle: "Switch Queue",
             systemImageName: "list.bullet.rectangle"
         )
+
+        AppShortcut(
+            intent: BookmarkCurrentTrackIntent(),
+            phrases: [
+                "Bookmark song in \(.applicationName)",
+                "Drop a bookmark in \(.applicationName)"
+            ],
+            shortTitle: "Drop Bookmark",
+            systemImageName: "bookmark.fill"
+        )
+
+        AppShortcut(
+            intent: ToggleLoveCurrentTrackIntent(),
+            phrases: [
+                "Love this song in \(.applicationName)",
+                "Favorite current song in \(.applicationName)"
+            ],
+            shortTitle: "Love Song",
+            systemImageName: "heart.fill"
+        )
+
+        AppShortcut(
+            intent: StartSleepTimerIntent(),
+            phrases: [
+                "Start sleep timer in \(.applicationName)",
+                "Set sleep timer in \(.applicationName)"
+            ],
+            shortTitle: "Sleep Timer",
+            systemImageName: "moon.zzz.fill"
+        )
+
+        AppShortcut(
+            intent: ToggleEQBypassIntent(),
+            phrases: [
+                "Toggle EQ in \(.applicationName)",
+                "Bypass equalizer in \(.applicationName)"
+            ],
+            shortTitle: "Toggle EQ",
+            systemImageName: "slider.horizontal.3"
+        )
+
+        AppShortcut(
+            intent: GetCurrentTrackInfoIntent(),
+            phrases: [
+                "What's playing in \(.applicationName)",
+                "Current song info in \(.applicationName)"
+            ],
+            shortTitle: "Current Song Info",
+            systemImageName: "info.circle"
+        )
     }
 }

@@ -200,18 +200,21 @@ struct MobileListeningRoomControls: View {
             if let library {
                 MobileHarmonicDial(track: controller?.currentTrack, store: library, playback: controller)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
         .sheet(isPresented: $showingEditionCompare) {
             if let library, let track = controller?.currentTrack {
                 MobileEditionCompareView(trackA: track, store: library, playback: controller)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
         .sheet(isPresented: $showingABX) {
             if let library {
                 MobileABXView(trackA: controller?.currentTrack, store: library, playback: controller)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
     }
@@ -233,7 +236,10 @@ private struct MobileLinerPreview: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Reverse Sleeve")
-        .sheet(isPresented: $presented) { MobileReverseSleeveView(album: album, store: store) }
+        .sheet(isPresented: $presented) {
+            MobileReverseSleeveView(album: album, store: store)
+                .mobilePresentationSizingPage()
+        }
         .task(id: album.id) {
             let result = await Task.detached(priority: .utility) {
                 AlbumLinerDocument.build(albumTitle: album.title, albumArtist: album.albumArtist, tracks: album.tracks)
@@ -322,8 +328,30 @@ struct MobilePlayerBadges: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingHarmonicDial = false
     @State private var harmonicAnalysis: TrackHarmonicAnalysis?
+    @State private var optimisticStars: Int?
+
+    private var currentStars: Int {
+        optimisticStars ?? max(0, min(5, Int((Double(track.rating) / 20).rounded())))
+    }
+
+    private func applyStarRating(_ star: Int) {
+        let nextStars = (star == currentStars) ? 0 : star
+        optimisticStars = nextStars
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        let raw = MobileLibraryFormatting.rawRating(fromStars: nextStars)
+        let activePlayback = playback ?? studio.playback
+        Task {
+            if let activePlayback, activePlayback.currentTrack?.id == track.id {
+                await activePlayback.setRatingForCurrentTrack(raw)
+            } else if let library {
+                await library.setStarRating(nextStars, for: [track.id])
+            }
+        }
+    }
 
     private var harmonicTechnicalLine: String? {
         var parts: [String] = []
@@ -341,7 +369,7 @@ struct MobilePlayerBadges: View {
 
     var body: some View {
         let flags = studio.value.badges
-        let stars = max(0, min(5, Int((Double(track.rating) / 20).rounded())))
+        let stars = currentStars
         VStack(spacing: 4) {
             if flags.file && !technical { Text(PlayerFormat.summary(track)) }
             if flags.route && !technical { Label(telemetry.outputRouteName, systemImage: telemetry.outputRouteKind.systemImage) }
@@ -359,16 +387,47 @@ struct MobilePlayerBadges: View {
                 .accessibilityHint("Opens Harmonic Dial")
             }
             if flags.rating {
-                HStack(spacing: 3) {
-                    if palette.studio.ratingGlyph == .numbers { Text("\(stars) / 5") }
-                    else {
-                        let symbol = palette.studio.ratingGlyph == .dots ? "circle" : palette.studio.ratingGlyph == .hearts ? "heart" : "star"
-                        ForEach(0..<5) { index in Image(systemName: symbol + (index < stars ? ".fill" : "")) }
+                if palette.studio.ratingGlyph == .numbers {
+                    Button {
+                        applyStarRating((stars + 1) % 6)
+                    } label: {
+                        Text("\(stars) / 5")
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
                     }
-                }.accessibilityElement(children: .ignore).accessibilityLabel("Rating \(stars) of 5")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rating \(stars) of 5")
+                    .accessibilityHint("Tap to change star rating")
+                } else {
+                    let symbol = palette.studio.ratingGlyph == .dots ? "circle" : palette.studio.ratingGlyph == .hearts ? "heart" : "star"
+                    HStack(spacing: 2) {
+                        ForEach(1...5, id: \.self) { star in
+                            let filled = star <= stars
+                            Button {
+                                applyStarRating(star)
+                            } label: {
+                                Image(systemName: symbol + (filled ? ".fill" : ""))
+                                    .foregroundStyle(filled ? palette.playerAccent : palette.secondaryInk)
+                                    .frame(minWidth: 28, minHeight: 28)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Rate \(star) of 5")
+                            .accessibilityAddTraits(filled ? .isSelected : [])
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                }
             }
         }
         .font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryInk)
+        .onChange(of: track.id) { _, _ in
+            optimisticStars = nil
+        }
+        .onChange(of: track.rating) { _, _ in
+            optimisticStars = nil
+        }
         .task(id: track.id) {
             harmonicAnalysis = try? await library?.database.fetchHarmonicAnalysis(trackID: track.id)
         }
@@ -376,6 +435,7 @@ struct MobilePlayerBadges: View {
             if let library {
                 MobileHarmonicDial(track: track, store: library, playback: studio.playback)
                     .mobileSheetTheme()
+                    .mobilePresentationSizingPage()
             }
         }
     }

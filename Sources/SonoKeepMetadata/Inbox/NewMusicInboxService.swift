@@ -1426,7 +1426,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     plannedTrackMoves,
                     createDirectories: true,
                     removeEmptySourceDirs: false,
-                    policy: policy
+                    policy: policy,
+                    preserveAlbumSidecars: false
                 )
                 allCompletedTrackMoves.append(contentsOf: executedTrackMoves)
 
@@ -1435,7 +1436,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     plannedSidecarMoves,
                     createDirectories: true,
                     removeEmptySourceDirs: removeEmptySourceDirs,
-                    policy: policy
+                    policy: policy,
+                    preserveAlbumSidecars: false
                 )
                 allCompletedSidecarMoves.append(contentsOf: executedSidecarMoves)
 

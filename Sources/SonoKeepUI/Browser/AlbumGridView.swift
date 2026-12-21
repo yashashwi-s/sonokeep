@@ -201,6 +201,8 @@ public struct AlbumGridView: View {
     @State private var shelfExpanded = true
     @AppStorage("albumGrid.sortOption") private var sortOptionRaw: String = AlbumGridSortOption.artist.rawValue
     @AppStorage("albumGrid.qualityFilter") private var qualityFilterRaw: String = AlbumGridQualityFilter.all.rawValue
+    @AppStorage("albumGrid.collapseEditions") private var collapseEditions: Bool = false
+    @State private var selectedEditionByGroupKey: [String: String] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -254,6 +256,71 @@ public struct AlbumGridView: View {
             get: { qualityFilter },
             set: { qualityFilterRaw = $0.rawValue }
         )
+    }
+
+    private struct CollapsedAlbumEntry: Identifiable {
+        let groupKey: String
+        let primary: AlbumSummaryCardModel
+        let editions: [AlbumSummaryCardModel]
+        var id: String { primary.id }
+    }
+
+    private static func normalizedEditionBaseTitle(_ rawTitle: String) -> String {
+        let strippedDisc = AlbumGrouper.stripDiscSuffix(from: rawTitle).baseTitle
+        var s = strippedDisc
+        let pattern = #"\s*[\(\[](?:deluxe|expanded|remaster(?:ed)?|anniversary|special|collector'?s?|super deluxe|bonus|mono|stereo|sacd|mfsl|mofi|uhqcd|shm-cd|japan(?:ese)?|24[- ]?bit|hi[- ]?res|edition|version|\d{4}\s+remaster)[^\)\]]*[\)\]]"#
+        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            let range = NSRange(s.startIndex..<s.endIndex, in: s)
+            s = regex.stringByReplacingMatches(in: s, range: range, withTemplate: "")
+        }
+        return AlbumGrouper.normalizeGroupingToken(s.isEmpty ? strippedDisc : s)
+    }
+
+    private func collapsedEntries(from albums: [AlbumSummaryCardModel]) -> [CollapsedAlbumEntry] {
+        guard collapseEditions else {
+            return albums.map { CollapsedAlbumEntry(groupKey: $0.id, primary: $0, editions: [$0]) }
+        }
+        var buckets: [String: [AlbumSummaryCardModel]] = [:]
+        var order: [String] = []
+        for album in albums {
+            let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            let baseTitle = Self.normalizedEditionBaseTitle(album.album)
+            let key = "\(artistKey)|\(baseTitle)"
+            if buckets[key] == nil {
+                order.append(key)
+            }
+            buckets[key, default: []].append(album)
+        }
+        return order.compactMap { key in
+            guard let group = buckets[key], !group.isEmpty else { return nil }
+            let chosen: AlbumSummaryCardModel
+            if let preferredID = selectedEditionByGroupKey[key],
+               let match = group.first(where: { $0.id == preferredID }) {
+                chosen = match
+            } else {
+                chosen = group.max(by: { lhs, rhs in
+                    if lhs.isHiRes != rhs.isHiRes { return !lhs.isHiRes && rhs.isHiRes }
+                    if lhs.isLossless != rhs.isLossless { return !lhs.isLossless && rhs.isLossless }
+                    return lhs.trackCount < rhs.trackCount
+                }) ?? group[0]
+            }
+            return CollapsedAlbumEntry(groupKey: key, primary: chosen, editions: group)
+        }
+    }
+
+    private var displayedAlbumEntries: [CollapsedAlbumEntry] {
+        collapsedEntries(from: viewModel.albums)
+    }
+
+    private var displayedAlbums: [AlbumSummaryCardModel] {
+        displayedAlbumEntries.map(\.primary)
+    }
+
+    private func editionsForAlbum(_ album: AlbumSummaryCardModel) -> (groupKey: String, editions: [AlbumSummaryCardModel]) {
+        if let match = displayedAlbumEntries.first(where: { $0.primary.id == album.id }) {
+            return (match.groupKey, match.editions)
+        }
+        return (album.id, [album])
     }
 
     private var currentQueryState: AlbumGridQueryState {
@@ -374,7 +441,9 @@ public struct AlbumGridView: View {
                         count: columnCount
                     )
 
-                    let albums = viewModel.albums
+                    let entries = displayedAlbumEntries
+                    let albums = entries.map(\.primary)
+                    let editionsByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.primary.id, ($0.groupKey, $0.editions)) })
                     let anchors = cachedAlphabetAnchors
                     let expandedIndex = viewModel.expandedAlbumID.flatMap { id in
                         albums.firstIndex(where: { $0.id == id })
@@ -398,7 +467,8 @@ public struct AlbumGridView: View {
 
                                         LazyVGrid(columns: gridColumns, spacing: spacing) {
                                             ForEach(Array(albums[..<splitPoint].enumerated()), id: \.element.id) { idx, album in
-                                                albumCard(album, tileWidth: tileWidth)
+                                                let edInfo = editionsByID[album.id] ?? (album.id, [album])
+                                                albumCard(album, tileWidth: tileWidth, groupKey: edInfo.0, editions: edInfo.1)
                                                     .id(album.id)
                                                     .onAppear {
                                                         visibleAlbumIndices.insert(idx)
@@ -443,7 +513,8 @@ public struct AlbumGridView: View {
                                             LazyVGrid(columns: gridColumns, spacing: spacing) {
                                                 ForEach(Array(albums[splitPoint...].enumerated()), id: \.element.id) { offset, album in
                                                     let idx = splitPoint + offset
-                                                    albumCard(album, tileWidth: tileWidth)
+                                                    let edInfo = editionsByID[album.id] ?? (album.id, [album])
+                                                    albumCard(album, tileWidth: tileWidth, groupKey: edInfo.0, editions: edInfo.1)
                                                         .id(album.id)
                                                         .onAppear {
                                                             visibleAlbumIndices.insert(idx)
@@ -459,7 +530,8 @@ public struct AlbumGridView: View {
                                     } else {
                                         LazyVGrid(columns: gridColumns, spacing: spacing) {
                                             ForEach(Array(albums.enumerated()), id: \.element.id) { idx, album in
-                                                albumCard(album, tileWidth: tileWidth)
+                                                let edInfo = editionsByID[album.id] ?? (album.id, [album])
+                                                albumCard(album, tileWidth: tileWidth, groupKey: edInfo.0, editions: edInfo.1)
                                                     .id(album.id)
                                                     .onAppear {
                                                         visibleAlbumIndices.insert(idx)
@@ -881,6 +953,13 @@ public struct AlbumGridView: View {
                 albumTypeMenu
             }
 
+            if mode == .grid {
+                Toggle("Collapse Editions", isOn: $collapseEditions)
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .help("Group multiple local editions or remasters of the same album into one card with an edition switcher")
+            }
+
             Spacer(minLength: 8)
 
             ViewThatFits(in: .horizontal) {
@@ -1167,7 +1246,12 @@ public struct AlbumGridView: View {
 
     // MARK: - Album Card
 
-    private func albumCard(_ album: AlbumSummaryCardModel, tileWidth: CGFloat) -> some View {
+    private func albumCard(
+        _ album: AlbumSummaryCardModel,
+        tileWidth: CGFloat,
+        groupKey: String = "",
+        editions: [AlbumSummaryCardModel] = []
+    ) -> some View {
         let fallbackPath: String? = viewModel.isUsingSQLiteBacking
             ? nil
             : album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
@@ -1176,6 +1260,7 @@ public struct AlbumGridView: View {
 
         return AlbumGridCard(
             album: album,
+            editions: editions,
             fallbackPath: fallbackPath,
             artSize: max(64, tileWidth - 8),
             isFocused: isFocused,
@@ -1187,6 +1272,15 @@ public struct AlbumGridView: View {
                 let nextExpanded: AlbumSummaryCardModel? = (viewModel.expandedAlbumID == album.id) ? nil : album
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                     viewModel.scheduleExpandAlbum(nextExpanded, appState: appState)
+                }
+            },
+            onSelectEdition: { chosen in
+                if !groupKey.isEmpty {
+                    selectedEditionByGroupKey[groupKey] = chosen.id
+                    focusedAlbumID = chosen.id
+                    if viewModel.expandedAlbumID == album.id {
+                        viewModel.scheduleExpandAlbum(chosen, appState: appState)
+                    }
                 }
             },
             onPlay: {
@@ -1287,12 +1381,14 @@ private struct AlbumGridCard: View {
         }.joined(separator: template.separator.glyph)
     }
     let album: AlbumSummaryCardModel
+    var editions: [AlbumSummaryCardModel] = []
     let fallbackPath: String?
     let artSize: CGFloat
     let isFocused: Bool
     let isExpanded: Bool
     let showKeyboardFocusRing: Bool
     let onSelect: () -> Void
+    var onSelectEdition: ((AlbumSummaryCardModel) -> Void)? = nil
     let onPlay: () -> Void
     let onQueue: () -> Void
     let onPlayNext: () -> Void
@@ -1393,6 +1489,47 @@ private struct AlbumGridCard: View {
                         fallbackTitle: album.album,
                         fallbackSubtitle: album.displayArtist
                     )
+                }
+
+                if editions.count > 1 {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Menu {
+                                ForEach(editions) { ed in
+                                    Button {
+                                        onSelectEdition?(ed)
+                                    } label: {
+                                        let yearPart = ed.year.map { " (\($0))" } ?? ""
+                                        let tier = ed.isHiRes ? " · Hi-Res" : (ed.isLossless ? " · Lossless" : "")
+                                        if ed.id == album.id {
+                                            Label("\(ed.album)\(yearPart)\(tier)", systemImage: "checkmark")
+                                        } else {
+                                            Text("\(ed.album)\(yearPart)\(tier)")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Text("\(editions.count) ED.")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(palette.ink)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2.5)
+                                    .background(palette.background.opacity(0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .strokeBorder(palette.hairline, lineWidth: 0.75)
+                                    )
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help("Switch between \(editions.count) collapsed local editions")
+                            .accessibilityLabel("\(editions.count) editions available, choose edition")
+                        }
+                        Spacer()
+                    }
+                    .padding(6)
                 }
 
                 if isHovering {

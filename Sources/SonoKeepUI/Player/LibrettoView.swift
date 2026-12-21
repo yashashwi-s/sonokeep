@@ -44,8 +44,12 @@ struct LibrettoView: View {
     @State private var lines: [SyncedLyricLine] = []
     @State private var stanzas: [LibrettoStanza] = []
 
+    private var adjustedTime: Double {
+        max(0.0, progress.currentTimeSeconds + state.lyricsSyncOffsetSeconds)
+    }
+
     private var active: Int? {
-        guard let index = NowPlayingLyricsEngine.activeLineIndex(in: lines, at: progress.currentTimeSeconds),
+        guard let index = NowPlayingLyricsEngine.activeLineIndex(in: lines, at: adjustedTime),
               !lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return index
     }
@@ -89,7 +93,16 @@ struct LibrettoView: View {
                                 proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.42))
                             }
                         }
-                        if paused && !lines.isEmpty { Button("Resume Sync") { paused = false } }
+                        if !lines.isEmpty {
+                            HStack(spacing: 10) {
+                                LyricsSyncOffsetNudgeBar()
+                                    .fixedSize()
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                if paused {
+                                    Button("Resume Sync") { paused = false }
+                                }
+                            }
+                        }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -108,9 +121,9 @@ struct LibrettoView: View {
             let next = lines.dropFirst(line.id + 1).first { $0.timestampSeconds > start }?.timestampSeconds
             Button {
                 paused = false
-                state.seek(to: start)
+                state.seek(to: max(0.0, start - state.lyricsSyncOffsetSeconds))
             } label: {
-                PrintedLyric(line: line, time: active ? progress.currentTimeSeconds : nil, next: next,
+                PrintedLyric(line: line, time: active ? adjustedTime : nil, next: next,
                              instant: reduceMotion, primary: primary.ns, secondary: secondary.ns)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())

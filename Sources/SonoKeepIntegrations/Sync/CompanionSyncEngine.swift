@@ -1252,7 +1252,12 @@ public final class CompanionSyncEngine: Sendable {
         }
 
         let materializedSmart: [CompanionSyncPlaylist] = smartPlaylists.map { spl in
-            let evaluated = smartPlaylistEvaluator.evaluate(spl, tracks: tracks)
+            let evaluated = smartPlaylistEvaluator.evaluate(
+                spl,
+                tracks: tracks,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists
+            )
             let m3uName = "Playlists/Smart - \(sanitizePathComponent(spl.name)).m3u8"
             return CompanionSyncPlaylist(
                 id: spl.id,

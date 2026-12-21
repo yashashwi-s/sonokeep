@@ -8,6 +8,7 @@ import WidgetKit
 struct SonoKeepPlaybackControlState: Sendable {
     let isPlaying: Bool
     let isLoved: Bool
+    let isEQBypassed: Bool
     let title: String
     let hasActiveTrack: Bool
 }
@@ -18,6 +19,7 @@ struct SonoKeepPlaybackControlProvider: ControlValueProvider {
         SonoKeepPlaybackControlState(
             isPlaying: false,
             isLoved: false,
+            isEQBypassed: false,
             title: "SonoKeep",
             hasActiveTrack: false
         )
@@ -25,9 +27,12 @@ struct SonoKeepPlaybackControlProvider: ControlValueProvider {
 
     func currentValue() async throws -> SonoKeepPlaybackControlState {
         let snapshot = WidgetNowPlayingSnapshot.load()
+        let eqBypassed = UserDefaults(suiteName: MobileAppGroup.identifier)?
+            .bool(forKey: WidgetCommandDispatcher.eqBypassDefaultsKey) ?? false
         return SonoKeepPlaybackControlState(
             isPlaying: snapshot.isPlaying,
             isLoved: snapshot.isLoved,
+            isEQBypassed: eqBypassed,
             title: snapshot.hasActiveTrack && !snapshot.hideTrackTitleOnLockScreen ? snapshot.title : "SonoKeep",
             hasActiveTrack: snapshot.hasActiveTrack
         )
@@ -133,5 +138,98 @@ struct SonoKeepLoveTrackControlWidget: ControlWidget {
         }
         .displayName("Love Song")
         .description("Add or remove the current song from Loved.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct SonoKeepBookmarkControlWidget: ControlWidget {
+    static let kind = "audio.sonokeep.control.bookmark"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: BookmarkCurrentTrackWidgetIntent()) {
+                Label("Drop Bookmark", systemImage: "bookmark.fill")
+            }
+        }
+        .displayName("Drop Bookmark")
+        .description("Bookmark the current playback position in SonoKeep.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct SonoKeepEQBypassControlWidget: ControlWidget {
+    static let kind = "audio.sonokeep.control.eqBypass"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind, provider: SonoKeepPlaybackControlProvider()) { state in
+            ControlWidgetToggle(
+                "EQ Bypass",
+                isOn: state.isEQBypassed,
+                action: SetEQBypassControlIntent()
+            ) { isBypassed in
+                Label(
+                    isBypassed ? "EQ Bypassed" : "EQ Active",
+                    systemImage: isBypassed ? "slider.horizontal.below.rectangle" : "slider.horizontal.3"
+                )
+            }
+        }
+        .displayName("Toggle EQ Bypass")
+        .description("Bypass or re-enable SonoKeep's equalizer from Control Center.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct SonoKeepConfiguredTargetState: Sendable {
+    let title: String
+    let systemImage: String
+    let targetKind: String?
+    let targetIdentifier: String?
+}
+
+@available(iOS 18.0, *)
+struct SonoKeepConfiguredTargetProvider: AppIntentControlValueProvider {
+    func previewValue(configuration: ConfigurePlaybackTargetControlIntent) -> SonoKeepConfiguredTargetState {
+        if let target = configuration.target {
+            return SonoKeepConfiguredTargetState(
+                title: target.title,
+                systemImage: target.systemImage,
+                targetKind: target.targetKind,
+                targetIdentifier: target.targetIdentifier
+            )
+        }
+        return SonoKeepConfiguredTargetState(
+            title: "Play Playlist / Queue",
+            systemImage: "music.note.list",
+            targetKind: nil,
+            targetIdentifier: nil
+        )
+    }
+
+    func currentValue(configuration: ConfigurePlaybackTargetControlIntent) async throws -> SonoKeepConfiguredTargetState {
+        previewValue(configuration: configuration)
+    }
+}
+
+@available(iOS 18.0, *)
+struct SonoKeepConfiguredTargetControlWidget: ControlWidget {
+    static let kind = "audio.sonokeep.control.playTarget"
+
+    var body: some ControlWidgetConfiguration {
+        AppIntentControlConfiguration(
+            kind: Self.kind,
+            provider: SonoKeepConfiguredTargetProvider()
+        ) { state in
+            ControlWidgetButton(
+                action: PlayConfiguredTargetWidgetIntent(
+                    targetKind: state.targetKind,
+                    targetIdentifier: state.targetIdentifier
+                )
+            ) {
+                Label(state.title, systemImage: state.systemImage)
+            }
+        }
+        .displayName("Play Playlist or Queue")
+        .description("Launch a chosen SonoKeep playlist or saved queue from Control Center.")
+        .promptsForUserConfiguration()
     }
 }

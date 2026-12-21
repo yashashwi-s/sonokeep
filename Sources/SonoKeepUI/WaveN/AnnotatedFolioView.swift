@@ -1,0 +1,342 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import SonoKeepCore
+
+/// Wave N Annotated Folio:
+/// Time-coded Track Marginalia drawer/popover supporting Listening, Mastering, Score Cue,
+/// and PDF Booklet Page Anchor pins, with zero-lock-in Markdown & JSON export.
+public struct AnnotatedFolioView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public let track: Track?
+    public let onDismiss: (() -> Void)?
+
+    @State private var noteText: String = ""
+    @State private var selectedCategory: MarginaliaCategory = .listening
+    @State private var bookletPageText: String = ""
+    @State private var useCurrentTime: Bool = true
+    @State private var manualTimeSeconds: Double = 0.0
+
+    public init(track: Track? = nil, onDismiss: (() -> Void)? = nil) {
+        self.track = track
+        self.onDismiss = onDismiss
+    }
+
+    private var activeTrack: Track? {
+        track ?? appState.currentTrack ?? appState.selectedTracks.first
+    }
+
+    private var hairlineHeight: CGFloat {
+        SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(height: hairlineHeight)
+    }
+
+    private var currentTrackItems: [TrackMarginalia] {
+        guard let tid = activeTrack?.id else { return [] }
+        return appState.trackMarginalia
+            .filter { $0.trackID == tid }
+            .sorted { $0.timestampSeconds < $1.timestampSeconds }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Header
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Annotated Folio")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    if let activeTrack {
+                        Text("\(activeTrack.displayTitle) — \(activeTrack.artistDisplay)")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    } else {
+                        Text("Play or select a track to record time-coded notes.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                }
+                Spacer()
+                if let activeTrack {
+                    Menu("Export") {
+                        Button("Copy Markdown") {
+                            Task {
+                                let md = await appState.exportTrackMarginaliaMarkdown(for: activeTrack, items: currentTrackItems)
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(md, forType: .string)
+                                appState.showToast("Copied Folio Markdown", detail: activeTrack.displayTitle)
+                            }
+                        }
+                        Button("Export Markdown (.md)…") {
+                            exportMarkdown(for: activeTrack)
+                        }
+                        Button("Export JSON (.json)…") {
+                            exportJSON(for: activeTrack)
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                if let onDismiss {
+                    Button {
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close Annotated Folio")
+                }
+            }
+
+            hairline
+
+            if let activeTrack {
+                // Composer
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Picker("Category", selection: $selectedCategory) {
+                            ForEach(MarginaliaCategory.allCases, id: \.self) { cat in
+                                Text(categoryTitle(cat)).tag(cat)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .controlSize(.small)
+                    }
+
+                    HStack(spacing: 8) {
+                        let resolvedTS = useCurrentTime ? appState.playbackProgress.currentTimeSeconds : manualTimeSeconds
+                        Toggle("At \(WaveformSeekbarView.formatTimestamp(resolvedTS))", isOn: $useCurrentTime)
+                            .toggleStyle(.checkbox)
+                            .font(SKTokens.monoCaption(textSize))
+
+                        if !useCurrentTime {
+                            TextField("sec", value: $manualTimeSeconds, format: .number)
+                                .textFieldStyle(.roundedBorder)
+                                .controlSize(.small)
+                                .frame(width: 68)
+                        }
+
+                        Spacer()
+
+                        if selectedCategory == .bookletAnchor {
+                            HStack(spacing: 4) {
+                                Text("PDF p.")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                TextField("1", text: $bookletPageText)
+                                    .textFieldStyle(.roundedBorder)
+                                    .controlSize(.small)
+                                    .frame(width: 48)
+                                    .accessibilityLabel("Booklet page number")
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("Add listening, mastering, score cue, or booklet note…", text: $noteText)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .onSubmit {
+                                commitNote(for: activeTrack)
+                            }
+
+                        Button("Pin") {
+                            commitNote(for: activeTrack)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
+                        .controlSize(.small)
+                        .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding(10)
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
+                )
+
+                // Marginalia List
+                if currentTrackItems.isEmpty {
+                    VStack(spacing: 4) {
+                        Text("No Marginalia Pins")
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.secondaryInk)
+                        Text("Pin timestamped observations above. Booklet anchors auto-turn pages in an open Digital Booklet window.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 110)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(currentTrackItems) { item in
+                                marginaliaRow(item, track: activeTrack)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 420)
+        .background(palette.background)
+        .task(id: activeTrack?.id) {
+            if let tid = activeTrack?.id {
+                await appState.refreshTrackMarginalia(for: tid)
+            }
+        }
+    }
+
+    private func marginaliaRow(_ item: TrackMarginalia, track: Track) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Button {
+                if appState.currentTrack?.id == track.id {
+                    appState.seek(to: item.timestampSeconds)
+                } else {
+                    Task {
+                        await appState.playTrack(track)
+                        appState.seek(to: item.timestampSeconds)
+                    }
+                }
+                if let pageIdx = item.bookletPageIndex {
+                    _ = DigitalBookletWindowController.open(
+                        for: track,
+                        appState: appState,
+                        jumpingToPDFPageIndex: pageIdx
+                    )
+                }
+            } label: {
+                Text(WaveformSeekbarView.formatTimestamp(item.timestampSeconds))
+                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(item.category == .bookletAnchor ? SKTokens.braunSignalOrange : palette.accentText)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        (item.category == .bookletAnchor ? SKTokens.braunSignalOrange.opacity(0.12) : palette.accentSoftFill),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .help("Jump to \(WaveformSeekbarView.formatTimestamp(item.timestampSeconds))")
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(categoryTitle(item.category).uppercased())
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(palette.tertiaryInk)
+                    if let pageIdx = item.bookletPageIndex {
+                        Text("Booklet p. \(pageIdx + 1)")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SKTokens.braunSignalOrange)
+                    }
+                }
+                Text(item.note)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.ink)
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(role: .destructive) {
+                Task { await appState.deleteTrackMarginalia(id: item.id, trackID: track.id) }
+            } label: {
+                Image(systemName: "trash")
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Delete marginalia note")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
+        )
+    }
+
+    private func commitNote(for track: Track) {
+        let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let ts = useCurrentTime ? appState.playbackProgress.currentTimeSeconds : max(0.0, manualTimeSeconds)
+        let pageIdx: Int? = {
+            guard selectedCategory == .bookletAnchor,
+                  let oneBased = Int(bookletPageText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  oneBased >= 1 else {
+                return nil
+            }
+            return oneBased - 1
+        }()
+        let cat = selectedCategory
+        noteText = ""
+        Task {
+            _ = await appState.addTrackMarginalia(
+                trackID: track.id,
+                timestampSeconds: ts,
+                note: trimmed,
+                category: cat,
+                bookletPageIndex: pageIdx
+            )
+        }
+    }
+
+    private func categoryTitle(_ category: MarginaliaCategory) -> String {
+        switch category {
+        case .listening: return "Listening"
+        case .mastering: return "Mastering"
+        case .scoreCue: return "Score Cue"
+        case .bookletAnchor: return "Booklet"
+        }
+    }
+
+    private func exportMarkdown(for track: Track) {
+        let panel = NSSavePanel()
+        panel.title = "Export Track Marginalia (Markdown)"
+        panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.md"
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            let md = await appState.exportTrackMarginaliaMarkdown(for: track, items: currentTrackItems)
+            do {
+                try Data(md.utf8).write(to: url, options: .atomic)
+                appState.showToast("Exported Marginalia Markdown", detail: url.lastPathComponent)
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    private func exportJSON(for track: Track) {
+        let panel = NSSavePanel()
+        panel.title = "Export Track Marginalia (JSON)"
+        panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let data = try await appState.exportTrackMarginaliaJSON(for: track, items: currentTrackItems)
+                try data.write(to: url, options: .atomic)
+                appState.showToast("Exported Marginalia JSON", detail: url.lastPathComponent)
+            } catch {
+                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+}

@@ -539,3 +539,145 @@ public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
         return .result(dialog: "Switched to \(savedQueue.name).")
     }
 }
+
+// MARK: - Wave N Action Button & Shortcuts Power Intents
+
+public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Bookmark Current Song in SonoKeep"
+    public static var description = IntentDescription("Drops a timestamped bookmark at the current playback position in SonoKeep.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+
+    @Parameter(title: "Note")
+    public var note: String?
+
+    public init() {}
+
+    public init(note: String? = nil) {
+        self.note = note
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Bookmark current song in SonoKeep") {
+            \.$note
+        }
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
+        guard added else {
+            throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
+        }
+        return .result(dialog: "Bookmark added in SonoKeep.")
+    }
+}
+
+public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Love Current Song in SonoKeep"
+    public static var description = IntentDescription("Toggles the Loved status on the currently playing song in SonoKeep.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Toggle Loved on current song in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
+        guard ok else {
+            throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
+        }
+        let isLoved = await MainActor.run {
+            MobileIntentRouter.shared.currentQueueSnapshot().isLoved
+        }
+        return .result(dialog: isLoved ? "Loved current song in SonoKeep." : "Removed current song from Loved.")
+    }
+}
+
+public struct StartSleepTimerIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Start Sleep Timer in SonoKeep"
+    public static var description = IntentDescription("Starts a SonoKeep sleep timer that smoothly fades out and pauses playback.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+
+    @Parameter(title: "Minutes", default: 30, inclusiveRange: (1, 180))
+    public var minutes: Int
+
+    public init() {
+        self.minutes = 30
+    }
+
+    public init(minutes: Int) {
+        self.minutes = max(1, min(180, minutes))
+    }
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Start \(\.$minutes)-minute sleep timer in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let clamped = max(1, min(180, minutes))
+        _ = await MainActor.run {
+            MobileIntentRouter.shared.startSleepTimer(minutes: clamped)
+        }
+        return .result(dialog: "SonoKeep sleep timer set for \(clamped) minutes.")
+    }
+}
+
+public struct ToggleEQBypassIntent: AudioPlaybackIntent {
+    public static var title: LocalizedStringResource = "Toggle EQ Bypass in SonoKeep"
+    public static var description = IntentDescription("Bypasses or re-enables SonoKeep's active equalizer for instant A/B comparison.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Toggle EQ bypass in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let bypassed = await MainActor.run {
+            MobileIntentRouter.shared.toggleEQBypass()
+        }
+        if let bypassed {
+            return .result(dialog: bypassed ? "Equalizer bypassed in SonoKeep." : "Equalizer enabled in SonoKeep.")
+        }
+        return .result(dialog: "Toggled equalizer bypass in SonoKeep.")
+    }
+}
+
+public struct GetCurrentTrackInfoIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Get Current Song Info in SonoKeep"
+    public static var description = IntentDescription("Returns the title, artist, album, format, and position of the song playing in SonoKeep.")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    public static var supportedModes: IntentModes { .background }
+    #endif
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Get current song info in SonoKeep")
+    }
+
+    public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let summary = await MainActor.run {
+            MobileIntentRouter.shared.currentTrackInfoSummary()
+        }
+        if let summary {
+            return .result(value: summary, dialog: "\(summary)")
+        }
+        return .result(value: "", dialog: "Nothing is currently playing in SonoKeep.")
+    }
+}

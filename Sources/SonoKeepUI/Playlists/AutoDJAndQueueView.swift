@@ -726,6 +726,10 @@ public struct PlayQueueView: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
 
+                Toggle("Stop After Album", isOn: $appState.stopAfterCurrentAlbum)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+
                 Spacer()
 
                 if appState.canUndoQueueMutation || appState.canRedoQueueMutation {
@@ -938,6 +942,17 @@ public struct PlayQueueView: View {
                             Spacer()
 
                             if let track {
+                                if appState.stopAfterTrackID == track.id {
+                                    Text("STOP AFTER")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(SKTokens.braunSignalOrange)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1.5)
+                                        .background(
+                                            SKTokens.braunSignalOrange.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        )
+                                }
                                 AudioFormatPill(track: track)
                                 Text(WorkbenchFormatters.duration(track.effectiveDurationSeconds))
                                     .font(.caption.monospacedDigit())
@@ -985,6 +1000,10 @@ public struct PlayQueueView: View {
                                 appState.moveQueueItems(from: src, to: idx + 2)
                             }
                             .disabled(idx + 1 >= queueEntries.count)
+                            Divider()
+                            Button(appState.stopAfterTrackID == entry.trackID ? "Clear Stop After This Track" : "Stop After This Track") {
+                                appState.toggleStopAfterTrack(entry.trackID)
+                            }
                             Divider()
                             Button("Remove from Queue", role: .destructive) {
                                 appState.removeQueueItem(at: idx)

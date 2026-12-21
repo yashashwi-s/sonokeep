@@ -114,7 +114,7 @@ public enum FileOrganizer {
 
             var destURL = rootDirectory.standardizedFileURL
             for (idx, compPattern) in patternComponents.enumerated() {
-                var formatted = TagWorkbench.formatTemplate(compPattern, for: track)
+                var formatted = TagWorkbench.formatTemplate(compPattern, for: track, evaluateConditionalBlocks: true)
                 // Clean dangling separators when optional fields (like year or disc) are missing: e.g. " - Album" -> "Album"
                 formatted = cleanEmptyTemplateSeparators(formatted)
                 let sanitized = sanitizePathComponent(formatted, fat32Safe: fat32Safe)

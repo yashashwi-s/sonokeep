@@ -842,7 +842,9 @@ public struct SidebarView: View {
             sp,
             tracks: appState.allTracks,
             virtualTagDefinitions: appState.virtualTags,
-            sourceNames: sourceNames
+            sourceNames: sourceNames,
+            manualPlaylists: appState.manualPlaylists,
+            smartPlaylists: appState.smartPlaylists
         )
     }
 

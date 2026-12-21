@@ -35,6 +35,8 @@ struct MobileMasteringEQDeck: View {
     @State private var snapshot: EQResponseSnapshot?
     @State private var revision: UInt64 = 0
     @State private var unavailable: String?
+    @State private var hoverLocation: CGPoint? = nil
+    @State private var plotSize: CGSize = .zero
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private var colors: WaveKReferencePalette { .resolved(isDark: theme.studio.isDark) }
@@ -104,7 +106,61 @@ struct MobileMasteringEQDeck: View {
                               transactionID: transactionID,
                               select: { selection = $0 }, replace: setBands, edit: edit, cancel: cancel)
                 }
+                if let hover = hoverLocation, plotSize.width > 1, plotSize.height > 1 {
+                    let rect = DeckPlot.bounds(plotSize)
+                    if rect.contains(hover) {
+                        let normX = max(0, min(1, Double((hover.x - rect.minX) / rect.width)))
+                        let freqHz = Plot.frequencyHz(forNormalizedX: normX, sampleRate: sampleRate)
+                        let cursorGainDb = Plot.gainDb(forNormalizedY: Double((hover.y - rect.minY) / rect.height))
+                        let curveDb = snapshot.map { snap -> Double in
+                            let idx = max(0, min(snap.magnitudeDb.count - 1, Int((normX * Double(snap.magnitudeDb.count - 1)).rounded())))
+                            return snap.magnitudeDb[idx]
+                        } ?? cursorGainDb
+                        let freqLabel = freqHz >= 1_000
+                            ? String(format: "%.2f kHz", freqHz / 1_000.0)
+                            : String(format: "%.0f Hz", freqHz)
+                        let dbLabel = String(format: "%+.1f dB", curveDb)
+                        ZStack(alignment: .topLeading) {
+                            Path { path in
+                                path.move(to: CGPoint(x: hover.x, y: rect.minY))
+                                path.addLine(to: CGPoint(x: hover.x, y: rect.maxY))
+                            }
+                            .stroke(colors.prussian.color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+                            Text("\(freqLabel) · \(dbLabel)")
+                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(colors.instrumentPaper.color.opacity(0.95), in: RoundedRectangle(cornerRadius: 4))
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(colors.secondaryInk.color.opacity(0.5), lineWidth: 0.5))
+                                .offset(
+                                    x: min(max(rect.minX, hover.x - 54), max(rect.minX, rect.maxX - 116)),
+                                    y: max(rect.minY, 4)
+                                )
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .allowsHitTesting(false)
+                    }
+                }
             }
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { plotSize = geo.size }
+                        .onChange(of: geo.size) { _, newSize in plotSize = newSize }
+                }
+            )
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    hoverLocation = location
+                case .ended:
+                    hoverLocation = nil
+                }
+            }
+            .modifier(MasteringEQPencilSqueezeModifier {
+                handlePencilSqueeze()
+            })
             .frame(height: height)
             .focusable(canEdit)
             .onKeyPress(.leftArrow) { nudge(frequency: 1 / 1.02) }
@@ -135,6 +191,20 @@ struct MobileMasteringEQDeck: View {
         .foregroundStyle(colors.primaryInk.color)
         .background(colors.instrumentPaper.color)
         .border(colors.secondaryInk.color, width: 1 / scale)
+    }
+
+    private func handlePencilSqueeze() {
+        if bands.count > 1 {
+            if let currentID = selection,
+               let idx = bands.firstIndex(where: { $0.id == currentID }) {
+                selection = bands[(idx + 1) % bands.count].id
+            } else {
+                selection = bands.first?.id
+            }
+        } else if active {
+            controller.isEQBypassedForCompare.toggle()
+        }
+        MobileHaptics.selectionConfirmed()
     }
 
     private func nudge(frequency: Double = 1, gain: Double = 0) -> KeyPress.Result {
@@ -496,5 +566,25 @@ private struct DeckInput: UIViewRepresentable {
                 return UIMenu(children: actions)
             }
         }
+    }
+}
+
+private struct MasteringEQPencilSqueezeModifier: ViewModifier {
+    let onSqueeze: () -> Void
+
+    func body(content: Content) -> some View {
+        #if canImport(UIKit)
+        if #available(iOS 17.5, *) {
+            content.onPencilSqueeze { phase in
+                if case .ended = phase {
+                    onSqueeze()
+                }
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

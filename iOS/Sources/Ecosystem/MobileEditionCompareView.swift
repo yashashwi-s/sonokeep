@@ -52,6 +52,7 @@ public struct MobileEditionCompareView: View {
     @State private var showEditionPicker: Bool = false
     @State private var showABXSheet: Bool = false
     @State private var showCosmeticPicker: Bool = false
+    @State private var keyboardBridgeToken = UUID()
 
     private let fingerprintCache = MasterFingerprintCache()
 
@@ -106,10 +107,6 @@ public struct MobileEditionCompareView: View {
         max(0.5, 1.0 / max(1.0, displayScale))
     }
 
-    private var isDSDPair: Bool {
-        trackA.format.isDSD || (trackB?.format.isDSD ?? false)
-    }
-
     private var effectiveAlignment: EditionAlignmentResult? {
         guard let base = baseAlignment else { return nil }
         let nudgedOffset = base.offsetSeconds + manualNudgeSeconds
@@ -140,7 +137,7 @@ public struct MobileEditionCompareView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 contentArea
-                if horizontalSizeClass != .regular, trackB != nil, !isDSDPair, diff != nil {
+                if horizontalSizeClass != .regular, trackB != nil, diff != nil {
                     phoneBottomRockerDock
                 }
                 MobilePreviewBar()
@@ -201,9 +198,24 @@ public struct MobileEditionCompareView: View {
             .task(id: pairTaskKey) {
                 await analyzeCurrentPair()
             }
+            .onAppear {
+                updateKeyboardCompareBridge()
+            }
+            .onChange(of: diff != nil) { _, _ in
+                updateKeyboardCompareBridge()
+            }
             .onDisappear {
+                MobileEditionCompareKeyboardBridge.shared.unregister(token: keyboardBridgeToken)
                 teardownAuditionSession()
             }
+            .focusedValue(
+                \.editionCompareActions,
+                diff != nil ? MobileEditionCompareKeyboardActions(
+                    onSelectA: { selectRocker(.a) },
+                    onSelectB: { selectRocker(.b) },
+                    onToggleAB: { selectRocker(rockerPosition.toggled) }
+                ) : nil
+            )
         }
     }
 
@@ -211,9 +223,7 @@ public struct MobileEditionCompareView: View {
 
     @ViewBuilder
     private var contentArea: some View {
-        if isDSDPair {
-            dsdUnavailableState
-        } else if trackB == nil {
+        if trackB == nil {
             noPartnerSelectedState
         } else if isAnalyzing && diff == nil {
             analyzingState
@@ -1058,7 +1068,6 @@ public struct MobileEditionCompareView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut("a", modifiers: [])
                 .accessibilityLabel("Audition Edition A")
                 .accessibilityAddTraits(rockerPosition == .a ? [.isSelected] : [])
 
@@ -1072,20 +1081,11 @@ public struct MobileEditionCompareView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut("b", modifiers: [])
                 .accessibilityLabel("Audition Edition B")
                 .accessibilityAddTraits(rockerPosition == .b ? [.isSelected] : [])
             }
         }
         .frame(width: metrics.width, height: max(metrics.minimumHitTarget, metrics.height))
-        .background {
-            Button("") {
-                selectRocker(rockerPosition.toggled)
-            }
-            .keyboardShortcut(.tab, modifiers: [])
-            .opacity(0)
-            .accessibilityHidden(true)
-        }
     }
 
     private var abxActionRow: some View {
@@ -1103,7 +1103,7 @@ public struct MobileEditionCompareView: View {
                     )
             }
             .buttonStyle(.plain)
-            .disabled(trackB == nil || isDSDPair)
+            .disabled(trackB == nil)
         }
         .padding(.bottom, 8)
     }
@@ -1137,23 +1137,6 @@ public struct MobileEditionCompareView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(inks.toleranceBand.color.opacity(0.45), lineWidth: hairline)
         )
-    }
-
-    private var dsdUnavailableState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "waveform.slash")
-                .font(.largeTitle)
-                .foregroundStyle(inks.secondary.color)
-            Text("DSD Comparison Unavailable on iOS")
-                .font(.system(.title3, design: .serif, weight: .semibold))
-            Text("DSD files cannot be decoded or compared on iPhone and iPad yet. Compare PCM or lossless editions here, or open DSD pairs on Mac.")
-                .font(.subheadline)
-                .foregroundStyle(inks.secondary.color)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var noPartnerSelectedState: some View {
@@ -1309,7 +1292,7 @@ public struct MobileEditionCompareView: View {
         envelopeB = nil
         baseAlignment = nil
 
-        guard let resolvedB = trackB, !isDSDPair else { return }
+        guard let resolvedB = trackB else { return }
 
         // Load linked L4 Physical Editions for catalogue headers
         let keyA = AlbumGrouper.canonicalAlbumKey(for: trackA)
@@ -1342,6 +1325,21 @@ public struct MobileEditionCompareView: View {
         } catch {
             guard !Task.isCancelled else { return }
             analysisError = error.localizedDescription
+        }
+    }
+
+    private func updateKeyboardCompareBridge() {
+        if diff != nil {
+            MobileEditionCompareKeyboardBridge.shared.register(
+                token: keyboardBridgeToken,
+                actions: MobileEditionCompareKeyboardActions(
+                    onSelectA: { selectRocker(.a) },
+                    onSelectB: { selectRocker(.b) },
+                    onToggleAB: { selectRocker(rockerPosition.toggled) }
+                )
+            )
+        } else {
+            MobileEditionCompareKeyboardBridge.shared.unregister(token: keyboardBridgeToken)
         }
     }
 

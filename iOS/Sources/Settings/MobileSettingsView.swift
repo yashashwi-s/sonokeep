@@ -173,6 +173,7 @@ public struct MobileSettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
     @AppStorage(MobileHapticsPolicy.defaultsKey) private var hapticsPolicyRaw: String = MobileHapticsPolicy.system.rawValue
+    @State private var settingsSearchText: String = ""
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -213,34 +214,83 @@ public struct MobileSettingsView: View {
         return false
     }
 
+    private var normalizedSearchQuery: String {
+        settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func matchesSearch(_ keywords: [String]) -> Bool {
+        let q = normalizedSearchQuery
+        guard !q.isEmpty else { return true }
+        return keywords.contains { $0.lowercased().contains(q) }
+    }
+
+    private var hasAnySearchMatch: Bool {
+        matchesSearch(["appearance", "theme", "accent", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"])
+            || matchesSearch(["navigation", "gestures", "swipe", "tab bar", "leading", "trailing"])
+            || matchesSearch(["library", "import", "add music", "rescan", "folders", "wi-fi", "wifi", "transfer"])
+            || matchesSearch(["mac", "sync", "pair", "peer", "scope"])
+            || matchesSearch(["storage", "privacy", "cache", "artwork", "disk", "notes", "offline"])
+            || (playback != nil && matchesSearch(["scrobble", "scrobbling", "last.fm", "listenbrainz"]))
+            || (playback != nil && matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]))
+            || matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"])
+            || matchesSearch(["charter", "principles", "free", "privacy", "offline"])
+            || matchesSearch(["about", "version", "github", "source", "sonokeep"])
+    }
+
     public var body: some View {
         Form {
-            appearanceAndPlaybackSection
-                .listRowBackground(customRowBackground)
-            NavigationAndGesturesSection()
-                .listRowBackground(customRowBackground)
-            libraryAndImportSection
-                .listRowBackground(customRowBackground)
-            macSyncSection
-                .listRowBackground(customRowBackground)
-            storageAndPrivacySection
-                .listRowBackground(customRowBackground)
-            if let playback {
-                MobileScrobbleSection(playback: playback)
-                    .listRowBackground(customRowBackground)
-                LockScreenPrivacySection(playback: playback)
-                    .listRowBackground(customRowBackground)
+            if !hasAnySearchMatch {
+                ContentUnavailableView.search(text: settingsSearchText)
+                    .listRowBackground(Color.clear)
+            } else {
+                if matchesSearch(["appearance", "theme", "accent", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"]) {
+                    appearanceAndPlaybackSection
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["navigation", "gestures", "swipe", "tab bar", "leading", "trailing"]) {
+                    NavigationAndGesturesSection()
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["library", "import", "add music", "rescan", "folders", "wi-fi", "wifi", "transfer"]) {
+                    libraryAndImportSection
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["mac", "sync", "pair", "peer", "scope"]) {
+                    macSyncSection
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["storage", "privacy", "cache", "artwork", "disk", "notes", "offline"]) {
+                    storageAndPrivacySection
+                        .listRowBackground(customRowBackground)
+                }
+                if let playback {
+                    if matchesSearch(["scrobble", "scrobbling", "last.fm", "listenbrainz"]) {
+                        MobileScrobbleSection(playback: playback)
+                            .listRowBackground(customRowBackground)
+                    }
+                    if matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]) {
+                        LockScreenPrivacySection(playback: playback)
+                            .listRowBackground(customRowBackground)
+                    }
+                }
+                if matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"]) {
+                    supporterSection
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["charter", "principles", "free", "privacy", "offline"]) {
+                    charterSection
+                        .listRowBackground(customRowBackground)
+                }
+                if matchesSearch(["about", "version", "github", "source", "sonokeep"]) {
+                    aboutSection
+                        .listRowBackground(customRowBackground)
+                }
             }
-            supporterSection
-                .listRowBackground(customRowBackground)
-            charterSection
-                .listRowBackground(customRowBackground)
-            aboutSection
-                .listRowBackground(customRowBackground)
         }
         .formStyle(.grouped)
         .mobileGroupedListSurface()
         .mobileReadableFormMargins()
+        .searchable(text: $settingsSearchText, prompt: "Search settings")
         .navigationTitle("Settings")
     }
 
@@ -756,10 +806,12 @@ private struct NavigationAndGesturesSection: View {
 
     var body: some View {
         Section {
-            NavigationLink {
-                MobileTabBarSettings()
-            } label: {
-                Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                NavigationLink {
+                    MobileTabBarSettings()
+                } label: {
+                    Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
+                }
             }
             swipePicker("Leading Swipe", selection: $leading, edge: direction == .leftToRight ? "left" : "right")
             swipePicker("Trailing Swipe", selection: $trailing, edge: direction == .leftToRight ? "right" : "left")

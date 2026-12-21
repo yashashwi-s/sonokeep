@@ -256,14 +256,157 @@ enum MobileSearchFilter: String, CaseIterable, Sendable {
     }
 }
 
+// MARK: - Home Section Customization & M3U Import Models
+
+public enum MobileHomeSectionDisplayStyle: String, Codable, CaseIterable, Identifiable, Sendable, Hashable {
+    case shelf
+    case compactList
+    case largeCover
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .shelf: return "Shelf"
+        case .compactList: return "Compact List"
+        case .largeCover: return "Large Cover"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .shelf: return "rectangle.grid.1x2"
+        case .compactList: return "list.bullet"
+        case .largeCover: return "square.grid.2x2"
+        }
+    }
+}
+
+public enum MobileHomeTimeOfDayRule: String, Codable, CaseIterable, Identifiable, Sendable, Hashable {
+    case always
+    case morning
+    case afternoon
+    case eveningNight
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .always: return "Always"
+        case .morning: return "Morning"
+        case .afternoon: return "Afternoon"
+        case .eveningNight: return "Evening / Night"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .always: return "clock"
+        case .morning: return "sunrise"
+        case .afternoon: return "sun.max"
+        case .eveningNight: return "moon.stars"
+        }
+    }
+
+    public func matches(date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        let hour = calendar.component(.hour, from: date)
+        switch self {
+        case .always: return true
+        case .morning: return (5..<12).contains(hour)
+        case .afternoon: return (12..<18).contains(hour)
+        case .eveningNight: return hour >= 18 || hour < 5
+        }
+    }
+}
+
+public struct MobileHomeSectionPresentation: Codable, Sendable, Hashable {
+    public var displayStyle: MobileHomeSectionDisplayStyle
+    public var timeOfDayRule: MobileHomeTimeOfDayRule
+
+    public init(
+        displayStyle: MobileHomeSectionDisplayStyle = .shelf,
+        timeOfDayRule: MobileHomeTimeOfDayRule = .always
+    ) {
+        self.displayStyle = displayStyle
+        self.timeOfDayRule = timeOfDayRule
+    }
+}
+
+public enum MobilePinnedHomeSource: Codable, Sendable, Hashable {
+    case manualPlaylist(UUID)
+    case folder(path: String, title: String)
+
+    public var stableID: String {
+        switch self {
+        case .manualPlaylist(let id): return "pinned-playlist-\(id.uuidString)"
+        case .folder(let path, _): return "pinned-folder-\(path)"
+        }
+    }
+}
+
+public struct MobilePinnedHomeSection: Codable, Identifiable, Sendable, Hashable {
+    public var id: String { source.stableID }
+    public var source: MobilePinnedHomeSource
+    public var title: String
+    public var isVisible: Bool
+    public var displayStyle: MobileHomeSectionDisplayStyle
+    public var timeOfDayRule: MobileHomeTimeOfDayRule
+
+    public init(
+        source: MobilePinnedHomeSource,
+        title: String,
+        isVisible: Bool = true,
+        displayStyle: MobileHomeSectionDisplayStyle = .shelf,
+        timeOfDayRule: MobileHomeTimeOfDayRule = .always
+    ) {
+        self.source = source
+        self.title = title
+        self.isVisible = isVisible
+        self.displayStyle = displayStyle
+        self.timeOfDayRule = timeOfDayRule
+    }
+}
+
+public struct MobileHomeCustomizationStore: Codable, Sendable, Hashable {
+    public var presentationsBySectionID: [String: MobileHomeSectionPresentation]
+    public var pinnedSections: [MobilePinnedHomeSection]
+
+    public init(
+        presentationsBySectionID: [String: MobileHomeSectionPresentation] = [:],
+        pinnedSections: [MobilePinnedHomeSection] = []
+    ) {
+        self.presentationsBySectionID = presentationsBySectionID
+        self.pinnedSections = pinnedSections
+    }
+
+    public func presentation(for sectionID: String) -> MobileHomeSectionPresentation {
+        presentationsBySectionID[sectionID] ?? MobileHomeSectionPresentation()
+    }
+}
+
+public struct MobileM3UImportResult: Sendable, Equatable {
+    public let playlistName: String
+    public let matchedTrackIDs: [UUID]
+    public let unmatchedCount: Int
+
+    public init(playlistName: String, matchedTrackIDs: [UUID], unmatchedCount: Int) {
+        self.playlistName = playlistName
+        self.matchedTrackIDs = matchedTrackIDs
+        self.unmatchedCount = unmatchedCount
+    }
+}
+
 // MARK: - MobileLibraryStore
 
 @MainActor
 public final class MobileLibraryStore: ObservableObject {
     private static let homeConfigDefaultsKey = "audio.sonokeep.mobile.homeSectionConfig.v1"
+    private static let homeCustomizationDefaultsKey = "audio.sonokeep.mobile.homeCustomization.v1"
     private static let cosmeticsDefaultsKey = "audio.sonokeep.mobile.cosmeticPreferences.v1"
     private static let recentSearchesDefaultsKey = "audio.sonokeep.mobile.recentSearches.v1"
     private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
+    private static let groupArtistsByTrackArtistKey = "audio.sonokeep.mobile.groupArtistsByTrackArtist.v1"
+    private static let splitMultiValueArtistsKey = "audio.sonokeep.mobile.splitMultiValueArtists.v1"
 
     public let database: LibraryDatabase
     public let artworkCache: MobileArtworkCache
@@ -286,6 +429,23 @@ public final class MobileLibraryStore: ObservableObject {
     @Published public var homeConfig: HomeSectionConfig {
         didSet {
             persistHomeConfig(homeConfig)
+        }
+    }
+    @Published public var homeCustomization: MobileHomeCustomizationStore {
+        didSet {
+            persistHomeCustomization(homeCustomization)
+        }
+    }
+    @Published public var groupArtistsByTrackArtist: Bool {
+        didSet {
+            userDefaults.set(groupArtistsByTrackArtist, forKey: Self.groupArtistsByTrackArtistKey)
+            rebuildArtistGroupsInPlace()
+        }
+    }
+    @Published public var splitMultiValueArtists: Bool {
+        didSet {
+            userDefaults.set(splitMultiValueArtists, forKey: Self.splitMultiValueArtistsKey)
+            rebuildArtistGroupsInPlace()
         }
     }
     @Published public private(set) var playHistoryStats: ListeningStatsSummary = ListeningStatsSummary()
@@ -392,6 +552,13 @@ public final class MobileLibraryStore: ObservableObject {
         self.userDefaults = userDefaults ?? UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard
         self.originDeviceID = originDeviceID
         self.homeConfig = Self.loadHomeConfig(from: self.userDefaults)
+        self.homeCustomization = Self.loadHomeCustomization(from: self.userDefaults)
+        self.groupArtistsByTrackArtist = self.userDefaults.bool(forKey: Self.groupArtistsByTrackArtistKey)
+        if self.userDefaults.object(forKey: Self.splitMultiValueArtistsKey) != nil {
+            self.splitMultiValueArtists = self.userDefaults.bool(forKey: Self.splitMultiValueArtistsKey)
+        } else {
+            self.splitMultiValueArtists = true
+        }
         self.cosmetics = Self.loadCosmetics(from: self.userDefaults)
         self.recentSearches = self.userDefaults.stringArray(forKey: Self.recentSearchesDefaultsKey) ?? []
 
@@ -508,6 +675,8 @@ public final class MobileLibraryStore: ObservableObject {
         let musicRootURL = self.musicDirectoryURL
         let musicRootPath = musicRootURL.path
         let shouldRepairContainerPaths = !self.hasCheckedRelocatedContainerPaths
+        let byTrackArtist = self.groupArtistsByTrackArtist
+        let splitMultiValue = self.splitMultiValueArtists
         self.hasCheckedRelocatedContainerPaths = true
 
         do {
@@ -558,7 +727,14 @@ public final class MobileLibraryStore: ObservableObject {
                 }
                 let index = try await db.buildFuzzySearchIndex(groupedAlbums: grouped)
 
-                let artistGroups = Self.buildArtistGroups(albums: grouped)
+                let artistGroups = Self.buildArtistGroups(
+                    albums: grouped,
+                    tracks: allTracks,
+                    albumsByID: albumMap,
+                    albumIDs: albumIDs,
+                    groupByTrackArtist: byTrackArtist,
+                    splitMultiValue: splitMultiValue
+                )
                 let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.genres }
                 let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.composers }
                 let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath)
@@ -573,7 +749,9 @@ public final class MobileLibraryStore: ObservableObject {
                     smartMatches[playlist.id] = evaluator.evaluate(
                         playlist,
                         tracks: allTracks,
-                        sourceNames: sourceNames
+                        sourceNames: sourceNames,
+                        manualPlaylists: manual,
+                        smartPlaylists: smart
                     )
                 }
 
@@ -665,6 +843,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.searchIndexVersion &+= 1
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+            self.publishControlPlaylistsToSharedGroup()
         } catch {
             guard generation == activeReloadGeneration else { return }
             self.lastErrorMessage = UserFacingErrorFormatter.format(
@@ -1025,7 +1204,9 @@ public final class MobileLibraryStore: ObservableObject {
         return smartEvaluator.evaluate(
             smartPlaylist,
             tracks: tracks,
-            sourceNames: sourceNamesByID
+            sourceNames: sourceNamesByID,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists
         )
     }
 
@@ -1033,8 +1214,16 @@ public final class MobileLibraryStore: ObservableObject {
         let evaluator = smartEvaluator
         let library = tracks
         let names = sourceNamesByID
+        let manual = manualPlaylists
+        let smart = smartPlaylists
         return await Task.detached(priority: .utility) {
-            evaluator.evaluate(playlist, tracks: library, sourceNames: names).count
+            evaluator.evaluate(
+                playlist,
+                tracks: library,
+                sourceNames: names,
+                manualPlaylists: manual,
+                smartPlaylists: smart
+            ).count
         }.value
     }
 
@@ -1064,7 +1253,37 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    // MARK: - Off-Main-Thread Fuzzy Search
+    // MARK: - Off-Main-Thread Fuzzy & Power Search
+
+    /// Detects structured SearchQueryParser syntax (`field:value`, `added:`, `played:`, `lossless:`, `cue:`,
+    /// `year:`, `genre:`, `artist:`, `rating:`, `bpm:`, boolean `OR`/`NOT`, `-negation`, `/regex/`)
+    /// so plain searches keep using the fast fuzzy index while power queries evaluate with `SearchQueryParser`.
+    public nonisolated static func isStructuredPowerQuery(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if trimmed.contains(" OR ") || trimmed.contains(" AND ") || trimmed.hasPrefix("NOT ") || trimmed.contains(" NOT ") {
+            return true
+        }
+        let tokens = trimmed.split(whereSeparator: { $0.isWhitespace })
+        for token in tokens {
+            let s = String(token)
+            if s.hasPrefix("-") && s.count > 1 {
+                return true
+            }
+            if s.hasPrefix("/") && s.count > 2 && s.dropFirst().contains("/") {
+                return true
+            }
+            if let colon = s.firstIndex(of: ":"), colon != s.startIndex {
+                let prefix = s[..<colon]
+                let cleanedPrefix = prefix.hasPrefix("-") ? prefix.dropFirst() : prefix
+                if !cleanedPrefix.isEmpty,
+                   cleanedPrefix.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     public func search(query: String, limitPerCategory: Int = 25) async -> FuzzyLibrarySearchResults {
         await search(query: query, limitPerCategory: limitPerCategory, filter: .all)
@@ -1078,10 +1297,111 @@ public final class MobileLibraryStore: ObservableObject {
         let largestCategory = max(tracksByID.count, albumsByID.count, artists.count, composers.count,
                                   manualPlaylists.count + smartPlaylists.count)
         let limit = max(1, min(limitPerCategory, largestCategory))
+        let isStructured = Self.isStructuredPowerQuery(text)
         let worker = Task.detached(priority: .userInitiated) {
-            [fuzzyIndex, tracksByID, albumsByID, artists, composers, manualPlaylists,
-             smartPlaylists, smartPlaylistTracksByID] in
+            [fuzzyIndex, tracks, tracksByID, albumsByID, albumIDByTrackID, sourceNamesByID,
+             artists, composers, manualPlaylists, smartPlaylists, smartPlaylistTracksByID] in
             guard !Task.isCancelled else { return empty }
+
+            if isStructured {
+                let start = CFAbsoluteTimeGetCurrent()
+                let parsed = SearchQueryParser.parse(text)
+                if parsed.root != nil {
+                    let now = Date()
+                    var matchedTracks: [Track] = []
+                    matchedTracks.reserveCapacity(min(256, tracks.count))
+                    for track in tracks {
+                        guard !Task.isCancelled else { return empty }
+                        if filter != .all && !filter.accepts(track) { continue }
+                        let resolvedSourceName = track.sourceID.flatMap { sourceNamesByID[$0] }
+                        if parsed.matches(track: track, sourceName: resolvedSourceName, referenceDate: now) {
+                            matchedTracks.append(track)
+                        }
+                    }
+
+                    let songHits: [FuzzyTrackMatch] = matchedTracks.prefix(limit).enumerated().map { idx, t in
+                        FuzzyTrackMatch(
+                            trackID: t.id,
+                            title: t.displayTitle,
+                            artist: t.artistDisplay,
+                            album: t.album,
+                            artworkHash: t.artworkHash,
+                            score: max(1.0, 100.0 - Double(idx) * 0.1)
+                        )
+                    }
+
+                    var seenAlbums = Set<String>()
+                    var albumHits: [FuzzyAlbumMatch] = []
+                    var artistCounts: [String: (name: String, count: Int)] = [:]
+                    var composerCounts: [String: (name: String, count: Int)] = [:]
+
+                    for track in matchedTracks {
+                        if let albumID = albumIDByTrackID[track.id],
+                           seenAlbums.insert(albumID).inserted,
+                           let album = albumsByID[albumID],
+                           albumHits.count < limit {
+                            albumHits.append(FuzzyAlbumMatch(
+                                albumKey: album.id,
+                                album: album.title,
+                                albumArtist: album.albumArtist,
+                                artworkHash: album.artworkHash,
+                                score: max(1.0, 95.0 - Double(albumHits.count) * 0.1)
+                            ))
+                        }
+                        let artistName = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                        let artistKey = AlbumGrouper.normalizeGroupingToken(artistName)
+                        if var existing = artistCounts[artistKey] {
+                            existing.count += 1
+                            artistCounts[artistKey] = existing
+                        } else {
+                            artistCounts[artistKey] = (artistName, 1)
+                        }
+                        for comp in track.composers {
+                            let cleaned = AlbumGrouper.cleanDisplayString(comp)
+                            guard !cleaned.isEmpty else { continue }
+                            let compKey = AlbumGrouper.normalizeGroupingToken(cleaned)
+                            if var existing = composerCounts[compKey] {
+                                existing.count += 1
+                                composerCounts[compKey] = existing
+                            } else {
+                                composerCounts[compKey] = (cleaned, 1)
+                            }
+                        }
+                    }
+
+                    let artistHits = artistCounts
+                        .sorted { lhs, rhs in
+                            if lhs.value.count != rhs.value.count { return lhs.value.count > rhs.value.count }
+                            return lhs.value.name.localizedStandardCompare(rhs.value.name) == .orderedAscending
+                        }
+                        .prefix(limit)
+                        .map { key, value in
+                            FuzzyNameMatch(normalizedKey: key, name: value.name, trackCount: value.count, score: Double(value.count))
+                        }
+
+                    let composerHits = composerCounts
+                        .sorted { lhs, rhs in
+                            if lhs.value.count != rhs.value.count { return lhs.value.count > rhs.value.count }
+                            return lhs.value.name.localizedStandardCompare(rhs.value.name) == .orderedAscending
+                        }
+                        .prefix(limit)
+                        .map { key, value in
+                            FuzzyNameMatch(normalizedKey: key, name: value.name, trackCount: value.count, score: Double(value.count))
+                        }
+
+                    return FuzzyLibrarySearchResults(
+                        query: text,
+                        songs: songHits,
+                        albums: albumHits,
+                        artists: artistHits,
+                        composers: composerHits,
+                        playlists: [],
+                        lyricsMatches: [],
+                        elapsedMilliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000
+                    )
+                }
+            }
+
             guard filter != .all else { return fuzzyIndex.search(query: text, limitPerCategory: limit) }
 
             let start = CFAbsoluteTimeGetCurrent()
@@ -1445,7 +1765,13 @@ public final class MobileLibraryStore: ObservableObject {
             if refreshSmartPlaylists && !smartPlaylists.isEmpty {
                 var nextSmart: [UUID: [Track]] = [:]
                 for playlist in smartPlaylists {
-                    nextSmart[playlist.id] = smartEvaluator.evaluate(playlist, tracks: tracks, sourceNames: sourceNamesByID)
+                    nextSmart[playlist.id] = smartEvaluator.evaluate(
+                        playlist,
+                        tracks: tracks,
+                        sourceNames: sourceNamesByID,
+                        manualPlaylists: manualPlaylists,
+                        smartPlaylists: smartPlaylists
+                    )
                 }
                 smartPlaylistTracksByID = nextSmart
                 smartMembershipVersion &+= 1
@@ -1453,6 +1779,7 @@ public final class MobileLibraryStore: ObservableObject {
         } else {
             let trackSnapshot = tracks
             let smartList = refreshSmartPlaylists ? smartPlaylists : []
+            let manualList = manualPlaylists
             let names = sourceNamesByID
             Task.detached(priority: .utility) { [weak self] in
                 let mp = Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64)
@@ -1462,7 +1789,13 @@ public final class MobileLibraryStore: ObservableObject {
                     let evaluator = SmartPlaylistEvaluator()
                     var map: [UUID: [Track]] = [:]
                     for playlist in smartList {
-                        map[playlist.id] = evaluator.evaluate(playlist, tracks: trackSnapshot, sourceNames: names)
+                        map[playlist.id] = evaluator.evaluate(
+                            playlist,
+                            tracks: trackSnapshot,
+                            sourceNames: names,
+                            manualPlaylists: manualList,
+                            smartPlaylists: smartList
+                        )
                     }
                     nextSmart = map
                 }
@@ -1839,8 +2172,116 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func deleteManualPlaylist(id: UUID) async throws {
         try await database.deleteManualPlaylist(id: id)
+        var nextCustom = homeCustomization
+        nextCustom.pinnedSections.removeAll { section in
+            if case .manualPlaylist(let pid) = section.source { return pid == id }
+            return false
+        }
+        homeCustomization = nextCustom
         await reload()
         postLibraryDidChangeNotification()
+    }
+
+    // MARK: - Local M3U / M3U8 Playlist Import & Export (100% Offline)
+
+    public func exportManualPlaylistM3U8(_ playlist: ManualPlaylist) -> String {
+        let playlistTracks = tracks(for: playlist)
+        var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(playlist.name)"]
+        for track in playlistTracks {
+            let duration = Int(track.effectiveDurationSeconds.rounded())
+            let artist = track.artistDisplay
+            let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
+            lines.append("#EXTINF:\(duration),\(label)")
+            if let rel = track.relativePath, !rel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                lines.append(rel)
+            } else {
+                lines.append(URL(fileURLWithPath: track.filePath).lastPathComponent)
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    public func importM3UPlaylist(from url: URL) async throws -> MobileM3UImportResult {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+        let imported = try PlaylistFileIO.importPlaylist(from: url)
+
+        // Build local lookup tables so matching stays O(1) per entry even on 50k-track libraries.
+        var byPath: [String: Track] = [:]
+        var byRelativePath: [String: Track] = [:]
+        var byFilename: [String: [Track]] = [:]
+        var byTitleArtist: [String: Track] = [:]
+
+        for track in tracks {
+            byPath[track.filePath.lowercased()] = track
+            if let rel = track.relativePath, !rel.isEmpty {
+                byRelativePath[rel.replacingOccurrences(of: "\\", with: "/").lowercased()] = track
+            }
+            let fileName = URL(fileURLWithPath: track.filePath).lastPathComponent.lowercased()
+            if !fileName.isEmpty {
+                byFilename[fileName, default: []].append(track)
+            }
+            let titleNorm = AlbumGrouper.normalizeGroupingToken(track.displayTitle)
+            let artistNorm = AlbumGrouper.normalizeGroupingToken(track.artistDisplay)
+            if !titleNorm.isEmpty {
+                byTitleArtist["\(artistNorm)|\(titleNorm)"] = track
+            }
+        }
+
+        var matchedIDs: [UUID] = []
+        var unmatchedCount = 0
+
+        for entry in imported.entries {
+            let normalizedEntryPath = entry.filePath.replacingOccurrences(of: "\\", with: "/")
+            let lowerPath = normalizedEntryPath.lowercased()
+            let fileName = URL(fileURLWithPath: normalizedEntryPath).lastPathComponent.lowercased()
+
+            if let exact = byPath[lowerPath] {
+                matchedIDs.append(exact.id)
+                continue
+            }
+            if let byRel = byRelativePath[lowerPath] {
+                matchedIDs.append(byRel.id)
+                continue
+            }
+            if let candidates = byFilename[fileName], !candidates.isEmpty {
+                if candidates.count == 1 {
+                    matchedIDs.append(candidates[0].id)
+                    continue
+                }
+                if let entryTitle = entry.title {
+                    let normTitle = AlbumGrouper.normalizeGroupingToken(entryTitle)
+                    if let best = candidates.first(where: { AlbumGrouper.normalizeGroupingToken($0.displayTitle) == normTitle }) {
+                        matchedIDs.append(best.id)
+                        continue
+                    }
+                }
+                matchedIDs.append(candidates[0].id)
+                continue
+            }
+            if let entryTitle = entry.title {
+                let titleNorm = AlbumGrouper.normalizeGroupingToken(entryTitle)
+                let artistNorm = AlbumGrouper.normalizeGroupingToken(entry.artist ?? "")
+                if let match = byTitleArtist["\(artistNorm)|\(titleNorm)"] {
+                    matchedIDs.append(match.id)
+                    continue
+                }
+            }
+            unmatchedCount += 1
+        }
+
+        let playlistName = imported.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Imported Playlist"
+            : imported.name
+        if !matchedIDs.isEmpty {
+            _ = try await createManualPlaylist(name: playlistName, trackIDs: matchedIDs)
+        }
+        return MobileM3UImportResult(
+            playlistName: playlistName,
+            matchedTrackIDs: matchedIDs,
+            unmatchedCount: unmatchedCount
+        )
     }
 
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async throws {
@@ -1885,6 +2326,31 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func resetHomeConfigToDefault() {
         homeConfig = .default
+        homeCustomization = MobileHomeCustomizationStore()
+    }
+
+    public func updateHomeCustomization(_ customization: MobileHomeCustomizationStore) {
+        homeCustomization = customization
+    }
+
+    public func presentation(forHomeSectionID id: String) -> MobileHomeSectionPresentation {
+        homeCustomization.presentation(for: id)
+    }
+
+    public func folderNode(atPath path: String) -> MobileFolderNode? {
+        folder(byPath: path)
+    }
+
+    public func allFlattenedFolders() -> [MobileFolderNode] {
+        var result: [MobileFolderNode] = []
+        func collect(_ nodes: [MobileFolderNode]) {
+            for node in nodes {
+                result.append(node)
+                collect(node.subfolders)
+            }
+        }
+        collect(folders)
+        return result
     }
 
     public func updateCosmetics(_ prefs: CosmeticPreferences) {
@@ -1926,6 +2392,57 @@ public final class MobileLibraryStore: ObservableObject {
         userDefaults.set(data, forKey: Self.homeConfigDefaultsKey)
     }
 
+    private static func loadHomeCustomization(from defaults: UserDefaults) -> MobileHomeCustomizationStore {
+        guard let data = defaults.data(forKey: homeCustomizationDefaultsKey),
+              let decoded = try? JSONDecoder().decode(MobileHomeCustomizationStore.self, from: data) else {
+            return MobileHomeCustomizationStore()
+        }
+        return decoded
+    }
+
+    private func persistHomeCustomization(_ customization: MobileHomeCustomizationStore) {
+        guard let data = try? JSONEncoder().encode(customization) else { return }
+        userDefaults.set(data, forKey: Self.homeCustomizationDefaultsKey)
+    }
+
+    private func rebuildArtistGroupsInPlace() {
+        artists = Self.buildArtistGroups(
+            albums: groupedAlbums,
+            tracks: tracks,
+            albumsByID: albumsByID,
+            albumIDs: albumIDByTrackID,
+            groupByTrackArtist: groupArtistsByTrackArtist,
+            splitMultiValue: splitMultiValueArtists
+        )
+    }
+
+    private func publishControlPlaylistsToSharedGroup() {
+        guard !isInMemoryStore else { return }
+        var entries: [MobileControlTargetEntry] = []
+        for playlist in manualPlaylists {
+            let count = tracks(for: playlist).count
+            entries.append(MobileControlTargetEntry(
+                id: playlist.id.uuidString,
+                kind: "manualPlaylist",
+                title: playlist.name,
+                subtitle: "\(count) song\(count == 1 ? "" : "s")"
+            ))
+        }
+        for playlist in smartPlaylists {
+            let count = smartPlaylistTracksByID[playlist.id]?.count ?? 0
+            entries.append(MobileControlTargetEntry(
+                id: playlist.id.uuidString,
+                kind: "smartPlaylist",
+                title: playlist.name,
+                subtitle: "Smart · \(count) song\(count == 1 ? "" : "s")"
+            ))
+        }
+        let url = MobileAppGroup.containerURL.appendingPathComponent("control-playlists.json", isDirectory: false)
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
     private static func loadCosmetics(from defaults: UserDefaults) -> CosmeticPreferences {
         guard let data = defaults.data(forKey: cosmeticsDefaultsKey),
               let decoded = try? JSONDecoder().decode(CosmeticPreferences.self, from: data) else {
@@ -1941,23 +2458,106 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Pure Static Library Group Builders (Off-Main-Thread Safe)
 
-    private nonisolated static func buildArtistGroups(albums: [GroupedAlbum]) -> [MobileArtistGroup] {
-        let byArtist = Dictionary(grouping: albums) { AlbumGrouper.normalizeGroupingToken($0.albumArtist) }
-        return byArtist.map { key, releases in
-            let artistAlbums = releases.sorted { lhs, rhs in
+    /// Splits multi-value artist strings on `;`, ` / `, ` feat. `, ` ft. `, and ` featuring `.
+    public nonisolated static func splitArtistTokens(_ raw: String) -> [String] {
+        let cleaned = AlbumGrouper.cleanDisplayString(raw)
+        guard !cleaned.isEmpty else { return [] }
+        // Normalize case-insensitive feature delimiters onto `;` without mangling display case.
+        var working = cleaned
+            .replacingOccurrences(of: " / ", with: ";")
+        for delimiter in [" feat. ", " ft. ", " featuring "] {
+            var searchRange = working.startIndex..<working.endIndex
+            while let range = working.range(of: delimiter, options: [.caseInsensitive], range: searchRange) {
+                working.replaceSubrange(range, with: ";")
+                let nextIdx = working.index(range.lowerBound, offsetBy: 1, limitedBy: working.endIndex) ?? working.endIndex
+                searchRange = nextIdx..<working.endIndex
+            }
+        }
+        let parts = working.split(separator: ";").map {
+            AlbumGrouper.cleanDisplayString(String($0))
+        }.filter { !$0.isEmpty }
+        return parts.isEmpty ? [cleaned] : parts
+    }
+
+    private nonisolated static func buildArtistGroups(
+        albums: [GroupedAlbum],
+        tracks: [Track] = [],
+        albumsByID: [String: GroupedAlbum] = [:],
+        albumIDs: [UUID: String] = [:],
+        groupByTrackArtist: Bool = false,
+        splitMultiValue: Bool = false
+    ) -> [MobileArtistGroup] {
+        if !groupByTrackArtist && !splitMultiValue {
+            let byArtist = Dictionary(grouping: albums) { AlbumGrouper.normalizeGroupingToken($0.albumArtist) }
+            return byArtist.map { key, releases in
+                let artistAlbums = releases.sorted { lhs, rhs in
+                    let y1 = lhs.year ?? Int.max
+                    let y2 = rhs.year ?? Int.max
+                    if y1 != y2 { return y1 < y2 }
+                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+                }
+                let tracks = artistAlbums.flatMap(\.tracks)
+                let art = artistAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                    ?? tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                return MobileArtistGroup(
+                    id: key,
+                    name: artistAlbums.first?.albumArtist ?? "Unknown Artist",
+                    albums: artistAlbums,
+                    tracks: tracks,
+                    artworkHash: art
+                )
+            }.sorted { lhs, rhs in
+                lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        }
+
+        var bucket: [String: (name: String, tracks: [Track], albumIDs: Set<String>)] = [:]
+        let sourceTracks = tracks.isEmpty ? albums.flatMap(\.tracks) : tracks
+        for track in sourceTracks {
+            let rawValues: [String]
+            if groupByTrackArtist {
+                rawValues = track.artists.isEmpty ? [track.artistDisplay] : track.artists
+            } else {
+                rawValues = track.albumArtists.isEmpty ? [AlbumGrouper.resolvedAlbumArtist(for: track)] : track.albumArtists
+            }
+            let tokens: [String]
+            if splitMultiValue {
+                tokens = rawValues.flatMap { splitArtistTokens($0) }
+            } else {
+                tokens = rawValues.map { AlbumGrouper.cleanDisplayString($0) }.filter { !$0.isEmpty }
+            }
+            let effectiveTokens = tokens.isEmpty ? ["Unknown Artist"] : tokens
+            let albumKey = albumIDs[track.id]
+            var seenForTrack = Set<String>()
+            for name in effectiveTokens {
+                let key = AlbumGrouper.normalizeGroupingToken(name)
+                guard seenForTrack.insert(key).inserted else { continue }
+                if var entry = bucket[key] {
+                    entry.tracks.append(track)
+                    if let albumKey { entry.albumIDs.insert(albumKey) }
+                    bucket[key] = entry
+                } else {
+                    var set = Set<String>()
+                    if let albumKey { set.insert(albumKey) }
+                    bucket[key] = (name, [track], set)
+                }
+            }
+        }
+
+        return bucket.map { key, value in
+            let matchingAlbums = value.albumIDs.compactMap { albumsByID[$0] }.sorted { lhs, rhs in
                 let y1 = lhs.year ?? Int.max
                 let y2 = rhs.year ?? Int.max
                 if y1 != y2 { return y1 < y2 }
                 return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
-            let tracks = artistAlbums.flatMap(\.tracks)
-            let art = artistAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
-                ?? tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+            let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                ?? value.tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
             return MobileArtistGroup(
                 id: key,
-                name: artistAlbums.first?.albumArtist ?? "Unknown Artist",
-                albums: artistAlbums,
-                tracks: tracks,
+                name: value.name,
+                albums: matchingAlbums,
+                tracks: value.tracks,
                 artworkHash: art
             )
         }.sorted { lhs, rhs in

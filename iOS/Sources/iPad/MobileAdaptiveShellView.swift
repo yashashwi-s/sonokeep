@@ -1,6 +1,21 @@
 import SwiftUI
 import SonoKeepCore
 
+// MARK: - Window Shell Layout Tier Environment Key
+
+private struct MobileShellLayoutTierKey: EnvironmentKey {
+    static let defaultValue: MobileLayoutTier? = nil
+}
+
+public extension EnvironmentValues {
+    /// Window-level `MobileLayoutTier` computed by `MobileAdaptiveShellView` (used by sheet hosts so
+    /// iPad Split View never duplicates compact sheets when `horizontalSizeClass == .compact`).
+    var mobileShellLayoutTier: MobileLayoutTier? {
+        get { self[MobileShellLayoutTierKey.self] }
+        set { self[MobileShellLayoutTierKey.self] = newValue }
+    }
+}
+
 // MARK: - Adaptive iPhone & iPad Root Shell
 
 /// Unified root navigation shell for SonoKeep on iPhone and iPad.
@@ -177,6 +192,7 @@ public struct MobileAdaptiveShellView<
             shell(tier: tier)
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
+                .environment(\.mobileShellLayoutTier, tier)
         }
     }
 
@@ -330,6 +346,19 @@ public struct MobileAdaptiveShellView<
             }
             if let pending = MobileIntentRouter.shared.consumePendingDestination() {
                 handleDeepLink(pending)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
+            if let destination = note.object as? IPadSidebarDestination {
+                navigate(destination, tier: tier)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
+            if isPresentingNowPlaying {
+                pendingActionAfterNowPlayingDismiss = .importFromFiles
+                isPresentingNowPlaying = false
+            } else {
+                onImportFromFiles()
             }
         }
     }
@@ -672,6 +701,10 @@ public struct MobileAdaptiveShellView<
         case .radio: MobileInternetRadioView()
         case .listeningJournal:
             if let library { MobileListeningJournalView(store: library) }
+        case .waveN(let instrument):
+            MobileWaveNInstrumentDestinationView(instrument: instrument)
+        case .studioLink:
+            StudioLinkConsoleView()
         default: compactLibraryContent()
         }
     }
@@ -746,10 +779,13 @@ public struct MobileAdaptiveShellView<
     // MARK: - Keyboard Shortcuts Wiring
 
     private func keyboardCommandActions(tier: MobileLayoutTier) -> MobileKeyboardCommandActions {
-        MobileKeyboardCommandActions(
+        let activeController = playback ?? studio.playback
+        return MobileKeyboardCommandActions(
             isPlaying: nowPlayingState.isPlaying,
             canNavigateTracks: nowPlayingState.currentTrack != nil,
-            practiceController: playback ?? studio.playback,
+            canUndoQueue: activeController?.canUndoQueueMutation ?? false,
+            canRedoQueue: activeController?.canRedoQueueMutation ?? false,
+            practiceController: activeController,
             onTogglePlayPause: {
                 nowPlayingActions.onTogglePlayPause()
             },
@@ -866,6 +902,55 @@ public struct MobileAdaptiveShellView<
                         tracks: album.tracks,
                         playback: controller
                     )
+                }
+            },
+            onUndoQueue: {
+                activeController?.undoLastQueueMutation()
+            },
+            onRedoQueue: {
+                activeController?.redoLastQueueMutation()
+            },
+            onDecreasePlaybackSpeed: {
+                guard let controller = activeController else { return }
+                let next = ((controller.playbackRate - 0.1) * 20.0).rounded() / 20.0
+                controller.playbackRate = max(0.5, min(2.0, next))
+            },
+            onIncreasePlaybackSpeed: {
+                guard let controller = activeController else { return }
+                let next = ((controller.playbackRate + 0.1) * 20.0).rounded() / 20.0
+                controller.playbackRate = max(0.5, min(2.0, next))
+            },
+            onSetStarRating: { stars in
+                guard let library, let track = nowPlayingState.currentTrack else { return }
+                Task { await library.setStarRating(stars, for: [track.id]) }
+            },
+            onDropBookmark: {
+                guard let controller = activeController, let trackID = controller.currentTrack?.id else { return }
+                let position = controller.currentTime
+                Task { @MainActor in
+                    guard controller.currentTrack?.id == trackID else { return }
+                    await controller.addBookmark(at: position)
+                }
+            },
+            onJumpToPlayingTrack: {
+                guard let track = nowPlayingState.currentTrack else { return }
+                if isPresentingNowPlaying {
+                    nowPlayingPanel = .upNext
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                } else if tier != .compact {
+                    if let library, let album = library.album(containing: track.id) {
+                        navigate(.library(.albums), tier: tier)
+                        iPadDetailPath.append(IPadAlbumRoute(id: album.id))
+                    } else {
+                        workspace.panel = .queue
+                        if tier == .workstation { workspace.inspectorVisible = true }
+                        else { workspace.floatingInspector = true }
+                    }
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                } else {
+                    compactPanel = .upNext
+                    isPresentingNowPlaying = true
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
                 }
             }
         )

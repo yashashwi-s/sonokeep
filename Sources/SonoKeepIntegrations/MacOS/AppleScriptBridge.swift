@@ -44,7 +44,10 @@ public enum AppleScriptBridge {
                 <enumerator name="paused" code="kPSp" description="Playback is paused."/>
             </enumeration>
 
-            <class-extension extends="application" description="SonoKeep application properties.">
+            <class-extension extends="application" description="SonoKeep application properties and elements.">
+                <element type="playlist" access="r" description="All manual and smart playlists in the active library.">
+                    <cocoa key="sonoKeepPlaylists"/>
+                </element>
                 <property name="current track" code="cTrk" type="track" access="r" description="The currently loaded or playing track.">
                     <cocoa key="sonoKeepCurrentTrack"/>
                 </property>
@@ -54,7 +57,27 @@ public enum AppleScriptBridge {
                 <property name="player position" code="pPos" type="real" access="rw" description="The current playback position in seconds.">
                     <cocoa key="sonoKeepPlayerPosition"/>
                 </property>
+                <property name="selection" code="pSel" access="r" description="The tracks currently selected in the active browser window.">
+                    <type type="track" list="yes"/>
+                    <cocoa key="sonoKeepSelection"/>
+                </property>
             </class-extension>
+
+            <class name="playlist" code="MBPl" plural="playlists" description="A manual or smart playlist in the SonoKeep library.">
+                <cocoa class="SonoKeepScriptPlaylist"/>
+                <property name="id" code="ID  " type="text" access="r" description="Unique UUID identifier of the playlist.">
+                    <cocoa key="uniqueID"/>
+                </property>
+                <property name="name" code="pnam" type="text" access="r" description="The display name of the playlist.">
+                    <cocoa key="name"/>
+                </property>
+                <property name="smart" code="pSmt" type="boolean" access="r" description="Whether this playlist is dynamically evaluated as a Smart Playlist.">
+                    <cocoa key="isSmart"/>
+                </property>
+                <property name="track count" code="pTct" type="integer" access="r" description="Number of tracks in this playlist.">
+                    <cocoa key="trackCount"/>
+                </property>
+            </class>
 
             <class name="track" code="MBTr" description="An audio track in the SonoKeep library.">
                 <cocoa class="SonoKeepScriptTrack"/>
@@ -134,6 +157,14 @@ public enum AppleScriptBridge {
     /// always reflect real-time playback progress without waiting for cached snapshot pushes.
     @MainActor
     public static var liveSnapshotProvider: (@MainActor () -> NowPlayingSnapshot?)?
+
+    /// Optional live playlists provider registered by the host app for AppleScript `playlists`.
+    @MainActor
+    public static var playlistsProvider: (@MainActor () -> [SonoKeepScriptPlaylist])?
+
+    /// Optional live selection provider registered by the host app for AppleScript `selection`.
+    @MainActor
+    public static var selectionProvider: (@MainActor () -> [SonoKeepScriptTrack])?
 
     /// Synchronous snapshot cache updated by `SonoKeepApp` when `liveSnapshotProvider` is unset.
     @MainActor
@@ -215,6 +246,18 @@ public final class SonoKeepScriptTrack: NSObject {
         super.init()
     }
 
+    public init(track: Track) {
+        self.uniqueID = track.id.uuidString
+        self.title = track.displayTitle
+        self.artist = track.artistDisplay
+        self.album = track.album
+        self.duration = track.effectiveDurationSeconds
+        self.elapsed = 0.0
+        self._rating = track.rating
+        self._loved = track.isLoved
+        super.init()
+    }
+
     public override var objectSpecifier: NSScriptObjectSpecifier? {
         guard let appDescription = NSApplication.shared.classDescription as? NSScriptClassDescription else {
             return nil
@@ -223,6 +266,35 @@ public final class SonoKeepScriptTrack: NSObject {
             containerClassDescription: appDescription,
             containerSpecifier: nil,
             key: "sonoKeepCurrentTrack"
+        )
+    }
+}
+
+/// KVC-compliant AppleScript `playlist` object exposed for `application.playlists`.
+@objc(SonoKeepScriptPlaylist)
+public final class SonoKeepScriptPlaylist: NSObject {
+    @objc public let uniqueID: String
+    @objc public let name: String
+    @objc public let isSmart: Bool
+    @objc public let trackCount: Int
+
+    public init(id: UUID, name: String, isSmart: Bool, trackCount: Int) {
+        self.uniqueID = id.uuidString
+        self.name = name
+        self.isSmart = isSmart
+        self.trackCount = max(0, trackCount)
+        super.init()
+    }
+
+    public override var objectSpecifier: NSScriptObjectSpecifier? {
+        guard let appDescription = NSApplication.shared.classDescription as? NSScriptClassDescription else {
+            return nil
+        }
+        return NSUniqueIDSpecifier(
+            containerClassDescription: appDescription,
+            containerSpecifier: nil,
+            key: "sonoKeepPlaylists",
+            uniqueID: uniqueID
         )
     }
 }
@@ -415,6 +487,18 @@ public extension NSApplication {
             Task { @MainActor in
                 try? await AppCommandBridge.shared.seek(toSeconds: clamped)
             }
+        }
+    }
+
+    @objc var sonoKeepPlaylists: [SonoKeepScriptPlaylist] {
+        MainActor.assumeIsolated {
+            AppleScriptBridge.playlistsProvider?() ?? []
+        }
+    }
+
+    @objc var sonoKeepSelection: [SonoKeepScriptTrack] {
+        MainActor.assumeIsolated {
+            AppleScriptBridge.selectionProvider?() ?? []
         }
     }
 }

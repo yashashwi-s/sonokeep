@@ -126,7 +126,8 @@ final class MobileAppContainer: ObservableObject {
         self.importManager = MobileImportManager(database: db)
         self.syncManager = MobileSyncManager(
             database: db,
-            observeAppLifecycle: !isRunningUnitTests
+            observeAppLifecycle: !isRunningUnitTests,
+            albumNotesStore: self.libraryStore.albumNotesStore
         )
         self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults)
         self.radioStore = MobileRadioStore(userDefaults: defaults)
@@ -182,7 +183,8 @@ final class MobileAppContainer: ObservableObject {
             self.importManager = MobileImportManager(database: durableDB)
             self.syncManager = MobileSyncManager(
                 database: durableDB,
-                observeAppLifecycle: !isRunningUnitTests
+                observeAppLifecycle: !isRunningUnitTests,
+                albumNotesStore: self.libraryStore.albumNotesStore
             )
             self.libraryStore.attachPlaybackController(self.playbackController)
             self.libraryStore.onTracksDeleted = { [weak playback = self.playbackController] deletedIDs in
@@ -771,10 +773,12 @@ private struct SonoKeepMainSceneRoot: View {
                 .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
                 .environment(\.mobileRadioStore, container.radioStore)
                 .environment(\.mobilePlaybackController, playback)
+                .environment(\.mobileSyncManager, syncManager)
         }
         .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
         .environment(\.mobileRadioStore, container.radioStore)
         .environment(\.mobilePlaybackController, playback)
+        .environment(\.mobileSyncManager, syncManager)
     }
 }
 
@@ -1098,6 +1102,7 @@ private struct CompactNestedSheetHost<Content: View>: View {
     @ObservedObject var container: MobileAppContainer
     @ObservedObject var presentation: MobileScenePresentationState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.mobileShellLayoutTier) private var shellLayoutTier
     let content: () -> Content
 
     init(
@@ -1110,9 +1115,18 @@ private struct CompactNestedSheetHost<Content: View>: View {
         self.content = content
     }
 
+    private var usesCompactNestedHost: Bool {
+        // Match MobileAdaptiveShellView's exact layoutTier decision so iPad 1/3 & 1/2 Split View
+        // (`layoutTier == .split`, `horizontalSizeClass == .compact`) never mounts duplicate sheets.
+        if let shellLayoutTier {
+            return shellLayoutTier == .compact
+        }
+        return horizontalSizeClass != .regular
+    }
+
     @ViewBuilder
     var body: some View {
-        if horizontalSizeClass == .regular {
+        if !usesCompactNestedHost {
             content()
         } else {
             content()
@@ -1122,6 +1136,7 @@ private struct CompactNestedSheetHost<Content: View>: View {
                             cosmetics: container.libraryStore.cosmetics,
                             entitlement: container.supporterManager.entitlement
                         )
+                        .environment(\.mobileSyncManager, container.syncManager)
                 }
                 .fileImporter(
                     isPresented: $presentation.isPickingFilesInsideCompactSheet,
@@ -1279,7 +1294,10 @@ private struct SonoKeepNowPlayingSceneRoot: View {
                 )
             }
         )
+        .musicHost()
         .environment(\.nowPlayingLibrary, libraryStore)
+        .environment(\.mobilePlaybackController, playback)
+        .environment(\.mobileSyncManager, container.syncManager)
         .environment(\.musicWorkspace, music)
         .sheet(item: $localSheet) { sheet in
             switch sheet {

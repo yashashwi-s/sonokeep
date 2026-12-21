@@ -110,6 +110,19 @@ targets:
               - org.xiph.opus
               - com.wavpack.audio
               - com.monkeysaudio.ape
+              - com.sony.dsf
+              - com.philips.dff
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.sony.dsf
+            UTTypeDescription: DSD Stream File (DSF)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [dsf]
+          - UTTypeIdentifier: com.philips.dff
+            UTTypeDescription: DSD Interchange File Format (DFF)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [dff]
         CFBundleURLTypes:
           - CFBundleTypeRole: Viewer
             CFBundleURLName: audio.sonokeep.url

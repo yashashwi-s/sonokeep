@@ -238,6 +238,23 @@ public final class CarPlayTemplateBuilder {
         onPushTemplate: @escaping (CPTemplate) -> Void,
         onPresentNowPlaying: @escaping () -> Void
     ) -> [CPListItem] {
+        let shuffleAllItem = CPListItem(
+            text: "Shuffle All",
+            detailText: "Play your entire local library shuffled",
+            image: UIImage(systemName: "shuffle")
+        )
+        shuffleAllItem.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                let allTracks = await self.loadAllLocalTracks()
+                guard !allTracks.isEmpty else { return }
+                if await self.router.play(tracks: allTracks.shuffled(), startingAt: 0, sourceLabel: "Shuffle All") {
+                    onPresentNowPlaying()
+                }
+            }
+        }
+
         let albumsItem = makeCategoryItem(
             title: "Albums",
             symbol: "square.stack"
@@ -280,6 +297,51 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
+        let foldersItem = makeCategoryItem(
+            title: "Folders",
+            symbol: "folder"
+        ) { [weak self] completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                let template = await self.buildFoldersTemplate(
+                    onPushTemplate: onPushTemplate,
+                    onPresentNowPlaying: onPresentNowPlaying
+                )
+                onPushTemplate(template)
+            }
+        }
+
+        let genresItem = makeCategoryItem(
+            title: "Genres",
+            symbol: "guitars"
+        ) { [weak self] completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                let template = await self.buildGenresTemplate(
+                    onPushTemplate: onPushTemplate,
+                    onPresentNowPlaying: onPresentNowPlaying
+                )
+                onPushTemplate(template)
+            }
+        }
+
+        let composersItem = makeCategoryItem(
+            title: "Composers",
+            symbol: "music.quarternote.3"
+        ) { [weak self] completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                let template = await self.buildComposersTemplate(
+                    onPushTemplate: onPushTemplate,
+                    onPresentNowPlaying: onPresentNowPlaying
+                )
+                onPushTemplate(template)
+            }
+        }
+
         let recentlyAddedItem = makeCategoryItem(
             title: "Recently Added",
             symbol: "clock"
@@ -304,7 +366,17 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        return [albumsItem, artistsItem, songsItem, recentlyAddedItem, lovedItem]
+        return [
+            shuffleAllItem,
+            albumsItem,
+            artistsItem,
+            songsItem,
+            foldersItem,
+            genresItem,
+            composersItem,
+            recentlyAddedItem,
+            lovedItem
+        ]
     }
 
     public func makePlaylistsTab() -> CPListTemplate {
@@ -333,17 +405,263 @@ public final class CarPlayTemplateBuilder {
         return template
     }
 
+    // MARK: - A–Z Letter Bucket Helpers (100% Large Library Reachability)
+
+    public static func alphabeticalBucketKey(for raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "#" }
+        let folded = trimmed.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        let stripped: String
+        if folded.hasPrefix("the ") && folded.count > 4 {
+            stripped = String(folded.dropFirst(4))
+        } else {
+            stripped = folded
+        }
+        guard let firstScalar = stripped.unicodeScalars.first(where: { CharacterSet.alphanumerics.contains($0) }) else {
+            return "#"
+        }
+        let upper = String(firstScalar).uppercased()
+        if let ascii = upper.unicodeScalars.first?.value, (65...90).contains(ascii) {
+            return upper
+        }
+        return "#"
+    }
+
+    public static func sortedBucketKeys(_ keys: some Sequence<String>) -> [String] {
+        Array(Set(keys)).sorted { lhs, rhs in
+            if lhs == "#" { return false }
+            if rhs == "#" { return true }
+            return lhs < rhs
+        }
+    }
+
+    private func buildAlphabeticalDrillDownTemplate<Item>(
+        title: String,
+        items: [Item],
+        sortKey: @escaping (Item) -> String,
+        nounSingular: String,
+        nounPlural: String,
+        symbol: String,
+        emptyTitle: String,
+        emptySubtitle: String,
+        makeLeafTemplate: @escaping (String, [Item]) -> CPListTemplate,
+        onPushTemplate: @escaping (CPTemplate) -> Void
+    ) -> CPListTemplate {
+        let limit = max(2, Self.effectiveItemLimit)
+        guard items.count > limit else {
+            return makeLeafTemplate(title, items)
+        }
+
+        var buckets: [String: [Item]] = [:]
+        for item in items {
+            let letter = Self.alphabeticalBucketKey(for: sortKey(item))
+            buckets[letter, default: []].append(item)
+        }
+        let orderedLetters = Self.sortedBucketKeys(buckets.keys)
+
+        // If the head unit's item cap is smaller than the number of active letters (e.g. 12 items vs 27 A-Z/#),
+        // group letters into balanced ranges ("A – C", "D – F", ...) so every letter stays 100% reachable.
+        if orderedLetters.count > limit {
+            let groupSize = Int(ceil(Double(orderedLetters.count) / Double(limit)))
+            var rangeItems: [CPListItem] = []
+            var cursor = 0
+            while cursor < orderedLetters.count {
+                let end = min(orderedLetters.count, cursor + groupSize)
+                let sliceLetters = Array(orderedLetters[cursor..<end])
+                let rangeTitle = sliceLetters.count == 1
+                    ? sliceLetters[0]
+                    : "\(sliceLetters.first ?? "") – \(sliceLetters.last ?? "")"
+                let rangeEntries = sliceLetters.flatMap { buckets[$0] ?? [] }
+                let noun = rangeEntries.count == 1 ? nounSingular : nounPlural
+                let row = CPListItem(
+                    text: rangeTitle,
+                    detailText: "\(rangeEntries.count) \(noun)",
+                    image: UIImage(systemName: symbol),
+                    accessoryImage: nil,
+                    accessoryType: .disclosureIndicator
+                )
+                row.handler = { [weak self] _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        guard let self else { return }
+                        if rangeEntries.count <= limit {
+                            onPushTemplate(makeLeafTemplate(rangeTitle, rangeEntries))
+                        } else {
+                            let letterRows: [CPListItem] = sliceLetters.compactMap { letter in
+                                guard let letterItems = buckets[letter], !letterItems.isEmpty else { return nil }
+                                let lNoun = letterItems.count == 1 ? nounSingular : nounPlural
+                                let item = CPListItem(
+                                    text: letter,
+                                    detailText: "\(letterItems.count) \(lNoun)",
+                                    image: UIImage(systemName: symbol),
+                                    accessoryImage: nil,
+                                    accessoryType: .disclosureIndicator
+                                )
+                                item.handler = { [weak self] _, done in
+                                    Task { @MainActor in
+                                        defer { done() }
+                                        guard let self else { return }
+                                        let next = self.buildChunkedLeafTemplate(
+                                            title: "\(title) · \(letter)",
+                                            items: letterItems,
+                                            sortKey: sortKey,
+                                            nounSingular: nounSingular,
+                                            nounPlural: nounPlural,
+                                            symbol: symbol,
+                                            makeLeafTemplate: makeLeafTemplate,
+                                            onPushTemplate: onPushTemplate
+                                        )
+                                        onPushTemplate(next)
+                                    }
+                                }
+                                return item
+                            }
+                            let subTemplate = CPListTemplate(
+                                title: "\(title) · \(rangeTitle)",
+                                sections: self.cappedSections([SectionInput(items: letterRows)])
+                            )
+                            onPushTemplate(subTemplate)
+                        }
+                    }
+                }
+                rangeItems.append(row)
+                cursor = end
+            }
+            let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: rangeItems)]))
+            template.emptyViewTitleVariants = [emptyTitle]
+            template.emptyViewSubtitleVariants = [emptySubtitle]
+            return template
+        }
+
+        let letterItems: [CPListItem] = orderedLetters.compactMap { letter in
+            guard let letterEntries = buckets[letter], !letterEntries.isEmpty else { return nil }
+            let noun = letterEntries.count == 1 ? nounSingular : nounPlural
+            let row = CPListItem(
+                text: letter,
+                detailText: "\(letterEntries.count) \(noun)",
+                image: UIImage(systemName: symbol),
+                accessoryImage: nil,
+                accessoryType: .disclosureIndicator
+            )
+            row.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    let next = self.buildChunkedLeafTemplate(
+                        title: "\(title) · \(letter)",
+                        items: letterEntries,
+                        sortKey: sortKey,
+                        nounSingular: nounSingular,
+                        nounPlural: nounPlural,
+                        symbol: symbol,
+                        makeLeafTemplate: makeLeafTemplate,
+                        onPushTemplate: onPushTemplate
+                    )
+                    onPushTemplate(next)
+                }
+            }
+            return row
+        }
+
+        let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: letterItems)]))
+        template.emptyViewTitleVariants = [emptyTitle]
+        template.emptyViewSubtitleVariants = [emptySubtitle]
+        return template
+    }
+
+    private func buildChunkedLeafTemplate<Item>(
+        title: String,
+        items: [Item],
+        sortKey: @escaping (Item) -> String,
+        nounSingular: String,
+        nounPlural: String,
+        symbol: String,
+        makeLeafTemplate: @escaping (String, [Item]) -> CPListTemplate,
+        onPushTemplate: @escaping (CPTemplate) -> Void
+    ) -> CPListTemplate {
+        let limit = max(2, Self.effectiveItemLimit)
+        guard items.count > limit else {
+            return makeLeafTemplate(title, items)
+        }
+        let chunkSize = max(limit, Int(ceil(Double(items.count) / Double(limit))))
+        var pageItems: [CPListItem] = []
+        var offset = 0
+        while offset < items.count {
+            let end = min(items.count, offset + chunkSize)
+            let slice = Array(items[offset..<end])
+            let firstLabel = String(sortKey(slice.first!).prefix(14))
+            let lastLabel = String(sortKey(slice.last!).prefix(14))
+            let rangeTitle = "\(firstLabel) – \(lastLabel)"
+            let noun = slice.count == 1 ? nounSingular : nounPlural
+            let row = CPListItem(
+                text: rangeTitle,
+                detailText: "\(slice.count) \(noun)",
+                image: UIImage(systemName: symbol),
+                accessoryImage: nil,
+                accessoryType: .disclosureIndicator
+            )
+            row.handler = { [weak self] _, completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    let next = self.buildChunkedLeafTemplate(
+                        title: rangeTitle,
+                        items: slice,
+                        sortKey: sortKey,
+                        nounSingular: nounSingular,
+                        nounPlural: nounPlural,
+                        symbol: symbol,
+                        makeLeafTemplate: makeLeafTemplate,
+                        onPushTemplate: onPushTemplate
+                    )
+                    onPushTemplate(next)
+                }
+            }
+            pageItems.append(row)
+            offset = end
+        }
+        return CPListTemplate(title: title, sections: cappedSections([SectionInput(items: pageItems)]))
+    }
+
     // MARK: - Library Sub-Templates
 
     public func buildAlbumsTemplate(
         onPushTemplate: @escaping (CPTemplate) -> Void,
         onPresentNowPlaying: @escaping () -> Void
     ) async -> CPListTemplate {
-        let albums = await loadGroupedAlbums()
-        let limit = Self.effectiveItemLimit
-        let db = try? router.resolveDatabase()
+        let albums = await loadGroupedAlbums().sorted {
+            $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+        return buildAlphabeticalDrillDownTemplate(
+            title: "Albums",
+            items: albums,
+            sortKey: { $0.title },
+            nounSingular: "album",
+            nounPlural: "albums",
+            symbol: "square.stack",
+            emptyTitle: "No Albums",
+            emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
+            makeLeafTemplate: { [weak self] leafTitle, leafAlbums in
+                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
+                return self.buildAlbumsLeafTemplate(
+                    title: leafTitle,
+                    albums: leafAlbums,
+                    onPushTemplate: onPushTemplate,
+                    onPresentNowPlaying: onPresentNowPlaying
+                )
+            },
+            onPushTemplate: onPushTemplate
+        )
+    }
 
-        let items: [CPListItem] = albums.prefix(limit).map { album in
+    private func buildAlbumsLeafTemplate(
+        title: String,
+        albums: [GroupedAlbum],
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) -> CPListTemplate {
+        let db = try? router.resolveDatabase()
+        let items: [CPListItem] = albums.map { album in
             let songNoun = album.trackCount == 1 ? "song" : "songs"
             let detail: String
             if let year = album.year {
@@ -375,7 +693,7 @@ public final class CarPlayTemplateBuilder {
             return item
         }
 
-        let template = CPListTemplate(title: "Albums", sections: cappedSections([SectionInput(items: items)]))
+        let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: items)]))
         template.emptyViewTitleVariants = ["No Albums"]
         template.emptyViewSubtitleVariants = ["Sync with your Mac or import files in SonoKeep."]
         return template
@@ -412,7 +730,35 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        var sectionInputs: [SectionInput] = [SectionInput(items: [playAllItem])]
+        let shuffleAlbumItem = CPListItem(
+            text: "Shuffle Album",
+            detailText: "Shuffle \(tracks.count) \(tracks.count == 1 ? "song" : "songs")",
+            image: UIImage(systemName: "shuffle")
+        )
+        shuffleAlbumItem.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                if await self.router.play(tracks: tracks.shuffled(), startingAt: 0, sourceLabel: album.title) {
+                    onPresentNowPlaying()
+                }
+            }
+        }
+
+        let playNextItem = CPListItem(
+            text: "Play Next",
+            detailText: "Insert after current song",
+            image: UIImage(systemName: "text.insert")
+        )
+        playNextItem.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                _ = self.router.enqueueNext(tracks)
+            }
+        }
+
+        var sectionInputs: [SectionInput] = [SectionInput(items: [playAllItem, shuffleAlbumItem, playNextItem])]
 
         if album.discCount > 1 && Self.effectiveSectionLimit > 1 {
             let groupedByDisc = Dictionary(grouping: tracks.enumerated().map { ($0.offset, $0.element) }) {
@@ -488,34 +834,331 @@ public final class CarPlayTemplateBuilder {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
 
-        let items: [CPListItem] = sortedArtists.prefix(Self.effectiveItemLimit).map { artist in
-            let albumNoun = artist.albums.count == 1 ? "album" : "albums"
-            let songNoun = artist.trackCount == 1 ? "song" : "songs"
-            let item = CPListItem(
-                text: artist.name,
-                detailText: "\(artist.albums.count) \(albumNoun) · \(artist.trackCount) \(songNoun)",
-                image: UIImage(systemName: "music.mic"),
-                accessoryImage: nil,
-                accessoryType: .disclosureIndicator
+        return buildAlphabeticalDrillDownTemplate(
+            title: "Artists",
+            items: sortedArtists,
+            sortKey: { $0.name },
+            nounSingular: "artist",
+            nounPlural: "artists",
+            symbol: "music.mic",
+            emptyTitle: "No Artists",
+            emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
+            makeLeafTemplate: { [weak self] leafTitle, leafArtists in
+                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
+                let items: [CPListItem] = leafArtists.map { artist in
+                    let albumNoun = artist.albums.count == 1 ? "album" : "albums"
+                    let songNoun = artist.trackCount == 1 ? "song" : "songs"
+                    let item = CPListItem(
+                        text: artist.name,
+                        detailText: "\(artist.albums.count) \(albumNoun) · \(artist.trackCount) \(songNoun)",
+                        image: UIImage(systemName: "music.mic"),
+                        accessoryImage: nil,
+                        accessoryType: .disclosureIndicator
+                    )
+                    item.handler = { [weak self] _, completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            guard let self else { return }
+                            let detail = self.buildArtistDetailTemplate(
+                                artistName: artist.name,
+                                albums: artist.albums,
+                                onPushTemplate: onPushTemplate,
+                                onPresentNowPlaying: onPresentNowPlaying
+                            )
+                            onPushTemplate(detail)
+                        }
+                    }
+                    return item
+                }
+                let template = CPListTemplate(title: leafTitle, sections: self.cappedSections([SectionInput(items: items)]))
+                template.emptyViewTitleVariants = ["No Artists"]
+                return template
+            },
+            onPushTemplate: onPushTemplate
+        )
+    }
+
+    public func buildFoldersTemplate(
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) async -> CPListTemplate {
+        let allTracks = await loadAllLocalTracks()
+        let sources = await loadSources()
+        let rootNodes = MobileLibraryStore.buildFolderTree(
+            tracks: allTracks,
+            sources: sources,
+            musicRootPath: MobileAppGroup.musicDirectoryURL.path
+        )
+        return buildFolderNodeListTemplate(
+            title: "Folders",
+            subfolders: rootNodes,
+            directTracks: [],
+            onPushTemplate: onPushTemplate,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+    }
+
+    private func buildFolderNodeListTemplate(
+        title: String,
+        subfolders: [MobileFolderNode],
+        directTracks: [Track],
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) -> CPListTemplate {
+        let allTracks = directTracks + subfolders.flatMap(\.allTracksRecursive)
+        var sections: [SectionInput] = []
+
+        if !allTracks.isEmpty && (!directTracks.isEmpty || subfolders.isEmpty) {
+            let playFolder = CPListItem(
+                text: "Play Folder",
+                detailText: "\(allTracks.count) \(allTracks.count == 1 ? "song" : "songs")",
+                image: UIImage(systemName: "play.fill")
             )
-            item.handler = { [weak self] _, completion in
+            playFolder.handler = { [weak self] _, completion in
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    let detail = self.buildArtistDetailTemplate(
-                        artistName: artist.name,
-                        albums: artist.albums,
-                        onPushTemplate: onPushTemplate,
-                        onPresentNowPlaying: onPresentNowPlaying
-                    )
-                    onPushTemplate(detail)
+                    if await self.router.play(tracks: allTracks, startingAt: 0, sourceLabel: title) {
+                        onPresentNowPlaying()
+                    }
                 }
             }
-            return item
+            sections.append(SectionInput(items: [playFolder]))
         }
 
-        let template = CPListTemplate(title: "Artists", sections: cappedSections([SectionInput(items: items)]))
-        template.emptyViewTitleVariants = ["No Artists"]
+        if !subfolders.isEmpty {
+            let folderItems = subfolders.map { node -> CPListItem in
+                let noun = node.totalTrackCount == 1 ? "song" : "songs"
+                let item = CPListItem(
+                    text: node.name,
+                    detailText: "\(node.totalTrackCount) \(noun)",
+                    image: UIImage(systemName: "folder"),
+                    accessoryImage: nil,
+                    accessoryType: .disclosureIndicator
+                )
+                item.handler = { [weak self] _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        guard let self else { return }
+                        let childTemplate = self.buildFolderNodeListTemplate(
+                            title: node.name,
+                            subfolders: node.subfolders,
+                            directTracks: node.tracks,
+                            onPushTemplate: onPushTemplate,
+                            onPresentNowPlaying: onPresentNowPlaying
+                        )
+                        onPushTemplate(childTemplate)
+                    }
+                }
+                return item
+            }
+            sections.append(SectionInput(header: directTracks.isEmpty ? nil : "Subfolders", items: folderItems))
+        }
+
+        if !directTracks.isEmpty {
+            let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
+            let isPlaying = router.currentQueueSnapshot().isPlaying
+            let trackItems = directTracks.enumerated().map { index, track in
+                makeTrackListItem(
+                    track: track,
+                    isCurrent: track.id == activeTrackID,
+                    isPlaying: isPlaying,
+                    showTrackNumber: false
+                ) { [weak self] completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        guard let self else { return }
+                        if await self.router.play(tracks: directTracks, startingAt: index, sourceLabel: title) {
+                            onPresentNowPlaying()
+                        }
+                    }
+                }
+            }
+            sections.append(SectionInput(header: subfolders.isEmpty ? nil : "Songs", items: trackItems))
+        }
+
+        let template = CPListTemplate(title: title, sections: cappedSections(sections))
+        template.emptyViewTitleVariants = ["No Folders"]
+        template.emptyViewSubtitleVariants = ["Import local folders in SonoKeep to browse them here."]
+        return template
+    }
+
+    public func buildGenresTemplate(
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) async -> CPListTemplate {
+        let allTracks = await loadAllLocalTracks()
+        return buildTagCategoryTemplate(
+            title: "Genres",
+            tracks: allTracks,
+            symbol: "guitars",
+            emptyTitle: "No Genres",
+            emptySubtitle: "Songs with genre tags will appear here.",
+            extractTags: { $0.genres },
+            onPushTemplate: onPushTemplate,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+    }
+
+    public func buildComposersTemplate(
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) async -> CPListTemplate {
+        let allTracks = await loadAllLocalTracks()
+        return buildTagCategoryTemplate(
+            title: "Composers",
+            tracks: allTracks,
+            symbol: "music.quarternote.3",
+            emptyTitle: "No Composers",
+            emptySubtitle: "Songs with composer tags will appear here.",
+            extractTags: { $0.composers },
+            onPushTemplate: onPushTemplate,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+    }
+
+    private func buildTagCategoryTemplate(
+        title: String,
+        tracks: [Track],
+        symbol: String,
+        emptyTitle: String,
+        emptySubtitle: String,
+        extractTags: (Track) -> [String],
+        onPushTemplate: @escaping (CPTemplate) -> Void,
+        onPresentNowPlaying: @escaping () -> Void
+    ) -> CPListTemplate {
+        var bucket: [String: (name: String, tracks: [Track])] = [:]
+        for track in tracks {
+            for raw in extractTags(track) {
+                let cleaned = AlbumGrouper.cleanDisplayString(raw)
+                guard !cleaned.isEmpty else { continue }
+                let key = AlbumGrouper.normalizeGroupingToken(cleaned)
+                if var entry = bucket[key] {
+                    entry.tracks.append(track)
+                    bucket[key] = entry
+                } else {
+                    bucket[key] = (cleaned, [track])
+                }
+            }
+        }
+        let sorted = bucket.values.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        return buildAlphabeticalDrillDownTemplate(
+            title: title,
+            items: sorted,
+            sortKey: { $0.name },
+            nounSingular: "group",
+            nounPlural: "groups",
+            symbol: symbol,
+            emptyTitle: emptyTitle,
+            emptySubtitle: emptySubtitle,
+            makeLeafTemplate: { [weak self] leafTitle, entries in
+                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
+                let items = entries.map { entry -> CPListItem in
+                    let noun = entry.tracks.count == 1 ? "song" : "songs"
+                    let row = CPListItem(
+                        text: entry.name,
+                        detailText: "\(entry.tracks.count) \(noun)",
+                        image: UIImage(systemName: symbol),
+                        accessoryImage: nil,
+                        accessoryType: .disclosureIndicator
+                    )
+                    row.handler = { [weak self] _, completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            guard let self else { return }
+                            let detail = self.buildTrackCategoryDetailTemplate(
+                                title: entry.name,
+                                tracks: entry.tracks,
+                                emptyTitle: "No Songs",
+                                emptySubtitle: "No local songs available.",
+                                onPresentNowPlaying: onPresentNowPlaying
+                            )
+                            onPushTemplate(detail)
+                        }
+                    }
+                    return row
+                }
+                let template = CPListTemplate(title: leafTitle, sections: self.cappedSections([SectionInput(items: items)]))
+                template.emptyViewTitleVariants = [emptyTitle]
+                template.emptyViewSubtitleVariants = [emptySubtitle]
+                return template
+            },
+            onPushTemplate: onPushTemplate
+        )
+    }
+
+    private func buildTrackCategoryDetailTemplate(
+        title: String,
+        tracks: [Track],
+        emptyTitle: String,
+        emptySubtitle: String,
+        onPresentNowPlaying: @escaping () -> Void
+    ) -> CPListTemplate {
+        guard !tracks.isEmpty else {
+            let empty = CPListTemplate(title: title, sections: [])
+            empty.emptyViewTitleVariants = [emptyTitle]
+            empty.emptyViewSubtitleVariants = [emptySubtitle]
+            return empty
+        }
+        let noun = tracks.count == 1 ? "song" : "songs"
+        let playAll = CPListItem(
+            text: "Play All",
+            detailText: "\(tracks.count) \(noun)",
+            image: UIImage(systemName: "play.fill")
+        )
+        playAll.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                if await self.router.play(tracks: tracks, startingAt: 0, sourceLabel: title) {
+                    onPresentNowPlaying()
+                }
+            }
+        }
+        let shuffleItem = CPListItem(
+            text: "Shuffle",
+            detailText: "Shuffle \(tracks.count) \(noun)",
+            image: UIImage(systemName: "shuffle")
+        )
+        shuffleItem.handler = { [weak self] _, completion in
+            Task { @MainActor in
+                defer { completion() }
+                guard let self else { return }
+                if await self.router.play(tracks: tracks.shuffled(), startingAt: 0, sourceLabel: title) {
+                    onPresentNowPlaying()
+                }
+            }
+        }
+        let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
+        let isPlaying = router.currentQueueSnapshot().isPlaying
+        let maxSongs = max(1, Self.effectiveItemLimit - 2)
+        let songItems = tracks.prefix(maxSongs).enumerated().map { index, track in
+            makeTrackListItem(
+                track: track,
+                isCurrent: track.id == activeTrackID,
+                isPlaying: isPlaying,
+                showTrackNumber: false
+            ) { [weak self] completion in
+                Task { @MainActor in
+                    defer { completion() }
+                    guard let self else { return }
+                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
+                        onPresentNowPlaying()
+                    }
+                }
+            }
+        }
+        let template = CPListTemplate(
+            title: title,
+            sections: cappedSections([
+                SectionInput(items: [playAll, shuffleItem]),
+                SectionInput(header: "Songs", items: songItems)
+            ])
+        )
+        template.emptyViewTitleVariants = [emptyTitle]
+        template.emptyViewSubtitleVariants = [emptySubtitle]
         return template
     }
 
@@ -1187,6 +1830,17 @@ public final class CarPlayTemplateBuilder {
         guard let db = try? router.resolveDatabase() else { return [] }
         let fetched = (try? await db.fetchAllTracks(sort: sort, limit: limit, offset: 0)) ?? []
         return fetched.filter { !$0.isOffline }
+    }
+
+    private func loadAllLocalTracks() async -> [Track] {
+        guard let db = try? router.resolveDatabase() else { return [] }
+        let fetched = (try? await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))) ?? []
+        return fetched.filter { !$0.isOffline }
+    }
+
+    private func loadSources() async -> [LibrarySource] {
+        guard let db = try? router.resolveDatabase() else { return [] }
+        return (try? await db.fetchSources()) ?? []
     }
 
     private func loadLovedTracks(limit: Int) async -> [Track] {

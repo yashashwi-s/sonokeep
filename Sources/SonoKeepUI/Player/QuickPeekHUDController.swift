@@ -96,13 +96,22 @@ public final class QuickPeekHUDController {
             hudPanel = p
         }
 
-        let palette = SKTokens.palette(for: state.preferences.themePreset, accent: state.preferences.accentColor)
+        let isDarkAppearance = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let palette = SKTokens.palette(
+            appearance: state.studioAppearance,
+            dark: isDarkAppearance,
+            seed: state.activeArtworkSeed,
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        )
         let rootView = QuickPeekHUDView(
             onDismiss: { [weak self] in self?.dismiss() }
         )
         .environmentObject(state)
         .environment(\.skPalette, palette)
-        .environment(\.skTextSize, state.preferences.textSize)
+        .environment(\.skTextSize, state.studioText)
+        .environment(\.colorScheme, palette.preferredColorScheme ?? (isDarkAppearance ? .dark : .light))
+        .preferredColorScheme(palette.preferredColorScheme)
+        .tint(palette.playerAccent)
 
         let hosting = NSHostingView(rootView: rootView)
         hosting.frame = NSRect(origin: .zero, size: Self.panelSize)

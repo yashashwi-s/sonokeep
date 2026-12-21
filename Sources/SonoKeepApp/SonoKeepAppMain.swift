@@ -47,6 +47,13 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        if let appState, appState.keepPlayingInMenuBarOnClose {
+            return false
+        }
+        return false
+    }
+
     func bind(window: NSWindow, state: AppState) {
         windowStateMap.setObject(state, forKey: window)
         if !trackedWindowStates.contains(state) {
@@ -54,8 +61,32 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
         if !trackedBrowserWindows.contains(window) {
             trackedBrowserWindows.add(window)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleBrowserWindowWillClose(_:)),
+                name: NSWindow.willCloseNotification,
+                object: window
+            )
         }
         window.titlebarSeparatorStyle = .none
+    }
+
+    @objc private func handleBrowserWindowWillClose(_ notification: Notification) {
+        guard let closingWindow = notification.object as? NSWindow,
+              let appState else { return }
+        let otherVisibleBrowser = NSApp.windows.contains { win in
+            win !== closingWindow && win.isVisible && isBrowserWindow(win)
+        }
+        guard !otherVisibleBrowser else { return }
+        if appState.keepPlayingInMenuBarOnClose {
+            if appState.playbackStatus == .playing,
+               !appState.preferences.menuBarMiniPlayerEnabled {
+                miniPlayerController?.setEnabled(true)
+            }
+        } else if appState.playbackStatus != .stopped {
+            appState.stopPlayback()
+        }
     }
 
     /// Resolves the `AppState` owned by `window` so shortcuts dispatched from a secondary browser window
@@ -875,6 +906,23 @@ struct SonoKeepCommands: Commands {
             }
         }
 
+        CommandGroup(after: .pasteboard) {
+            Button("Copy Track Info") {
+                targetState.copyTrackInfo(format: .artistTitleSpec)
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+            Menu("Copy Track Info As") {
+                ForEach(TrackCopyFormat.allCases) { format in
+                    Button(format.displayName) {
+                        targetState.copyTrackInfo(format: format)
+                    }
+                }
+            }
+            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+        }
+
         CommandGroup(after: .textEditing) {
             Menu("Find") {
                 Button("Find…") {
@@ -1346,6 +1394,62 @@ struct SonoKeepCommands: Commands {
             Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
                 .disabled(appState.currentTrack == nil)
 
+            Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                .disabled(appState.currentTrack == nil)
+
+            Button("Fade Out & Stop (3s)") {
+                appState.fadeOutAndStop(seconds: 3.0)
+            }
+            .disabled(appState.playbackStatus != .playing)
+
+            Divider()
+
+            Button("Play Random Album") {
+                appDelegate.openOrFrontBrowserWindow()
+                Task { _ = await targetState.playRandomAlbum(unheardOnly: false) }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
+
+            Button("Play Random Unheard Album") {
+                appDelegate.openOrFrontBrowserWindow()
+                Task { _ = await targetState.playRandomAlbum(unheardOnly: true) }
+            }
+
+            Button(appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)") {
+                if appState.isNeedleDropActive {
+                    appState.stopNeedleDrop()
+                } else {
+                    Task { await targetState.startNeedleDrop() }
+                }
+            }
+
+            Toggle("Cursor Follows Playback", isOn: Binding(
+                get: { targetState.cursorFollowsPlayback },
+                set: { targetState.setCursorFollowsPlayback($0) }
+            ))
+
+            Toggle("Playback Follows Cursor", isOn: Binding(
+                get: { targetState.playbackFollowsCursor },
+                set: { targetState.setPlaybackFollowsCursor($0) }
+            ))
+
+            Toggle("Auto-Skip ≤ 1★ in Shuffle", isOn: Binding(
+                get: { targetState.autoSkipLowRatedInShuffle },
+                set: { targetState.setAutoSkipLowRatedInShuffle($0) }
+            ))
+
+            Toggle("Prevent Idle Sleep During Playback", isOn: Binding(
+                get: { appState.preventIdleSleepDuringPlayback },
+                set: { appState.setPreventIdleSleepDuringPlayback($0) }
+            ))
+
+            Toggle("Keep Playing in Menu Bar on Close", isOn: Binding(
+                get: { appState.keepPlayingInMenuBarOnClose },
+                set: { appState.setKeepPlayingInMenuBarOnClose($0) }
+            ))
+
+            Divider()
+
             Menu("Sleep Timer") {
                 let fade = max(0.0, min(60.0, sleepTimerFadeSeconds))
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
@@ -1493,6 +1597,22 @@ struct SonoKeepCommands: Commands {
                 targetState.openDSPLab()
             }
 
+            Button("Night Contour & Clipping Meter…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openNightContourAndClipping()
+            }
+
+            Button("Tone Console & Ear-Match Bench…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openToneConsoleAndEarMatch()
+            }
+
+            Button("Annotated Folio…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openAnnotatedFolio()
+            }
+            .disabled(targetState.currentTrack == nil)
+
             Button("Double-Blind ABX Comparator…") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.openABXComparator()
@@ -1504,7 +1624,7 @@ struct SonoKeepCommands: Commands {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.startRadio()
             }
-            .keyboardShortcut("r", modifiers: [.command, .option])
+            .keyboardShortcut("r", modifiers: [.command, .option, .shift])
 
             Button("Live Internet Radio Tuner") {
                 appDelegate.openOrFrontBrowserWindow()
@@ -1538,6 +1658,11 @@ struct SonoKeepCommands: Commands {
             Button("Batch Audio Integrity Verifier") {
                 appDelegate.openOrFrontBrowserWindow()
                 targetState.openAudioIntegrityVerifier()
+            }
+
+            Button("Pressing Forensics & Vault Ledger…") {
+                appDelegate.openOrFrontBrowserWindow()
+                targetState.openPressingForensics()
             }
 
             Button("Synchronized Lyrics Studio (.lrc)") {

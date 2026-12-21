@@ -1,6 +1,7 @@
 import SwiftUI
 import PDFKit
 import SonoKeepCore
+import SonoKeepMetadata
 
 /// The moving cover and the recto have opposite anchors on the same fixed spine.
 private struct GatefoldFace: AnimatableModifier {
@@ -27,6 +28,7 @@ struct GatefoldView: View {
     var deck: RehearsalDeck { page.deck }
     @Environment(\.accessibilityReduceMotion) var reduce
     @State private var dragStart: Double?
+    @State private var albumNote: AlbumNoteRecord? = nil
     private var credits: [String] {
         var seen = Set<String>()
         return (track.artists + track.performers + track.composers + track.conductors).filter { seen.insert($0).inserted }
@@ -179,8 +181,39 @@ struct GatefoldView: View {
                         Text(track.displayTitle).font(.title)
                         Text([track.recordLabel,track.catalogNumber,track.year.map(String.init)].compactMap { $0 }.joined(separator: "   /   "))
                             .font(.system(.body,design: .monospaced))
-                        Text(track.comment ?? "")
-                        Text(track.lyricsSyncedLRC ?? "")
+                        if let note = albumNote, !note.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("ARCHIVAL NOTES")
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(ink.secondaryInk.color)
+                                if !note.acquiredNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Text(note.acquiredNote)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundStyle(ink.secondaryInk.color)
+                                }
+                                if !note.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Text(note.note)
+                                        .font(.body)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            Divider()
+                        }
+                        if let comment = track.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+                            Text(comment)
+                        }
+                        let cleanLyrics: String = {
+                            if let plain = track.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines), !plain.isEmpty {
+                                return plain
+                            }
+                            if let synced = track.lyricsSyncedLRC, !synced.isEmpty {
+                                return LyricsManager.stripTimestamps(from: synced)
+                            }
+                            return ""
+                        }()
+                        if !cleanLyrics.isEmpty {
+                            Text(cleanLyrics)
+                        }
                     }.frame(maxWidth: .infinity,alignment: .leading).textSelection(.enabled)
                 }
             }
@@ -203,6 +236,9 @@ struct GatefoldView: View {
         }
         guard !Task.isCancelled else { return }
         deck.editions = editions
+        let noteKey = LocalAlbumNotesStore.albumKey(for: track)
+        albumNote = await workspace.state.albumNotesStore.note(forKey: noteKey)
+        guard !Task.isCancelled else { return }
         let directory = URL(fileURLWithPath: track.filePath).deletingLastPathComponent()
         guard deck.booklet?.albumDirectoryURL != directory else { return }
         deck.booklet = nil

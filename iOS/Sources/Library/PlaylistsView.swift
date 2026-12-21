@@ -1,5 +1,17 @@
 import SonoKeepCore
 import SwiftUI
+import UniformTypeIdentifiers
+
+private struct M3U8PlaylistExportDocument: Transferable {
+    let text: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .m3uPlaylist) { doc in
+            Data(doc.text.utf8)
+        }
+        .suggestedFileName("SonoKeep-Playlist.m3u8")
+    }
+}
 
 /// Displays both Smart Playlists and Manual Playlists with create, edit, and confirmed delete actions.
 public struct PlaylistsView: View {
@@ -16,6 +28,15 @@ public struct PlaylistsView: View {
     @State private var confirmingDiscardNewManual = false
     @State private var manualPendingDeletion: ManualPlaylist?
     @State private var smartPendingDeletion: SmartPlaylist?
+    @State private var importingM3U = false
+    @State private var m3uImportAlertMessage: String?
+
+    private static let m3uContentTypes: [UTType] = {
+        var types: [UTType] = [.m3uPlaylist, .plainText]
+        if let m3u8 = UTType(filenameExtension: "m3u8") { types.append(m3u8) }
+        if let m3u = UTType(filenameExtension: "m3u") { types.append(m3u) }
+        return types
+    }()
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -163,6 +184,12 @@ public struct PlaylistsView: View {
                     } label: {
                         Label("New Smart Playlist", systemImage: "gearshape.2")
                     }
+                    Divider()
+                    Button {
+                        importingM3U = true
+                    } label: {
+                        Label("Import M3U / M3U8…", systemImage: "square.and.arrow.down")
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -224,6 +251,31 @@ public struct PlaylistsView: View {
         .sheet(isPresented: $showingNewSmartSheet) {
             SmartPlaylistEditorView(store: store, existing: nil)
                 .mobileSheetTheme()
+        }
+        .fileImporter(isPresented: $importingM3U, allowedContentTypes: Self.m3uContentTypes) { result in
+            Task { @MainActor in
+                do {
+                    let url = try result.get()
+                    let outcome = try await store.importM3UPlaylist(from: url)
+                    if outcome.matchedTrackIDs.isEmpty {
+                        m3uImportAlertMessage = "No songs in \"\(outcome.playlistName)\" matched your local library."
+                    } else if outcome.unmatchedCount > 0 {
+                        m3uImportAlertMessage = "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs (\(outcome.unmatchedCount) not found locally)."
+                    } else {
+                        m3uImportAlertMessage = "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs."
+                    }
+                } catch {
+                    m3uImportAlertMessage = error.localizedDescription
+                }
+            }
+        }
+        .alert("Import Playlist", isPresented: Binding(
+            get: { m3uImportAlertMessage != nil },
+            set: { if !$0 { m3uImportAlertMessage = nil } }
+        )) {
+            Button("OK") { m3uImportAlertMessage = nil }
+        } message: {
+            Text(m3uImportAlertMessage ?? "")
         }
         .confirmationDialog(
             manualPendingDeletion.map { "Delete \"\($0.name)\"?" } ?? "Delete Playlist?",
@@ -474,6 +526,14 @@ public struct ManualPlaylistDetailView: View {
                                 showingRenameSheet = true
                             } label: {
                                 Label("Rename Playlist", systemImage: "pencil")
+                            }
+                            if !playlistTracks.isEmpty {
+                                ShareLink(
+                                    item: M3U8PlaylistExportDocument(text: store.exportManualPlaylistM3U8(playlist)),
+                                    preview: SharePreview("\(playlist.name).m3u8")
+                                ) {
+                                    Label("Export M3U8…", systemImage: "square.and.arrow.up")
+                                }
                             }
                             Divider()
                             Button(role: .destructive) {

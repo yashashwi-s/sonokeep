@@ -357,6 +357,28 @@ public final class CarPlaySceneDelegate: UIResponder,
         repeatButton.isSelected = snapshot.repeatMode != .off
         buttons.append(repeatButton)
 
+        let rateButton = CPNowPlayingPlaybackRateButton { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = self.router.cyclePlaybackRate()
+                self.updateNowPlayingButtons()
+            }
+        }
+        rateButton.isSelected = abs(snapshot.playbackRate - 1.0) > 0.01
+        buttons.append(rateButton)
+
+        if let bookmarkImage = UIImage(systemName: snapshot.hasBookmarkOnCurrentTrack ? "bookmark.fill" : "bookmark") {
+            let bookmarkButton = CPNowPlayingImageButton(image: bookmarkImage) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    _ = await self.router.bookmarkCurrentTrack()
+                    self.updateNowPlayingButtons()
+                }
+            }
+            bookmarkButton.isSelected = snapshot.hasBookmarkOnCurrentTrack
+            buttons.append(bookmarkButton)
+        }
+
         nowPlaying.updateNowPlayingButtons(buttons)
     }
 

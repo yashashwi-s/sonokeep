@@ -413,6 +413,8 @@ extension AppState {
     }
     public func handlePause() async { playbackEngine.pause() }
     public func handleStop() async {
+        stopNeedleDrop()
+        cancelFadeOutAndStop(restoreVolume: true)
         if let track = currentTrack {
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, track.effectiveDurationSeconds)
@@ -459,7 +461,14 @@ extension AppState {
         }
         if let sp = smartPlaylists.first(where: { $0.name.lowercased() == lower }) {
             let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
-            let tracks = smartPlaylistEvaluator.evaluate(sp, tracks: allTracks, virtualTagDefinitions: virtualTags, sourceNames: sourceNames)
+            let tracks = smartPlaylistEvaluator.evaluate(
+                sp,
+                tracks: allTracks,
+                virtualTagDefinitions: virtualTags,
+                sourceNames: sourceNames,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists
+            )
             await playTracks(tracks)
             return true
         }

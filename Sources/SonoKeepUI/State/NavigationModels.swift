@@ -242,6 +242,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
 /// Roon-style composable visual Focus facet filter (zero query syntax memorization).
 public struct FocusFilterState: Hashable, Sendable, Codable {
     public var formats: Set<AudioFormat> = []
+    public var excludedFormats: Set<AudioFormat> = []
     public var onlyHiRes: Bool = false
     public var onlyLossless: Bool = false
     public var onlyUnplayed: Bool = false
@@ -251,19 +252,21 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
     public var missingArtworkOnly: Bool = false
     public var hideSuspectFiles: Bool = false
     public var decades: Set<Int> = [] // e.g. 1970, 1980
+    public var excludedDecades: Set<Int> = []
     public var genres: Set<String> = []
     public var excludedGenres: Set<String> = []
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case formats, onlyHiRes, onlyLossless, onlyUnplayed, onlyLoved, minRatingStars, minDR
-        case missingArtworkOnly, hideSuspectFiles, decades, genres, excludedGenres
+        case formats, excludedFormats, onlyHiRes, onlyLossless, onlyUnplayed, onlyLoved, minRatingStars, minDR
+        case missingArtworkOnly, hideSuspectFiles, decades, excludedDecades, genres, excludedGenres
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         formats = try c.decodeIfPresent(Set<AudioFormat>.self, forKey: .formats) ?? []
+        excludedFormats = try c.decodeIfPresent(Set<AudioFormat>.self, forKey: .excludedFormats) ?? []
         onlyHiRes = try c.decodeIfPresent(Bool.self, forKey: .onlyHiRes) ?? false
         onlyLossless = try c.decodeIfPresent(Bool.self, forKey: .onlyLossless) ?? false
         onlyUnplayed = try c.decodeIfPresent(Bool.self, forKey: .onlyUnplayed) ?? false
@@ -273,14 +276,15 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
         missingArtworkOnly = try c.decodeIfPresent(Bool.self, forKey: .missingArtworkOnly) ?? false
         hideSuspectFiles = try c.decodeIfPresent(Bool.self, forKey: .hideSuspectFiles) ?? false
         decades = try c.decodeIfPresent(Set<Int>.self, forKey: .decades) ?? []
+        excludedDecades = try c.decodeIfPresent(Set<Int>.self, forKey: .excludedDecades) ?? []
         genres = try c.decodeIfPresent(Set<String>.self, forKey: .genres) ?? []
         excludedGenres = try c.decodeIfPresent(Set<String>.self, forKey: .excludedGenres) ?? []
     }
 
     public var isActive: Bool {
-        !formats.isEmpty || onlyHiRes || onlyLossless || onlyUnplayed || onlyLoved ||
+        !formats.isEmpty || !excludedFormats.isEmpty || onlyHiRes || onlyLossless || onlyUnplayed || onlyLoved ||
         minRatingStars > 0 || minDR > 0 || missingArtworkOnly || hideSuspectFiles || !decades.isEmpty ||
-        !genres.isEmpty || !excludedGenres.isEmpty
+        !excludedDecades.isEmpty || !genres.isEmpty || !excludedGenres.isEmpty
     }
 
     public mutating func clear() {
@@ -289,6 +293,7 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
 
     public func matches(_ track: Track) -> Bool {
         if !formats.isEmpty && !formats.contains(track.format) { return false }
+        if !excludedFormats.isEmpty && excludedFormats.contains(track.format) { return false }
         if onlyHiRes && !track.computedIsHiRes { return false }
         if onlyLossless && !(track.isLossless || track.format.isLossless) { return false }
         if onlyUnplayed && track.playCount > 0 { return false }
@@ -299,6 +304,9 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
         if hideSuspectFiles && SpectralVerdict.resolved(from: track.spectralVerdict).isSuspect { return false }
         if !decades.isEmpty {
             guard let y = track.year, decades.contains((y / 10) * 10) else { return false }
+        }
+        if !excludedDecades.isEmpty, let y = track.year, excludedDecades.contains((y / 10) * 10) {
+            return false
         }
         if !genres.isEmpty {
             let lowerSet = Set(track.genres.map { $0.lowercased() })
@@ -317,6 +325,9 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
             let fmtNodes = formats.map { SmartRuleNode.predicate(SmartRulePredicate(field: .format, op: .equals, value: $0.rawValue)) }
             nodes.append(fmtNodes.count == 1 ? fmtNodes[0] : .group(SmartRuleGroup(matchMode: .any, children: fmtNodes)))
         }
+        for exFmt in excludedFormats.sorted(by: { $0.rawValue < $1.rawValue }) {
+            nodes.append(.predicate(SmartRulePredicate(field: .format, op: .notEquals, value: exFmt.rawValue)))
+        }
         if onlyHiRes { nodes.append(.predicate(SmartRulePredicate(field: .isHiRes, op: .isTrue))) }
         if onlyLossless { nodes.append(.predicate(SmartRulePredicate(field: .isLossless, op: .isTrue))) }
         if onlyUnplayed { nodes.append(.predicate(SmartRulePredicate(field: .playCount, op: .equals, value: "0"))) }
@@ -330,6 +341,12 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
                 SmartRuleNode.predicate(SmartRulePredicate(field: .year, op: .between, value: "\(d)", secondaryValue: "\(d + 9)"))
             }
             nodes.append(decNodes.count == 1 ? decNodes[0] : .group(SmartRuleGroup(matchMode: .any, children: decNodes)))
+        }
+        for exDecade in excludedDecades.sorted() {
+            nodes.append(.group(SmartRuleGroup(matchMode: .any, children: [
+                .predicate(SmartRulePredicate(field: .year, op: .lessThan, value: "\(exDecade)")),
+                .predicate(SmartRulePredicate(field: .year, op: .greaterThan, value: "\(exDecade + 9)"))
+            ])))
         }
         if !genres.isEmpty {
             let gNodes = genres.sorted().map { SmartRuleNode.predicate(SmartRulePredicate(field: .genre, op: .equals, value: $0)) }

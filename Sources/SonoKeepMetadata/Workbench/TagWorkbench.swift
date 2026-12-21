@@ -579,12 +579,21 @@ public enum TagWorkbench {
         pattern: #"%([a-zA-Z0-9_]+)(?::([^%]+))?%"#
     )
 
-    /// Evaluates a format template supporting `%token%`, `%token:modifier%`, and `[...]` conditional blocks.
-    /// A bracketed block `[...]` that contains one or more `%token%` placeholders is omitted in its entirety
-    /// if any direct `%token%` inside it resolves to an empty string (e.g. `"[%year% - ]%album%"`).
-    /// Literal bracket groups containing no `%token%` placeholders (e.g. `"[Live]"`) are preserved verbatim.
-    public static func formatTemplate(_ template: String, for track: Track) -> String {
+    /// Evaluates a format template supporting `%token%` and `%token:modifier%`.
+    /// When `evaluateConditionalBlocks` is `true` (e.g. file-organizer path patterns), any bracketed block `[...]`
+    /// containing one or more `%token%` placeholders is omitted in its entirety if any direct `%token%` inside it
+    /// resolves to an empty string (e.g. `"[%year% - ]%album%"`).
+    /// When `evaluateConditionalBlocks` is `false` (default for tag-action templates), literal square brackets
+    /// such as `"%artist% [%year%]"` are preserved verbatim.
+    public static func formatTemplate(
+        _ template: String,
+        for track: Track,
+        evaluateConditionalBlocks: Bool = false
+    ) -> String {
         guard template.contains("%") else { return template }
+        if !evaluateConditionalBlocks {
+            return expandDirectTokens(in: template, track: track).text
+        }
         let chars = Array(template)
         var cursor = 0
         return evaluateTemplateSegment(chars: chars, cursor: &cursor, stopAtCloseBracket: false, track: track).output

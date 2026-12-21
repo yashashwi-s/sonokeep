@@ -11,6 +11,7 @@ public struct HomeSectionEditorSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var draftConfig: HomeSectionConfig
+    @State private var draftCustomization: MobileHomeCustomizationStore
     @State private var draftSmart: SmartShelfVisibility = .automatic
     @State private var draftShelf: StudioHomeShelfStyle = .standard
     @State private var initialSmart: SmartShelfVisibility = .automatic
@@ -18,18 +19,29 @@ public struct HomeSectionEditorSheet: View {
     @State private var loadedStudioShelves = false
     @State private var showingSmartPlaylistPicker = false
     @State private var showingGenrePicker = false
+    @State private var showingManualPlaylistPicker = false
+    @State private var showingFolderPicker = false
     @State private var showingDiscardConfirmation = false
     @State private var showingResetConfirmation = false
 
     public init(store: MobileLibraryStore) {
         self.store = store
         _draftConfig = State(initialValue: store.homeConfig)
+        _draftCustomization = State(initialValue: store.homeCustomization)
     }
 
     private var hasUnsavedChanges: Bool {
         draftConfig != store.homeConfig
+            || draftCustomization != store.homeCustomization
             || draftSmart != initialSmart
             || draftShelf != initialShelf
+    }
+
+    private func presentationBinding(for sectionID: String) -> Binding<MobileHomeSectionPresentation> {
+        Binding(
+            get: { draftCustomization.presentation(for: sectionID) },
+            set: { draftCustomization.presentationsBySectionID[sectionID] = $0 }
+        )
     }
 
     private func isCustomSection(_ kind: HomeSectionKind) -> Bool {
@@ -56,6 +68,9 @@ public struct HomeSectionEditorSheet: View {
                     }
                 }
                 activeSectionsGroup
+                if !draftCustomization.pinnedSections.isEmpty {
+                    pinnedExtrasGroup
+                }
                 addBuiltInSectionsGroup
                 addCustomSectionsGroup
                 resetSectionGroup
@@ -76,6 +91,7 @@ public struct HomeSectionEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         store.updateHomeConfig(draftConfig)
+                        store.updateHomeCustomization(draftCustomization)
                         if draftSmart != initialSmart || draftShelf != initialShelf {
                             studio.edit {
                                 $0.smart = draftSmart
@@ -93,6 +109,14 @@ public struct HomeSectionEditorSheet: View {
             }
             .sheet(isPresented: $showingGenrePicker) {
                 genrePickerSheet
+                    .mobileSheetTheme()
+            }
+            .sheet(isPresented: $showingManualPlaylistPicker) {
+                manualPlaylistPickerSheet
+                    .mobileSheetTheme()
+            }
+            .sheet(isPresented: $showingFolderPicker) {
+                folderPickerSheet
                     .mobileSheetTheme()
             }
             .confirmationDialog(
@@ -114,6 +138,7 @@ public struct HomeSectionEditorSheet: View {
             ) {
                 Button("Reset Layout", role: .destructive) {
                     draftConfig = .default
+                    draftCustomization = MobileHomeCustomizationStore()
                     draftSmart = .automatic
                     draftShelf = .standard
                 }
@@ -181,14 +206,19 @@ public struct HomeSectionEditorSheet: View {
     private var activeSectionsGroup: some View {
         Section {
             ForEach($draftConfig.sections) { $item in
+                let pres = draftCustomization.presentation(for: item.id)
                 HStack {
                     NavigationLink {
-                        HomeSectionRuleEditorView(item: $item)
+                        HomeSectionRuleEditorView(
+                            item: $item,
+                            presentation: presentationBinding(for: item.id)
+                        )
                     } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(sectionTitle(for: item))
-                                Text("\(item.rule.limit) items · \(item.rule.sort.displayName)")
+                                let schedule = pres.timeOfDayRule == .always ? "" : " · \(pres.timeOfDayRule.displayName)"
+                                Text("\(item.rule.limit) items · \(pres.displayStyle.displayName)\(schedule)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -199,7 +229,7 @@ public struct HomeSectionEditorSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Edit section rules")
+                    .accessibilityHint("Edit section rules and style")
                     Toggle("Show \(sectionTitle(for: item)) on Home", isOn: $item.isVisible)
                         .labelsHidden()
                         .frame(minWidth: 44, minHeight: 44)
@@ -254,7 +284,57 @@ public struct HomeSectionEditorSheet: View {
         }
     }
 
-    // MARK: - Add Smart Playlist or Genre
+    // MARK: - Pinned Playlists & Folders
+
+    private var pinnedExtrasGroup: some View {
+        Section {
+            ForEach($draftCustomization.pinnedSections) { $pinned in
+                HStack {
+                    NavigationLink {
+                        PinnedHomeSectionEditorView(section: $pinned)
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(pinned.title)
+                                let schedule = pinned.timeOfDayRule == .always ? "" : " · \(pinned.timeOfDayRule.displayName)"
+                                Text("\(pinned.displayStyle.displayName)\(schedule)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: pinnedIcon(for: pinned.source))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Toggle("Show \(pinned.title) on Home", isOn: $pinned.isVisible)
+                        .labelsHidden()
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .onMove { source, destination in
+                draftCustomization.pinnedSections.move(fromOffsets: source, toOffset: destination)
+            }
+            .onDelete { offsets in
+                draftCustomization.pinnedSections.remove(atOffsets: offsets)
+            }
+        } header: {
+            Text("Pinned Playlists & Folders")
+        } footer: {
+            Text("Tap a pinned playlist or folder to change its display style or time-of-day schedule.")
+        }
+    }
+
+    private func pinnedIcon(for source: MobilePinnedHomeSource) -> String {
+        switch source {
+        case .manualPlaylist: return "music.note.list"
+        case .folder: return "folder"
+        }
+    }
+
+    // MARK: - Add Smart Playlist, Manual Playlist, Folder, or Genre
 
     private var addCustomSectionsGroup: some View {
         Section {
@@ -263,37 +343,69 @@ public struct HomeSectionEditorSheet: View {
                 showingSmartPlaylistPicker = true
             } label: {
                 Label {
-                    Text("Add Smart Playlist Section")
+                    Text("Pin Smart Playlist")
                 } icon: {
                     Image(systemName: "gearshape.2")
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(smartDisabled ? Color.secondary : palette.accentColor)
             }
-            .accessibilityLabel("Add Smart Playlist Section")
+            .accessibilityLabel("Pin Smart Playlist")
             .mobilePointerHover(.highlight)
             .disabled(smartDisabled)
+
+            let manualDisabled = store.manualPlaylists.isEmpty
+            Button {
+                showingManualPlaylistPicker = true
+            } label: {
+                Label {
+                    Text("Pin Playlist")
+                } icon: {
+                    Image(systemName: "music.note.list")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(manualDisabled ? Color.secondary : palette.accentColor)
+            }
+            .accessibilityLabel("Pin Playlist")
+            .mobilePointerHover(.highlight)
+            .disabled(manualDisabled)
+
+            let folderDisabled = store.allFlattenedFolders().isEmpty
+            Button {
+                showingFolderPicker = true
+            } label: {
+                Label {
+                    Text("Pin Folder")
+                } icon: {
+                    Image(systemName: "folder")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(folderDisabled ? Color.secondary : palette.accentColor)
+            }
+            .accessibilityLabel("Pin Folder")
+            .mobilePointerHover(.highlight)
+            .disabled(folderDisabled)
 
             let genreDisabled = store.genres.isEmpty
             Button {
                 showingGenrePicker = true
             } label: {
                 Label {
-                    Text("Add Genre Section")
+                    Text("Pin Genre")
                 } icon: {
                     Image(systemName: "guitars")
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(genreDisabled ? Color.secondary : palette.accentColor)
             }
-            .accessibilityLabel("Add Genre Section")
+            .accessibilityLabel("Pin Genre")
             .mobilePointerHover(.highlight)
             .disabled(genreDisabled)
         } header: {
-            Text("Pin Smart Playlist or Genre")
+            Text("Pin Playlists, Folders & Genres")
         } footer: {
-            if store.smartPlaylists.isEmpty {
-                Text("Create a smart playlist in Library first to pin it to Home.")
+            if store.smartPlaylists.isEmpty && store.manualPlaylists.isEmpty {
+                Text("Create a playlist or import folders in Library to pin them directly to Home.")
             }
         }
     }
@@ -303,7 +415,7 @@ public struct HomeSectionEditorSheet: View {
             Button("Reset to Default Layout") {
                 showingResetConfirmation = true
             }
-            .disabled(draftConfig == .default)
+            .disabled(draftConfig == .default && draftCustomization == MobileHomeCustomizationStore())
             .mobilePointerHover(.highlight)
         }
     }
@@ -419,6 +531,109 @@ public struct HomeSectionEditorSheet: View {
         .mobilePresentationSizingForm()
     }
 
+    private var manualPlaylistPickerSheet: some View {
+        NavigationStack {
+            List {
+                if store.manualPlaylists.isEmpty {
+                    ContentUnavailableView(
+                        "No Playlists",
+                        systemImage: "music.note.list",
+                        description: Text("Create a playlist in Library to pin it to Home.")
+                    )
+                } else {
+                    ForEach(store.manualPlaylists) { playlist in
+                        let source = MobilePinnedHomeSource.manualPlaylist(playlist.id)
+                        let alreadyAdded = draftCustomization.pinnedSections.contains { $0.id == source.stableID }
+                        Button {
+                            if !alreadyAdded {
+                                draftCustomization.pinnedSections.append(
+                                    MobilePinnedHomeSection(source: source, title: playlist.name)
+                                )
+                            }
+                            showingManualPlaylistPicker = false
+                        } label: {
+                            HStack {
+                                Label {
+                                    Text(playlist.name).foregroundStyle(.primary)
+                                } icon: {
+                                    Image(systemName: "music.note.list").foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if alreadyAdded {
+                                    Image(systemName: "checkmark").foregroundStyle(palette.accentColor)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .mobilePointerHover(.highlight)
+                    }
+                }
+            }
+            .mobileGroupedListSurface()
+            .navigationTitle("Pin Playlist")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showingManualPlaylistPicker = false }
+                }
+            }
+        }
+        .mobilePresentationSizingForm()
+    }
+
+    private var folderPickerSheet: some View {
+        let allFolders = store.allFlattenedFolders()
+        return NavigationStack {
+            List {
+                if allFolders.isEmpty {
+                    ContentUnavailableView(
+                        "No Folders",
+                        systemImage: "folder",
+                        description: Text("Import or link folders in Library to pin them to Home.")
+                    )
+                } else {
+                    ForEach(allFolders) { folder in
+                        let source = MobilePinnedHomeSource.folder(path: folder.path, title: folder.name)
+                        let alreadyAdded = draftCustomization.pinnedSections.contains { $0.id == source.stableID }
+                        Button {
+                            if !alreadyAdded {
+                                draftCustomization.pinnedSections.append(
+                                    MobilePinnedHomeSection(source: source, title: folder.name)
+                                )
+                            }
+                            showingFolderPicker = false
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(folder.name).foregroundStyle(.primary)
+                                    Text("\(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)) · \(folder.path)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                if alreadyAdded {
+                                    Image(systemName: "checkmark").foregroundStyle(palette.accentColor)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .mobilePointerHover(.highlight)
+                    }
+                }
+            }
+            .mobileGroupedListSurface()
+            .navigationTitle("Pin Folder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showingFolderPicker = false }
+                }
+            }
+        }
+        .mobilePresentationSizingForm()
+    }
+
     private func sectionTitle(for item: HomeSectionItem) -> String {
         if item.customTitle == nil, case .smartPlaylist(let id) = item.kind, let live = store.smartPlaylist(by: id) {
             return live.name
@@ -429,6 +644,7 @@ public struct HomeSectionEditorSheet: View {
 
 private struct HomeSectionRuleEditorView: View {
     @Binding var item: HomeSectionItem
+    @Binding var presentation: MobileHomeSectionPresentation
 
     var body: some View {
         Form {
@@ -437,6 +653,18 @@ private struct HomeSectionRuleEditorView: View {
                     get: { item.customTitle ?? "" },
                     set: { item.customTitle = $0.isEmpty ? nil : $0 }
                 ))
+            }
+            Section("Presentation & Schedule") {
+                Picker("Display Style", selection: $presentation.displayStyle) {
+                    ForEach(MobileHomeSectionDisplayStyle.allCases) { style in
+                        Label(style.displayName, systemImage: style.systemImage).tag(style)
+                    }
+                }
+                Picker("Show During", selection: $presentation.timeOfDayRule) {
+                    ForEach(MobileHomeTimeOfDayRule.allCases) { rule in
+                        Label(rule.displayName, systemImage: rule.systemImage).tag(rule)
+                    }
+                }
             }
             Section("Display") {
                 Stepper("Item Limit · \(item.rule.limit)", value: $item.rule.limit, in: 4...40, step: 4)
@@ -461,6 +689,33 @@ private struct HomeSectionRuleEditorView: View {
         }
         .mobileGroupedListSurface()
         .navigationTitle(item.kind.defaultTitle)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PinnedHomeSectionEditorView: View {
+    @Binding var section: MobilePinnedHomeSection
+
+    var body: some View {
+        Form {
+            Section("Title") {
+                TextField("Section Title", text: $section.title)
+            }
+            Section("Presentation & Schedule") {
+                Picker("Display Style", selection: $section.displayStyle) {
+                    ForEach(MobileHomeSectionDisplayStyle.allCases) { style in
+                        Label(style.displayName, systemImage: style.systemImage).tag(style)
+                    }
+                }
+                Picker("Show During", selection: $section.timeOfDayRule) {
+                    ForEach(MobileHomeTimeOfDayRule.allCases) { rule in
+                        Label(rule.displayName, systemImage: rule.systemImage).tag(rule)
+                    }
+                }
+            }
+        }
+        .mobileGroupedListSurface()
+        .navigationTitle(section.title)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -556,6 +556,8 @@ public struct EQAndDSPView: View {
                         parametricEQSection(compact: false)
                         hairline
                         graphicEQSection(compact: false)
+                        hairline
+                        EarMatchAndToneConsoleView()
 
                         hairline
 
@@ -831,6 +833,20 @@ public struct EQAndDSPView: View {
             resetEqualizerFlat()
         }
         .controlSize(.small)
+
+        if !isPopover {
+            Button("Import APO…") {
+                appState.presentImportEqualizerAPOPanel()
+            }
+            .controlSize(.small)
+            .help("Import EqualizerAPO, Peace, AutoEQ, or Squiglink .txt profile")
+
+            Button("Export APO…") {
+                appState.presentExportEqualizerAPOPanel()
+            }
+            .controlSize(.small)
+            .help("Export current EQ as EqualizerAPO .txt")
+        }
 
         Button("Save Preset…") {
             newPresetName = ""

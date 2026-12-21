@@ -216,6 +216,22 @@ private final class MacServerHandlerBridge: SyncServerHandler, @unchecked Sendab
         guard let server else { return }
         await server.didPairPeer(result)
     }
+
+    func handleStudioLinkControl(_ command: StudioLinkControlCommand, fromPeerID: String) async throws -> StudioLinkMeterPayload? {
+        try await requireServer().handleStudioLinkControl(command, fromPeerID: fromPeerID)
+    }
+
+    func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
+        try await requireServer().handleStudioLinkMetersRequest(fromPeerID: fromPeerID)
+    }
+
+    func handleStudioLinkHandoff(_ payload: StudioLinkHandoffPayload, fromPeerID: String) async throws -> StudioLinkHandoffPayload {
+        try await requireServer().handleStudioLinkHandoff(payload, fromPeerID: fromPeerID)
+    }
+
+    func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
+        try await requireServer().handleSidecarSync(bundle, fromPeerID: fromPeerID)
+    }
 }
 
 // MARK: - MacCompanionSyncServer
@@ -241,6 +257,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private let onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)?
     private let studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)?
     private let onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Bool)?
+    private let onStudioLinkControl: (@Sendable (StudioLinkControlCommand, String) async throws -> StudioLinkMeterPayload?)?
+    private let studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)?
+    private let onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)?
+    private let onSidecarSync: (@Sendable (SKS3SidecarBundle, String) async throws -> SKS3SidecarBundle)?
 
     private var listener: SyncServerListener?
     private var advertiseBonjourEnabled: Bool = true
@@ -285,7 +305,11 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         onTelemetryChanged: (@Sendable (MacSyncTelemetry) async -> Void)? = nil,
         onPeerPaired: (@Sendable (SyncPeerRecord) async -> Void)? = nil,
         studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
-        onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Bool)? = nil
+        onStudioCustomisationReceived: (@Sendable (SyncedStudioCustomisation) async -> Bool)? = nil,
+        onStudioLinkControl: (@Sendable (StudioLinkControlCommand, String) async throws -> StudioLinkMeterPayload?)? = nil,
+        studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)? = nil,
+        onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)? = nil,
+        onSidecarSync: (@Sendable (SKS3SidecarBundle, String) async throws -> SKS3SidecarBundle)? = nil
     ) {
         let resolvedStateDir: URL
         if let stateDirectory {
@@ -311,6 +335,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         self.onPeerPaired = onPeerPaired
         self.studioCustomisationProvider = studioCustomisationProvider
         self.onStudioCustomisationReceived = onStudioCustomisationReceived
+        self.onStudioLinkControl = onStudioLinkControl
+        self.studioLinkMetersProvider = studioLinkMetersProvider
+        self.onStudioLinkHandoff = onStudioLinkHandoff
+        self.onSidecarSync = onSidecarSync
 
         if let serverPeerID, !serverPeerID.isEmpty {
             self.serverPeerID = serverPeerID
@@ -1140,6 +1168,117 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         await emitTelemetry()
     }
 
+    // MARK: - Wave N: StudioLink Remote Control, Metering, Handoff & SKS3 Sidecar Sync
+
+    public func handleStudioLinkControl(
+        _ command: StudioLinkControlCommand,
+        fromPeerID: String
+    ) async throws -> StudioLinkMeterPayload? {
+        guard !isShuttingDown else {
+            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        }
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.lastActivityAt = Date()
+        if let onStudioLinkControl {
+            return try await onStudioLinkControl(command, fromPeerID)
+        }
+        if let studioLinkMetersProvider {
+            return try await studioLinkMetersProvider(fromPeerID)
+        }
+        return nil
+    }
+
+    public func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
+        guard !isShuttingDown else {
+            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        }
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.lastActivityAt = Date()
+        if let studioLinkMetersProvider {
+            return try await studioLinkMetersProvider(fromPeerID)
+        }
+        return StudioLinkMeterPayload()
+    }
+
+    public func handleStudioLinkHandoff(
+        _ payload: StudioLinkHandoffPayload,
+        fromPeerID: String
+    ) async throws -> StudioLinkHandoffPayload {
+        guard !isShuttingDown else {
+            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        }
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.lastActivityAt = Date()
+        if let onStudioLinkHandoff {
+            return try await onStudioLinkHandoff(payload, fromPeerID)
+        }
+        return payload
+    }
+
+    public func handleSidecarSync(
+        _ bundle: SKS3SidecarBundle,
+        fromPeerID: String
+    ) async throws -> SKS3SidecarBundle {
+        guard !isShuttingDown else {
+            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        }
+        telemetry.connectedPeerIDs.insert(fromPeerID)
+        telemetry.lastActivityAt = Date()
+        if let onSidecarSync {
+            return try await onSidecarSync(bundle, fromPeerID)
+        }
+
+        // Default direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests)
+        if !bundle.marginalia.isEmpty {
+            try await database.upsertTrackMarginalia(bundle.marginalia)
+        }
+        for dose in bundle.hearingDoseRecords {
+            let existing = try? await database.fetchHearingDoseDaily(dayKey: dose.dayKey)
+            if existing == nil || dose.updatedAt > (existing?.updatedAt ?? .distantPast) {
+                try await database.upsertHearingDoseDaily(dose)
+            }
+        }
+        for edition in bundle.physicalEditions {
+            let links = bundle.physicalEditionLinks.filter { $0.editionID == edition.id }
+            try await database.savePhysicalEdition(edition, replaceLinks: !links.isEmpty, links: links)
+        }
+        for bm in bundle.bookmarks {
+            try await database.upsertBookmark(bm)
+        }
+        for loop in bundle.practiceLoops {
+            try await database.upsertPracticeLoop(loop)
+        }
+        for queue in bundle.savedQueues {
+            try await database.upsertSavedQueue(queue)
+        }
+
+        let localMarginalia = (try? await database.fetchAllTrackMarginalia()) ?? []
+        let localDose = (try? await database.fetchHearingDoseDailyHistory(limit: 30)) ?? []
+        let localEditions = (try? await database.fetchAllPhysicalEditions()) ?? []
+        var localLinks: [PhysicalEditionLink] = []
+        for edition in localEditions {
+            if let links = try? await database.fetchPhysicalEditionLinks(editionID: edition.id) {
+                localLinks.append(contentsOf: links)
+            }
+        }
+        let localBookmarks = (try? await database.fetchAllBookmarks()) ?? []
+        let localLoops = (try? await database.fetchAllPracticeLoops()) ?? []
+        let localSavedQueues = (try? await database.fetchSavedQueues()) ?? []
+
+        return SKS3SidecarBundle(
+            originDeviceID: serverPeerID,
+            playEvents: [],
+            albumNotes: [],
+            physicalEditions: localEditions,
+            physicalEditionLinks: localLinks,
+            bookmarks: localBookmarks,
+            practiceLoops: localLoops,
+            marginalia: localMarginalia,
+            savedQueues: localSavedQueues,
+            hearingDoseRecords: localDose
+        )
+    }
+
     // MARK: - Scope Resolution & Lazy Content Hashing
 
     public func resolveScopedLibrary(scope: SyncScopeConfiguration) async throws -> MacResolvedSyncScope {
@@ -1164,7 +1303,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 sp,
                 tracks: allTracks,
                 virtualTagDefinitions: virtualTags,
-                sourceNames: sourceNames
+                sourceNames: sourceNames,
+                manualPlaylists: allManualPlaylists,
+                smartPlaylists: allSmartPlaylists
             )
             for t in evaluated {
                 smartTrackIDs.insert(t.id)

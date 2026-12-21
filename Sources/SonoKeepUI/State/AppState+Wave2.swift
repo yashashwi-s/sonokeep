@@ -818,7 +818,9 @@ extension AppState {
                             sp,
                             tracks: pool,
                             virtualTagDefinitions: vTags,
-                            sourceNames: sourceNames
+                            sourceNames: sourceNames,
+                            manualPlaylists: manuals,
+                            smartPlaylists: smarts
                         )
                         pools[src.id] = (sp.name, true, tracks)
                     } else {

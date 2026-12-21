@@ -201,7 +201,7 @@ private struct ServerBrowser: View {
         switch tab {
         case .albums:
             if !servers.albums.isEmpty || loadedOrder != nil {
-                albumRows(servers.albums, title: loadedOrder?.rawValue ?? "Albums")
+                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? "Offline Catalog Snapshot" : (loadedOrder?.rawValue ?? "Albums"))
             }
         case .artists:
             if !servers.artists.isEmpty || loadedOrder != nil { artistRows(servers.artists) }
@@ -315,17 +315,59 @@ private struct ServerBrowser: View {
     }
 
     private func offlineSection(_ profile: MobileOpenSubsonicServerProfile) -> some View {
-        Section("Offline Cache") {
+        Section("Offline Cache & Streaming Quality") {
+            Picker("Wi-Fi Quality", selection: Binding(
+                get: { profile.wifiTranscodeProfile },
+                set: { next in
+                    servers.updateTranscodeProfiles(wifi: next, cellular: profile.cellularTranscodeProfile, for: profile.id)
+                }
+            )) {
+                ForEach(OpenSubsonicTranscodeProfile.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+
+            Picker("Cellular Quality", selection: Binding(
+                get: { profile.cellularTranscodeProfile },
+                set: { next in
+                    servers.updateTranscodeProfiles(wifi: profile.wifiTranscodeProfile, cellular: next, for: profile.id)
+                }
+            )) {
+                ForEach(OpenSubsonicTranscodeProfile.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+
             NavigationLink {
                 ServerDownloadsView(servers: servers, playback: playback, profileID: profile.id)
             } label: {
-                Label("Downloads", systemImage: "arrow.down.circle").frame(minHeight: 44)
+                Label("Downloads & Pinned Cache", systemImage: "pin.circle").frame(minHeight: 44)
             }
-            let usage = ByteCountFormatter.string(fromByteCount: servers.offlineCacheBytes, countStyle: .file)
+
+            let pinnedText = ByteCountFormatter.string(fromByteCount: servers.pinnedCacheBytes, countStyle: .file)
+            let rollingText = ByteCountFormatter.string(fromByteCount: servers.rollingCacheBytes, countStyle: .file)
             let budget = ByteCountFormatter.string(fromByteCount: Int64(profile.maxOfflineCacheMB) * 1_048_576,
                                                    countStyle: .file)
-            Text("\(usage) used · \(budget) budget").font(.subheadline).foregroundStyle(.secondary)
-            Button("Clear Cache", role: .destructive) { clearing = true }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Pinned (Permanent): \(pinnedText) · \(servers.pinnedSongIDs.count) tracks")
+                    .font(.caption.monospacedDigit())
+                Text("Rolling LRU: \(rollingText) / \(budget) budget")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                if let snapshotDate = servers.offlineCatalogUpdatedAt {
+                    Text("Offline catalog snapshot saved \(snapshotDate.formatted(.relative(presentation: .named)))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+
+            Button("Clear Rolling Cache Only") {
+                servers.clearOfflineCache(includePinned: false)
+            }
+            .disabled(servers.rollingCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
+
+            Button("Clear All Cache (Including Pinned)", role: .destructive) { clearing = true }
                 .disabled(servers.offlineCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
         }
     }
@@ -493,17 +535,33 @@ private struct ServerSongRows: View {
                 if downloading {
                     ProgressView().frame(width: 44, height: 44)
                         .accessibilityLabel("Downloading \(song.title)")
+                } else if servers.isSongPinned(song.id) {
+                    Button {
+                        servers.unpinSong(song.id, removeFile: false)
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Image(systemName: "pin.fill")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Unpin \(song.title) from permanent offline cache")
                 } else if offlineOnly || (cached && downloadedIDs.contains(song.id)) {
-                    Image(systemName: "arrow.down.circle.fill").frame(width: 44, height: 44)
-                        .accessibilityLabel("Available offline")
+                    Button { download(song, pinned: true) } label: {
+                        Image(systemName: "arrow.down.circle.fill").frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Pin \(song.title) permanently offline")
                 } else {
                     // A prefetched song may already have audio but no entry in Downloads.
-                    Button { download(song) } label: {
-                        Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle").font(.title3)
+                    Button { download(song, pinned: true) } label: {
+                        Image(systemName: cached ? "arrow.down.circle.fill" : "pin.circle").font(.title3)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(cached ? "Add \(song.title) to Downloads" : "Download \(song.title) for offline playback")
+                    .accessibilityLabel(cached ? "Pin \(song.title) permanently offline" : "Pin and download \(song.title) offline")
                 }
             }
             .disabled(servers.activeProfile?.id != profileID)
@@ -531,11 +589,11 @@ private struct ServerSongRows: View {
         return parts.joined(separator: " · ")
     }
 
-    private func download(_ song: OpenSubsonicSong) {
+    private func download(_ song: OpenSubsonicSong, pinned: Bool = false) {
         guard servers.activeProfile?.id == profileID else { return }
         Task {
             do {
-                try await servers.downloadSongForOffline(song)
+                try await servers.downloadSongForOffline(song, pinned: pinned)
                 guard servers.isSongCachedOffline(song.id) else {
                     message = "The song didn’t fit in the offline cache."
                     return

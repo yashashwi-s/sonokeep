@@ -77,6 +77,8 @@ public struct FilterBar: View {
                         unplayedToggle
                         missingArtToggle
                         hideSuspectToggle
+
+                        activeInvertibleFocusChips
                     }
                 }
 
@@ -127,9 +129,11 @@ public struct FilterBar: View {
     // MARK: - Native Controls
 
     private var formatMenu: some View {
-        Menu {
+        let activeCount = appState.focusFilter.formats.count + appState.focusFilter.excludedFormats.count
+        return Menu {
             Button("Any Format") {
                 appState.focusFilter.formats.removeAll()
+                appState.focusFilter.excludedFormats.removeAll()
             }
             Divider()
             ForEach(AudioFormat.allCases.filter { $0 != .unknown }, id: \.self) { fmt in
@@ -140,6 +144,7 @@ public struct FilterBar: View {
                         set: { isOn in
                             if isOn {
                                 appState.focusFilter.formats.insert(fmt)
+                                appState.focusFilter.excludedFormats.remove(fmt)
                             } else {
                                 appState.focusFilter.formats.remove(fmt)
                             }
@@ -147,8 +152,27 @@ public struct FilterBar: View {
                     )
                 )
             }
+            Divider()
+            Menu("Exclude Format (NOT)") {
+                ForEach(AudioFormat.allCases.filter { $0 != .unknown }, id: \.self) { fmt in
+                    Toggle(
+                        fmt.displayName,
+                        isOn: Binding(
+                            get: { appState.focusFilter.excludedFormats.contains(fmt) },
+                            set: { isOn in
+                                if isOn {
+                                    appState.focusFilter.excludedFormats.insert(fmt)
+                                    appState.focusFilter.formats.remove(fmt)
+                                } else {
+                                    appState.focusFilter.excludedFormats.remove(fmt)
+                                }
+                            }
+                        )
+                    )
+                }
+            }
         } label: {
-            Text(appState.focusFilter.formats.isEmpty ? "Format" : "Format (\(appState.focusFilter.formats.count))")
+            Text(activeCount == 0 ? "Format" : "Format (\(activeCount))")
         }
         .menuStyle(.button)
         .controlSize(.small)
@@ -176,9 +200,11 @@ public struct FilterBar: View {
     }
 
     private var decadeMenu: some View {
-        Menu {
+        let activeCount = appState.focusFilter.decades.count + appState.focusFilter.excludedDecades.count
+        return Menu {
             Button("Any Decade") {
                 appState.focusFilter.decades.removeAll()
+                appState.focusFilter.excludedDecades.removeAll()
             }
             Divider()
             if availableDecades.isEmpty {
@@ -192,6 +218,7 @@ public struct FilterBar: View {
                             set: { isOn in
                                 if isOn {
                                     appState.focusFilter.decades.insert(decade)
+                                    appState.focusFilter.excludedDecades.remove(decade)
                                 } else {
                                     appState.focusFilter.decades.remove(decade)
                                 }
@@ -199,12 +226,31 @@ public struct FilterBar: View {
                         )
                     )
                 }
+                Divider()
+                Menu("Exclude Decade (NOT)") {
+                    ForEach(availableDecades, id: \.self) { decade in
+                        Toggle(
+                            "\(decade)s",
+                            isOn: Binding(
+                                get: { appState.focusFilter.excludedDecades.contains(decade) },
+                                set: { isOn in
+                                    if isOn {
+                                        appState.focusFilter.excludedDecades.insert(decade)
+                                        appState.focusFilter.decades.remove(decade)
+                                    } else {
+                                        appState.focusFilter.excludedDecades.remove(decade)
+                                    }
+                                }
+                            )
+                        )
+                    }
+                }
             }
         } label: {
             Text(
-                appState.focusFilter.decades.isEmpty
+                activeCount == 0
                     ? "Decade"
-                    : appState.focusFilter.decades.sorted().map { "\($0)s" }.joined(separator: ", ")
+                    : "Decade (\(activeCount))"
             )
         }
         .menuStyle(.button)
@@ -299,6 +345,123 @@ public struct FilterBar: View {
             .toggleStyle(.button)
             .controlSize(.small)
             .help("Hide tracks flagged as upsampled, fake hi-res, or lossy origin")
+    }
+
+    // MARK: - Click-to-Invert Active Focus Chips (Positive <-> Vermilion NOT)
+
+    @ViewBuilder
+    private var activeInvertibleFocusChips: some View {
+        ForEach(appState.focusFilter.formats.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { fmt in
+            invertibleFocusChip(
+                label: fmt.displayName,
+                isExcluded: false,
+                accessibilityTitle: "Format \(fmt.displayName). Click to invert to NOT \(fmt.displayName).",
+                onToggleInvert: {
+                    appState.focusFilter.formats.remove(fmt)
+                    appState.focusFilter.excludedFormats.insert(fmt)
+                },
+                onRemove: { appState.focusFilter.formats.remove(fmt) }
+            )
+        }
+        ForEach(appState.focusFilter.excludedFormats.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { fmt in
+            invertibleFocusChip(
+                label: "NOT \(fmt.displayName)",
+                isExcluded: true,
+                accessibilityTitle: "Exclude format \(fmt.displayName). Click to switch back to include.",
+                onToggleInvert: {
+                    appState.focusFilter.excludedFormats.remove(fmt)
+                    appState.focusFilter.formats.insert(fmt)
+                },
+                onRemove: { appState.focusFilter.excludedFormats.remove(fmt) }
+            )
+        }
+        ForEach(appState.focusFilter.decades.sorted(), id: \.self) { decade in
+            invertibleFocusChip(
+                label: "\(decade)s",
+                isExcluded: false,
+                accessibilityTitle: "Year \(decade)s. Click to invert to NOT \(decade)s.",
+                onToggleInvert: {
+                    appState.focusFilter.decades.remove(decade)
+                    appState.focusFilter.excludedDecades.insert(decade)
+                },
+                onRemove: { appState.focusFilter.decades.remove(decade) }
+            )
+        }
+        ForEach(appState.focusFilter.excludedDecades.sorted(), id: \.self) { decade in
+            invertibleFocusChip(
+                label: "NOT \(decade)s",
+                isExcluded: true,
+                accessibilityTitle: "Exclude year \(decade)s. Click to switch back to include.",
+                onToggleInvert: {
+                    appState.focusFilter.excludedDecades.remove(decade)
+                    appState.focusFilter.decades.insert(decade)
+                },
+                onRemove: { appState.focusFilter.excludedDecades.remove(decade) }
+            )
+        }
+        ForEach(appState.focusFilter.genres.sorted(), id: \.self) { genre in
+            invertibleFocusChip(
+                label: genre,
+                isExcluded: false,
+                accessibilityTitle: "Genre \(genre). Click to invert to NOT \(genre).",
+                onToggleInvert: {
+                    appState.focusFilter.genres.remove(genre)
+                    appState.focusFilter.excludedGenres.insert(genre)
+                },
+                onRemove: { appState.focusFilter.genres.remove(genre) }
+            )
+        }
+        ForEach(appState.focusFilter.excludedGenres.sorted(), id: \.self) { genre in
+            invertibleFocusChip(
+                label: "NOT \(genre)",
+                isExcluded: true,
+                accessibilityTitle: "Exclude genre \(genre). Click to switch back to include.",
+                onToggleInvert: {
+                    appState.focusFilter.excludedGenres.remove(genre)
+                    appState.focusFilter.genres.insert(genre)
+                },
+                onRemove: { appState.focusFilter.excludedGenres.remove(genre) }
+            )
+        }
+    }
+
+    private func invertibleFocusChip(
+        label: String,
+        isExcluded: Bool,
+        accessibilityTitle: String,
+        onToggleInvert: @escaping () -> Void,
+        onRemove: @escaping () -> Void
+    ) -> some View {
+        let fg: Color = isExcluded ? SKTokens.braunSignalOrange : palette.accentText
+        let bg: Color = isExcluded ? SKTokens.braunSignalOrange.opacity(0.14) : palette.accentSoftFill
+        let border: Color = isExcluded ? SKTokens.braunSignalOrange.opacity(0.65) : palette.accent.opacity(0.45)
+
+        return HStack(spacing: 4) {
+            Button(action: onToggleInvert) {
+                Text(label)
+                    .font(SKTokens.captionFont(textSize, weight: isExcluded ? .semibold : .medium))
+                    .foregroundStyle(fg)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help(isExcluded ? "Click to switch to Include filter" : "Click to invert into NOT filter")
+            .accessibilityLabel(accessibilityTitle)
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(fg)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(label) filter")
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(bg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(border, lineWidth: 1)
+        )
     }
 
     // MARK: - Save Smart Playlist Popover

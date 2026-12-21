@@ -490,6 +490,7 @@ public enum TrackContextMenuAction: Equatable, Hashable, Sendable {
     case toggleLove
     case toggleSkipInAutomation
     case addToPlaylist
+    case showInPlaylists
     case removeFromPlaylist
     case getInfo
     case editInline
@@ -498,6 +499,8 @@ public enum TrackContextMenuAction: Equatable, Hashable, Sendable {
     case reloadTagsFromFile
     case showInFinder
     case quickLook
+    case openWithApp
+    case copyTrackInfo
     case copyFilePath
     case removeFromLibrary
 }
@@ -742,6 +745,7 @@ public enum TrackContextMenuDescriptor {
         items.append(.init(action: .toggleSkipInAutomation, title: skipTitle, symbolName: "nosign"))
 
         items.append(.init(action: .addToPlaylist, title: "Add to Playlist", symbolName: "music.note.list"))
+        items.append(.init(action: .showInPlaylists, title: "Show in Playlists", symbolName: "checklist"))
 
         if context.manualPlaylistDestinationID != nil {
             items.append(.init(action: .removeFromPlaylist, title: "Remove from Playlist\(plural)", symbolName: "minus.circle"))
@@ -763,6 +767,8 @@ public enum TrackContextMenuDescriptor {
 
         items.append(.init(action: .showInFinder, title: "Reveal in Finder", symbolName: "folder", isEnabled: context.hasOnlineTarget))
         items.append(.init(action: .quickLook, title: "Quick Look", symbolName: "eye", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .openWithApp, title: "Send To / Open With…", symbolName: "arrow.up.forward.app", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .copyTrackInfo, title: "Copy Track Info", symbolName: "list.clipboard"))
         items.append(.init(action: .copyFilePath, title: context.targetCount == 1 ? "Copy File Path" : "Copy File Paths", symbolName: "doc.on.doc"))
 
         items.append(.init(action: .separator))
@@ -2789,6 +2795,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
                 let valid = urls.filter(Self.isImportableFileOrFolder)
                 guard !valid.isEmpty else { return false }
+                let isOptionScratchDrop = NSEvent.modifierFlags.contains(.option)
+                if isOptionScratchDrop {
+                    Task {
+                        await appState.playScratchURLsWithoutImporting(valid)
+                    }
+                    return true
+                }
                 let targetPlaylistID: UUID?
                 if case .manualPlaylist(let pid) = currentDestination {
                     targetPlaylistID = pid
@@ -4357,6 +4370,39 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     playlistItem.submenu = playlistMenu
                     menu.addItem(playlistItem)
 
+                case .showInPlaylists:
+                    let showInItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        showInItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    let showInMenu = NSMenu(title: entry.title)
+                    let targetID = context.primaryTrackID
+                    let allManual = appState.manualPlaylists
+                    if allManual.isEmpty {
+                        let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                        empty.isEnabled = false
+                        showInMenu.addItem(empty)
+                    } else {
+                        let containing = allManual.filter { $0.trackIDs.contains(targetID) }
+                        if containing.isEmpty {
+                            let noneItem = NSMenuItem(title: "Not in any manual playlist", action: nil, keyEquivalent: "")
+                            noneItem.isEnabled = false
+                            showInMenu.addItem(noneItem)
+                        } else {
+                            for pl in allManual {
+                                let contains = pl.trackIDs.contains(targetID)
+                                guard contains else { continue }
+                                let item = makeActionItem(pl.name, symbol: nil) { [weak self] in
+                                    self?.appState.destination = .manualPlaylist(pl.id)
+                                }
+                                item.state = .on
+                                showInMenu.addItem(item)
+                            }
+                        }
+                    }
+                    showInItem.submenu = showInMenu
+                    menu.addItem(showInItem)
+
                 case .removeFromPlaylist:
                     if let playlistID = context.manualPlaylistDestinationID {
                         let removePlaylistItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
@@ -4481,6 +4527,81 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     qlItem.keyEquivalentModifierMask = .command
                     qlItem.isEnabled = entry.isEnabled
                     menu.addItem(qlItem)
+
+                case .openWithApp:
+                    let openWithItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        openWithItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    openWithItem.isEnabled = entry.isEnabled
+                    let openWithMenu = NSMenu(title: entry.title)
+                    let primaryTrack = appState.queuedTrack(for: context.primaryTrackID)
+                    if let path = primaryTrack?.filePath, !path.isEmpty {
+                        let fileURL = URL(fileURLWithPath: path)
+                        let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
+                            .sorted {
+                                $0.deletingPathExtension().lastPathComponent
+                                    .localizedStandardCompare($1.deletingPathExtension().lastPathComponent) == .orderedAscending
+                            }
+                        if appURLs.isEmpty {
+                            let empty = NSMenuItem(title: "No compatible applications found", action: nil, keyEquivalent: "")
+                            empty.isEnabled = false
+                            openWithMenu.addItem(empty)
+                        } else {
+                            for appURL in appURLs.prefix(16) {
+                                let appName = appURL.deletingPathExtension().lastPathComponent
+                                let item = makeActionItem(appName, symbol: nil) {
+                                    Task {
+                                        let tracks = await resolver.resolveTargetTracks()
+                                        let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
+                                        guard !urls.isEmpty else { return }
+                                        let config = NSWorkspace.OpenConfiguration()
+                                        try? await NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: config)
+                                    }
+                                }
+                                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+                                icon.size = NSSize(width: 16, height: 16)
+                                item.image = icon
+                                openWithMenu.addItem(item)
+                            }
+                        }
+                    } else {
+                        openWithMenu.addItem(makeActionItem("Open in Default Application", symbol: "arrow.up.forward.app") {
+                            Task {
+                                let tracks = await resolver.resolveTargetTracks()
+                                let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
+                                for u in urls {
+                                    NSWorkspace.shared.open(u)
+                                }
+                            }
+                        })
+                    }
+                    openWithItem.submenu = openWithMenu
+                    menu.addItem(openWithItem)
+
+                case .copyTrackInfo:
+                    let copyInfoItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                    if let sym = entry.symbolName {
+                        copyInfoItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+                    }
+                    let copyInfoMenu = NSMenu(title: entry.title)
+                    for format in TrackCopyFormat.allCases {
+                        let item = makeActionItem(format.displayName, symbol: nil) { [weak self] in
+                            guard let self else { return }
+                            Task {
+                                let tracks = await resolver.resolveTargetTracks()
+                                guard !tracks.isEmpty else { return }
+                                self.appState.copyTrackInfo(tracks: tracks, format: format)
+                            }
+                        }
+                        if format == .artistTitleSpec {
+                            item.keyEquivalent = "c"
+                            item.keyEquivalentModifierMask = [.command, .shift]
+                        }
+                        copyInfoMenu.addItem(item)
+                    }
+                    copyInfoItem.submenu = copyInfoMenu
+                    menu.addItem(copyInfoItem)
 
                 case .copyFilePath:
                     let copyPathTitle = entry.title

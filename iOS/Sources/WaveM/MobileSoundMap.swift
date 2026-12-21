@@ -15,12 +15,28 @@ struct MobileSoundMap: View {
     @State private var slots: [UUID?] = []
     @State private var pins: [Int: UUID] = [:]
     @State private var solution: PathSolution?
+    private enum SoundMapToolMode: String, CaseIterable {
+        case draw
+        case pan
+        case pin
+
+        var next: SoundMapToolMode {
+            switch self {
+            case .draw: return .pan
+            case .pan: return .pin
+            case .pin: return .draw
+            }
+        }
+    }
+
     @State private var length = 12
     @State private var radius = PencilRoute.defaultCorridorRadius
-    @State private var draw = UIDevice.current.userInterfaceIdiom != .pad
+    @State private var toolMode: SoundMapToolMode = UIDevice.current.userInterfaceIdiom != .pad ? .draw : .pan
     @State private var zoom = 1.0
     @State private var pan = CGSize.zero
     @State private var focus: UUID?
+    @State private var hoverLocation: CGPoint?
+    @State private var hoveredTrackID: UUID?
     @State private var expanded = false
     @State private var choosing = false
     @State private var search = ""
@@ -47,9 +63,10 @@ struct MobileSoundMap: View {
             layout {
                 VStack(spacing: 4) {
                     HStack {
-                        Picker(wm("map.title"), selection: $draw) {
-                            Text(wm("map.draw")).tag(true)
-                            Text(wm("map.pan")).tag(false)
+                        Picker(wm("map.title"), selection: $toolMode) {
+                            Text(wm("map.draw")).tag(SoundMapToolMode.draw)
+                            Text(wm("map.pan")).tag(SoundMapToolMode.pan)
+                            Text("Pin").tag(SoundMapToolMode.pin)
                         }.pickerStyle(.segmented)
                         Menu {
                             Button(wm("reset")) { zoom = 1; pan = .zero }
@@ -118,51 +135,105 @@ struct MobileSoundMap: View {
             ZStack(alignment: .topLeading) {
                 MapPrint(map: map, stroke: stroke, solution: solution, pins: pins, slots: slots,
                          origin: origin, edge: edge, ink: ink, solving: solving)
-                if let id = focus, let track = store.track(by: id), let index = map.rowIndex(for: id) {
+                if let activeID = hoveredTrackID ?? focus, let track = store.track(by: activeID), let index = map.rowIndex(for: activeID) {
                     let row = map.rows[index]
                     let point = map.positions[index]
                     HStack {
                         MobileArtworkImage(artworkHash: track.artworkHash, trackFilePath: nil, size: 60,
                                            cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                         VStack(alignment: .leading) {
-                            Text(track.title).bold()
+                            Text(track.title).bold().lineLimit(1)
                             if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
                             if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
+                            if hoveredTrackID != nil {
+                                Text(toolMode.rawValue.capitalized)
+                                    .foregroundStyle(ink.prussian.color)
+                            }
                         }.font(.caption.monospacedDigit())
                     }.padding(6).background(ink.instrumentPaper.color)
-                        .frame(maxWidth: 184)
-                        .offset(x: min(max(0, origin.x + Double(point.x)*edge - 92), max(0, size.width - 184)),
-                                y: origin.y + Double(1-point.y)*edge > size.height/2 ? 0 : max(0, size.height-84))
+                        .overlay(Rectangle().stroke(ink.secondaryInk.color.opacity(0.45), lineWidth: 0.5))
+                        .frame(maxWidth: 204)
+                        .offset(x: min(max(0, origin.x + Double(point.x)*edge - 102), max(0, size.width - 204)),
+                                y: origin.y + Double(1-point.y)*edge > size.height/2 ? 0 : max(0, size.height-88))
+                        .allowsHitTesting(false)
+                }
+                if let hoverLocation {
+                    Circle()
+                        .stroke(ink.prussian.color, lineWidth: 1.25)
+                        .frame(width: 18, height: 18)
+                        .position(hoverLocation)
+                        .allowsHitTesting(false)
                 }
                 MapInput { location, delta, pencil, began, ended in
-                    if !draw && !pencil {
+                    if toolMode == .pan && !pencil {
                         pan.width += delta.width
                         pan.height += delta.height
                         return
                     }
                     let p = MapPoint(Float(max(0, min(1, (location.x-origin.x)/edge))),
                                      Float(max(0, min(1, 1 - (location.y-origin.y)/edge))))
+                    let nearest = nearestTrackID(in: map, at: p)
+                    if toolMode == .pin {
+                        focus = nearest
+                        if ended, let nearest {
+                            workspace.select(nearest)
+                            if let existingIndex = slots.firstIndex(of: nearest) {
+                                if pins[existingIndex] == nil { pins[existingIndex] = nearest }
+                                else { pins[existingIndex] = nil }
+                            } else if slots.count < 50 {
+                                let newIndex = slots.count
+                                slots.append(nearest)
+                                pins[newIndex] = nearest
+                                length = max(length, slots.count)
+                            }
+                            MobileHaptics.selectionConfirmed()
+                        }
+                        return
+                    }
                     if began { stroke = [] }
                     stroke.append(p)
-                    let cell = map.cellCoordinates(for: p)
-                    var best: Float = .infinity
-                    var nearest: UUID?
-                    for x in (cell.x-5)...(cell.x+5) {
-                        for y in (cell.y-5)...(cell.y+5) {
-                            for index in map.rowIndices(inCellX: x, cellY: y) {
-                                let d = map.positions[index] - p
-                                let distance = d.x*d.x + d.y*d.y
-                                if distance < best { best = distance; nearest = map.rows[index].id }
-                            }
-                        }
-                    }
                     focus = nearest
                     if ended, let nearest { workspace.select(nearest) }
                     resolve(final: ended)
                 }
             }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    hoverLocation = location
+                    let p = MapPoint(Float(max(0, min(1, (location.x - origin.x) / edge))),
+                                     Float(max(0, min(1, 1 - (location.y - origin.y) / edge))))
+                    hoveredTrackID = nearestTrackID(in: map, at: p)
+                case .ended:
+                    hoverLocation = nil
+                    hoveredTrackID = nil
+                }
+            }
+            .modifier(SoundMapPencilSqueezeModifier {
+                toolMode = toolMode.next
+                MobileHaptics.selectionConfirmed()
+            })
             .clipped()
         }.accessibilityHidden(true)
+    }
+
+    private func nearestTrackID(in map: SoundMap, at point: MapPoint) -> UUID? {
+        let cell = map.cellCoordinates(for: point)
+        var best: Float = .infinity
+        var nearest: UUID?
+        for x in (cell.x - 5)...(cell.x + 5) {
+            for y in (cell.y - 5)...(cell.y + 5) {
+                for index in map.rowIndices(inCellX: x, cellY: y) {
+                    let d = map.positions[index] - point
+                    let distance = d.x * d.x + d.y * d.y
+                    if distance < best {
+                        best = distance
+                        nearest = map.rows[index].id
+                    }
+                }
+            }
+        }
+        return nearest
     }
 
     private func runningOrder(wide: Bool) -> some View {
@@ -423,5 +494,25 @@ private struct MapInput: UIViewRepresentable {
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, began: true) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches) }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, ended: true) }
+    }
+}
+
+private struct SoundMapPencilSqueezeModifier: ViewModifier {
+    let onSqueeze: () -> Void
+
+    func body(content: Content) -> some View {
+        #if canImport(UIKit)
+        if #available(iOS 17.5, *) {
+            content.onPencilSqueeze { phase in
+                if case .ended = phase {
+                    onSqueeze()
+                }
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

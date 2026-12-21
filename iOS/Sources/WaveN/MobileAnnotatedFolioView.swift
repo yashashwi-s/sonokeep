@@ -1,0 +1,591 @@
+import SwiftUI
+import UIKit
+import SonoKeepCore
+import SonoKeepMetadata
+
+/// Wave N6 — Annotated Folio: time-coded `TrackMarginalia` hairline pins on the track timeline,
+/// category badges (`.listening`/`.mastering`/`.scoreCue`/`.bookletAnchor`), PDF booklet page links,
+/// and open Markdown / JSON export via `MarginaliaExporter`.
+public struct MobileAnnotatedFolioView: View {
+    @ObservedObject private var store: MobileLibraryStore
+    private let playback: MobilePlaybackController?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var selectedTrack: Track?
+    @State private var marginalia: [TrackMarginalia] = []
+    @State private var booklets: [DigitalBookletAsset] = []
+    @State private var showingTrackPicker = false
+    @State private var showingBookletSheet = false
+    @State private var editingItem: TrackMarginalia?
+    @State private var showingNewEditor = false
+    @State private var statusMessage: String?
+
+    public init(store: MobileLibraryStore, playback: MobilePlaybackController? = nil) {
+        self.store = store
+        self.playback = playback
+    }
+
+    private var palette: WaveKReferencePalette {
+        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
+    }
+
+    private var hairline: CGFloat {
+        max(0.5, 1.0 / max(1.0, displayScale))
+    }
+
+    private var isSelectedTrackPlaying: Bool {
+        guard let selectedTrack else { return false }
+        return playback?.currentTrack?.id == selectedTrack.id
+    }
+
+    private var markdownExport: String {
+        guard let selectedTrack else { return "" }
+        return MarginaliaExporter.markdown(track: selectedTrack, items: marginalia)
+    }
+
+    private var jsonExportText: String {
+        guard let selectedTrack,
+              let data = try? MarginaliaExporter.jsonData(track: selectedTrack, items: marginalia),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                trackHeaderCard
+                if let track = selectedTrack {
+                    timelinePinCard(track: track)
+                    notesListCard(track: track)
+                    exportCard(track: track)
+                } else {
+                    ContentUnavailableView(
+                        "No Track Selected",
+                        systemImage: "bookmark.square",
+                        description: Text("Import or play a song to anchor time-coded listening marginalia.")
+                    )
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .background(palette.instrumentPaper.color.ignoresSafeArea())
+        .foregroundStyle(palette.primaryInk.color)
+        .navigationTitle("Annotated Folio")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingTrackPicker) {
+            trackPickerSheet
+        }
+        .sheet(isPresented: $showingBookletSheet) {
+            NavigationStack {
+                MobileAlbumBookletViewer(assets: booklets)
+                    .navigationTitle("Album Booklet")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingBookletSheet = false }
+                        }
+                    }
+            }
+            .mobileSheetTheme()
+        }
+        .sheet(item: $editingItem) { item in
+            if let track = selectedTrack {
+                MarginaliaEditorSheet(
+                    track: track,
+                    existing: item,
+                    defaultTimestamp: item.timestampSeconds,
+                    onSave: { updated in
+                        Task { await saveMarginalia(updated) }
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $showingNewEditor) {
+            if let track = selectedTrack {
+                let defaultTime = isSelectedTrackPlaying ? (playback?.currentTime ?? 0.0) : 0.0
+                MarginaliaEditorSheet(
+                    track: track,
+                    existing: nil,
+                    defaultTimestamp: defaultTime,
+                    onSave: { created in
+                        Task { await saveMarginalia(created) }
+                    }
+                )
+            }
+        }
+        .task {
+            if selectedTrack == nil {
+                selectedTrack = playback?.currentTrack ?? store.tracks.first
+            }
+            await reloadSelectedTrackData()
+        }
+        .onChange(of: selectedTrack?.id) { _, _ in
+            Task { await reloadSelectedTrackData() }
+        }
+    }
+
+    // MARK: - Track Header
+
+    private var trackHeaderCard: some View {
+        instrumentCard(
+            title: "ANNOTATED TRACK",
+            trailing: selectedTrack.map { MobileLibraryFormatting.trackDuration($0.effectiveDurationSeconds) } ?? "—"
+        ) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(selectedTrack?.displayTitle ?? "Choose a Song")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if let selectedTrack {
+                        Text("\(selectedTrack.artistDisplay) · \(selectedTrack.album)")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                if !booklets.isEmpty {
+                    Button {
+                        showingBookletSheet = true
+                    } label: {
+                        Label("Booklet", systemImage: "book")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 40)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.prussian.color.opacity(0.6), lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button("Change") {
+                    showingTrackPicker = true
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Timeline Hairline Pins
+
+    private func timelinePinCard(track: Track) -> some View {
+        let duration = max(1.0, track.effectiveDurationSeconds)
+
+        return instrumentCard(
+            title: "MARGINALIA TIMELINE",
+            trailing: "\(marginalia.count) \(marginalia.count == 1 ? "PIN" : "PINS")"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                GeometryReader { geo in
+                    let width = max(1.0, geo.size.width)
+                    ZStack(alignment: .leading) {
+                        // Baseline rule
+                        Rectangle()
+                            .fill(palette.steelReference.color.opacity(0.45))
+                            .frame(height: 2)
+                            .frame(maxHeight: .infinity, alignment: .center)
+
+                        // Playhead indicator
+                        if isSelectedTrackPlaying, let currentTime = playback?.currentTime {
+                            let ratio = min(1.0, max(0.0, currentTime / duration))
+                            Rectangle()
+                                .fill(palette.primaryInk.color)
+                                .frame(width: 2, height: 34)
+                                .offset(x: width * ratio)
+                        }
+
+                        // Hairline pins for each marginalia entry
+                        ForEach(marginalia) { item in
+                            let ratio = min(1.0, max(0.0, item.timestampSeconds / duration))
+                            let pinColor = categoryColor(item.category)
+                            Button {
+                                jumpTo(item, in: track)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    Circle()
+                                        .fill(pinColor)
+                                        .frame(width: 8, height: 8)
+                                    Rectangle()
+                                        .fill(pinColor)
+                                        .frame(width: max(1.5, hairline * 2), height: 22)
+                                }
+                                .frame(width: 24, height: 40)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: max(0, min(width - 24, width * ratio - 12)))
+                            .accessibilityLabel("\(categoryTitle(item.category)) note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds)): \(item.note)")
+                        }
+                    }
+                }
+                .frame(height: 44)
+
+                HStack {
+                    Text("0:00")
+                    Spacer()
+                    Text(MobileLibraryFormatting.trackDuration(duration))
+                }
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(palette.secondaryInk.color)
+
+                Button {
+                    showingNewEditor = true
+                } label: {
+                    Label(
+                        isSelectedTrackPlaying
+                            ? "Pin Note at Playhead (\(MobileLibraryFormatting.trackDuration(playback?.currentTime ?? 0)))"
+                            : "Add Time-Coded Marginalia Pin",
+                        systemImage: "plus"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.instrumentPaper.color)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Notes List
+
+    private func notesListCard(track: Track) -> some View {
+        instrumentCard(title: "FOLIO ENTRIES", trailing: "TIME-ORDERED") {
+            if marginalia.isEmpty {
+                Text("No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(marginalia) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    jumpTo(item, in: track)
+                                } label: {
+                                    Text(MobileLibraryFormatting.trackDuration(item.timestampSeconds))
+                                        .font(.system(.caption, design: .monospaced, weight: .bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .foregroundStyle(palette.instrumentPaper.color)
+                                        .background(categoryColor(item.category), in: RoundedRectangle(cornerRadius: 3))
+                                }
+                                .buttonStyle(.plain)
+
+                                Text(categoryTitle(item.category).uppercased())
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(categoryColor(item.category))
+
+                                if let page = item.bookletPageIndex {
+                                    Button {
+                                        if !booklets.isEmpty { showingBookletSheet = true }
+                                    } label: {
+                                        Label("p. \(page + 1)", systemImage: "book")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(palette.prussian.color)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Spacer()
+
+                                Button {
+                                    editingItem = item
+                                } label: {
+                                    Image(systemName: "pencil")
+                                        .frame(width: 36, height: 36)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Edit note")
+
+                                Button(role: .destructive) {
+                                    Task { await deleteMarginalia(item) }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundStyle(palette.oxblood.color)
+                                        .frame(width: 36, height: 36)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Delete note")
+                            }
+
+                            Text(item.note)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(palette.steelReference.color.opacity(0.32), lineWidth: hairline)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Open Export
+
+    private func exportCard(track: Track) -> some View {
+        instrumentCard(title: "OPEN ARCHIVAL EXPORT", trailing: "ZERO LOCK-IN") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ShareLink(
+                        item: markdownExport,
+                        subject: Text("\(track.displayTitle) Marginalia (Markdown)")
+                    ) {
+                        Label("Share Markdown", systemImage: "doc.richtext")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+
+                    ShareLink(
+                        item: jsonExportText,
+                        subject: Text("\(track.displayTitle) Marginalia (JSON)")
+                    ) {
+                        Label("Share JSON", systemImage: "curlybraces")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+            }
+        }
+    }
+
+    // MARK: - Track Picker
+
+    private var trackPickerSheet: some View {
+        NavigationStack {
+            List(store.tracks.prefix(300), id: \.id) { track in
+                Button {
+                    selectedTrack = track
+                    showingTrackPicker = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.displayTitle).font(.body)
+                        Text("\(track.artistDisplay) · \(track.album)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(minHeight: 44, alignment: .leading)
+                }
+            }
+            .navigationTitle("Select Track")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showingTrackPicker = false }
+                }
+            }
+        }
+    }
+
+    // MARK: - Persistence & Helpers
+
+    private func reloadSelectedTrackData() async {
+        guard let track = selectedTrack else {
+            marginalia = []
+            booklets = []
+            return
+        }
+        marginalia = (try? await store.database.fetchTrackMarginalia(trackID: track.id)) ?? []
+        let albumTracks = store.album(containing: track.id)?.tracks ?? [track]
+        booklets = await MobileAlbumBooklets.discover(for: albumTracks)
+    }
+
+    private func saveMarginalia(_ item: TrackMarginalia) async {
+        do {
+            try await store.database.upsertTrackMarginalia(item)
+            await reloadSelectedTrackData()
+            statusMessage = "Saved marginalia pin."
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } catch {
+            statusMessage = "Could not save note: \(error.localizedDescription)"
+        }
+    }
+
+    private func deleteMarginalia(_ item: TrackMarginalia) async {
+        do {
+            try await store.database.deleteTrackMarginalia(id: item.id)
+            await reloadSelectedTrackData()
+        } catch {
+            statusMessage = "Could not delete note: \(error.localizedDescription)"
+        }
+    }
+
+    private func jumpTo(_ item: TrackMarginalia, in track: Track) {
+        guard let playback else { return }
+        if playback.currentTrack?.id == track.id {
+            playback.seek(to: item.timestampSeconds)
+        } else {
+            Task {
+                await playback.play(tracks: [track], startingAt: 0)
+                playback.seek(to: item.timestampSeconds)
+            }
+        }
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+    }
+
+    private func categoryTitle(_ category: MarginaliaCategory) -> String {
+        switch category {
+        case .listening: return "Listening"
+        case .mastering: return "Mastering"
+        case .scoreCue: return "Score Cue"
+        case .bookletAnchor: return "Booklet Anchor"
+        }
+    }
+
+    private func categoryColor(_ category: MarginaliaCategory) -> Color {
+        switch category {
+        case .listening: return palette.primaryInk.color
+        case .mastering: return palette.terracottaLow.color
+        case .scoreCue: return palette.celadonHigh.color
+        case .bookletAnchor: return palette.prussian.color
+        }
+    }
+
+    private func instrumentCard<Content: View>(
+        title: String,
+        trailing: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(palette.secondaryInk.color)
+                Spacer()
+                Text(trailing)
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .monospacedDigit()
+            }
+            Rectangle()
+                .fill(palette.steelReference.color.opacity(0.35))
+                .frame(height: hairline)
+            content()
+        }
+        .padding(14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+        )
+    }
+}
+
+private struct MarginaliaEditorSheet: View {
+    let track: Track
+    let existing: TrackMarginalia?
+    let onSave: (TrackMarginalia) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var timestampSeconds: Double
+    @State private var noteText: String
+    @State private var category: MarginaliaCategory
+    @State private var linkBookletPage: Bool
+    @State private var bookletPageOneBased: Int
+
+    init(
+        track: Track,
+        existing: TrackMarginalia?,
+        defaultTimestamp: Double,
+        onSave: @escaping (TrackMarginalia) -> Void
+    ) {
+        self.track = track
+        self.existing = existing
+        self.onSave = onSave
+        self._timestampSeconds = State(initialValue: existing?.timestampSeconds ?? defaultTimestamp)
+        self._noteText = State(initialValue: existing?.note ?? "")
+        self._category = State(initialValue: existing?.category ?? .listening)
+        self._linkBookletPage = State(initialValue: existing?.bookletPageIndex != nil)
+        self._bookletPageOneBased = State(initialValue: (existing?.bookletPageIndex ?? 0) + 1)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Timecode") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Position")
+                            Spacer()
+                            Text(MobileLibraryFormatting.trackDuration(timestampSeconds))
+                                .font(.body.monospacedDigit())
+                        }
+                        Slider(value: $timestampSeconds, in: 0...max(1.0, track.effectiveDurationSeconds))
+                    }
+                }
+
+                Section("Category") {
+                    Picker("Tag", selection: $category) {
+                        Text("Listening").tag(MarginaliaCategory.listening)
+                        Text("Mastering").tag(MarginaliaCategory.mastering)
+                        Text("Score Cue").tag(MarginaliaCategory.scoreCue)
+                        Text("Booklet Anchor").tag(MarginaliaCategory.bookletAnchor)
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Note") {
+                    TextEditor(text: $noteText)
+                        .frame(minHeight: 110)
+                }
+
+                Section("PDF Booklet Reference") {
+                    Toggle("Anchor to Booklet Page", isOn: $linkBookletPage)
+                    if linkBookletPage {
+                        Stepper("Booklet Page \(bookletPageOneBased)", value: $bookletPageOneBased, in: 1...999)
+                    }
+                }
+            }
+            .navigationTitle(existing == nil ? "New Marginalia Pin" : "Edit Marginalia Pin")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        let now = Date()
+                        let item = TrackMarginalia(
+                            id: existing?.id ?? UUID(),
+                            trackID: track.id,
+                            timestampSeconds: timestampSeconds,
+                            note: trimmed,
+                            category: category,
+                            bookletPageIndex: linkBookletPage ? max(0, bookletPageOneBased - 1) : nil,
+                            createdAt: existing?.createdAt ?? now,
+                            updatedAt: now
+                        )
+                        onSave(item)
+                        dismiss()
+                    }
+                    .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .mobilePresentationSizingForm()
+    }
+}

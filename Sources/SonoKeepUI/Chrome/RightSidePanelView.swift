@@ -508,6 +508,14 @@ private struct RightPanelQueueView: View {
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
+                            if appState.stopAfterTrackID == entry.track.id {
+                                Text("STOP")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SKTokens.braunSignalOrange)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(SKTokens.braunSignalOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                            }
                             Text(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
@@ -556,6 +564,10 @@ private struct RightPanelQueueView: View {
                                 Button("Move Down") {
                                     moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex + 2)
                                 }
+                            }
+                            Divider()
+                            Button(appState.stopAfterTrackID == entry.track.id ? "Clear Stop After This Track" : "Stop After This Track") {
+                                appState.toggleStopAfterTrack(entry.track.id)
                             }
                             Divider()
                             Button("Remove from Queue", role: .destructive) {

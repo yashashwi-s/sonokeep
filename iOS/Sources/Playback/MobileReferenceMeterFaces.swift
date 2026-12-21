@@ -161,7 +161,7 @@ struct MobileReferenceMeterFaces: View {
                             .font(.footnote)
                     }
                     .foregroundStyle(.secondary)
-                }.frame(maxWidth: 640).padding()
+                }.frame(maxWidth: .infinity).padding()
             }
             .navigationTitle("Reference Instruments")
             .navigationBarTitleDisplayMode(.inline)

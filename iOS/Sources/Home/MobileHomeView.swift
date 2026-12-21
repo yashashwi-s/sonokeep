@@ -222,7 +222,13 @@ public struct MobileHomeView: View {
                     .padding(.horizontal, horizontalMargin)
                 }
 
-                let visible = store.homeConfig.visibleSections
+                let now = Date()
+                let visible = store.homeConfig.visibleSections.filter { item in
+                    store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
+                }
+                let visiblePinned = store.homeCustomization.pinnedSections.filter {
+                    $0.isVisible && $0.timeOfDayRule.matches(date: now)
+                }
                 // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
                 // do not suppress the automatic smart playlists shelf.
                 let hasVisibleValidPin = visible.contains { item in
@@ -232,7 +238,7 @@ public struct MobileHomeView: View {
                     return false
                 }
                 let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
-                if visible.isEmpty && !showSmart {
+                if visible.isEmpty && visiblePinned.isEmpty && !showSmart {
                     ContentUnavailableView {
                         Label("No Home Sections", systemImage: "rectangle.stack")
                     } description: {
@@ -249,6 +255,15 @@ public struct MobileHomeView: View {
                 } else {
                     ForEach(visible) { item in
                         sectionView(for: item)
+                            .contextMenu {
+                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                    showingSectionEditor = true
+                                }
+                            }
+                    }
+
+                    ForEach(visiblePinned) { pinned in
+                        pinnedSectionView(for: pinned)
                             .contextMenu {
                                 Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
                                     showingSectionEditor = true
@@ -347,6 +362,7 @@ public struct MobileHomeView: View {
     @ViewBuilder
     private func albumSection(_ item: HomeSectionItem) -> some View {
         let albums = store.albums(forSection: item)
+        let style = store.presentation(forHomeSectionID: item.id).displayStyle
         if albums.isEmpty {
             emptySection(item)
         } else {
@@ -367,7 +383,7 @@ public struct MobileHomeView: View {
                         }
                     }
                 }
-                albumShelf(albums)
+                albumShelf(albums, displayStyle: style)
             }
         }
     }
@@ -375,6 +391,7 @@ public struct MobileHomeView: View {
     @ViewBuilder
     private func trackSection(_ item: HomeSectionItem) -> some View {
         let tracks = store.tracks(forSection: item)
+        let style = store.presentation(forHomeSectionID: item.id).displayStyle
         if tracks.isEmpty {
             emptySection(item)
         } else {
@@ -392,16 +409,110 @@ public struct MobileHomeView: View {
                         sectionTrailingButton("Play All") { play(tracks, index: 0, section: item) }
                     }
                 }
-                adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
-                    let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                    let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
-                    let position = item.kind == .continueListening ? track.resumePositionSeconds : nil
-                    let trailing = position.map { MobileLibraryFormatting.trackDuration($0) }
-                    compactTrackRow(track: track, trailingText: trailing ?? (item.kind == .mostPlayed ? count : duration),
-                                    progress: position.map { $0 / max(1, track.effectiveDurationSeconds) }) {
-                        play(tracks, index: index, section: item)
+                renderTracks(tracks, displayStyle: style, isContinueListening: item.kind == .continueListening, isMostPlayed: item.kind == .mostPlayed) { index in
+                    play(tracks, index: index, section: item)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pinnedSectionView(for pinned: MobilePinnedHomeSection) -> some View {
+        switch pinned.source {
+        case .manualPlaylist(let playlistID):
+            if let playlist = store.manualPlaylist(by: playlistID) {
+                let tracks = Array(store.tracks(for: playlist).prefix(16))
+                if !tracks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(store.tracks(for: playlist).count)) {
+                            NavigationLink {
+                                ManualPlaylistDetailView(playlistID: playlist.id, store: store)
+                            } label: {
+                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            }
+                        }
+                        renderTracks(tracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            playMix(Array(tracks.dropFirst(index)) + Array(tracks.prefix(index)), title: pinned.title)
+                        }
                     }
                 }
+            }
+        case .folder(let path, _):
+            if let node = store.folderNode(atPath: path) {
+                let tracks = Array(node.allTracksRecursive.prefix(16))
+                if !tracks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
+                            NavigationLink {
+                                FolderNodeDetailView(node: node, store: store)
+                            } label: {
+                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            }
+                        }
+                        renderTracks(tracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            store.play(tracks: tracks, startingAt: index)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func renderTracks(
+        _ tracks: [Track],
+        displayStyle: MobileHomeSectionDisplayStyle,
+        isContinueListening: Bool,
+        isMostPlayed: Bool,
+        onTapTrack: @escaping (Int) -> Void
+    ) -> some View {
+        switch displayStyle {
+        case .compactList:
+            adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
+                let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
+                let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
+                let position = isContinueListening ? track.resumePositionSeconds : nil
+                let trailing = position.map { MobileLibraryFormatting.trackDuration($0) }
+                compactTrackRow(track: track, trailingText: trailing ?? (isMostPlayed ? count : duration),
+                                progress: position.map { $0 / max(1, track.effectiveDurationSeconds) }) {
+                    onTapTrack(index)
+                }
+            }
+        case .shelf, .largeCover:
+            let cardWidth: CGFloat = displayStyle == .largeCover
+                ? min(280, max(180, metrics.containerWidth - 2 * horizontalMargin - 24))
+                : albumCardWidth
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                        Button {
+                            onTapTrack(index)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                MobileArtworkImage(
+                                    artworkHash: track.artworkHash,
+                                    trackFilePath: track.filePath,
+                                    size: cardWidth,
+                                    cornerRadius: 8,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: cardWidth, height: cardWidth)
+                                Text(track.displayTitle)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(track.artistDisplay)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: cardWidth, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .mobilePointerHover(.lift)
+                    }
+                }
+                .padding(.horizontal, horizontalMargin)
             }
         }
     }
@@ -772,15 +883,11 @@ public struct MobileHomeView: View {
         .padding(.horizontal, horizontalMargin)
     }
 
-    @ViewBuilder private func albumShelf(_ albums: [GroupedAlbum]) -> some View {
-        switch studio.value.shelf {
-        case .standard:
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(albums) { album in albumShelfCard(album) }
-                }.padding(.horizontal, horizontalMargin)
-            }
-        case .compactRows:
+    @ViewBuilder private func albumShelf(
+        _ albums: [GroupedAlbum],
+        displayStyle: MobileHomeSectionDisplayStyle = .shelf
+    ) -> some View {
+        if displayStyle == .compactList {
             LazyVStack(alignment: .leading) {
                 ForEach(albums) { album in
                     NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
@@ -795,18 +902,52 @@ public struct MobileHomeView: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal, horizontalMargin)
-        case .sleeveGrid:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 14) {
-                ForEach(albums) { album in albumShelfCard(album, width: 128) }
-            }.padding(.horizontal, horizontalMargin)
-        case .featuredAlbum:
+        } else if displayStyle == .largeCover {
             if !albums.isEmpty {
-                let width = min(340, max(160, metrics.containerWidth - 2 * horizontalMargin))
+                let width = min(320, max(180, metrics.containerWidth - 2 * horizontalMargin))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(albums) { album in albumShelfCard(album, width: width) }
                     }
                     .padding(.horizontal, horizontalMargin)
+                }
+            }
+        } else {
+            switch studio.value.shelf {
+            case .standard:
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(albums) { album in albumShelfCard(album) }
+                    }.padding(.horizontal, horizontalMargin)
+                }
+            case .compactRows:
+                LazyVStack(alignment: .leading) {
+                    ForEach(albums) { album in
+                        NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
+                            HStack {
+                                MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath, size: 44)
+                                    .frame(width: 44, height: 44)
+                                VStack(alignment: .leading) {
+                                    Text(album.title).font(.headline)
+                                    Text(album.albumArtist).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, horizontalMargin)
+            case .sleeveGrid:
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 14) {
+                    ForEach(albums) { album in albumShelfCard(album, width: 128) }
+                }.padding(.horizontal, horizontalMargin)
+            case .featuredAlbum:
+                if !albums.isEmpty {
+                    let width = min(340, max(160, metrics.containerWidth - 2 * horizontalMargin))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(albums) { album in albumShelfCard(album, width: width) }
+                        }
+                        .padding(.horizontal, horizontalMargin)
+                    }
                 }
             }
         }

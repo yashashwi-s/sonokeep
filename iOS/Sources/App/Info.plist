@@ -34,6 +34,8 @@
 				<string>org.xiph.opus</string>
 				<string>com.wavpack.audio</string>
 				<string>com.monkeysaudio.ape</string>
+				<string>com.sony.dsf</string>
+				<string>com.philips.dff</string>
 			</array>
 		</dict>
 	</array>
@@ -182,6 +184,43 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>sktrack</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.audio</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>DSD Stream File (DSF)</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.sony.dsf</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dsf</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.audio</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>DSD Interchange File Format (DFF)</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.philips.dff</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dff</string>
 				</array>
 			</dict>
 		</dict>

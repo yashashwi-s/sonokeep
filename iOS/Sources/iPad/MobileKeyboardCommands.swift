@@ -2,10 +2,19 @@ import SwiftUI
 import SonoKeepCore
 import UIKit
 
-// MARK: - Text Input Focus Detection (Guards Spacebar Play/Pause)
+// MARK: - Cross-Window Keyboard Navigation Notifications
+
+public extension Notification.Name {
+    /// Requests the active main workspace window to navigate to an `IPadSidebarDestination`.
+    static let sonoKeepMobileNavigateSidebarDestination = Notification.Name("audio.sonokeep.mobile.navigateSidebarDestination")
+    /// Requests Up Next panels to scroll immediately to the currently playing track (`⇧⌘J`).
+    static let sonoKeepMobileJumpToPlayingTrack = Notification.Name("audio.sonokeep.mobile.jumpToPlayingTrack")
+}
+
+// MARK: - Text Input Focus Detection (Guards Spacebar & Bare-Key Shortcuts)
 
 /// Inspects active UIKit windows to verify whether a text field, search bar, or text editor holds focus.
-/// Prevents hardware-keyboard `Space` from hijacking typing in Search, Tag Editor, or sheet inputs.
+/// Prevents hardware-keyboard `Space`, `A`, `B`, `Tab`, `[`, `]` from hijacking typing in Search, Tag Editor, or sheets.
 @MainActor
 public enum MobileTextInputFocusDetector {
     public static func isEditingTextInput() -> Bool {
@@ -37,7 +46,7 @@ public enum MobileTextInputFocusDetector {
 }
 
 /// Automatically observes `UITextField` and `UITextView` editing sessions across every window so
-/// SwiftUI `Commands` can disable the bare `Space` shortcut whenever the user is typing.
+/// SwiftUI `Commands` can disable bare shortcuts whenever the user is typing.
 @MainActor
 public final class MobileTextInputFocusObserver: ObservableObject {
     public static let shared = MobileTextInputFocusObserver()
@@ -99,12 +108,66 @@ public final class MobileTextInputFocusObserver: ObservableObject {
     }
 }
 
+// MARK: - Edition Compare Sheet Keyboard Bridge (`A`, `B`, `Tab`)
+
+public struct MobileEditionCompareKeyboardActions {
+    public var onSelectA: () -> Void
+    public var onSelectB: () -> Void
+    public var onToggleAB: () -> Void
+
+    public init(
+        onSelectA: @escaping () -> Void,
+        onSelectB: @escaping () -> Void,
+        onToggleAB: @escaping () -> Void
+    ) {
+        self.onSelectA = onSelectA
+        self.onSelectB = onSelectB
+        self.onToggleAB = onToggleAB
+    }
+}
+
+/// Bridges active `MobileEditionCompareView` sheets directly into top-level `MobileKeyboardCommands`
+/// so `A`, `B`, and `Tab` work reliably on iPadOS even when presented inside a modal sheet.
+@MainActor
+public final class MobileEditionCompareKeyboardBridge: ObservableObject {
+    public static let shared = MobileEditionCompareKeyboardBridge()
+
+    @Published public private(set) var activeActions: MobileEditionCompareKeyboardActions?
+    private var activeToken: UUID?
+
+    public init() {}
+
+    public func register(token: UUID, actions: MobileEditionCompareKeyboardActions) {
+        activeToken = token
+        activeActions = actions
+    }
+
+    public func unregister(token: UUID) {
+        guard activeToken == token else { return }
+        activeToken = nil
+        activeActions = nil
+    }
+}
+
+private struct EditionCompareKeyboardActionsKey: FocusedValueKey {
+    typealias Value = MobileEditionCompareKeyboardActions
+}
+
+public extension FocusedValues {
+    var editionCompareActions: MobileEditionCompareKeyboardActions? {
+        get { self[EditionCompareKeyboardActionsKey.self] }
+        set { self[EditionCompareKeyboardActionsKey.self] = newValue }
+    }
+}
+
 // MARK: - Focused Window Keyboard Action Contract
 
 /// Actions exposed by the active window scene to hardware keyboard `Commands`.
 public struct MobileKeyboardCommandActions {
     public var isPlaying: Bool
     public var canNavigateTracks: Bool
+    public var canUndoQueue: Bool
+    public var canRedoQueue: Bool
     public var practiceController: MobilePlaybackController?
     public var onTogglePlayPause: (() -> Void)?
     public var onNextTrack: (() -> Void)?
@@ -135,10 +198,19 @@ public struct MobileKeyboardCommandActions {
     public var onEditionCompareSelectA: (() -> Void)?
     public var onEditionCompareSelectB: (() -> Void)?
     public var onEditionCompareToggleAB: (() -> Void)?
+    public var onUndoQueue: (() -> Void)?
+    public var onRedoQueue: (() -> Void)?
+    public var onDecreasePlaybackSpeed: (() -> Void)?
+    public var onIncreasePlaybackSpeed: (() -> Void)?
+    public var onSetStarRating: ((Int) -> Void)?
+    public var onDropBookmark: (() -> Void)?
+    public var onJumpToPlayingTrack: (() -> Void)?
 
     public init(
         isPlaying: Bool = false,
         canNavigateTracks: Bool = true,
+        canUndoQueue: Bool = false,
+        canRedoQueue: Bool = false,
         practiceController: MobilePlaybackController? = nil,
         onTogglePlayPause: (() -> Void)? = nil,
         onNextTrack: (() -> Void)? = nil,
@@ -168,10 +240,19 @@ public struct MobileKeyboardCommandActions {
         onPlayAlbumSession: (() -> Void)? = nil,
         onEditionCompareSelectA: (() -> Void)? = nil,
         onEditionCompareSelectB: (() -> Void)? = nil,
-        onEditionCompareToggleAB: (() -> Void)? = nil
+        onEditionCompareToggleAB: (() -> Void)? = nil,
+        onUndoQueue: (() -> Void)? = nil,
+        onRedoQueue: (() -> Void)? = nil,
+        onDecreasePlaybackSpeed: (() -> Void)? = nil,
+        onIncreasePlaybackSpeed: (() -> Void)? = nil,
+        onSetStarRating: ((Int) -> Void)? = nil,
+        onDropBookmark: (() -> Void)? = nil,
+        onJumpToPlayingTrack: (() -> Void)? = nil
     ) {
         self.isPlaying = isPlaying
         self.canNavigateTracks = canNavigateTracks
+        self.canUndoQueue = canUndoQueue
+        self.canRedoQueue = canRedoQueue
         self.practiceController = practiceController
         self.onTogglePlayPause = onTogglePlayPause
         self.onNextTrack = onNextTrack
@@ -202,6 +283,13 @@ public struct MobileKeyboardCommandActions {
         self.onEditionCompareSelectA = onEditionCompareSelectA
         self.onEditionCompareSelectB = onEditionCompareSelectB
         self.onEditionCompareToggleAB = onEditionCompareToggleAB
+        self.onUndoQueue = onUndoQueue
+        self.onRedoQueue = onRedoQueue
+        self.onDecreasePlaybackSpeed = onDecreasePlaybackSpeed
+        self.onIncreasePlaybackSpeed = onIncreasePlaybackSpeed
+        self.onSetStarRating = onSetStarRating
+        self.onDropBookmark = onDropBookmark
+        self.onJumpToPlayingTrack = onJumpToPlayingTrack
     }
 }
 
@@ -229,25 +317,82 @@ public extension FocusedValues {
 // MARK: - Complete iPadOS / iOS Hardware Keyboard Commands
 
 /// Attach `.commands { MobileKeyboardCommands() }` to `WindowGroup` in `SonoKeepMobileApp`.
-/// Covers every playback, navigation, window, import, sync, and settings shortcut on iPadOS.
+/// Covers every playback, queue undo/redo, speed, rating, bookmark, Edition Compare,
+/// navigation, multi-window, import, sync, and settings shortcut on iPadOS.
 public struct MobileKeyboardCommands: Commands {
     @FocusedValue(\.mobileKeyboardActions) private var actions
+    @FocusedValue(\.editionCompareActions) private var focusedCompareActions
     @FocusedValue(\.musicCommand) private var musicCommand
     @ObservedObject private var focusObserver: MobileTextInputFocusObserver
+    @ObservedObject private var compareBridge: MobileEditionCompareKeyboardBridge
     @Environment(\.openWindow) private var openWindow
 
-    public init(focusObserver: MobileTextInputFocusObserver? = nil) {
+    public init(
+        focusObserver: MobileTextInputFocusObserver? = nil,
+        compareBridge: MobileEditionCompareKeyboardBridge? = nil
+    ) {
         self._focusObserver = ObservedObject(wrappedValue: focusObserver ?? .shared)
+        self._compareBridge = ObservedObject(wrappedValue: compareBridge ?? .shared)
     }
 
     private var practiceUnavailable: Bool {
         focusObserver.isEditingText || actions?.practiceController == nil || actions?.canNavigateTracks != true
     }
 
+    private var effectiveCompareSelectA: (() -> Void)? {
+        focusedCompareActions?.onSelectA ?? compareBridge.activeActions?.onSelectA ?? actions?.onEditionCompareSelectA
+    }
+
+    private var effectiveCompareSelectB: (() -> Void)? {
+        focusedCompareActions?.onSelectB ?? compareBridge.activeActions?.onSelectB ?? actions?.onEditionCompareSelectB
+    }
+
+    private var effectiveCompareToggleAB: (() -> Void)? {
+        focusedCompareActions?.onToggleAB ?? compareBridge.activeActions?.onToggleAB ?? actions?.onEditionCompareToggleAB
+    }
+
+    private var canUndoQueueNow: Bool {
+        guard !focusObserver.isEditingText else { return false }
+        if actions?.onUndoQueue != nil { return actions?.canUndoQueue == true }
+        return actions?.practiceController?.canUndoQueueMutation == true
+    }
+
+    private var canRedoQueueNow: Bool {
+        guard !focusObserver.isEditingText else { return false }
+        if actions?.onRedoQueue != nil { return actions?.canRedoQueue == true }
+        return actions?.practiceController?.canRedoQueueMutation == true
+    }
+
+    private var canStepSpeed: Bool {
+        !focusObserver.isEditingText
+            && (actions?.onDecreasePlaybackSpeed != nil || actions?.practiceController != nil)
+    }
+
+    private var canDropBookmark: Bool {
+        guard !focusObserver.isEditingText, actions?.canNavigateTracks == true else { return false }
+        return actions?.onDropBookmark != nil || actions?.practiceController != nil
+    }
+
     private func practice(_ perform: (MobilePlaybackController) -> Void) {
         guard !practiceUnavailable, !MobileTextInputFocusDetector.isEditingTextInput(),
               let controller = actions?.practiceController, controller.currentTrack != nil else { return }
         perform(controller)
+    }
+
+    private func stepPlaybackSpeed(delta: Double) {
+        guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+        if delta < 0, let custom = actions?.onDecreasePlaybackSpeed {
+            custom()
+            return
+        }
+        if delta > 0, let custom = actions?.onIncreasePlaybackSpeed {
+            custom()
+            return
+        }
+        if let controller = actions?.practiceController {
+            let next = ((controller.playbackRate + delta) * 20.0).rounded() / 20.0
+            controller.playbackRate = max(0.5, min(2.0, next))
+        }
     }
 
     public var body: some Commands {
@@ -338,6 +483,44 @@ public struct MobileKeyboardCommands: Commands {
 
             Divider()
 
+            Button("Decrease Playback Speed") {
+                stepPlaybackSpeed(delta: -0.1)
+            }
+            .keyboardShortcut("[", modifiers: [])
+            .disabled(!canStepSpeed)
+
+            Button("Increase Playback Speed") {
+                stepPlaybackSpeed(delta: 0.1)
+            }
+            .keyboardShortcut("]", modifiers: [])
+            .disabled(!canStepSpeed)
+
+            Divider()
+
+            Button("Undo Queue Change") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                if let custom = actions?.onUndoQueue {
+                    custom()
+                } else {
+                    actions?.practiceController?.undoLastQueueMutation()
+                }
+            }
+            .keyboardShortcut("z", modifiers: .command)
+            .disabled(!canUndoQueueNow)
+
+            Button("Redo Queue Change") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                if let custom = actions?.onRedoQueue {
+                    custom()
+                } else {
+                    actions?.practiceController?.redoLastQueueMutation()
+                }
+            }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(!canRedoQueueNow)
+
+            Divider()
+
             Button("Toggle Lyrics") {
                 actions?.onToggleLyrics?()
             }
@@ -355,6 +538,33 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
             .disabled(actions?.onToggleLove == nil || actions?.canNavigateTracks == false)
+
+            Menu("Rate Current Song") {
+                ForEach(1...5, id: \.self) { stars in
+                    Button("Rate \(stars) \(stars == 1 ? "Star" : "Stars")") {
+                        guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                        actions?.onSetStarRating?(stars)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(stars))), modifiers: .option)
+                    .disabled(actions?.onSetStarRating == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
+                }
+            }
+
+            Button("Drop Bookmark") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                if let custom = actions?.onDropBookmark {
+                    custom()
+                } else if let controller = actions?.practiceController, controller.currentTrack != nil {
+                    let position = controller.currentTime
+                    let trackID = controller.currentTrack?.id
+                    Task { @MainActor in
+                        guard controller.currentTrack?.id == trackID else { return }
+                        await controller.addBookmark(at: position)
+                    }
+                }
+            }
+            .keyboardShortcut("b", modifiers: .command)
+            .disabled(!canDropBookmark)
 
             Button("Toggle Shuffle") {
                 actions?.onToggleShuffle?()
@@ -386,24 +596,24 @@ public struct MobileKeyboardCommands: Commands {
 
             Button("Compare Edition A") {
                 guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
-                actions?.onEditionCompareSelectA?()
+                effectiveCompareSelectA?()
             }
             .keyboardShortcut("a", modifiers: [])
-            .disabled(actions?.onEditionCompareSelectA == nil || focusObserver.isEditingText)
+            .disabled(effectiveCompareSelectA == nil || focusObserver.isEditingText)
 
             Button("Compare Edition B") {
                 guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
-                actions?.onEditionCompareSelectB?()
+                effectiveCompareSelectB?()
             }
             .keyboardShortcut("b", modifiers: [])
-            .disabled(actions?.onEditionCompareSelectB == nil || focusObserver.isEditingText)
+            .disabled(effectiveCompareSelectB == nil || focusObserver.isEditingText)
 
             Button("Switch Edition A / B") {
                 guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
-                actions?.onEditionCompareToggleAB?()
+                effectiveCompareToggleAB?()
             }
             .keyboardShortcut(.tab, modifiers: [])
-            .disabled(actions?.onEditionCompareToggleAB == nil || focusObserver.isEditingText)
+            .disabled(effectiveCompareToggleAB == nil || focusObserver.isEditingText)
         }
 
         CommandMenu(wm("instruments")) {
@@ -413,16 +623,17 @@ public struct MobileKeyboardCommands: Commands {
                     guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
                     musicCommand?(surface)
                 }
-                .keyboardShortcut(KeyEquivalent(Character(String(index+1))), modifiers: [.command, .option])
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command, .option])
                 .disabled(musicCommand == nil || focusObserver.isEditingText)
             }
         }
+
         CommandMenu("Practice") {
             Button("Set Loop A") { practice { $0.setABLoopStart() } }
-                .keyboardShortcut("[", modifiers: [])
+                .keyboardShortcut("[", modifiers: .option)
                 .disabled(practiceUnavailable)
             Button("Set Loop B") { practice { $0.setABLoopEnd() } }
-                .keyboardShortcut("]", modifiers: [])
+                .keyboardShortcut("]", modifiers: .option)
                 .disabled(practiceUnavailable)
             Button("Start or Clear A–B Loop") {
                 practice { controller in
@@ -434,21 +645,6 @@ public struct MobileKeyboardCommands: Commands {
                 }
             }
             .keyboardShortcut("\\", modifiers: [])
-            .disabled(practiceUnavailable)
-
-            Divider()
-
-            Button("Add Track Bookmark") {
-                practice { controller in
-                    let position = controller.currentTime
-                    let trackID = controller.currentTrack?.id
-                    Task { @MainActor in
-                        guard controller.currentTrack?.id == trackID else { return }
-                        await controller.addBookmark(at: position)
-                    }
-                }
-            }
-            .keyboardShortcut("b", modifiers: [.command, .shift])
             .disabled(practiceUnavailable)
         }
 
@@ -465,6 +661,12 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(actions?.onToggleInspector == nil)
+
+            Button("Jump to Playing Track") {
+                actions?.onJumpToPlayingTrack?()
+            }
+            .keyboardShortcut("j", modifiers: [.command, .shift])
+            .disabled(actions?.onJumpToPlayingTrack == nil || actions?.canNavigateTracks == false)
 
             Divider()
 

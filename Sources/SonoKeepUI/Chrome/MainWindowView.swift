@@ -550,6 +550,10 @@ public struct MainWindowView: View {
             DiscogsImportSheet()
                 .skThemedPresentation(appState: appState)
         }
+        .sheet(isPresented: $appState.isPressingForensicsPresented) {
+            PressingForensicsView()
+                .skThemedPresentation(appState: appState)
+        }
         .task(id: focusFacetSignature) {
             guard isFilterBarVisible else { return }
             let snapshot = appState.allTracks

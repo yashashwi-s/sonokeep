@@ -20,31 +20,37 @@ final class WaveNMetadataTests: XCTestCase {
             year: 1959
         )
 
+        // Default tag-formatting mode preserves literal brackets verbatim (backward compatibility)
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%year% - ]%album%", for: withYear),
+            TagWorkbench.formatTemplate("%artist% [%year%]", for: withYear),
+            "Miles Davis [1959]"
+        )
+
+        XCTAssertEqual(
+            TagWorkbench.formatTemplate("[%year% - ]%album%", for: withYear, evaluateConditionalBlocks: true),
             "1959 - Kind of Blue"
         )
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%disc%-%track:02d% ]%title%", for: withYear),
+            TagWorkbench.formatTemplate("[%disc%-%track:02d% ]%title%", for: withYear, evaluateConditionalBlocks: true),
             "2-01 So What"
         )
         // Literal bracket block with no tokens is preserved verbatim
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("%title% [Live]", for: withYear),
+            TagWorkbench.formatTemplate("%title% [Live]", for: withYear, evaluateConditionalBlocks: true),
             "So What [Live]"
         )
 
         // Missing year omits entire bracketed prefix cleanly
         withYear.year = nil
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%year% - ]%album%", for: withYear),
+            TagWorkbench.formatTemplate("[%year% - ]%album%", for: withYear, evaluateConditionalBlocks: true),
             "Kind of Blue"
         )
 
         // Multi-token block omitted if ANY token inside is empty
         withYear.discNumber = nil
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%disc%-%track:02d% ]%title%", for: withYear),
+            TagWorkbench.formatTemplate("[%disc%-%track:02d% ]%title%", for: withYear, evaluateConditionalBlocks: true),
             "So What"
         )
 
@@ -52,14 +58,26 @@ final class WaveNMetadataTests: XCTestCase {
         withYear.year = 1959
         withYear.recordLabel = nil
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%year%[ (%label%)] - ]%album%", for: withYear),
+            TagWorkbench.formatTemplate("[%year%[ (%label%)] - ]%album%", for: withYear, evaluateConditionalBlocks: true),
             "1959 - Kind of Blue"
         )
         withYear.recordLabel = "Columbia"
         XCTAssertEqual(
-            TagWorkbench.formatTemplate("[%year%[ (%label%)] - ]%album%", for: withYear),
+            TagWorkbench.formatTemplate("[%year%[ (%label%)] - ]%album%", for: withYear, evaluateConditionalBlocks: true),
             "1959 (Columbia) - Kind of Blue"
         )
+
+        // FileOrganizer automatically evaluates conditional blocks in path templates
+        var undated = withYear
+        undated.year = nil
+        let plan = FileOrganizer.previewOrganizePlan(
+            tracks: [withYear, undated],
+            rootDirectory: URL(fileURLWithPath: "/Library"),
+            pattern: "%albumartist%/[%year% - ]%album%/%track:02d% %title%"
+        )
+        XCTAssertEqual(plan.count, 2)
+        XCTAssertTrue(plan[0].destinationPath.hasSuffix("/Miles Davis/1959 - Kind of Blue/01 So What.flac"))
+        XCTAssertTrue(plan[1].destinationPath.hasSuffix("/Miles Davis/Kind of Blue/01 So What.flac"))
     }
 
     // MARK: - 2. FileOrganizer Album Sidecar Preservation

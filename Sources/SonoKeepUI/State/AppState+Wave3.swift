@@ -1125,6 +1125,7 @@ extension AppState {
                 destPrefs.transitionIntelligence.skipSilenceEnabled = restored.skipSilenceEnabled
             }
             resetWaveLStateForLibrarySwitch()
+            resetWaveNStateForLibrarySwitch()
             stopPlayback()
             hasUnsavedInspectorChanges = false
             hasUnsavedWorkbenchDrafts = false
@@ -1235,6 +1236,7 @@ extension AppState {
                 scheduleQueueTracksHydration()
             }
             await applyPreferencesToEngines()
+            await refreshWaveNDatabaseState()
 
             startFolderWatchers()
             startAutoBackupLoop()

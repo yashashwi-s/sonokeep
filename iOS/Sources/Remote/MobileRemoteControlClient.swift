@@ -59,6 +59,9 @@ private final class RemoteRedirectPolicy: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 public final class MobileRemoteControlClient: ObservableObject {
+    /// Shared persistent remote client so active LAN Mac connections stay alive across tab/sheet navigation.
+    public static let shared = MobileRemoteControlClient()
+
     public enum ConnectionState: Equatable {
         case disconnected, connecting, connected, reconnecting, failed(String)
     }

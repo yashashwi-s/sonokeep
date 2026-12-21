@@ -655,6 +655,10 @@ private struct CinemaLyrics: View {
     @State private var lines: [SyncedLyricLine] = []
     @State private var autoResumeTask: Task<Void, Never>?
 
+    private var adjustedTime: Double {
+        max(0.0, progress.currentTimeSeconds + state.lyricsSyncOffsetSeconds)
+    }
+
     private func renderedLineText(_ line: SyncedLyricLine, isActive: Bool) -> Text {
         let baseWeight: Font.Weight = isActive ? .bold : .regular
         guard isActive, !line.words.isEmpty else {
@@ -662,7 +666,7 @@ private struct CinemaLyrics: View {
                 .font(.system(size: 26, weight: baseWeight))
                 .foregroundStyle(isActive ? p.ink : p.secondaryInk)
         }
-        let now = progress.currentTimeSeconds + 0.04
+        let now = adjustedTime + 0.04
         return line.words.reduce(Text("")) { acc, word in
             let sung = word.timestampSeconds <= now
             return acc + Text(word.text)
@@ -672,7 +676,7 @@ private struct CinemaLyrics: View {
     }
 
     var body: some View {
-        let active = NowPlayingLyricsEngine.activeLineIndex(in: lines, at: progress.currentTimeSeconds)
+        let active = NowPlayingLyricsEngine.activeLineIndex(in: lines, at: adjustedTime)
         ScrollViewReader { proxy in
             VStack(alignment: .leading) {
                 if lines.isEmpty {
@@ -689,7 +693,7 @@ private struct CinemaLyrics: View {
                                 Button {
                                     paused = false
                                     autoResumeTask?.cancel()
-                                    state.seek(to: lines[i].timestampSeconds)
+                                    state.seek(to: max(0.0, lines[i].timestampSeconds - state.lyricsSyncOffsetSeconds))
                                 } label: {
                                     renderedLineText(lines[i], isActive: i == active)
                                         .multilineTextAlignment(.leading).padding(.leading, 16)
@@ -709,11 +713,16 @@ private struct CinemaLyrics: View {
                     .onChange(of: active, initial: true) { _, index in
                         if !paused, let index { withAnimation(reduceMotion ? nil : .easeOut) { proxy.scrollTo(index, anchor: .center) } }
                     }
-                    if paused {
-                        Button("Resume Sync") {
-                            paused = false
-                            autoResumeTask?.cancel()
-                            if let active { proxy.scrollTo(active, anchor: .center) }
+                    HStack(spacing: 10) {
+                        LyricsSyncOffsetNudgeBar()
+                            .fixedSize()
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        if paused {
+                            Button("Resume Sync") {
+                                paused = false
+                                autoResumeTask?.cancel()
+                                if let active { proxy.scrollTo(active, anchor: .center) }
+                            }
                         }
                     }
                 }

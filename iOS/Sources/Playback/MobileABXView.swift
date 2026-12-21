@@ -85,7 +85,7 @@ public struct MobileABXView: View {
         )
     }
 
-    private var isDSDBlocked: Bool {
+    private var containsDSDTrack: Bool {
         (trackA?.format.isDSD ?? false) || (trackB?.format.isDSD ?? false)
     }
 
@@ -141,8 +141,8 @@ public struct MobileABXView: View {
                 trackSelectorRow(slot: .b, track: trackB)
             }
 
-            if isDSDBlocked {
-                warningCallout("DSD files cannot be decoded on iPhone and iPad yet. Pick PCM or lossless files to run a blind test here.")
+            if containsDSDTrack {
+                warningCallout("DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition.")
             }
 
             if let warning = currentConfig?.missingLoudnessMatchWarning {
@@ -212,12 +212,12 @@ public struct MobileABXView: View {
                     .foregroundStyle(palette.instrumentPaper.color)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(
-                        (currentConfig == nil || isDSDBlocked) ? palette.steelReference.color.opacity(0.4) : palette.primaryInk.color,
+                        currentConfig == nil ? palette.steelReference.color.opacity(0.4) : palette.primaryInk.color,
                         in: RoundedRectangle(cornerRadius: 6)
                     )
             }
             .buttonStyle(.plain)
-            .disabled(currentConfig == nil || isDSDBlocked)
+            .disabled(currentConfig == nil)
         }
     }
 

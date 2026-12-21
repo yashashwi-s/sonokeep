@@ -27,6 +27,7 @@ public final class MobileLiveActivityCoordinator {
         let playbackRateTenths: Int
         let accentRawValue: String
         let sessionSideLabel: String?
+        let sleepTimerBadgeKey: String?
     }
 
     private var lastKey: UpdateKey?
@@ -260,6 +261,7 @@ public final class MobileLiveActivityCoordinator {
         hideTrackTitleOnLockScreen: Bool = false,
         sessionSideLabel: String? = nil,
         sideRemainingSeconds: Double? = nil,
+        sleepTimerBadgeKey: String? = nil,
         now: Date = Date()
     ) {
         #if canImport(ActivityKit) && !os(macOS)
@@ -301,7 +303,8 @@ public final class MobileLiveActivityCoordinator {
             hideTrackTitleOnLockScreen: payload.state.hideTrackTitleOnLockScreen,
             playbackRateTenths: Int((payload.state.playbackRate * 10.0).rounded()),
             accentRawValue: payload.state.accentRawValue,
-            sessionSideLabel: payload.state.sessionSideLabel
+            sessionSideLabel: payload.state.sessionSideLabel,
+            sleepTimerBadgeKey: sleepTimerBadgeKey
         )
 
         // When playing, OS ProgressView(timerInterval:) advances automatically.
@@ -338,7 +341,7 @@ public final class MobileLiveActivityCoordinator {
             )
         }
         #else
-        _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, sessionSideLabel, sideRemainingSeconds, now)
+        _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, sessionSideLabel, sideRemainingSeconds, sleepTimerBadgeKey, now)
         #endif
     }
 

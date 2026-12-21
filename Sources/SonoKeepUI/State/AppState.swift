@@ -408,6 +408,64 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var harmonicAnalysisTask: Task<Void, Never>?
     internal var harmonicFlowPlanTask: Task<Void, Never>?
 
+    // MARK: - Wave N: Power Scoop, Tiny Delighters & Reference Instruments State (All Free)
+    @Published public var preventIdleSleepDuringPlayback: Bool = true {
+        didSet { updateIdleSleepAssertionForCurrentPlaybackState() }
+    }
+    @Published public var isNeedleDropActive: Bool = false
+    @Published public var needleDropSecondsPerTrack: Double = 15.0
+    @Published public var needleDropStartFraction: Double = 0.25
+    @Published public var cursorFollowsPlayback: Bool = false
+    @Published public var playbackFollowsCursor: Bool = false
+    @Published public var stopAfterCurrentAlbum: Bool = false {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.stopAfterCurrentAlbum != stopAfterCurrentAlbum { primary.stopAfterCurrentAlbum = stopAfterCurrentAlbum }
+            } else {
+                preloadNextInEngine()
+            }
+        }
+    }
+    @Published public var stopAfterTrackID: UUID? = nil {
+        didSet {
+            guard !isSyncingFromPrimary else { return }
+            if let primary = primaryState {
+                if primary.stopAfterTrackID != stopAfterTrackID { primary.stopAfterTrackID = stopAfterTrackID }
+            } else {
+                preloadNextInEngine()
+            }
+        }
+    }
+    @Published public var autoSkipLowRatedInShuffle: Bool = false
+    @Published public var keepPlayingInMenuBarOnClose: Bool = true
+    @Published public var lyricsSyncOffsetSeconds: Double = 0.0
+    @Published public var nightContourSettings: NightContourSettings = NightContourSettings()
+    @Published public var toneConsoleSettings: ToneConsoleSettings = .flat
+    @Published public var fineDigitalTrimDb: Double = 0.0
+    @Published public var clippingMetrics: ClippingMetrics = .zero
+    @Published public var todayHearingDose: HearingDoseDailyRecord? = nil
+    @Published public var trackMarginalia: [TrackMarginalia] = []
+    @Published public var vaultLedgerEntries: [VaultLedgerEntry] = []
+    @Published public var isRunningVaultIntegrityScan: Bool = false
+    @Published public var vaultIntegrityScanProgress: (completed: Int, total: Int)? = nil
+    @Published public var travelVaultPolicy: TravelVaultBudgetPolicy = TravelVaultBudgetPolicy()
+    @Published public var earMatchProbeConfig: EarMatchProbeConfig = EarMatchProbeConfig()
+    @Published public var earMatchNotchPins: [EarMatchNotchPin] = []
+    @Published public var isEarMatchPreviewActive: Bool = false
+    @Published public var showAnnotatedFolioPopover: Bool = false
+    @Published public var isPressingForensicsPresented: Bool = false
+    @Published public internal(set) var waveNLibraryGeneration: UInt64 = 0
+
+    internal var idleSleepActivityToken: NSObjectProtocol? = nil
+    internal var needleDropTask: Task<Void, Never>? = nil
+    internal var fadeOutStopTask: Task<Void, Never>? = nil
+    internal var hearingDoseLastTickTime: Date? = nil
+    internal var hearingDosePendingSeconds: Double = 0.0
+    internal var vaultIntegrityScanTask: Task<Void, Never>? = nil
+    internal var lastTriggeredBookletAnchorID: UUID? = nil
+    internal var scratchTracksByID: [UUID: Track] = [:]
+
     // C4 Multi-Library Switcher State
     @Published public var libraryCatalog: [LibraryCatalogEntry] = []
     @Published public var activeLibraryEntry: LibraryCatalogEntry? = nil
@@ -1074,9 +1132,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await createManualPlaylist(name: name, folderID: folderID, trackIDs: orderedIDs)
     }
 
-    /// Resolves a queued track from `tracksByID`, `queueTracksByID`, or `resolvedTrackCache`.
+    /// Resolves a queued track from `tracksByID`, `queueTracksByID`, `scratchTracksByID`, or `resolvedTrackCache`.
     public func queuedTrack(for id: UUID) -> Track? {
-        tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id]
+        tracksByID[id] ?? queueTracksByID[id] ?? scratchTracksByID[id] ?? resolvedTrackCache[id]
     }
 
     /// Returns upcoming queue entries strictly after `queueCurrentIndex` (or starting at 0 when
@@ -1264,7 +1322,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func resolveFullTrack(id: UUID) async -> Track? {
-        if let cached = tracksByID[id] ?? queueTracksByID[id] ?? resolvedTrackCache[id] { return cached }
+        if let cached = tracksByID[id] ?? queueTracksByID[id] ?? scratchTracksByID[id] ?? resolvedTrackCache[id] { return cached }
         if let fetched = try? await database.fetchTrack(id: id) {
             cacheResolvedTrack(fetched)
             return fetched
@@ -1333,9 +1391,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 refreshStudioArtwork()
             }
             if oldValue?.id != currentTrack?.id {
+                lyricsSyncOffsetSeconds = 0.0
+                lastTriggeredBookletAnchorID = nil
                 refreshBookmarksForCurrentTrack()
                 refreshPracticeLoopsForCurrentTrack()
+                refreshTrackMarginaliaForCurrentTrack()
+                syncNightContourInputsToEngine()
                 handleAlbumSessionCurrentTrackChanged(currentTrack)
+                handleCursorFollowsPlaybackIfNeeded(newTrack: currentTrack)
             }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
@@ -1358,6 +1421,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if primary.volume != volume { primary.volume = volume }
             } else {
                 playbackEngine.volume = volume
+                syncNightContourInputsToEngine()
             }
         }
     }
@@ -1579,6 +1643,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         autoDJActivationTask?.cancel()
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
+        needleDropTask?.cancel()
+        fadeOutStopTask?.cancel()
+        vaultIntegrityScanTask?.cancel()
+        if let token = idleSleepActivityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            idleSleepActivityToken = nil
+        }
         cancellables.removeAll()
         if Thread.isMainThread, let um = undoManager {
             MainActor.assumeIsolated {
@@ -1867,6 +1938,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.repeatMode = primary.repeatMode
         self.shuffleMode = primary.shuffleMode
         self.stopAfterCurrent = primary.stopAfterCurrent
+        self.stopAfterCurrentAlbum = primary.stopAfterCurrentAlbum
+        self.stopAfterTrackID = primary.stopAfterTrackID
+        self.isNeedleDropActive = primary.isNeedleDropActive
+        self.cursorFollowsPlayback = primary.cursorFollowsPlayback
+        self.playbackFollowsCursor = primary.playbackFollowsCursor
+        self.autoSkipLowRatedInShuffle = primary.autoSkipLowRatedInShuffle
+        self.keepPlayingInMenuBarOnClose = primary.keepPlayingInMenuBarOnClose
+        self.lyricsSyncOffsetSeconds = primary.lyricsSyncOffsetSeconds
+        self.nightContourSettings = primary.nightContourSettings
+        self.toneConsoleSettings = primary.toneConsoleSettings
+        self.fineDigitalTrimDb = primary.fineDigitalTrimDb
+        self.clippingMetrics = primary.clippingMetrics
+        self.todayHearingDose = primary.todayHearingDose
+        self.trackMarginalia = primary.trackMarginalia
+        self.vaultLedgerEntries = primary.vaultLedgerEntries
+        self.travelVaultPolicy = primary.travelVaultPolicy
+        self.earMatchProbeConfig = primary.earMatchProbeConfig
+        self.earMatchNotchPins = primary.earMatchNotchPins
         self.autoDJRunState = primary.autoDJRunState
         self.radioWorkspaceMode = primary.radioWorkspaceMode
         self.activeAutoDJSeed = primary.activeAutoDJSeed
@@ -2171,6 +2260,61 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
+        primary.$stopAfterCurrentAlbum
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.stopAfterCurrentAlbum != val else { return }
+                self.isSyncingFromPrimary = true
+                self.stopAfterCurrentAlbum = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$stopAfterTrackID
+            .dropFirst()
+            .sink { [weak self] val in
+                guard let self, self.stopAfterTrackID != val else { return }
+                self.isSyncingFromPrimary = true
+                self.stopAfterTrackID = val
+                self.isSyncingFromPrimary = false
+            }
+            .store(in: &cancellables)
+
+        primary.$isNeedleDropActive
+            .dropFirst()
+            .sink { [weak self] val in self?.isNeedleDropActive = val }
+            .store(in: &cancellables)
+
+        primary.$clippingMetrics
+            .dropFirst()
+            .sink { [weak self] val in self?.clippingMetrics = val }
+            .store(in: &cancellables)
+
+        primary.$nightContourSettings
+            .dropFirst()
+            .sink { [weak self] val in self?.nightContourSettings = val }
+            .store(in: &cancellables)
+
+        primary.$fineDigitalTrimDb
+            .dropFirst()
+            .sink { [weak self] val in self?.fineDigitalTrimDb = val }
+            .store(in: &cancellables)
+
+        primary.$todayHearingDose
+            .dropFirst()
+            .sink { [weak self] val in self?.todayHearingDose = val }
+            .store(in: &cancellables)
+
+        primary.$trackMarginalia
+            .dropFirst()
+            .sink { [weak self] val in self?.trackMarginalia = val }
+            .store(in: &cancellables)
+
+        primary.$lyricsSyncOffsetSeconds
+            .dropFirst()
+            .sink { [weak self] val in self?.lyricsSyncOffsetSeconds = val }
+            .store(in: &cancellables)
+
         primary.$autoDJRunState
             .dropFirst()
             .sink { [weak self] val in self?.autoDJRunState = val }
@@ -2403,6 +2547,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.smartPlaylists = try await database.fetchSmartPlaylists()
             loadPersistedCustomAudioProfiles()
             loadPersistedPairedDevices()
+            await loadWaveNPreferencesAndState()
 
             if launchOverrides.scanFolderPath == nil && !launchOverrides.loadDemoLibrary {
                 restoreSessionViewState(from: sanitizedPrefs)
@@ -2527,6 +2672,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] status in
                 guard let self else { return }
                 self.playbackStatus = status
+                self.updateIdleSleepAssertionForCurrentPlaybackState()
+                self.handleHearingDoseStatusChanged(status)
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.handleAlbumSessionPlaybackStatusChanged(status)
                 self.updateExternalNowPlaying()
@@ -2562,6 +2709,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let dur = max(self.playbackProgress.durationSeconds, activeTrack.effectiveDurationSeconds)
                     self.recordAlbumSessionProgress(trackID: activeTrack.id, positionSeconds: t, durationSeconds: dur)
                 }
+                self.handleWaveNPlaybackTimeTick(elapsed: t)
                 self.updateDockProgressBadgeIfNeeded()
             }
             .store(in: &cancellables)
@@ -2574,6 +2722,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackEngine.$signalPath
             .receive(on: RunLoop.main)
             .sink { [weak self] sp in self?.signalPath = sp }
+            .store(in: &cancellables)
+
+        playbackEngine.$clippingMetrics
+            .receive(on: RunLoop.main)
+            .sink { [weak self] metrics in
+                guard let self, self.clippingMetrics != metrics else { return }
+                self.clippingMetrics = metrics
+            }
             .store(in: &cancellables)
 
         // C2: Re-evaluate Auto-EQ routing live from emitted values (never reading stale pre-willSet @Published properties!)
@@ -2599,6 +2755,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 if self.activeOutputDevice?.uid != dev?.uid {
                     self.activeOutputDevice = dev
+                    self.loadFineTrimForActiveOutputDeviceIfStored()
                 }
                 self.recomputeAutoEQRouting(outputDeviceOverride: .some(dev))
             }
@@ -2664,6 +2821,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         AppleScriptBridge.liveSnapshotProvider = { [weak self] in
             self?.makeCurrentNowPlayingSnapshot()
+        }
+        AppleScriptBridge.playlistsProvider = { [weak self] in
+            guard let self else { return [] }
+            let manual = self.manualPlaylists.map {
+                SonoKeepScriptPlaylist(id: $0.id, name: $0.name, isSmart: false, trackCount: $0.trackIDs.count)
+            }
+            let smart = self.smartPlaylists.map { sp in
+                let count = self.evaluateSmartPlaylist(sp).count
+                return SonoKeepScriptPlaylist(id: sp.id, name: sp.name, isSmart: true, trackCount: count)
+            }
+            return manual + smart
+        }
+        AppleScriptBridge.selectionProvider = { [weak self] in
+            guard let self else { return [] }
+            return self.selectedTracks.map { SonoKeepScriptTrack(track: $0) }
         }
 
         playbackEngine.audioUnitHost.onChainStateUpdated = { [weak self] updatedSlots, overloadWarning in
@@ -2915,7 +3087,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sp,
                 tracks: allTracks,
                 virtualTagDefinitions: virtualTags,
-                sourceNames: sourceNames
+                sourceNames: sourceNames,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists
             ).count
         default:
             return isVirtualizedLibraryMode ? libraryStats.totalTracks : allTracks.count
@@ -3280,7 +3454,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     sp,
                     tracks: allTracks,
                     virtualTagDefinitions: virtualTags,
-                    sourceNames: sourceNames
+                    sourceNames: sourceNames,
+                    manualPlaylists: manualPlaylists,
+                    smartPlaylists: smartPlaylists
                 )
             } else {
                 base = []
@@ -4282,6 +4458,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.seek(to: seconds)
             return
         }
+        if isNeedleDropActive {
+            stopNeedleDrop()
+        }
         lastObservedPlaybackTime = seconds
         Task {
             try? await playbackEngine.seek(to: seconds)
@@ -4469,7 +4648,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal func preloadNextInEngine() {
-        if stopAfterCurrent {
+        if shouldSuppressNextTrackPreloadForWaveN() {
             playbackEngine.preloadNext(track: nil)
             return
         }
@@ -4535,11 +4714,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         scheduleAutoDJTopUpIfNeeded()
 
-        if stopAfterCurrent {
-            stopAfterCurrent = false
+        let stopDecision = shouldStopAfterTrackFinished(finished)
+        if stopDecision.shouldStop {
+            if stopAfterCurrent { stopAfterCurrent = false }
+            if stopAfterTrackID == finished.id { stopAfterTrackID = nil }
+            if stopAfterCurrentAlbum && stopDecision.reason == "End of Album" {
+                stopAfterCurrentAlbum = false
+            }
             playbackEngine.stop()
             if activeAlbumSessionTracker != nil {
                 _ = await endAlbumSession()
+            }
+            return
+        }
+
+        if let cursorTarget = await resolvePlaybackFollowsCursorTarget(excluding: finished.id) {
+            if let existingIdx = queueTrackIDs.firstIndex(of: cursorTarget.id) {
+                await jumpToQueueIndex(existingIdx)
+            } else {
+                await playTrack(cursorTarget)
             }
             return
         }
@@ -4572,21 +4765,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
-        if queueManager.nextTrack(manual: false) != nil {
+        var skippedAttempts = 0
+        let maxSkipAttempts = max(1, queueTrackIDs.count)
+        while let nextID = queueManager.nextTrack(manual: false) {
+            if let candidate = await resolveFullTrack(id: nextID),
+               shouldAutoSkipInShuffle(candidate),
+               skippedAttempts < maxSkipAttempts {
+                skippedAttempts += 1
+                continue
+            }
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
             scheduleAutoDJTopUpIfNeeded()
-        } else {
-            playbackEngine.stop()
-            if activeAlbumSessionTracker != nil {
-                _ = await endAlbumSession()
-            }
-            #if !MAC_APP_STORE
-            if preferences.discordPresenceEnabled {
-                await discordPresence.clearPresence()
-            }
-            #endif
+            return
         }
+        playbackEngine.stop()
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
+        #if !MAC_APP_STORE
+        if preferences.discordPresenceEnabled {
+            await discordPresence.clearPresence()
+        }
+        #endif
     }
 
     func checkScrobbleThresholdIfNeeded(elapsed: Double) {
@@ -7852,6 +8053,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         recomputeAutoEQRouting()
         applyWave4DSPPreferences()
+        applyWaveNPreferencesToEngine()
 
         if preferences.remoteControlAutoStartEnabled,
            !isUsingInMemoryDatabase,

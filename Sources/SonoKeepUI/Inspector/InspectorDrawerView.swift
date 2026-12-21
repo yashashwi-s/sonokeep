@@ -2798,21 +2798,29 @@ internal struct InspectorLyricsTab: View {
             switch mode {
             case .view:
                 if !parsedLines.isEmpty {
-                    SyncedLyricsPlaybackView(
-                        progress: appState.playbackProgress,
-                        parsedLines: parsedLines,
-                        isPlayingThisTrack: isInspectingPlayingTrack,
-                        onSelectTimestamp: { ts in
-                            if isInspectingPlayingTrack {
-                                appState.seek(to: ts)
-                            } else {
-                                Task {
-                                    await appState.playTrack(track)
-                                    appState.seek(to: ts)
+                    VStack(spacing: 0) {
+                        if isInspectingPlayingTrack {
+                            LyricsSyncOffsetNudgeBar()
+                            Divider()
+                        }
+                        SyncedLyricsPlaybackView(
+                            progress: appState.playbackProgress,
+                            parsedLines: parsedLines,
+                            isPlayingThisTrack: isInspectingPlayingTrack,
+                            syncOffsetSeconds: appState.lyricsSyncOffsetSeconds,
+                            onSelectTimestamp: { ts in
+                                let target = max(0.0, ts - appState.lyricsSyncOffsetSeconds)
+                                if isInspectingPlayingTrack {
+                                    appState.seek(to: target)
+                                } else {
+                                    Task {
+                                        await appState.playTrack(track)
+                                        appState.seek(to: target)
+                                    }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 } else if !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ScrollView {
                         Text(plainText)
@@ -3081,6 +3089,60 @@ internal struct InspectorLyricsTab: View {
     }
 }
 
+/// Compact live in-panel Lyrics sync offset nudge bar (−100 ms, +100 ms, Reset).
+internal struct LyricsSyncOffsetNudgeBar: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    private var offsetMs: Int {
+        Int((appState.lyricsSyncOffsetSeconds * 1000.0).rounded())
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Sync")
+                .font(SKTokens.captionFont(textSize, weight: .medium))
+                .foregroundStyle(palette.secondaryInk)
+
+            Button("−100 ms") {
+                appState.nudgeLyricsSyncOffset(byMilliseconds: -100)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .accessibilityLabel("Shift synced lyrics earlier by 100 milliseconds")
+
+            Text(offsetMs == 0 ? "0 ms" : String(format: "%+d ms", offsetMs))
+                .font(SKTokens.monoCaption(textSize))
+                .monospacedDigit()
+                .foregroundStyle(offsetMs == 0 ? palette.secondaryInk : palette.accentText)
+                .frame(minWidth: 50, alignment: .center)
+
+            Button("+100 ms") {
+                appState.nudgeLyricsSyncOffset(byMilliseconds: 100)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .accessibilityLabel("Shift synced lyrics later by 100 milliseconds")
+
+            if offsetMs != 0 {
+                Button("Reset") {
+                    appState.resetLyricsSyncOffset()
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.mini)
+                .foregroundStyle(palette.accentText)
+                .accessibilityLabel("Reset lyrics sync offset")
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(palette.surface.opacity(0.65))
+    }
+}
+
 /// Isolated 5Hz synced-lyrics display subview observing ONLY `PlaybackProgressState`
 /// so parent `InspectorDrawerView` and `InspectorLyricsTab` never re-render during playback.
 private struct SyncedLyricsPlaybackView: View {
@@ -3089,11 +3151,16 @@ private struct SyncedLyricsPlaybackView: View {
     @Environment(\.skPalette) private var palette
     let parsedLines: [SyncedLyricLine]
     let isPlayingThisTrack: Bool
+    var syncOffsetSeconds: Double = 0.0
     let onSelectTimestamp: (Double) -> Void
+
+    private var adjustedTime: Double {
+        max(0.0, progress.currentTimeSeconds + syncOffsetSeconds)
+    }
 
     private var activeLineIndex: Int? {
         guard isPlayingThisTrack else { return nil }
-        return NowPlayingLyricsEngine.activeLineIndex(in: parsedLines, at: progress.currentTimeSeconds)
+        return NowPlayingLyricsEngine.activeLineIndex(in: parsedLines, at: adjustedTime)
     }
 
     /// Enhanced LRC timing stays available in the free Inspector, including sidecar lyrics.
@@ -3102,7 +3169,7 @@ private struct SyncedLyricsPlaybackView: View {
             return Text(line.text.isEmpty ? "♪" : line.text)
                 .foregroundStyle(active ? palette.ink : palette.secondaryInk)
         }
-        let time = progress.currentTimeSeconds
+        let time = adjustedTime
         return line.words.reduce(Text("")) { result, word in
             result + Text(verbatim: word.text)
                 .foregroundStyle(word.timestampSeconds <= time ? palette.ink : palette.secondaryInk)

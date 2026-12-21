@@ -17,6 +17,9 @@ struct SonoKeepWidgetsBundle: WidgetBundle {
             SonoKeepPreviousTrackControlWidget()
             SonoKeepResumeQueueControlWidget()
             SonoKeepLoveTrackControlWidget()
+            SonoKeepConfiguredTargetControlWidget()
+            SonoKeepBookmarkControlWidget()
+            SonoKeepEQBypassControlWidget()
         }
     }
 }

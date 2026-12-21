@@ -1644,6 +1644,9 @@ public struct IPadDefaultUpNextPanel: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
 
     public init(state: IPadNowPlayingState, actions: IPadNowPlayingActions) {
         self.state = state
@@ -1775,8 +1778,22 @@ public struct IPadDefaultUpNextPanel: View {
                         guard editMode != .active, state.queue.indices.contains(index) else { return }
                         proxy.scrollTo(index)
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+                        guard state.queue.indices.contains(state.currentQueueIndex) else { return }
+                        withAnimation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(state.currentQueueIndex, anchor: .center)
+                        }
+                        focusedQueueIndex = state.currentQueueIndex
+                    }
                 }
             }
+        }
+        .mobileQueueTrackDropTarget { ids in
+            guard let library, let controller = playback ?? studio.playback else { return false }
+            let tracks = ids.compactMap { library.track(by: $0) }
+            guard !tracks.isEmpty else { return false }
+            controller.enqueueLast(tracks)
+            return true
         }
         .alert("Save Queue", isPresented: $showingSavePrompt) {
             TextField("Queue name", text: $newQueueName)
@@ -2144,7 +2161,12 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     private let artwork: (Track?) -> ArtworkContent
 
     @State private var selectedPanel: IPadNowPlayingPanel = .upNext
+    @State private var showingCommandPalette = false
+    @State private var pendingPaletteCommand: IPadPaletteCommand?
+    @State private var showingSignalPath = false
     @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.mobileSyncManager) private var syncManager
     @Environment(\.mobileStudio) private var studio
     @Environment(\.openWindow) private var openWindow
 
@@ -2164,7 +2186,81 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
         self.artwork = artwork
     }
 
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
+
+    private func routeMainWindow(to destination: IPadSidebarDestination) {
+        NotificationCenter.default.post(
+            name: .sonoKeepMobileNavigateSidebarDestination,
+            object: destination
+        )
+        if let showMain = actions.onShowLibraryWindow {
+            showMain()
+        } else {
+            openWindow(id: MobileWindowID.main)
+        }
+    }
+
+    private func executePaletteCommand(_ command: IPadPaletteCommand) {
+        switch command {
+        case .navigate(let destination):
+            routeMainWindow(to: destination)
+        case .togglePlayback:
+            actions.onTogglePlayPause()
+        case .next:
+            actions.onNextTrack()
+        case .previous:
+            actions.onPreviousTrack()
+        case .love:
+            if let track = state.currentTrack { actions.onToggleLove(track) }
+        case .shuffle:
+            actions.onToggleShuffle()
+        case .repeatMode:
+            actions.onCycleRepeatMode()
+        case .inspector:
+            cyclePanel()
+        case .audioLab:
+            actions.onOpenEQ()
+        case .signalPath:
+            showingSignalPath = true
+        case .nowPlaying:
+            break
+        case .newWindow:
+            openWindow(id: MobileWindowID.main)
+        case .playerWindow:
+            openWindow(id: MobileWindowID.nowPlaying)
+        case .session(let id):
+            if let controller = activeController {
+                Task { await controller.switchToSavedQueue(id, preservePauseState: true) }
+            } else {
+                actions.onSwitchSavedQueue(id)
+            }
+        case .song(let id):
+            if let library, let track = library.track(by: id) {
+                if let album = library.album(containing: id),
+                   let idx = album.tracks.firstIndex(where: { $0.id == id }) {
+                    library.play(tracks: album.tracks, startingAt: idx)
+                } else {
+                    library.play(tracks: [track])
+                }
+            }
+        case .album:
+            routeMainWindow(to: .library(.albums))
+        }
+    }
+
+    private func cyclePanel() {
+        let all = IPadNowPlayingPanel.allCases
+        if let idx = all.firstIndex(of: selectedPanel) {
+            selectedPanel = all[(idx + 1) % all.count]
+        } else {
+            selectedPanel = .upNext
+        }
+    }
+
     public var body: some View {
+        let controller = activeController
         IPadNowPlayingSplitView(
             state: state,
             actions: actions,
@@ -2174,11 +2270,29 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             artwork: artwork
         )
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        .sheet(isPresented: $showingCommandPalette, onDismiss: {
+            guard let command = pendingPaletteCommand else { return }
+            pendingPaletteCommand = nil
+            executePaletteCommand(command)
+        }) {
+            IPadCommandPaletteSheet(state: state) { command in
+                pendingPaletteCommand = command
+                showingCommandPalette = false
+            }
+            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+        .sheet(isPresented: $showingSignalPath) {
+            if let controller {
+                SignalPathSheet(controller: controller).mobileSheetTheme()
+            }
+        }
         .mobileKeyboardActions(
             MobileKeyboardCommandActions(
                 isPlaying: state.isPlaying,
                 canNavigateTracks: state.currentTrack != nil,
-                practiceController: playback ?? studio.playback,
+                canUndoQueue: controller?.canUndoQueueMutation ?? false,
+                canRedoQueue: controller?.canRedoQueueMutation ?? false,
+                practiceController: controller,
                 onTogglePlayPause: actions.onTogglePlayPause,
                 onNextTrack: actions.onNextTrack,
                 onPreviousTrack: actions.onPreviousTrack,
@@ -2198,6 +2312,21 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                         actions.onSeek(target)
                     }
                 },
+                onSelectHome: { routeMainWindow(to: .home) },
+                onSelectLibrary: { routeMainWindow(to: .library(.albums)) },
+                onSelectSearch: { routeMainWindow(to: .search) },
+                onSelectOpenSubsonic: { routeMainWindow(to: .openSubsonic) },
+                onSelectRadio: { routeMainWindow(to: .radio) },
+                onSelectJournal: { routeMainWindow(to: .listeningJournal) },
+                onFocusSearch: { routeMainWindow(to: .search) },
+                onOpenCommandPalette: { showingCommandPalette.toggle() },
+                onToggleInspector: { cyclePanel() },
+                onOpenAudioLab: actions.onOpenEQ,
+                onToggleLove: {
+                    if let track = state.currentTrack { actions.onToggleLove(track) }
+                },
+                onToggleShuffle: actions.onToggleShuffle,
+                onCycleRepeat: actions.onCycleRepeatMode,
                 onOpenNewWindow: {
                     openWindow(id: MobileWindowID.main)
                 },
@@ -2209,6 +2338,62 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 },
                 onToggleQueue: {
                     selectedPanel = .upNext
+                },
+                onOpenSettings: { routeMainWindow(to: .settings) },
+                onImportFromFiles: {
+                    NotificationCenter.default.post(name: .sonoKeepMobileOpenImportSheet, object: nil)
+                    openWindow(id: MobileWindowID.main)
+                },
+                onSyncWithMacNow: {
+                    if let syncManager {
+                        Task { await syncManager.syncNow() }
+                    } else {
+                        routeMainWindow(to: .macSync)
+                    }
+                },
+                onPlayAlbumSession: {
+                    guard let controller,
+                          let current = state.currentTrack,
+                          let library,
+                          let album = library.album(containing: current.id) else { return }
+                    let key = album.tracks.first.map { AlbumGrouper.canonicalAlbumKey(for: $0) } ?? album.id
+                    Task {
+                        await controller.albumSessionController.startSession(
+                            albumKey: key,
+                            albumTitle: album.title,
+                            albumArtist: album.albumArtist,
+                            tracks: album.tracks,
+                            playback: controller
+                        )
+                    }
+                },
+                onUndoQueue: { controller?.undoLastQueueMutation() },
+                onRedoQueue: { controller?.redoLastQueueMutation() },
+                onDecreasePlaybackSpeed: {
+                    guard let controller else { return }
+                    let next = ((controller.playbackRate - 0.1) * 20.0).rounded() / 20.0
+                    controller.playbackRate = max(0.5, min(2.0, next))
+                },
+                onIncreasePlaybackSpeed: {
+                    guard let controller else { return }
+                    let next = ((controller.playbackRate + 0.1) * 20.0).rounded() / 20.0
+                    controller.playbackRate = max(0.5, min(2.0, next))
+                },
+                onSetStarRating: { stars in
+                    guard let library, let track = state.currentTrack else { return }
+                    Task { await library.setStarRating(stars, for: [track.id]) }
+                },
+                onDropBookmark: {
+                    guard let controller, let trackID = controller.currentTrack?.id else { return }
+                    let pos = controller.currentTime
+                    Task { @MainActor in
+                        guard controller.currentTrack?.id == trackID else { return }
+                        await controller.addBookmark(at: pos)
+                    }
+                },
+                onJumpToPlayingTrack: {
+                    selectedPanel = .upNext
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
                 }
             )
         )

@@ -39,6 +39,8 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var activeFlowShape: HarmonicFlowShape? = nil
     @State private var isArrangingFlow = false
     @State private var flowArrangeTask: Task<Void, Never>?
+    @State private var undoToastLabel: String? = nil
+    @State private var undoToastTask: Task<Void, Never>?
 
     public init(controller: MobilePlaybackController, initialTab: Tab = .upNext) {
         self.controller = controller
@@ -264,8 +266,73 @@ public struct QueueAndSavedQueuesSheet: View {
             .onChange(of: controller.queue.map(\.id)) { _, _ in
                 Task { await refreshHarmonicAnalyses() }
             }
+            .onChange(of: controller.queueUndoRevision) { _, _ in
+                guard controller.canUndoQueueMutation,
+                      let label = controller.queueUndoDescription,
+                      label.hasPrefix("Clear") || label.hasPrefix("Remove") || label.hasPrefix("Move") else {
+                    return
+                }
+                showFloatingUndoToast(label: label)
+            }
+            .overlay(alignment: .bottom) {
+                if let toastLabel = undoToastLabel, controller.canUndoQueueMutation {
+                    HStack(spacing: 12) {
+                        Text(toastLabel)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button("Undo") {
+                            undoToastTask?.cancel()
+                            undoToastLabel = nil
+                            controller.undoLastQueueMutation()
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.accentColor)
+                        .frame(minHeight: 36)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(palette.separator.opacity(0.4), lineWidth: 0.5)
+                    )
+                    .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityElement(children: .contain)
+                }
+            }
         }
         .presentationBackground(.regularMaterial)
+    }
+
+    private func showFloatingUndoToast(label: String) {
+        undoToastTask?.cancel()
+        if reduceMotion {
+            undoToastLabel = label
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                undoToastLabel = label
+            }
+        }
+        undoToastTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(4))
+            } catch {
+                return
+            }
+            if reduceMotion {
+                undoToastLabel = nil
+            } else {
+                withAnimation(.easeIn(duration: 0.2)) {
+                    undoToastLabel = nil
+                }
+            }
+        }
     }
 
     private var sessionStrip: some View {

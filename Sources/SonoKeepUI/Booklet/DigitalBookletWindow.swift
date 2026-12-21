@@ -280,6 +280,21 @@ public final class DigitalBookletSession: ObservableObject {
         autoFit = true
         zoomScale = 1.0
     }
+
+    @discardableResult
+    public func jumpToPDFPageIndex(_ pageIndex: Int) -> Bool {
+        guard pageIndex >= 0 else { return false }
+        if let found = items.firstIndex(where: {
+            if case .pdfPage(_, let p, _, _) = $0.content {
+                return p == pageIndex
+            }
+            return false
+        }) {
+            selectedIndex = found
+            return true
+        }
+        return false
+    }
 }
 
 private extension CGFloat {
@@ -968,6 +983,28 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
                 appState?.togglePlayPause()
             }
         )
+    }
+
+    /// Jumps an already-open Digital Booklet window for the given track's album directory to a 0-based PDF page index.
+    @discardableResult
+    public static func navigateOpenBookletIfPresent(for track: Track, toPDFPageIndex pageIndex: Int) -> Bool {
+        let dirURL = URL(fileURLWithPath: track.filePath).deletingLastPathComponent().standardizedFileURL
+        guard let existing = openControllersByDirectory[dirURL.path] else { return false }
+        return existing.session.jumpToPDFPageIndex(pageIndex)
+    }
+
+    /// Opens or focuses the booklet window for `track` and optionally jumps directly to a 0-based PDF page index.
+    @discardableResult
+    public static func open(
+        for track: Track,
+        appState: AppState,
+        jumpingToPDFPageIndex pageIndex: Int?
+    ) -> DigitalBookletWindowController {
+        let controller = open(for: track, appState: appState)
+        if let pageIndex {
+            _ = controller.session.jumpToPDFPageIndex(pageIndex)
+        }
+        return controller
     }
 
     public func windowWillClose(_ notification: Notification) {

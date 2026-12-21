@@ -515,6 +515,72 @@ public struct CommandPaletteView: View {
             appState.openDSPLab()
         })
 
+        // Wave N Reference Instruments & Desktop Power Gems
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-waven-night-contour",
+                title: "Night Contour & Clipping Meter",
+                subtitle: "ISO 226:2023 loudness contour, NIOSH/WHO hearing dose, clipping LED & DAC fine trim",
+                category: "Audio",
+                systemImage: "moon.stars"
+            ),
+            score: 0
+        ) {
+            appState.openNightContourAndClipping()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-waven-tone-console",
+                title: "Tone Console & Ear-Match Bench",
+                subtitle: "6-band transparent Tone Console, EqualizerAPO .txt codec & psychoacoustic sweep bench",
+                category: "Audio",
+                systemImage: "tuningfork"
+            ),
+            score: 0
+        ) {
+            appState.openToneConsoleAndEarMatch()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-waven-import-apo",
+                title: "Import EqualizerAPO (.txt)…",
+                subtitle: "Parse EqualizerAPO / AutoEQ parametric text filters directly into SonoKeep EQ",
+                category: "Audio",
+                systemImage: "square.and.arrow.down"
+            ),
+            score: 0
+        ) {
+            appState.presentImportEqualizerAPOPanel()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-waven-pressing-forensics",
+                title: "Pressing Forensics & Bit Comparator",
+                subtitle: "Bit-exact PCM comparator, FLAC MD5 / SHA-256 Vault Ledger & multi-pressing Swiss grid",
+                category: "Inspect",
+                systemImage: "checkmark.shield"
+            ),
+            score: 0
+        ) {
+            appState.openPressingForensics()
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-waven-annotated-folio",
+                title: "Annotated Folio (Track Marginalia)",
+                subtitle: "Time-coded listening notes, PDF booklet page anchors & Markdown/JSON export",
+                category: "Inspect",
+                systemImage: "book.pages"
+            ),
+            score: 0
+        ) {
+            appState.openAnnotatedFolio()
+        })
+
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-analytical-meters",
@@ -826,12 +892,71 @@ public struct CommandPaletteView: View {
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
+                id: "cmd-play-random-album",
+                title: "Play Random Album",
+                subtitle: "Start an album session from a random album in the current view",
+                category: "Playback",
+                systemImage: "die.face.5",
+                shortcutHint: "⌥⌘R"
+            ),
+            score: 0
+        ) {
+            Task { _ = await appState.playRandomAlbum(unheardOnly: false) }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-play-random-unheard-album",
+                title: "Play Random Unheard Album",
+                subtitle: "Pick an unplayed album from the current view and play it front-to-back",
+                category: "Playback",
+                systemImage: "sparkles"
+            ),
+            score: 0
+        ) {
+            Task { _ = await appState.playRandomAlbum(unheardOnly: true) }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-needle-drop",
+                title: appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)",
+                subtitle: "Quick-audition queue tracks at 25% for 15 seconds each",
+                category: "Playback",
+                systemImage: "record.circle",
+                shortcutHint: appState.isNeedleDropActive ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            if appState.isNeedleDropActive {
+                appState.stopNeedleDrop()
+            } else {
+                Task { await appState.startNeedleDrop() }
+            }
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-copy-track-info",
+                title: "Copy Track Info",
+                subtitle: "Copy formatted Artist – Title [Format · DR] for selected or playing track",
+                category: "Action",
+                systemImage: "doc.on.clipboard",
+                shortcutHint: "⇧⌘C"
+            ),
+            score: 0
+        ) {
+            appState.copyTrackInfo(format: .artistTitleSpec)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
                 id: "cmd-start-radio",
                 title: "Start Radio from Selection",
                 subtitle: "Seed Sonic or Metadata Radio from selected or playing track",
                 category: "Listen",
                 systemImage: "dot.radiowaves.left.and.right",
-                shortcutHint: "⌥⌘R"
+                shortcutHint: "⇧⌥⌘R"
             ),
             score: 0
         ) {
@@ -1011,6 +1136,76 @@ public struct CommandPaletteView: View {
         ) {
             appState.stopAfterCurrent.toggle()
             appState.showToast(appState.stopAfterCurrent ? "Stop After Current Enabled" : "Stop After Current Disabled")
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-stop-after-album",
+                title: appState.stopAfterCurrentAlbum ? "Disable Stop After Current Album" : "Stop After Current Album",
+                subtitle: "Stop playback after the last track of the current album",
+                category: "Playback",
+                systemImage: "stop.circle.fill",
+                shortcutHint: appState.stopAfterCurrentAlbum ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.stopAfterCurrentAlbum.toggle()
+            appState.showToast(appState.stopAfterCurrentAlbum ? "Stop After Current Album Enabled" : "Stop After Current Album Disabled")
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-fade-out-stop",
+                title: "Fade Out & Stop (3s)",
+                subtitle: "Smoothly ramp down volume over 3 seconds and stop playback",
+                category: "Playback",
+                systemImage: "speaker.wave.1"
+            ),
+            score: 0
+        ) {
+            appState.fadeOutAndStop(seconds: 3.0)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-cursor-follows-playback",
+                title: appState.cursorFollowsPlayback ? "Disable Cursor Follows Playback" : "Cursor Follows Playback",
+                subtitle: "Keep track selection synced to the active playing track",
+                category: "Playback",
+                systemImage: "arrow.down.to.line",
+                shortcutHint: appState.cursorFollowsPlayback ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.setCursorFollowsPlayback(!appState.cursorFollowsPlayback)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-playback-follows-cursor",
+                title: appState.playbackFollowsCursor ? "Disable Playback Follows Cursor" : "Playback Follows Cursor",
+                subtitle: "Play the currently highlighted track when the active track ends",
+                category: "Playback",
+                systemImage: "cursorarrow.click",
+                shortcutHint: appState.playbackFollowsCursor ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.setPlaybackFollowsCursor(!appState.playbackFollowsCursor)
+        })
+
+        list.append(ResolvedEntry(
+            item: CommandPaletteItem(
+                id: "cmd-auto-skip-low-rated",
+                title: appState.autoSkipLowRatedInShuffle ? "Disable Auto-Skip ≤ 1★ in Shuffle" : "Auto-Skip ≤ 1★ in Shuffle",
+                subtitle: "Skip tracks rated 1 star or lower during shuffle playback",
+                category: "Playback",
+                systemImage: "forward.end",
+                shortcutHint: appState.autoSkipLowRatedInShuffle ? "ON" : nil
+            ),
+            score: 0
+        ) {
+            appState.setAutoSkipLowRatedInShuffle(!appState.autoSkipLowRatedInShuffle)
         })
 
         list.append(ResolvedEntry(

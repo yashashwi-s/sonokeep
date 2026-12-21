@@ -262,28 +262,64 @@ enum WidgetCommandKind: String, Codable, Sendable {
     case previousTrack
     case loveCurrentTrack
     case resumeSavedQueue
+    case bookmarkCurrentTrack
+    case toggleEQBypass
+    case playConfiguredTarget
     case openApp
 }
 
 struct PendingWidgetCommand: Codable, Sendable {
     var id: UUID
     var targetSavedQueueID: UUID?
+    var targetKind: String?
+    var targetIdentifier: String?
     var kind: WidgetCommandKind
     var createdAt: Date
 
-    init(id: UUID = UUID(), kind: WidgetCommandKind, targetSavedQueueID: UUID? = nil, createdAt: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        kind: WidgetCommandKind,
+        targetSavedQueueID: UUID? = nil,
+        targetKind: String? = nil,
+        targetIdentifier: String? = nil,
+        createdAt: Date = Date()
+    ) {
         self.id = id
         self.kind = kind
         self.targetSavedQueueID = targetSavedQueueID
+        self.targetKind = targetKind
+        self.targetIdentifier = targetIdentifier
         self.createdAt = createdAt
     }
 }
 
 enum WidgetCommandDispatcher {
-    static func send(_ kind: WidgetCommandKind, targetSavedQueueID: UUID? = nil, optimisticIsPlaying: Bool? = nil, optimisticIsLoved: Bool? = nil) {
-        let command = PendingWidgetCommand(kind: kind, targetSavedQueueID: targetSavedQueueID)
+    static let eqBypassDefaultsKey = "audio.sonokeep.mobile.eqBypassed.v1"
+
+    static func send(
+        _ kind: WidgetCommandKind,
+        targetSavedQueueID: UUID? = nil,
+        targetKind: String? = nil,
+        targetIdentifier: String? = nil,
+        optimisticIsPlaying: Bool? = nil,
+        optimisticIsLoved: Bool? = nil,
+        optimisticEQBypassed: Bool? = nil
+    ) {
+        let command = PendingWidgetCommand(
+            kind: kind,
+            targetSavedQueueID: targetSavedQueueID,
+            targetKind: targetKind,
+            targetIdentifier: targetIdentifier
+        )
         if let data = try? JSONEncoder().encode(command) {
             try? data.write(to: MobileAppGroup.pendingWidgetCommandURL, options: .atomic)
+        }
+
+        if let optimisticEQBypassed {
+            UserDefaults(suiteName: MobileAppGroup.identifier)?.set(
+                optimisticEQBypassed,
+                forKey: eqBypassDefaultsKey
+            )
         }
 
         if optimisticIsPlaying != nil || optimisticIsLoved != nil {

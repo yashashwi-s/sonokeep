@@ -321,6 +321,9 @@ public struct TransportBarView: View {
 
     private var hasActiveStatusChips: Bool {
         appState.stopAfterCurrent
+            || appState.stopAfterCurrentAlbum
+            || appState.stopAfterTrackID != nil
+            || appState.isNeedleDropActive
             || appState.sleepTimer.isActive
             || appState.isPlaybackSpeedAltered
             || appState.abLoop.pointASeconds != nil
@@ -415,7 +418,16 @@ public struct TransportBarView: View {
             .accessibilityLabel(isRadioPlaying ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
             .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
+                Button("Stop Now") {
+                    Task { await appState.handleStop() }
+                }
+                .disabled(appState.playbackStatus == .stopped && !isRadioPlaying)
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                Button("Fade Out (3s)") {
+                    appState.fadeOutAndStop(seconds: 3.0)
+                }
+                .disabled(appState.playbackStatus != .playing)
                 Divider()
                 Menu("Sleep Timer") {
                     ForEach([15, 30, 45, 60], id: \.self) { minutes in
@@ -440,6 +452,42 @@ public struct TransportBarView: View {
                         }
                     }
                 }
+            }
+
+            Button {
+                if isRadioPlaying {
+                    appState.stopInternetRadio()
+                } else {
+                    Task { await appState.handleStop() }
+                }
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle((appState.playbackStatus == .stopped && !isRadioPlaying) ? palette.tertiaryInk : palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(TransportIconButtonStyle())
+            .disabled(appState.playbackStatus == .stopped && !isRadioPlaying)
+            .help("Stop Playback (Right-click for Stop After Track, Stop After Album, Fade Out)")
+            .accessibilityLabel("Stop playback")
+            .contextMenu {
+                Button("Stop Now") {
+                    if isRadioPlaying {
+                        appState.stopInternetRadio()
+                    } else {
+                        Task { await appState.handleStop() }
+                    }
+                }
+                .disabled(appState.playbackStatus == .stopped && !isRadioPlaying)
+                Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                    .disabled(appState.currentTrack == nil)
+                Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                    .disabled(appState.currentTrack == nil)
+                Divider()
+                Button("Fade Out (3s)") {
+                    appState.fadeOutAndStop(seconds: 3.0)
+                }
+                .disabled(appState.playbackStatus != .playing)
             }
 
             Button {
@@ -492,6 +540,66 @@ public struct TransportBarView: View {
                 .buttonStyle(.plain)
                 .help("Armed: Stop After Current Track. Click to cancel.")
                 .accessibilityLabel("Cancel stop after current track")
+            }
+
+            if appState.stopAfterCurrentAlbum {
+                Button {
+                    appState.stopAfterCurrentAlbum = false
+                } label: {
+                    Text("Stop album")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            palette.accentSoftFill,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Armed: Stop After Current Album. Click to cancel.")
+                .accessibilityLabel("Cancel stop after current album")
+            }
+
+            if appState.stopAfterTrackID != nil {
+                Button {
+                    appState.stopAfterTrackID = nil
+                } label: {
+                    Text("Stop fence")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(SKTokens.braunSignalOrange)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            SKTokens.braunSignalOrange.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Per-track queue stop fence armed. Click to clear.")
+                .accessibilityLabel("Clear queue stop fence")
+            }
+
+            if appState.isNeedleDropActive {
+                Button {
+                    appState.stopNeedleDrop()
+                } label: {
+                    Text("Needle Drop")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            palette.accentSoftFill,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Needle Drop quick-audition active. Click to stop.")
+                .accessibilityLabel("Stop Needle Drop quick-audition")
             }
 
             if appState.sleepTimer.isActive {
@@ -627,22 +735,40 @@ public struct TransportBarView: View {
             }
 
             if shows(.eq) && !narrow {
-                // 2. EQ & Audio DSP
+                // 2. EQ & Audio DSP + Subtle Vermilion Headroom Clipping Indicator
                 let dspActive = appState.preferences.eqEnabled
                     || appState.preferences.activeHeadphoneProfileID != nil
                     || appState.preferences.crossfeedPreset != .off
-                Button {
-                    showEQPopover.toggle()
-                } label: {
-                    Image(systemName: "slider.vertical.3")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(dspActive ? palette.playerAccent : palette.secondaryInk)
-                        .frame(width: 22, height: 22)
+                    || appState.nightContourSettings.isEffectivelyActive
+                HStack(spacing: 4) {
+                    if appState.clippingMetrics.isClipped {
+                        Button {
+                            appState.openNightContourAndClipping()
+                        } label: {
+                            Circle()
+                                .fill(SKTokens.braunSignalOrange)
+                                .frame(width: 7, height: 7)
+                                .frame(width: 14, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Post-DSP Headroom Clipping Detected (\(appState.clippingMetrics.clippedSampleCount) samples). Click to open DSP Lab.")
+                        .accessibilityLabel("Post-DSP clipping detected, open DSP Lab")
+                    }
+
+                    Button {
+                        showEQPopover.toggle()
+                    } label: {
+                        Image(systemName: "slider.vertical.3")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(dspActive ? palette.playerAccent : palette.secondaryInk)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Equalizer & Effects (⇧⌘E)")
+                    .accessibilityLabel("Equalizer and Effects")
+                    .accessibilityValue(dspActive ? "Active" : "Bypassed")
                 }
-                .buttonStyle(.plain)
-                .help("Equalizer & Effects (⇧⌘E)")
-                .accessibilityLabel("Equalizer and Effects")
-                .accessibilityValue(dspActive ? "Active" : "Bypassed")
             }
 
             if shows(.queue) {
@@ -763,6 +889,24 @@ public struct TransportBarView: View {
                 Divider()
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
                     .disabled(appState.currentTrack == nil)
+                Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                    .disabled(appState.currentTrack == nil)
+                Button("Fade Out (3s)") {
+                    appState.fadeOutAndStop(seconds: 3.0)
+                }
+                .disabled(appState.playbackStatus != .playing)
+                Divider()
+                Button(appState.isNeedleDropActive ? "Stop Needle Drop" : "Needle Drop Audition (15s)") {
+                    if appState.isNeedleDropActive {
+                        appState.stopNeedleDrop()
+                    } else {
+                        Task { await appState.startNeedleDrop() }
+                    }
+                }
+                Button("Annotated Folio… (\(appState.trackMarginalia.count))") {
+                    appState.openAnnotatedFolio()
+                }
+                .disabled(appState.currentTrack == nil)
                 Button("Sleep Timer…") {
                     showSleepTimerPopover = true
                 }
@@ -801,6 +945,11 @@ public struct TransportBarView: View {
             }
             .popover(isPresented: $appState.showBookmarksPopover, arrowEdge: popoverArrowEdge) {
                 BookmarksPopoverView(onDismiss: { appState.showBookmarksPopover = false })
+                    .environmentObject(appState)
+                    .skThemedPresentation(appState: appState)
+            }
+            .popover(isPresented: $appState.showAnnotatedFolioPopover, arrowEdge: popoverArrowEdge) {
+                AnnotatedFolioView(onDismiss: { appState.showAnnotatedFolioPopover = false })
                     .environmentObject(appState)
                     .skThemedPresentation(appState: appState)
             }
@@ -1187,10 +1336,24 @@ private struct TransportTimelineView: View {
                 duration: effectiveDuration,
                 cueMarkerProgresses: cueMarkers,
                 bookmarks: state.currentTrackBookmarks,
+                marginalia: state.trackMarginalia,
                 abLoop: abLoop,
                 onSeek: onSeek,
                 onSelectBookmark: { bm in
                     Task { await state.jumpToBookmark(bm) }
+                },
+                onSelectMarginalia: { item in
+                    state.seek(to: item.timestampSeconds)
+                    if let pageIdx = item.bookletPageIndex, let track = state.currentTrack {
+                        _ = DigitalBookletWindowController.open(
+                            for: track,
+                            appState: state,
+                            jumpingToPDFPageIndex: pageIdx
+                        )
+                    }
+                },
+                onOpenAnnotatedFolio: {
+                    state.openAnnotatedFolio()
                 }
             )
             .tint(palette.playerAccent)
@@ -1448,6 +1611,14 @@ private struct QueuePopoverContent: View {
             Spacer()
 
             if let track {
+                if appState.stopAfterTrackID == track.id {
+                    Text("STOP")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SKTokens.braunSignalOrange)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(SKTokens.braunSignalOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                }
                 Text(WaveformSeekbarView.formatTimestamp(track.effectiveDurationSeconds))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
@@ -1499,6 +1670,12 @@ private struct QueuePopoverContent: View {
                 }
             }
             Divider()
+            if let track {
+                Button(appState.stopAfterTrackID == track.id ? "Clear Stop After This Track" : "Stop After This Track") {
+                    appState.toggleStopAfterTrack(track.id)
+                }
+                Divider()
+            }
             Button("Remove from Queue", role: .destructive) {
                 appState.removeQueueItem(at: idx)
                 if selectedIndex == idx { selectedIndex = nil }

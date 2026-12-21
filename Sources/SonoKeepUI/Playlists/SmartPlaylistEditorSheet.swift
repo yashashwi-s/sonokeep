@@ -463,6 +463,8 @@ public struct SmartPlaylistEditorSheet: View {
         let vTags = appState.virtualTags
         let evaluator = appState.smartPlaylistEvaluator
         let sourceNames = Dictionary(appState.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let manualPlaylists = appState.manualPlaylists
+        let smartPlaylists = appState.smartPlaylists
 
         isEvaluating = true
         evaluationTask = Task.detached(priority: .userInitiated) {
@@ -476,7 +478,9 @@ public struct SmartPlaylistEditorSheet: View {
                 tracks: tracks,
                 virtualTagDefinitions: vTags,
                 sourceNames: sourceNames,
-                randomSeed: 42
+                randomSeed: 42,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists
             )
             let count = matches.count
             let duration = matches.reduce(0.0) { $0 + $1.effectiveDurationSeconds }

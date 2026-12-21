@@ -15,6 +15,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     case openSubsonic
     case radio
     case listeningJournal
+    case waveN(MobileWaveNInstrument)
+    case studioLink
     case macSync
     case importMusic
     case settings
@@ -30,6 +32,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .openSubsonic: return "openSubsonic"
         case .radio: return "radio"
         case .listeningJournal: return "listeningJournal"
+        case .waveN(let instrument): return "waveN:\(instrument.rawValue)"
+        case .studioLink: return "studioLink"
         case .macSync: return "macSync"
         case .importMusic: return "importMusic"
         case .settings: return "settings"
@@ -47,6 +51,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .openSubsonic: return "Servers"
         case .radio: return "Internet Radio"
         case .listeningJournal: return "Listening Journal"
+        case .waveN(let instrument): return instrument.title
+        case .studioLink: return "Studio Link"
         case .macSync: return "Mac Sync"
         case .importMusic: return "Add Music"
         case .settings: return "Settings"
@@ -64,6 +70,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         case .openSubsonic: return "server.rack"
         case .radio: return "antenna.radiowaves.left.and.right"
         case .listeningJournal: return "chart.bar.doc.horizontal"
+        case .waveN(let instrument): return instrument.systemImage
+        case .studioLink: return "lock.shield"
         case .macSync: return "laptopcomputer.and.iphone"
         case .importMusic: return "square.and.arrow.down"
         case .settings: return "gearshape"
@@ -72,11 +80,11 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
     public var correspondingRootTab: MobileRootTab {
         switch self {
-        case .home, .macSync, .importMusic, .settings:
+        case .home, .macSync, .importMusic, .settings, .studioLink:
             return .home
         case .search:
             return .search
-        case .library, .collection, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal:
+        case .library, .collection, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal, .waveN:
             return .library
         }
     }
@@ -333,6 +341,13 @@ public struct IPadWorkspaceView<
                 }
             }
 
+            Section("Studio Instruments") {
+                ForEach(MobileWaveNInstrument.allCases) { instrument in
+                    sidebarRow(title: instrument.title, systemImage: instrument.systemImage, destination: .waveN(instrument))
+                }
+                sidebarRow(title: "Studio Link", systemImage: "lock.shield", destination: .studioLink)
+            }
+
             Section("Explore & Streams") {
                 ForEach([IPadSidebarDestination.openSubsonic, .radio, .listeningJournal]) { item in
                     sidebarRow(title: item.title, systemImage: item.systemImage, destination: item)
@@ -508,6 +523,10 @@ public struct IPadWorkspaceView<
             } else {
                 ContentUnavailableView("Journal Unavailable", systemImage: selection.systemImage)
             }
+        case .waveN(let instrument):
+            MobileWaveNInstrumentDestinationView(instrument: instrument)
+        case .studioLink:
+            StudioLinkConsoleView()
         case .macSync:
             syncStatusContent()
         case .importMusic:

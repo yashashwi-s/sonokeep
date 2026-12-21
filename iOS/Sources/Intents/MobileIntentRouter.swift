@@ -23,6 +23,9 @@ public enum MobileWidgetCommandKind: String, Codable, Sendable, Hashable {
     case previousTrack
     case loveCurrentTrack
     case resumeSavedQueue
+    case bookmarkCurrentTrack
+    case toggleEQBypass
+    case playConfiguredTarget
     case openApp
     case openLibrary
     case openLoved
@@ -33,6 +36,8 @@ public enum MobileWidgetCommandKind: String, Codable, Sendable, Hashable {
 public struct PendingWidgetCommand: Codable, Sendable, Equatable {
     public var id: UUID
     public var targetSavedQueueID: UUID?
+    public var targetKind: String?
+    public var targetIdentifier: String?
     public var kind: MobileWidgetCommandKind
     public var createdAt: Date
 
@@ -40,11 +45,15 @@ public struct PendingWidgetCommand: Codable, Sendable, Equatable {
         id: UUID = UUID(),
         kind: MobileWidgetCommandKind,
         targetSavedQueueID: UUID? = nil,
+        targetKind: String? = nil,
+        targetIdentifier: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
         self.kind = kind
         self.targetSavedQueueID = targetSavedQueueID
+        self.targetKind = targetKind
+        self.targetIdentifier = targetIdentifier
         self.createdAt = createdAt
     }
 }
@@ -62,6 +71,10 @@ public enum MobileIntentCommand: Sendable, Equatable {
     case nextTrack
     case previousTrack
     case loveCurrentTrack
+    case bookmarkCurrentTrack(note: String?)
+    case toggleEQBypass
+    case startSleepTimer(minutes: Int)
+    case playConfiguredTarget(kind: String, id: UUID)
     case resumeSavedQueue(targetSavedQueueID: UUID?)
     case openDestination(MobileDeepLinkDestination)
 }
@@ -75,6 +88,8 @@ public struct MobileQueueStateSnapshot: Sendable {
     public let isLoved: Bool
     public let isShuffleEnabled: Bool
     public let repeatMode: RepeatMode
+    public let playbackRate: Double
+    public let hasBookmarkOnCurrentTrack: Bool
     public let savedQueues: [SavedQueue]
     public let activeSavedQueueID: UUID?
 
@@ -86,6 +101,8 @@ public struct MobileQueueStateSnapshot: Sendable {
         isLoved: Bool = false,
         isShuffleEnabled: Bool = false,
         repeatMode: RepeatMode = .off,
+        playbackRate: Double = 1.0,
+        hasBookmarkOnCurrentTrack: Bool = false,
         savedQueues: [SavedQueue],
         activeSavedQueueID: UUID?
     ) {
@@ -96,6 +113,8 @@ public struct MobileQueueStateSnapshot: Sendable {
         self.isLoved = isLoved
         self.isShuffleEnabled = isShuffleEnabled
         self.repeatMode = repeatMode
+        self.playbackRate = playbackRate
+        self.hasBookmarkOnCurrentTrack = hasBookmarkOnCurrentTrack
         self.savedQueues = savedQueues
         self.activeSavedQueueID = activeSavedQueueID
     }
@@ -108,6 +127,8 @@ public struct MobileQueueStateSnapshot: Sendable {
         isLoved: false,
         isShuffleEnabled: false,
         repeatMode: .off,
+        playbackRate: 1.0,
+        hasBookmarkOnCurrentTrack: false,
         savedQueues: [],
         activeSavedQueueID: nil
     )
@@ -214,6 +235,8 @@ public final class MobileIntentRouter: ObservableObject {
             isLoved: concrete?.isCurrentTrackLoved ?? controller.currentTrack?.isLoved ?? false,
             isShuffleEnabled: concrete?.isShuffleEnabled ?? false,
             repeatMode: concrete?.repeatMode ?? .off,
+            playbackRate: concrete?.playbackRate ?? 1.0,
+            hasBookmarkOnCurrentTrack: !(concrete?.currentTrackBookmarks.isEmpty ?? true),
             savedQueues: controller.savedQueues,
             activeSavedQueueID: controller.activeSavedQueueID
         )
@@ -514,6 +537,121 @@ public final class MobileIntentRouter: ObservableObject {
         postPlaybackStateNotification(action: "cycleRepeatMode")
     }
 
+    /// Inserts tracks immediately after the currently playing song without replacing the active queue.
+    @discardableResult
+    public func enqueueNext(_ tracks: [Track]) -> Bool {
+        let playable = tracks.filter { !$0.isOffline }
+        guard !playable.isEmpty, let controller = playbackController else { return false }
+        controller.enqueueNext(playable)
+        postPlaybackStateNotification(action: "enqueueNext")
+        return true
+    }
+
+    /// Cycles playback speed across CarPlay's discrete rate steps (`0.75× → 1.0× → 1.25× → 1.5× → 0.75×`).
+    @discardableResult
+    public func cyclePlaybackRate() -> Double {
+        guard let concrete = playbackController as? MobilePlaybackController else { return 1.0 }
+        let steps: [Double] = [0.75, 1.0, 1.25, 1.5]
+        let current = concrete.playbackRate
+        let next: Double
+        if let idx = steps.firstIndex(where: { abs($0 - current) < 0.05 }) {
+            next = steps[(idx + 1) % steps.count]
+        } else {
+            next = 1.0
+        }
+        concrete.playbackRate = next
+        postPlaybackStateNotification(action: "cyclePlaybackRate", extra: ["rate": next])
+        return next
+    }
+
+    /// Drops a timestamped bookmark on the currently playing track (Action Button, Shortcuts, CarPlay, Control Center).
+    @discardableResult
+    public func bookmarkCurrentTrack(note: String? = nil) async -> Bool {
+        if let concrete = playbackController as? MobilePlaybackController {
+            guard concrete.currentTrack != nil else { return false }
+            let created = await concrete.addBookmark(name: note)
+            postPlaybackStateNotification(action: "bookmarkCurrentTrack")
+            return created != nil
+        }
+        if playbackController == nil {
+            enqueueColdCommand(.bookmarkCurrentTrack(note: note))
+            return true
+        }
+        return false
+    }
+
+    /// Toggles EQ bypass on/off and returns the resulting bypassed state (`true` = bypassed, `false` = EQ active).
+    @discardableResult
+    public func toggleEQBypass() -> Bool? {
+        if let concrete = playbackController as? MobilePlaybackController {
+            concrete.isEQBypassedForCompare.toggle()
+            let bypassed = concrete.isEQBypassedForCompare
+            postPlaybackStateNotification(action: "toggleEQBypass", extra: ["bypassed": bypassed])
+            return bypassed
+        }
+        if playbackController == nil {
+            enqueueColdCommand(.toggleEQBypass)
+            return nil
+        }
+        return nil
+    }
+
+    /// Starts a timed sleep timer for `minutes` minutes (or cancels if `minutes <= 0`).
+    @discardableResult
+    public func startSleepTimer(minutes: Int) -> Bool {
+        if let concrete = playbackController as? MobilePlaybackController {
+            if minutes > 0 {
+                concrete.setSleepTimer(minutes: minutes)
+            } else {
+                concrete.cancelSleepTimer()
+            }
+            postPlaybackStateNotification(action: "startSleepTimer", extra: ["minutes": minutes])
+            return true
+        }
+        if playbackController == nil {
+            enqueueColdCommand(.startSleepTimer(minutes: minutes))
+            return true
+        }
+        return false
+    }
+
+    /// Plays a configured Control Center target (`manualPlaylist`, `smartPlaylist`, or `savedQueue`).
+    @discardableResult
+    public func playConfiguredTarget(kind: String, id: UUID) async -> Bool {
+        switch kind {
+        case "manualPlaylist":
+            return await playPlaylist(id: id, isSmart: false)
+        case "smartPlaylist":
+            return await playPlaylist(id: id, isSmart: true)
+        case "savedQueue":
+            return await resumeLastOrFirstSavedQueue(targetSavedQueueID: id)
+        default:
+            return false
+        }
+    }
+
+    /// Returns a concise formatted metadata summary of the currently playing song for Shortcuts / Action Button.
+    public func currentTrackInfoSummary() -> String? {
+        guard let concrete = playbackController as? MobilePlaybackController,
+              let track = concrete.currentTrack else {
+            return nil
+        }
+        var parts: [String] = []
+        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        parts.append("\(track.displayTitle) — \(artist)")
+        if !track.album.isEmpty {
+            parts.append(track.album)
+        }
+        let badge = concrete.telemetry.formattedBadge
+        if !badge.isEmpty {
+            parts.append(badge)
+        }
+        let elapsed = MobileLibraryFormatting.trackDuration(concrete.currentTime)
+        let total = MobileLibraryFormatting.trackDuration(concrete.duration > 0 ? concrete.duration : track.effectiveDurationSeconds)
+        parts.append("\(elapsed) / \(total)")
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: - Deep Link & Widget Command Bridge
 
     public func openDestination(_ destination: MobileDeepLinkDestination) {
@@ -623,6 +761,25 @@ public final class MobileIntentRouter: ObservableObject {
             _ = await toggleLoveCurrentTrack()
         case .resumeSavedQueue:
             _ = await resumeLastOrFirstSavedQueue(targetSavedQueueID: command.targetSavedQueueID)
+        case .bookmarkCurrentTrack:
+            _ = await bookmarkCurrentTrack()
+        case .toggleEQBypass:
+            if let explicit = command.targetIdentifier,
+               let concrete = playbackController as? MobilePlaybackController {
+                let desired = (explicit == "true")
+                if concrete.isEQBypassedForCompare != desired {
+                    concrete.isEQBypassedForCompare = desired
+                }
+                postPlaybackStateNotification(action: "toggleEQBypass", extra: ["bypassed": desired])
+            } else {
+                _ = toggleEQBypass()
+            }
+        case .playConfiguredTarget:
+            if let kind = command.targetKind,
+               let rawID = command.targetIdentifier,
+               let uuid = UUID(uuidString: rawID) {
+                _ = await playConfiguredTarget(kind: kind, id: uuid)
+            }
         case .openApp:
             openDestination(.nowPlaying)
         case .openLibrary:
@@ -657,10 +814,14 @@ public final class MobileIntentRouter: ObservableObject {
             }
             let allTracks = try await db.fetchAllTracks()
             let virtualTags = (try? await db.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
+            let manualPlaylists = (try? await db.fetchManualPlaylists()) ?? []
+            let smartPlaylists = (try? await db.fetchSmartPlaylists()) ?? []
             return SmartPlaylistEvaluator().evaluate(
                 smart,
                 tracks: allTracks,
-                virtualTagDefinitions: virtualTags
+                virtualTagDefinitions: virtualTags,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists
             ).filter { !$0.isOffline }
         } else {
             guard let manual = try await db.fetchManualPlaylist(id: id), !manual.trackIDs.isEmpty else {
@@ -701,17 +862,18 @@ public final class MobileIntentRouter: ObservableObject {
     private func enqueueColdCommand(_ command: MobileIntentCommand) {
         // Keep only the most recent playback start command plus trailing transport toggles.
         switch command {
-        case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue:
+        case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue, .playConfiguredTarget:
             pendingCommands.removeAll {
                 switch $0 {
-                case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue:
+                case .playTracks, .playAlbum, .playPlaylist, .playArtist, .switchSavedQueue, .playConfiguredTarget:
                     return true
                 default:
                     return false
                 }
             }
             pendingCommands.append(command)
-        case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .loveCurrentTrack, .resumeSavedQueue, .openDestination:
+        case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .loveCurrentTrack,
+             .bookmarkCurrentTrack, .toggleEQBypass, .startSleepTimer, .resumeSavedQueue, .openDestination:
             pendingCommands.append(command)
             if pendingCommands.count > 8 {
                 pendingCommands.removeFirst(pendingCommands.count - 8)
@@ -760,6 +922,14 @@ public final class MobileIntentRouter: ObservableObject {
             await previousTrack()
         case .loveCurrentTrack:
             _ = await toggleLoveCurrentTrack()
+        case .bookmarkCurrentTrack(let note):
+            _ = await bookmarkCurrentTrack(note: note)
+        case .toggleEQBypass:
+            _ = toggleEQBypass()
+        case .startSleepTimer(let minutes):
+            _ = startSleepTimer(minutes: minutes)
+        case .playConfiguredTarget(let kind, let id):
+            _ = await playConfiguredTarget(kind: kind, id: id)
         case .resumeSavedQueue(let id):
             _ = await resumeLastOrFirstSavedQueue(targetSavedQueueID: id)
         case .openDestination(let dest):

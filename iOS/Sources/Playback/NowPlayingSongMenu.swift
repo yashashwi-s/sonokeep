@@ -17,6 +17,7 @@ extension EnvironmentValues {
 struct NowPlayingSongMenu: View {
     let track: Track
     @ObservedObject var store: MobileLibraryStore
+    @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customizing = false
     @State private var destination: Destination?
@@ -80,6 +81,18 @@ struct NowPlayingSongMenu: View {
                 Label(track.isLoved ? "Remove from Loved" : "Love Song",
                       systemImage: track.isLoved ? "heart.slash" : "heart")
             }
+            if let playback {
+                Divider()
+                Button {
+                    playback.stopAfterCurrentTrack.toggle()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    Label(
+                        playback.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
+                        systemImage: playback.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
+                    )
+                }
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.headline)
@@ -90,7 +103,10 @@ struct NowPlayingSongMenu: View {
         .mobilePointerHover(.highlight)
         .accessibilityLabel("More song actions")
         .accessibilityValue(track.displayTitle)
-        .sheet(isPresented: $customizing) { MobilePlayerStudio() }
+        .sheet(isPresented: $customizing) {
+            MobilePlayerStudio()
+                .mobilePresentationSizingPage()
+        }
         .sheet(item: $destination) { selection in
             Group {
                 switch selection {
@@ -111,6 +127,7 @@ struct NowPlayingSongMenu: View {
                 }
             }
             .mobileSheetTheme()
+            .mobilePresentationSizingPage()
         }
     }
 

@@ -96,6 +96,43 @@ private struct NowPlayingStage: View {
     @State private var feedback: ArtworkFeedback?
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
+    @State private var jumpDestination: NowPlayingJumpDestination?
+
+    private enum NowPlayingJumpDestination: Identifiable {
+        case album(String)
+        case artist(String)
+
+        var id: String {
+            switch self {
+            case .album(let id): return "album-\(id)"
+            case .artist(let key): return "artist-\(key)"
+            }
+        }
+    }
+
+    private func jumpToAlbum(for track: Track) {
+        guard let library, let album = library.album(containing: track.id) else { return }
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        jumpDestination = .album(album.id)
+    }
+
+    private func jumpToArtist(for track: Track) {
+        guard let library else { return }
+        let primaryArtist = track.artists.first ?? track.artistDisplay
+        let trackArtistKey = AlbumGrouper.normalizeGroupingToken(primaryArtist)
+        if !trackArtistKey.isEmpty, library.artists.contains(where: { $0.id == trackArtistKey }) {
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            jumpDestination = .artist(trackArtistKey)
+            return
+        }
+        if let album = library.album(containing: track.id) {
+            let albumArtistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            if !albumArtistKey.isEmpty {
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                jumpDestination = .artist(albumArtistKey)
+            }
+        }
+    }
 
     private var activeRouteEQSettings: EQSettings {
         controller.activeEQSettings
@@ -219,6 +256,27 @@ private struct NowPlayingStage: View {
             SleepTimerSheet(controller: controller)
                 .presentationDetents([.medium, .large])
                 .mobileSheetTheme()
+        }
+        .sheet(item: $jumpDestination) { destination in
+            if let library {
+                NavigationStack {
+                    Group {
+                        switch destination {
+                        case .album(let albumID):
+                            AlbumDetailView(albumID: albumID, store: library)
+                        case .artist(let artistKey):
+                            ArtistDetailView(artistKey: artistKey, store: library)
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { jumpDestination = nil }
+                        }
+                    }
+                }
+                .mobileSheetTheme()
+                .mobilePresentationSizingPage()
+            }
         }
     }
 
@@ -430,11 +488,18 @@ private struct NowPlayingStage: View {
                             Spacer(minLength: 0)
                         }
                         if let line2 = resolvedMetadata(for: track).line2 {
-                            Text(line2)
-                                .font(palette.bodyFont(.body, baseSize: 16))
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.center)
+                            Button {
+                                jumpToArtist(for: track)
+                            } label: {
+                                Text(line2)
+                                    .font(palette.bodyFont(.body, baseSize: 16))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(library == nil)
+                            .accessibilityHint("Opens artist page")
                         }
                     }
                     .padding(.horizontal, 16)
@@ -559,10 +624,17 @@ private struct NowPlayingStage: View {
                         .foregroundStyle(theme.ink)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if let line2 = meta.line2 {
-                        Text(line2)
-                            .font(palette.bodyFont(.body, baseSize: 17))
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Button {
+                            jumpToArtist(for: track)
+                        } label: {
+                            Text(line2)
+                                .font(palette.bodyFont(.body, baseSize: 17))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(library == nil)
+                        .accessibilityHint("Opens artist page")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,10 +670,17 @@ private struct NowPlayingStage: View {
                             .foregroundStyle(theme.ink)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         if let line2 = meta.line2 {
-                            Text(line2)
-                                .font(palette.bodyFont(.callout, baseSize: 16))
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            Button {
+                                jumpToArtist(for: track)
+                            } label: {
+                                Text(line2)
+                                    .font(palette.bodyFont(.callout, baseSize: 16))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(library == nil)
+                            .accessibilityHint("Opens artist page")
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -747,10 +826,20 @@ private struct NowPlayingStage: View {
 
             Spacer(minLength: 0)
             if let track = controller.currentTrack, !track.album.isEmpty {
-                Text(track.album)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(palette.secondaryInk)
-                    .lineLimit(1)
+                Button {
+                    jumpToAlbum(for: track)
+                } label: {
+                    Text(track.album)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(library == nil)
+                .accessibilityLabel("Album: \(track.album)")
+                .accessibilityHint("Opens album")
             } else {
                 Text("Now Playing")
                     .font(.caption.weight(.medium))
@@ -904,9 +993,20 @@ private struct NowPlayingStage: View {
         case .none: break
         case .nextPreviousTrack:
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            Task {
-                if previous { await controller.previousTrack() }
-                else { await controller.nextTrack() }
+            if controller.artworkSwipeNavigatesAlbums {
+                feedback = ArtworkFeedback(
+                    text: previous ? "Previous Album" : "Next Album",
+                    symbol: "square.stack"
+                )
+                Task {
+                    if previous { await controller.previousAlbum() }
+                    else { await controller.nextAlbum() }
+                }
+            } else {
+                Task {
+                    if previous { await controller.previousTrack() }
+                    else { await controller.nextTrack() }
+                }
             }
         case .playPause: controller.togglePlayPause()
         case .toggleLyrics: toggleLyrics()
@@ -957,10 +1057,20 @@ private struct NowPlayingStage: View {
                     .font(palette.headingFont(.headline, baseSize: 17))
                     .lineLimit(1)
                 if !line2IntentionallyEmpty {
-                    Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
-                        .font(palette.bodyFont(.subheadline, baseSize: 15))
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
+                    let artistLine = resolved.line2.isEmpty
+                        ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                        : resolved.line2
+                    Button {
+                        jumpToArtist(for: track)
+                    } label: {
+                        Text(artistLine)
+                            .font(palette.bodyFont(.subheadline, baseSize: 15))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(library == nil)
+                    .accessibilityHint("Opens artist page")
                 }
             }
             Spacer()
@@ -982,10 +1092,21 @@ private struct NowPlayingStage: View {
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
 
                 if !line2IntentionallyEmpty {
-                    Text(resolved.line2.isEmpty ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) : resolved.line2)
-                        .font(palette.bodyFont(.body, baseSize: 17))
-                        .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    let artistLine = resolved.line2.isEmpty
+                        ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                        : resolved.line2
+                    Button {
+                        jumpToArtist(for: track)
+                    } label: {
+                        Text(artistLine)
+                            .font(palette.bodyFont(.body, baseSize: 17))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(library == nil)
+                    .accessibilityHint("Opens artist page")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1038,6 +1159,23 @@ private struct NowPlayingStage: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Signal path")
             .accessibilityValue(telemetry.sampleRateHz > 0 ? verdict.displayName + ", " + signalLabel : signalLabel)
+            if controller.stopAfterCurrentTrack {
+                Button {
+                    controller.stopAfterCurrentTrack = false
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    Label("Stop After Current", systemImage: "stop.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.playerAccent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(palette.playerAccent.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+                .accessibilityLabel("Stop after current song enabled")
+                .accessibilityHint("Tap to cancel")
+            }
             let hasConsole = skin == .compactStudio && !showingLyrics
             if let track = controller.currentTrack, (flags.dr && !hasConsole) || flags.rating {
                 MobilePlayerBadges(track: track, telemetry: telemetry, technical: true, showsDR: !hasConsole)
@@ -1072,18 +1210,44 @@ private struct NowPlayingStage: View {
     private var transportControls: some View {
         HStack(spacing: 0) {
             Button {
-                controller.toggleShuffle()
+                controller.cycleShuffleMode()
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             } label: {
-                Image(systemName: "shuffle")
-                    .font(.body)
-                    .foregroundStyle(controller.isShuffleEnabled ? palette.playerAccent : palette.secondaryInk)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "shuffle")
+                        .font(.body)
+                        .foregroundStyle(controller.isShuffled ? palette.playerAccent : palette.secondaryInk)
+                    if controller.shuffleMode == .albums {
+                        Image(systemName: "square.stack.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(palette.playerAccent)
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(controller.isShuffleEnabled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
-            .accessibilityLabel(controller.isShuffleEnabled ? "Shuffle on" : "Shuffle off")
-            .accessibilityAddTraits(controller.isShuffleEnabled ? [.isSelected] : [])
+            .background(controller.isShuffled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
+            .contextMenu {
+                Button {
+                    controller.setShuffleMode(.off)
+                } label: {
+                    Label("Shuffle Off", systemImage: controller.shuffleMode == .off ? "checkmark" : "arrow.right")
+                }
+                Button {
+                    controller.setShuffleMode(.tracks)
+                } label: {
+                    Label("Shuffle Songs", systemImage: controller.shuffleMode == .tracks ? "checkmark" : "shuffle")
+                }
+                Button {
+                    controller.setShuffleMode(.albums)
+                } label: {
+                    Label("Shuffle Albums", systemImage: controller.shuffleMode == .albums ? "checkmark" : "square.stack")
+                }
+            }
+            .accessibilityLabel(shuffleAccessibilityLabel)
+            .accessibilityAddTraits(controller.isShuffled ? [.isSelected] : [])
 
             Spacer(minLength: 0)
 
@@ -1202,6 +1366,7 @@ private struct NowPlayingStage: View {
             NowPlayingSleepTimerButton(
                 clock: controller.clock,
                 mode: controller.sleepTimerMode,
+                remainingSongs: controller.sleepTimerRemainingSongs,
                 isAccessibilitySize: typeSize.isAccessibilitySize,
                 accentColor: palette.playerAccent,
                 secondaryColor: palette.secondaryInk
@@ -1228,6 +1393,14 @@ private struct NowPlayingStage: View {
 
     // MARK: - Formatting Helpers
 
+    private var shuffleAccessibilityLabel: String {
+        switch controller.shuffleMode {
+        case .off: return "Shuffle off"
+        case .tracks: return "Shuffle songs on"
+        case .albums: return "Shuffle albums on"
+        }
+    }
+
     private var repeatSymbolName: String {
         switch controller.repeatMode {
         case .off, .all: return "repeat"
@@ -1249,16 +1422,20 @@ private struct NowPlayingStage: View {
 private struct NowPlayingSleepTimerButton: View {
     @ObservedObject var clock: MobilePlaybackClock
     let mode: MobileSleepTimerMode
+    let remainingSongs: Int?
     let isAccessibilitySize: Bool
     let accentColor: Color
     let secondaryColor: Color
     let onTap: () -> Void
 
     private var hasActiveTimer: Bool {
-        mode != .off
+        mode != .off || remainingSongs != nil
     }
 
     private var accessibilityLabelText: String {
+        if let songs = remainingSongs, songs > 0 {
+            return "Sleep timer, \(songs) \(songs == 1 ? "song" : "songs") remaining"
+        }
         if mode != .timed && mode != .off {
             return "Sleep timer, \(mode.shortLabel)"
         }
@@ -1274,6 +1451,11 @@ private struct NowPlayingSleepTimerButton: View {
                 if let rem = clock.sleepTimerRemainingSeconds, !isAccessibilitySize {
                     Text(SleepTimerSheet.formatCountdown(rem))
                         .font(.caption.monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                } else if let songs = remainingSongs, songs > 0, !isAccessibilitySize {
+                    Text("\(songs)s")
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(accentColor)
                         .frame(minWidth: 44, minHeight: 44)
                 } else if hasActiveTimer && !isAccessibilitySize {
@@ -1308,6 +1490,8 @@ private struct NowPlayingScrubberView: View {
     let onSeek: (Double) -> Void
 
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("audio.sonokeep.mobile.showTotalDuration.v1") private var showTotalDuration = false
     @State private var isScrubbing = false
     @State private var scrubTime: Double = 0.0
 
@@ -1371,10 +1555,23 @@ private struct NowPlayingScrubberView: View {
                     .accessibilityValue("\(playbackRate.formatted()) times, \(isLooping ? "looping, " : "")\(bookmarkPositions.count) bookmarks")
                     Spacer(minLength: 4)
                 }
-                Text("-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(palette.secondaryInk)
-                    .accessibilityLabel("Remaining \(formatSpokenTime(max(0.0, effectiveDuration - displayedTime)))")
+                Button {
+                    showTotalDuration.toggle()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                } label: {
+                    Text(showTotalDuration
+                         ? formatTime(effectiveDuration)
+                         : "-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(minHeight: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showTotalDuration
+                    ? "Total duration \(formatSpokenTime(effectiveDuration))"
+                    : "Remaining \(formatSpokenTime(max(0.0, effectiveDuration - displayedTime)))")
+                .accessibilityHint("Tap to toggle remaining time and total duration")
             }
         }
     }

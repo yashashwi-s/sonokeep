@@ -1,0 +1,503 @@
+import SwiftUI
+import UIKit
+import SonoKeepAudio
+import SonoKeepCore
+
+/// Wave N4 — Hard-limited (≤ −24 dBFS) Ear-Match Psychoacoustic Sweep Bench.
+/// Locates ear-canal resonances, stereo balance shifts, and bass roll-off without full-scale risk,
+/// drops `EarMatchNotchPin`s, exports EqualizerAPO `.txt`, and applies directly to active Route EQ.
+public struct MobileEarMatchView: View {
+    @ObservedObject private var playback: MobilePlaybackController
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var config = EarMatchProbeConfig(
+        mode: .sweptSine,
+        frequencyHz: 6_500.0,
+        levelDBFS: -36.0,
+        balance: 0.0,
+        bandwidthOctaves: 1.0 / 3.0,
+        durationSeconds: 3.0
+    )
+    @State private var pins: [EarMatchNotchPin] = []
+    @State private var isAuditioning = false
+    @State private var auditionTask: Task<Void, Never>?
+    @State private var statusMessage: String?
+    @State private var showingExportPreview = false
+
+    private static let logMinFreq = log2(20.0)
+    private static let logMaxFreq = log2(20_000.0)
+    private static let quickFrequencies: [Double] = [60, 250, 1_000, 3_500, 6_500, 8_000, 12_000]
+
+    public init(playback: MobilePlaybackController) {
+        self.playback = playback
+    }
+
+    private var palette: WaveKReferencePalette {
+        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
+    }
+
+    private var hairline: CGFloat {
+        max(0.5, 1.0 / max(1.0, displayScale))
+    }
+
+    private var frequencySliderBinding: Binding<Double> {
+        Binding(
+            get: { log2(max(20.0, min(20_000.0, config.frequencyHz))) },
+            set: { logVal in
+                config.frequencyHz = min(20_000.0, max(20.0, pow(2.0, logVal)))
+            }
+        )
+    }
+
+    private var exportedAPOText: String {
+        let bands = pins.map { $0.asEQBand() }
+        let maxBoost = bands.map(\.gainDb).max() ?? 0.0
+        let preamp = maxBoost > 0 ? -maxBoost : 0.0
+        return EqualizerAPOCodec.export(
+            name: "SonoKeep Ear-Match (\(playback.telemetry.outputRouteName))",
+            preampDb: preamp,
+            bands: bands
+        )
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                safetyBanner
+                probeGeneratorCard
+                notchPinsCard
+                exportAndApplyCard
+            }
+            .padding(16)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .background(palette.instrumentPaper.color.ignoresSafeArea())
+        .foregroundStyle(palette.primaryInk.color)
+        .navigationTitle("Ear-Match Bench")
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear {
+            stopPreview()
+        }
+    }
+
+    // MARK: - Safety Header
+
+    private var safetyBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "shield.lefthalf.filled")
+                .foregroundStyle(palette.celadonHigh.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("HARD-LIMITED ≤ −24.0 dBFS")
+                    .font(.system(.caption, design: .monospaced, weight: .bold))
+                    .foregroundStyle(palette.celadonHigh.color)
+                Text("All probe tones are mathematically capped at −24 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.celadonHigh.color.opacity(0.6), lineWidth: hairline)
+        )
+    }
+
+    // MARK: - Probe Generator Controls
+
+    private var probeGeneratorCard: some View {
+        instrumentCard(
+            title: "PSYCHOACOUSTIC PROBE GENERATOR",
+            trailing: formatFrequency(config.frequencyHz)
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                // 4 Probe Modes
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(EarMatchMode.allCases, id: \.self) { mode in
+                        let selected = config.mode == mode
+                        Button {
+                            config.mode = mode
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        } label: {
+                            Text(modeTitle(mode))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selected ? palette.instrumentPaper.color : palette.primaryInk.color)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(
+                                    selected ? palette.primaryInk.color : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 4)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .stroke(selected ? palette.primaryInk.color : palette.steelReference.color.opacity(0.55), lineWidth: hairline)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+
+                // Logarithmic Frequency Slider (20 Hz – 20 kHz)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Center Frequency")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                        Spacer()
+                        Text(formatFrequency(config.frequencyHz))
+                            .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                            .monospacedDigit()
+                    }
+                    Slider(value: frequencySliderBinding, in: Self.logMinFreq...Self.logMaxFreq)
+                        .tint(palette.terracottaLow.color)
+                        .accessibilityLabel("Probe frequency")
+                        .accessibilityValue(formatFrequency(config.frequencyHz))
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Self.quickFrequencies, id: \.self) { freq in
+                                Button {
+                                    config.frequencyHz = freq
+                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                                } label: {
+                                    Text(formatFrequency(freq))
+                                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                                        .padding(.horizontal, 10)
+                                        .frame(minHeight: 34)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 4)
+                                                .stroke(abs(config.frequencyHz - freq) < 5 ? palette.primaryInk.color : palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                // Output Level (-60 ... -24 dBFS)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Safe Probe Level")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                        Spacer()
+                        Text(String(format: "%.1f dBFS (max −24.0)", config.levelDBFS))
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: $config.levelDBFS,
+                        in: EarMatchProbeConfig.minLevelDBFS...EarMatchProbeConfig.maxSafeLevelDBFS,
+                        step: 1.0
+                    )
+                    .tint(palette.primaryInk.color)
+                }
+
+                // Balance (-1 ... +1)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Channel Balance")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                        Spacer()
+                        Text(balanceLabel(config.balance))
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    Slider(value: $config.balance, in: -1.0...1.0, step: 0.05)
+                        .tint(palette.prussian.color)
+                }
+
+                // Audition / Stop / Drop Pin Buttons
+                HStack(spacing: 10) {
+                    Button {
+                        if isAuditioning {
+                            stopPreview()
+                        } else {
+                            startPreview()
+                        }
+                    } label: {
+                        Label(isAuditioning ? "Stop Probe" : "Audition Probe",
+                              systemImage: isAuditioning ? "stop.fill" : "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.instrumentPaper.color)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(
+                                isAuditioning ? palette.oxblood.color : palette.primaryInk.color,
+                                in: RoundedRectangle(cornerRadius: 6)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        dropPinAtCurrentFrequency()
+                    } label: {
+                        Label("Drop Pin", systemImage: "pin")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 118, minHeight: 48)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+            }
+        }
+    }
+
+    // MARK: - Dropped Resonance Pins
+
+    private var notchPinsCard: some View {
+        instrumentCard(
+            title: "RESONANCE NOTCH PINS",
+            trailing: "\(pins.count) \(pins.count == 1 ? "PIN" : "PINS")"
+        ) {
+            if pins.isEmpty {
+                Text("Sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs)? Tap Drop Pin while auditioning to capture an exact parametric cut.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+            } else {
+                VStack(spacing: 12) {
+                    ForEach($pins) { $pin in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(formatFrequency(pin.frequencyHz))
+                                    .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                                Text(String(format: "%+.1f dB · Q %.1f", pin.gainDb, pin.q))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(palette.terracottaLow.color)
+                                Spacer()
+                                Button {
+                                    config.frequencyHz = pin.frequencyHz
+                                    startPreview()
+                                } label: {
+                                    Image(systemName: "play.circle")
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Audition \(formatFrequency(pin.frequencyHz))")
+
+                                Button(role: .destructive) {
+                                    pins.removeAll { $0.id == pin.id }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundStyle(palette.oxblood.color)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Delete pin")
+                            }
+
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(String(format: "Gain %+.1f dB", pin.gainDb))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(palette.secondaryInk.color)
+                                    Slider(value: $pin.gainDb, in: -12.0...6.0, step: 0.5)
+                                        .tint(palette.primaryInk.color)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(String(format: "Q %.1f", pin.q))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(palette.secondaryInk.color)
+                                    Slider(value: $pin.q, in: 0.5...18.0, step: 0.5)
+                                        .tint(palette.steelReference.color)
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(palette.steelReference.color.opacity(0.35), lineWidth: hairline)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - EqualizerAPO Export & Direct EQ Apply
+
+    private var exportAndApplyCard: some View {
+        instrumentCard(
+            title: "EQUALIZERAPO EXPORT & APPLY",
+            trailing: playback.telemetry.outputRouteName
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    applyPinsToCurrentEQ()
+                } label: {
+                    Label("Apply Pins to Current Route EQ", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.instrumentPaper.color)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(
+                            pins.isEmpty ? palette.steelReference.color.opacity(0.4) : palette.celadonHigh.color,
+                            in: RoundedRectangle(cornerRadius: 6)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(pins.isEmpty)
+
+                HStack(spacing: 10) {
+                    ShareLink(
+                        item: exportedAPOText,
+                        subject: Text("SonoKeep Ear-Match EqualizerAPO Profile")
+                    ) {
+                        Label("Export .txt", systemImage: "square.and.arrow.up")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pins.isEmpty)
+
+                    Button {
+                        UIPasteboard.general.string = exportedAPOText
+                        statusMessage = "Copied EqualizerAPO profile to clipboard."
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Label("Copy APO Text", systemImage: "doc.on.doc")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pins.isEmpty)
+                }
+
+                if !pins.isEmpty {
+                    DisclosureGroup("Preview EqualizerAPO .txt", isExpanded: $showingExportPreview) {
+                        Text(exportedAPOText)
+                            .font(.system(.caption2, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.3), lineWidth: hairline))
+                    }
+                    .font(.caption.weight(.medium))
+                }
+            }
+        }
+    }
+
+    // MARK: - Actions & Formatting
+
+    private func startPreview() {
+        auditionTask?.cancel()
+        isAuditioning = true
+        statusMessage = nil
+        let activeConfig = config
+        auditionTask = Task { @MainActor in
+            do {
+                try await playback.engine.previewEarMatch(activeConfig)
+                let durationNs = UInt64(max(0.3, activeConfig.durationSeconds) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: durationNs)
+                if !Task.isCancelled {
+                    isAuditioning = false
+                }
+            } catch {
+                if !Task.isCancelled {
+                    isAuditioning = false
+                    statusMessage = "Probe failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func stopPreview() {
+        auditionTask?.cancel()
+        auditionTask = nil
+        playback.engine.stopEarMatchPreview()
+        isAuditioning = false
+    }
+
+    private func dropPinAtCurrentFrequency() {
+        let pin = EarMatchNotchPin(
+            frequencyHz: config.frequencyHz,
+            gainDb: -3.0,
+            q: 5.0,
+            note: modeTitle(config.mode)
+        )
+        pins.append(pin)
+        pins.sort { $0.frequencyHz < $1.frequencyHz }
+        statusMessage = "Pinned \(formatFrequency(pin.frequencyHz)) at −3.0 dB (Q 5.0)."
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+    }
+
+    private func applyPinsToCurrentEQ() {
+        guard !pins.isEmpty else { return }
+        var updated = playback.activeEQSettings
+        updated.isEnabled = true
+        let newBands = pins.map { $0.asEQBand() }
+        // Replace existing pins with matching IDs, append fresh ones
+        let newIDs = Set(newBands.map(\.id))
+        updated.parametricBands.removeAll { newIDs.contains($0.id) }
+        updated.parametricBands.append(contentsOf: newBands)
+        playback.updateEQSettings(
+            updated,
+            for: playback.telemetry.outputRouteKind,
+            deviceName: playback.telemetry.outputRouteName
+        )
+        statusMessage = "Applied \(newBands.count) Ear-Match band\(newBands.count == 1 ? "" : "s") to \(playback.telemetry.outputRouteName)."
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+    }
+
+    private func modeTitle(_ mode: EarMatchMode) -> String {
+        switch mode {
+        case .sweptSine: return "Swept Sine"
+        case .narrowbandNoise: return "1/3-Oct Noise"
+        case .phantomCenterBalance: return "Phantom Balance"
+        case .bassRollOff: return "Bass Roll-Off"
+        }
+    }
+
+    private func formatFrequency(_ hz: Double) -> String {
+        if hz >= 1_000.0 {
+            return String(format: "%.2f kHz", hz / 1_000.0)
+        }
+        return String(format: "%.0f Hz", hz.rounded())
+    }
+
+    private func balanceLabel(_ value: Double) -> String {
+        if abs(value) < 0.03 { return "Center (0)" }
+        let pct = Int((abs(value) * 100.0).rounded())
+        return value < 0 ? "L \(pct)%" : "R \(pct)%"
+    }
+
+    private func instrumentCard<Content: View>(
+        title: String,
+        trailing: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(palette.secondaryInk.color)
+                Spacer()
+                Text(trailing)
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .monospacedDigit()
+            }
+            Rectangle()
+                .fill(palette.steelReference.color.opacity(0.35))
+                .frame(height: hairline)
+            content()
+        }
+        .padding(14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+        )
+    }
+}

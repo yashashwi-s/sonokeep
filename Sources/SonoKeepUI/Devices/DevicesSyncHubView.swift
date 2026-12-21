@@ -2290,6 +2290,8 @@ private struct YourIPhoneSyncPageView: View {
     @State private var scopeTab: ScopeTab = .albums
     @State private var albumSearch: String = ""
     @State private var artistSearch: String = ""
+    @State private var travelVaultAlbumSearch: String = ""
+    @State private var travelVaultTracksCache: [Track] = []
     @State private var groupedAlbums: [GroupedAlbum] = []
     @State private var artistRows: [ArtistScopeRow] = []
     @State private var isLoadingLibraryIndex: Bool = false
@@ -2300,6 +2302,7 @@ private struct YourIPhoneSyncPageView: View {
             pairingAndStatusSection
             pairedDevicesSection
             scopePickerSection
+            travelVaultBudgetSection
             activitySection
         }
         .task {
@@ -3089,6 +3092,271 @@ private struct YourIPhoneSyncPageView: View {
                     .frame(width: 160)
                 }
             }
+        }
+    }
+
+    // MARK: - Section 3.5: Travel Vault Budget Planner (Wave N)
+
+    private var travelVaultEffectiveTracks: [Track] {
+        if !appState.allTracks.isEmpty {
+            return appState.allTracks.filter { !$0.isOffline }
+        }
+        return travelVaultTracksCache
+    }
+
+    private var travelVaultBudgetSection: some View {
+        let policy = appState.travelVaultPolicy
+        let budgetGB = max(4.0, min(512.0, Double(policy.targetBudgetBytes) / 1_073_741_824.0))
+        let plan = appState.computeTravelVaultPlan(tracks: travelVaultEffectiveTracks)
+        let budgetBytes = max(Int64(1), policy.targetBudgetBytes)
+        let pinnedFraction = min(1.0, Double(plan.pinnedBytes) / Double(budgetBytes))
+        let tailFraction = min(max(0.0, 1.0 - pinnedFraction), Double(plan.estimatedTailBytes) / Double(budgetBytes))
+
+        let filteredAlbums: [GroupedAlbum] = {
+            let q = travelVaultAlbumSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !q.isEmpty else { return Array(groupedAlbums.prefix(40)) }
+            return groupedAlbums.filter {
+                $0.title.lowercased().contains(q) || $0.albumArtist.lowercased().contains(q)
+            }
+        }()
+
+        return sectionCard(title: "Travel Vault Budget Planner") {
+            VStack(alignment: .leading, spacing: SKTokens.space12) {
+                HStack(alignment: .center, spacing: SKTokens.space12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lossless Pins + Transcoded Tail")
+                            .font(SKTokens.bodyFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                        Text("Keep favorite albums bit-exact lossless on your portable device and fit the remaining library within a fixed GB cap.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: SKTokens.space8)
+                    Toggle(
+                        "Enable Travel Vault Planner",
+                        isOn: Binding(
+                            get: { policy.isEnabled },
+                            set: { enabled in
+                                var next = policy
+                                next.isEnabled = enabled
+                                appState.updateTravelVaultPolicy(next)
+                            }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .accessibilityLabel("Enable Travel Vault Budget Planner")
+                }
+
+                hairlineDivider
+
+                // Target GB slider + tail bitrate
+                HStack(alignment: .center, spacing: SKTokens.space16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Target Storage Cap")
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.secondaryInk)
+                            Spacer()
+                            Text("\(Int(budgetGB.rounded())) GB")
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.ink)
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { budgetGB },
+                                set: { gb in
+                                    var next = policy
+                                    next.targetBudgetBytes = Int64((gb.rounded()) * 1_073_741_824.0)
+                                    appState.updateTravelVaultPolicy(next)
+                                }
+                            ),
+                            in: 4...512,
+                            step: 4
+                        )
+                        .controlSize(.small)
+                        .accessibilityLabel("Travel Vault storage budget in gigabytes")
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Tail Bitrate")
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
+                            .foregroundStyle(palette.secondaryInk)
+                        Picker(
+                            "Tail Transcode Bitrate",
+                            selection: Binding(
+                                get: { policy.tailTranscodeBitrateKbps },
+                                set: { kbps in
+                                    var next = policy
+                                    next.tailTranscodeBitrateKbps = kbps
+                                    appState.updateTravelVaultPolicy(next)
+                                }
+                            )
+                        ) {
+                            Text("128k").tag(128)
+                            Text("192k").tag(192)
+                            Text("256k").tag(256)
+                            Text("320k").tag(320)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 210)
+                    }
+                }
+
+                // Visual storage budget bar
+                VStack(alignment: .leading, spacing: 6) {
+                    GeometryReader { geo in
+                        let w = max(1, geo.size.width)
+                        let pinnedW = w * CGFloat(pinnedFraction)
+                        let tailW = w * CGFloat(tailFraction)
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(palette.surface)
+                            HStack(spacing: 0) {
+                                if pinnedW > 0 {
+                                    Rectangle()
+                                        .fill(plan.fitsBudget ? palette.ink : SKTokens.braunSignalOrange)
+                                        .frame(width: pinnedW)
+                                }
+                                if tailW > 0 {
+                                    Rectangle()
+                                        .fill(palette.accent)
+                                        .frame(width: tailW)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                        )
+                    }
+                    .frame(height: 10)
+
+                    HStack(spacing: SKTokens.space16) {
+                        travelVaultMetric(
+                            label: "Pinned Lossless",
+                            value: "\(plan.pinnedLosslessTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.pinnedBytes))",
+                            tint: plan.fitsBudget ? palette.ink : SKTokens.braunSignalOrange
+                        )
+                        travelVaultMetric(
+                            label: "Transcoded Tail (\(policy.tailTranscodeBitrateKbps)k)",
+                            value: "\(plan.tailTranscodeTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.estimatedTailBytes))",
+                            tint: palette.accentText
+                        )
+                        travelVaultMetric(
+                            label: "Excluded",
+                            value: "\(plan.excludedTrackIDs.count) trk",
+                            tint: palette.secondaryInk
+                        )
+                        Spacer()
+                        Text(
+                            plan.fitsBudget
+                                ? "Fits (\(SyncHubFormatters.bytes(plan.totalEstimatedBytes)) / \(Int(budgetGB.rounded())) GB)"
+                                : "Shortfall \(SyncHubFormatters.bytes(plan.shortfallBytes))"
+                        )
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(plan.fitsBudget ? palette.ink : SKTokens.braunSignalOrange)
+                    }
+                }
+
+                hairlineDivider
+
+                // Quick album pinning checklist
+                VStack(alignment: .leading, spacing: SKTokens.space8) {
+                    HStack(spacing: SKTokens.space8) {
+                        Text("Pin Lossless Albums (\(policy.pinnedAlbumKeys.count) pinned)")
+                            .font(SKTokens.captionFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.secondaryInk)
+                        Spacer()
+                        TextField("Filter albums to pin…", text: $travelVaultAlbumSearch)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                            .frame(width: 200)
+                        if !policy.pinnedAlbumKeys.isEmpty || !policy.pinnedTrackIDs.isEmpty {
+                            Button("Clear Pins") {
+                                var next = policy
+                                next.pinnedAlbumKeys.removeAll()
+                                next.pinnedTrackIDs.removeAll()
+                                appState.updateTravelVaultPolicy(next)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+
+                    if filteredAlbums.isEmpty {
+                        Text("No albums available to pin.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.tertiaryInk)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 4) {
+                                ForEach(filteredAlbums) { album in
+                                    let canonicalKey = album.tracks.first.map { TravelVaultPlanner.canonicalAlbumKey(for: $0) }
+                                        ?? "\(AlbumGrouper.normalizeGroupingToken(album.albumArtist))|\(AlbumGrouper.normalizeGroupingToken(album.title))"
+                                    let isPinned = policy.pinnedAlbumKeys.contains(canonicalKey)
+                                    Toggle(isOn: Binding(
+                                        get: { isPinned },
+                                        set: { checked in
+                                            var next = policy
+                                            if checked {
+                                                next.pinnedAlbumKeys.insert(canonicalKey)
+                                            } else {
+                                                next.pinnedAlbumKeys.remove(canonicalKey)
+                                            }
+                                            appState.updateTravelVaultPolicy(next)
+                                        }
+                                    )) {
+                                        HStack(spacing: SKTokens.space8) {
+                                            Text(album.title)
+                                                .font(SKTokens.captionFont(textSize, weight: isPinned ? .semibold : .regular))
+                                                .foregroundStyle(palette.ink)
+                                                .lineLimit(1)
+                                            Text("— \(album.albumArtist)")
+                                                .font(SKTokens.captionFont(textSize))
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .lineLimit(1)
+                                            Spacer()
+                                            Text("\(album.trackCount) trk")
+                                                .font(SKTokens.monoCaption(textSize))
+                                                .foregroundStyle(palette.tertiaryInk)
+                                                .monospacedDigit()
+                                        }
+                                    }
+                                    .toggleStyle(.checkbox)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .frame(maxHeight: 140)
+                    }
+                }
+            }
+        }
+        .task(id: policy.isEnabled) {
+            if appState.allTracks.isEmpty && travelVaultTracksCache.isEmpty {
+                let loaded = (try? await appState.database.fetchAllTracks()) ?? []
+                travelVaultTracksCache = loaded.filter { !$0.isOffline }
+            }
+        }
+    }
+
+    private func travelVaultMetric(label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(palette.tertiaryInk)
+            Text(value)
+                .font(SKTokens.monoCaption(textSize, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(tint)
         }
     }
 

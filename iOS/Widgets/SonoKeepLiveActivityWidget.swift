@@ -19,13 +19,18 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if context.state.displaySessionSideLabel == nil, let format = context.state.displayFormatBadge {
-                        Text(format)
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .padding(.trailing, 4)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        if let sleepPill = LiveActivitySleepTimerSnapshot.loadActive() {
+                            sleepTimerPill(sleepPill)
+                        }
+                        if context.state.displaySessionSideLabel == nil, let format = context.state.displayFormatBadge {
+                            Text(format)
+                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
+                    .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
@@ -82,11 +87,16 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
 
-                if state.displaySessionSideLabel == nil, let format = state.displayFormatBadge {
-                    Text(format)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(1)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let sleepPill = LiveActivitySleepTimerSnapshot.loadActive() {
+                        sleepTimerPill(sleepPill)
+                    }
+                    if state.displaySessionSideLabel == nil, let format = state.displayFormatBadge {
+                        Text(format)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -183,11 +193,71 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         }
     }
 
+    @ViewBuilder
+    private func sleepTimerPill(_ snapshot: LiveActivitySleepTimerSnapshot) -> some View {
+        let now = Date()
+        HStack(spacing: 3) {
+            Image(systemName: "moon.zzz.fill")
+                .font(.system(size: 9, weight: .semibold))
+            if let targetDate = snapshot.targetDate, targetDate > now {
+                Text(timerInterval: now...targetDate, countsDown: true)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else if let songs = snapshot.remainingSongs, songs > 0 {
+                Text("\(songs) \(songs == 1 ? "song" : "songs")")
+                    .monospacedDigit()
+                    .lineLimit(1)
+            } else {
+                Text(snapshot.shortLabel)
+                    .lineLimit(1)
+            }
+        }
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(.white.opacity(0.9))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(.white.opacity(0.14), in: Capsule())
+    }
+
     private func controlIcon(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 17, weight: .semibold))
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
+    }
+}
+
+private struct LiveActivitySleepTimerSnapshot: Codable {
+    static let defaultsKey = "audio.sonokeep.mobile.sleepTimerLiveSnapshot.v1"
+
+    let modeRawValue: String
+    let targetDate: Date?
+    let remainingSongs: Int?
+    let updatedAt: Date
+
+    var shortLabel: String {
+        switch modeRawValue {
+        case "endOfSong": return "End song"
+        case "endOfAlbum": return "End album"
+        case "endOfQueue": return "End queue"
+        default: return "Sleep"
+        }
+    }
+
+    static func loadActive() -> LiveActivitySleepTimerSnapshot? {
+        guard let defaults = UserDefaults(suiteName: MobileAppGroup.identifier),
+              let data = defaults.data(forKey: defaultsKey),
+              let decoded = try? JSONDecoder().decode(LiveActivitySleepTimerSnapshot.self, from: data) else {
+            return nil
+        }
+        if let target = decoded.targetDate, target <= Date() {
+            return nil
+        }
+        if decoded.modeRawValue == "off" && decoded.remainingSongs == nil {
+            return nil
+        }
+        return decoded
     }
 }
 #endif

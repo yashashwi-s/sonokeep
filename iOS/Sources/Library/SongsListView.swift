@@ -159,6 +159,11 @@ public struct SongsListView: View {
 
     @AppStorage(MobileSongSwipeAction.leadingKey) private var leadingSwipe = MobileSongSwipeAction.defaultLeading
     @AppStorage(MobileSongSwipeAction.trailingKey) private var trailingSwipe = MobileSongSwipeAction.defaultTrailing
+    @AppStorage("audio.sonokeep.songsTable.showFormat.v1") private var showFormatColumn = true
+    @AppStorage("audio.sonokeep.songsTable.showDR.v1") private var showDRColumn = false
+    @AppStorage("audio.sonokeep.songsTable.showBPM.v1") private var showBPMColumn = false
+    @AppStorage("audio.sonokeep.songsTable.showKey.v1") private var showKeyColumn = false
+    @AppStorage("audio.sonokeep.songsTable.showRating.v1") private var showRatingColumn = false
 
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
@@ -490,6 +495,20 @@ public struct SongsListView: View {
                     }
                 }
 
+                if usesTable {
+                    Menu {
+                        Toggle("Format", isOn: $showFormatColumn)
+                        Toggle("Dynamic Range (DR)", isOn: $showDRColumn)
+                        Toggle("BPM", isOn: $showBPMColumn)
+                        Toggle("Key", isOn: $showKeyColumn)
+                        Toggle("Rating", isOn: $showRatingColumn)
+                    } label: {
+                        Label("Columns", systemImage: "tablecells")
+                    }
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Configure table columns")
+                }
+
                 if !isSelecting {
                     Menu {
                         Picker("Filter", selection: $filterOption) {
@@ -616,9 +635,49 @@ public struct SongsListView: View {
 
     private func iPadSongsTable(items: [Track], anchors: [AlphabetIndexAnchor]) -> some View {
         let isNonColumnSort = [.recentlyAdded, .mostPlayed, .rating].contains(sortOption)
+        let hasActiveSelection = !selectedTrackIDs.isEmpty
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
-                if !isSelecting {
+                if hasActiveSelection {
+                    Text("\(selectedTrackIDs.count) of \(items.count) selected")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryInk)
+                        .monospacedDigit()
+
+                    Button {
+                        let chosen = items.filter { selectedTrackIDs.contains($0.id) }
+                        guard !chosen.isEmpty else { return }
+                        store.play(tracks: chosen, startingAt: 0)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .mobileProminentButtonTint()
+
+                    Button {
+                        let ids = items.filter { selectedTrackIDs.contains($0.id) }.map(\.id)
+                        guard !ids.isEmpty else { return }
+                        trackIDsToAddToPlaylist = ids
+                    } label: {
+                        Label("Playlist", systemImage: "text.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        let chosen = items.filter { selectedTrackIDs.contains($0.id) }
+                        guard !chosen.isEmpty else { return }
+                        tracksToEditTags = chosen
+                    } label: {
+                        Label("Tags", systemImage: "tag")
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("Clear") {
+                        selectedTrackIDs.removeAll()
+                        isSelecting = false
+                    }
+                    .buttonStyle(.borderless)
+                } else {
                     Button {
                         store.play(tracks: items, startingAt: 0)
                     } label: {
@@ -635,11 +694,6 @@ public struct SongsListView: View {
                     }
                     .buttonStyle(.bordered)
                     .mobilePointerHover(.highlight)
-                } else {
-                    Text("\(selectedTrackIDs.count) of \(items.count) selected")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
                 }
 
                 Spacer()
@@ -678,45 +732,10 @@ public struct SongsListView: View {
                     : Dictionary(items.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
                 HStack(spacing: 0) {
                     Group {
-                        if showsAlbumColumn {
-                            Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
-                                TableColumn("Title", value: \.displayTitle) { track in
-                                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
-                                }
-                                .width(min: 190, ideal: 280)
-
-                                TableColumn("Artist", value: \.artistDisplay) { track in
-                                    tableTextCell(track.artistDisplay, track: track, items: items)
-                                }
-                                .width(min: 110, ideal: 160)
-
-                                TableColumn("Album", value: \.album) { track in
-                                    tableTextCell(track.album, track: track, items: items)
-                                }
-                                .width(min: 110, ideal: 150)
-
-                                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
-                                    tableTimeCell(track: track, items: items)
-                                }
-                                .width(min: 96, ideal: 112, max: 136)
-                            }
+                        if #available(iOS 17.4, *) {
+                            iPadConfigurableTable(items: items, indexByID: indexByID)
                         } else {
-                            Table(items, selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>()), sortOrder: $tableSortOrder) {
-                                TableColumn("Title", value: \.displayTitle) { track in
-                                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
-                                }
-                                .width(min: 190, ideal: 280)
-
-                                TableColumn("Artist", value: \.artistDisplay) { track in
-                                    tableTextCell(track.artistDisplay, track: track, items: items)
-                                }
-                                .width(min: 110, ideal: 160)
-
-                                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
-                                    tableTimeCell(track: track, items: items)
-                                }
-                                .width(min: 96, ideal: 112, max: 136)
-                            }
+                            iPadLegacyTable(items: items, indexByID: indexByID)
                         }
                     }
                     .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
@@ -781,6 +800,7 @@ public struct SongsListView: View {
                 case \Track.displayTitle: sortOption = .title
                 case \Track.artistDisplay: sortOption = .artist
                 case \Track.album: sortOption = .album
+                case \Track.rating: sortOption = .rating
                 case \Track.effectiveDurationSeconds: sortOption = .duration
                 default: break
                 }
@@ -788,30 +808,191 @@ public struct SongsListView: View {
         }
     }
 
+    @available(iOS 17.4, *)
+    private func iPadConfigurableTable(items: [Track], indexByID: [UUID: Int]) -> some View {
+        Table(items, selection: $selectedTrackIDs, sortOrder: $tableSortOrder) {
+            TableColumn("Title", value: \.displayTitle) { track in
+                tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+            }
+            .width(min: 180, ideal: 250)
+
+            TableColumn("Artist", value: \.artistDisplay) { track in
+                tableTextCell(track.artistDisplay, track: track, items: items)
+            }
+            .width(min: 110, ideal: 150)
+
+            if showsAlbumColumn {
+                TableColumn("Album", value: \.album) { track in
+                    tableTextCell(track.album, track: track, items: items)
+                }
+                .width(min: 110, ideal: 145)
+            }
+
+            if showFormatColumn {
+                TableColumn("Format") { track in
+                    tableMonoCell(track.formatBadge, track: track, items: items)
+                }
+                .width(min: 76, ideal: 96, max: 120)
+            }
+
+            if showDRColumn {
+                TableColumn("DR") { track in
+                    tableMonoCell(track.dynamicRangeDR.map { "DR\($0)" } ?? "—", track: track, items: items)
+                }
+                .width(min: 48, ideal: 58, max: 72)
+            }
+
+            if showBPMColumn {
+                TableColumn("BPM") { track in
+                    tableMonoCell(track.bpm.map { "\($0)" } ?? "—", track: track, items: items)
+                }
+                .width(min: 52, ideal: 62, max: 76)
+            }
+
+            if showKeyColumn {
+                TableColumn("Key") { track in
+                    tableMonoCell(track.musicalKey?.isEmpty == false ? track.musicalKey! : "—", track: track, items: items)
+                }
+                .width(min: 56, ideal: 68, max: 86)
+            }
+
+            if showRatingColumn {
+                TableColumn("Rating", value: \.rating) { track in
+                    let stars = MobileLibraryFormatting.stars(fromRating: track.rating)
+                    tableMonoCell(stars > 0 ? String(repeating: "★", count: stars) : "—", track: track, items: items)
+                }
+                .width(min: 68, ideal: 82, max: 96)
+            }
+
+            TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                tableTimeCell(track: track, items: items)
+            }
+            .width(min: 92, ideal: 108, max: 130)
+        }
+    }
+
+    @ViewBuilder
+    private func iPadLegacyTable(items: [Track], indexByID: [UUID: Int]) -> some View {
+        let hasAudioMeta = showFormatColumn || showDRColumn || showBPMColumn || showKeyColumn || showRatingColumn
+        if showsAlbumColumn && hasAudioMeta {
+            Table(items, selection: $selectedTrackIDs, sortOrder: $tableSortOrder) {
+                TableColumn("Title", value: \.displayTitle) { track in
+                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+                }
+                .width(min: 180, ideal: 240)
+                TableColumn("Artist", value: \.artistDisplay) { track in
+                    tableTextCell(track.artistDisplay, track: track, items: items)
+                }
+                .width(min: 110, ideal: 145)
+                TableColumn("Album", value: \.album) { track in
+                    tableTextCell(track.album, track: track, items: items)
+                }
+                .width(min: 110, ideal: 140)
+                TableColumn("Info") { track in
+                    tableMonoCell(combinedOptionalColumnSummary(for: track), track: track, items: items)
+                }
+                .width(min: 110, ideal: 150)
+                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                    tableTimeCell(track: track, items: items)
+                }
+                .width(min: 92, ideal: 108, max: 130)
+            }
+        } else if showsAlbumColumn {
+            Table(items, selection: $selectedTrackIDs, sortOrder: $tableSortOrder) {
+                TableColumn("Title", value: \.displayTitle) { track in
+                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+                }
+                .width(min: 190, ideal: 280)
+                TableColumn("Artist", value: \.artistDisplay) { track in
+                    tableTextCell(track.artistDisplay, track: track, items: items)
+                }
+                .width(min: 110, ideal: 160)
+                TableColumn("Album", value: \.album) { track in
+                    tableTextCell(track.album, track: track, items: items)
+                }
+                .width(min: 110, ideal: 150)
+                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                    tableTimeCell(track: track, items: items)
+                }
+                .width(min: 96, ideal: 112, max: 136)
+            }
+        } else {
+            Table(items, selection: $selectedTrackIDs, sortOrder: $tableSortOrder) {
+                TableColumn("Title", value: \.displayTitle) { track in
+                    tableTitleCell(track: track, rowIndex: indexByID[track.id], items: items)
+                }
+                .width(min: 190, ideal: 280)
+                TableColumn("Artist", value: \.artistDisplay) { track in
+                    tableTextCell(track.artistDisplay, track: track, items: items)
+                }
+                .width(min: 110, ideal: 160)
+                TableColumn("Time", value: \.effectiveDurationSeconds) { track in
+                    tableTimeCell(track: track, items: items)
+                }
+                .width(min: 96, ideal: 112, max: 136)
+            }
+        }
+    }
+
+    private func combinedOptionalColumnSummary(for track: Track) -> String {
+        var parts: [String] = []
+        if showFormatColumn { parts.append(track.formatBadge) }
+        if showDRColumn, let dr = track.dynamicRangeDR { parts.append("DR\(dr)") }
+        if showBPMColumn, let bpm = track.bpm { parts.append("\(bpm) BPM") }
+        if showKeyColumn, let key = track.musicalKey, !key.isEmpty { parts.append(key) }
+        if showRatingColumn {
+            let stars = MobileLibraryFormatting.stars(fromRating: track.rating)
+            if stars > 0 { parts.append(String(repeating: "★", count: stars)) }
+        }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
+
+    private func draggedTracks(for track: Track, in items: [Track]) -> [Track] {
+        if selectedTrackIDs.contains(track.id) && selectedTrackIDs.count > 1 {
+            return items.filter { selectedTrackIDs.contains($0.id) }
+        }
+        return [track]
+    }
+
+    private func tableMonoCell(_ value: String, track: Track, items: [Track]) -> some View {
+        Text(value)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(Color(uiColor: .secondaryLabel))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .mobileDraggableTracks(draggedTracks(for: track, in: items))
+    }
+
     @ViewBuilder
     private func tableTitleCell(track snapshot: Track, rowIndex: Int?, items: [Track]) -> some View {
         let track = store.track(by: snapshot.id) ?? snapshot
         let isPlayingThis = store.nowPlayingTrackID == track.id
         let content = HStack(spacing: 10) {
-            ZStack {
-                MobileArtworkImage(
-                    artworkHash: track.artworkHash,
-                    trackFilePath: track.filePath,
-                    size: 32,
-                    cornerRadius: 4,
-                    cache: store.artworkCache
-                )
-                .frame(width: 32, height: 32)
+            Button {
+                playTrackFromTable(track, in: items)
+            } label: {
+                ZStack {
+                    MobileArtworkImage(
+                        artworkHash: track.artworkHash,
+                        trackFilePath: track.filePath,
+                        size: 32,
+                        cornerRadius: 4,
+                        cache: store.artworkCache
+                    )
+                    .frame(width: 32, height: 32)
 
-                if isPlayingThis {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color.black.opacity(0.45))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                    if isPlayingThis {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.black.opacity(0.45))
+                            .frame(width: 32, height: 32)
+                        Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
                 }
             }
+            .buttonStyle(.plain)
             .accessibilityHidden(true)
 
             Text(track.displayTitle)
@@ -832,29 +1013,9 @@ public struct SongsListView: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
 
-        if isSelecting {
-            content
-                .onAppear {
-                    if let rowIndex {
-                        let top = visibleTracker.insert(rowIndex)
-                        updateScrollActiveSongLetter(topIndex: top, items: items)
-                    }
-                }
-                .onDisappear {
-                    if let rowIndex {
-                        let top = visibleTracker.remove(rowIndex)
-                        updateScrollActiveSongLetter(topIndex: top, items: items)
-                    }
-                }
-        } else {
-            Button {
-                playTrackFromTable(track, in: items)
-            } label: {
-                content
-            }
-            .buttonStyle(.plain)
+        content
             .mobilePointerHover(.highlight)
-            .mobileDraggableTrack(track)
+            .mobileDraggableTracks(draggedTracks(for: track, in: items))
             .modifier(swipeAccessibility(for: track))
             .onAppear {
                 if let rowIndex {
@@ -868,50 +1029,29 @@ public struct SongsListView: View {
                     updateScrollActiveSongLetter(topIndex: top, items: items)
                 }
             }
-        }
     }
 
     @ViewBuilder
     private func tableTextCell(_ value: String, track: Track, items: [Track]) -> some View {
-        let label = Text(value)
+        Text(value)
             .foregroundStyle(Color(uiColor: .secondaryLabel))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-
-        if isSelecting {
-            label
-        } else {
-            Button {
-                playTrackFromTable(track, in: items)
-            } label: {
-                label
-            }
-            .buttonStyle(.plain)
-            .mobileDraggableTrack(track)
-        }
+            .mobileDraggableTracks(draggedTracks(for: track, in: items))
     }
 
     @ViewBuilder
     private func tableTimeCell(track: Track, items: [Track]) -> some View {
         HStack(spacing: 8) {
-            let durationText = Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
+            Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .contentShape(Rectangle())
+                .mobileDraggableTracks(draggedTracks(for: track, in: items))
 
-            if isSelecting {
-                durationText
-            } else {
-                Button {
-                    playTrackFromTable(track, in: items)
-                } label: {
-                    durationText
-                }
-                .buttonStyle(.plain)
-                .mobileDraggableTrack(track)
-
+            if !isSelecting {
                 songRowActionMenu(track: track, index: nil, list: items)
             }
         }
