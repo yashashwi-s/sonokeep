@@ -28,6 +28,22 @@ public struct OrganizePlanItem: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// Error thrown when `FileOrganizer.executeMoves` fails AND one or more completed moves
+/// could not be restored during best-effort reverse rollback.
+public struct FileOrganizerRollbackError: Error, LocalizedError, Sendable {
+    public let primaryErrorDescription: String
+    public let rollbackFailures: [String]
+
+    public init(primaryErrorDescription: String, rollbackFailures: [String]) {
+        self.primaryErrorDescription = primaryErrorDescription
+        self.rollbackFailures = rollbackFailures
+    }
+
+    public var errorDescription: String? {
+        "File organization failed (\(primaryErrorDescription)); rollback encountered \(rollbackFailures.count) error(s): \(rollbackFailures.joined(separator: "; "))"
+    }
+}
+
 public enum FileOrganizer {
 
     private static let windowsReservedNames: Set<String> = [
@@ -185,10 +201,11 @@ public enum FileOrganizer {
     /// splits, symlinks, or existing destination files.
     public static func previewSidecarMoves(for plan: [OrganizePlanItem]) -> [FileMoveRecord] {
         let fm = FileManager.default
-        var sourceDirOrder: [URL] = []
-        var sourceDirDestinations: [URL: Set<String>] = [:]
-        var sourceDirCanonicalDest: [URL: URL] = [:]
-        var movedAudioPathsBySourceDir: [URL: Set<String>] = [:]
+        var sourceDirOrder: [String] = []
+        var sourceDirCanonicalSrc: [String: URL] = [:]
+        var sourceDirDestinations: [String: Set<String>] = [:]
+        var sourceDirCanonicalDest: [String: URL] = [:]
+        var movedAudioPathsBySourceDir: [String: Set<String>] = [:]
         var stayingSourceDirs: Set<String> = []
 
         for item in plan {
@@ -204,42 +221,41 @@ public enum FileOrganizer {
                 continue
             }
 
-            if sourceDirDestinations[srcDir] == nil {
-                sourceDirOrder.append(srcDir)
+            if sourceDirDestinations[srcDirLower] == nil {
+                sourceDirOrder.append(srcDirLower)
+                sourceDirCanonicalSrc[srcDirLower] = srcDir
             }
-            sourceDirDestinations[srcDir, default: []].insert(dstDirLower)
-            if sourceDirCanonicalDest[srcDir] == nil {
-                sourceDirCanonicalDest[srcDir] = dstDir
+            sourceDirDestinations[srcDirLower, default: []].insert(dstDirLower)
+            if sourceDirCanonicalDest[srcDirLower] == nil {
+                sourceDirCanonicalDest[srcDirLower] = dstDir
             }
-            movedAudioPathsBySourceDir[srcDir, default: []].insert(srcURL.path.lowercased())
+            movedAudioPathsBySourceDir[srcDirLower, default: []].insert(srcURL.path.lowercased())
         }
 
         var plannedSidecars: [FileMoveRecord] = []
         var claimedDestinations: Set<String> = []
 
-        for srcDir in sourceDirOrder {
-            guard !stayingSourceDirs.contains(srcDir.path.lowercased()) else { continue }
-            guard let destSet = sourceDirDestinations[srcDir],
+        for srcDirKey in sourceDirOrder {
+            guard !stayingSourceDirs.contains(srcDirKey),
+                  let srcDir = sourceDirCanonicalSrc[srcDirKey],
+                  let destSet = sourceDirDestinations[srcDirKey],
                   destSet.count == 1,
-                  let dstDir = sourceDirCanonicalDest[srcDir] else {
+                  let dstDir = sourceDirCanonicalDest[srcDirKey] else {
                 continue
             }
-            let movedPaths = movedAudioPathsBySourceDir[srcDir] ?? []
-            guard let entries = try? fm.contentsOfDirectory(
+            let movedPaths = movedAudioPathsBySourceDir[srcDirKey] ?? []
+            guard let allEntries = try? fm.contentsOfDirectory(
                 at: srcDir,
                 includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]
+                options: []
             ) else {
                 continue
             }
 
-            // Skip if any audio file on disk in srcDir will remain behind after executing plan.
+            // Skip if any audio file (including hidden files or symlinks) in srcDir will remain behind.
             var hasRemainingAudio = false
-            for entry in entries {
-                let vals = try? entry.resourceValues(forKeys: [.isRegularFileKey])
-                guard vals?.isRegularFile == true else { continue }
-                let ext = entry.pathExtension.lowercased()
-                if AudioFormat.directDistributionSupportedExtensions.contains(ext) {
+            for entry in allEntries {
+                if Self.isAudioFileEntry(entry) {
                     let standardizedLower = entry.standardizedFileURL.path.lowercased()
                     if !movedPaths.contains(standardizedLower) {
                         hasRemainingAudio = true
@@ -249,7 +265,8 @@ public enum FileOrganizer {
             }
             guard !hasRemainingAudio else { continue }
 
-            for sidecarURL in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            for sidecarURL in allEntries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                guard !sidecarURL.lastPathComponent.hasPrefix(".") else { continue }
                 let vals = try? sidecarURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard vals?.isRegularFile == true, vals?.isSymbolicLink != true else { continue }
                 let ext = sidecarURL.pathExtension.lowercased()
@@ -292,9 +309,11 @@ public enum FileOrganizer {
 
         let fm = FileManager.default
         var completed: [FileMoveRecord] = []
-        var sourceDirDestinations: [URL: Set<String>] = [:]
-        var sourceDirCanonicalDest: [URL: URL] = [:]
-        var sourceDirOrder: [URL] = []
+        var sourceDirDestinations: [String: Set<String>] = [:]
+        var sourceDirCanonicalDest: [String: URL] = [:]
+        var sourceDirCanonicalSrc: [String: URL] = [:]
+        var sourceDirOrder: [String] = []
+        var stayingSourceDirs: Set<String> = []
 
         do {
             for move in moves {
@@ -329,23 +348,30 @@ public enum FileOrganizer {
 
                 let srcDir = srcURL.deletingLastPathComponent().standardizedFileURL
                 let dstDir = dstURL.deletingLastPathComponent().standardizedFileURL
-                if srcDir.path.lowercased() != dstDir.path.lowercased() {
-                    if sourceDirDestinations[srcDir] == nil {
-                        sourceDirOrder.append(srcDir)
+                let srcDirLower = srcDir.path.lowercased()
+                let dstDirLower = dstDir.path.lowercased()
+                if srcDirLower == dstDirLower {
+                    stayingSourceDirs.insert(srcDirLower)
+                } else {
+                    if sourceDirDestinations[srcDirLower] == nil {
+                        sourceDirOrder.append(srcDirLower)
+                        sourceDirCanonicalSrc[srcDirLower] = srcDir
                     }
-                    sourceDirDestinations[srcDir, default: []].insert(dstDir.path.lowercased())
-                    if sourceDirCanonicalDest[srcDir] == nil {
-                        sourceDirCanonicalDest[srcDir] = dstDir
+                    sourceDirDestinations[srcDirLower, default: []].insert(dstDirLower)
+                    if sourceDirCanonicalDest[srcDirLower] == nil {
+                        sourceDirCanonicalDest[srcDirLower] = dstDir
                     }
                 }
             }
 
             if preserveAlbumSidecars {
-                for srcDir in sourceDirOrder {
+                for srcDirKey in sourceDirOrder {
                     // Only move shared folder sidecars when ALL moved tracks from srcDir targeted ONE unambiguous destination directory.
-                    guard let destSet = sourceDirDestinations[srcDir],
+                    guard !stayingSourceDirs.contains(srcDirKey),
+                          let srcDir = sourceDirCanonicalSrc[srcDirKey],
+                          let destSet = sourceDirDestinations[srcDirKey],
                           destSet.count == 1,
-                          let dstDir = sourceDirCanonicalDest[srcDir] else {
+                          let dstDir = sourceDirCanonicalDest[srcDirKey] else {
                         continue
                     }
                     guard !directoryContainsRemainingAudioFiles(srcDir, fileManager: fm) else { continue }
@@ -376,17 +402,63 @@ public enum FileOrganizer {
             }
 
             if removeEmptySourceDirs {
-                for srcDir in sourceDirOrder {
-                    pruneEmptyDirectory(srcDir)
+                for srcDirKey in sourceDirOrder {
+                    if let srcDir = sourceDirCanonicalSrc[srcDirKey] {
+                        pruneEmptyDirectory(srcDir)
+                    }
                 }
             }
-        } catch {
-            // Rollback all already-completed moves (both moved sidecars and audio tracks) in exact reverse order
-            _ = try? undoMoves(completed, policy: policy)
-            throw error
+        } catch let primaryError {
+            // Best-effort resilient rollback: iterate EVERY completed move in reverse order,
+            // continuing past individual rollback failures so earlier moves are still restored.
+            let rollbackFailures = rollbackCompletedMoves(completed, fileManager: fm)
+            if !rollbackFailures.isEmpty {
+                throw FileOrganizerRollbackError(
+                    primaryErrorDescription: primaryError.localizedDescription,
+                    rollbackFailures: rollbackFailures
+                )
+            }
+            throw primaryError
         }
 
         return completed
+    }
+
+    /// Resiliently rolls back `completed` moves in reverse order, continuing past individual item failures
+    /// and returning human-readable failure diagnostics for any items that could not be restored.
+    internal static func rollbackCompletedMoves(
+        _ completed: [FileMoveRecord],
+        fileManager fm: FileManager = .default
+    ) -> [String] {
+        var failures: [String] = []
+        for move in completed.reversed() {
+            let currentURL = URL(fileURLWithPath: move.destinationPath)
+            let originalURL = URL(fileURLWithPath: move.sourcePath)
+            guard currentURL.path != originalURL.path else { continue }
+            do {
+                guard fm.fileExists(atPath: currentURL.path) else {
+                    throw SonoKeepError.fileNotFound(currentURL.path)
+                }
+                try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if currentURL.path.lowercased() == originalURL.path.lowercased() {
+                    let intermediate = currentURL.deletingLastPathComponent()
+                        .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
+                    try fm.moveItem(at: currentURL, to: intermediate)
+                    do {
+                        try fm.moveItem(at: intermediate, to: originalURL)
+                    } catch {
+                        try? fm.moveItem(at: intermediate, to: currentURL)
+                        throw error
+                    }
+                } else {
+                    try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
+                }
+                pruneEmptyDirectory(currentURL.deletingLastPathComponent())
+            } catch {
+                failures.append("Failed to restore '\(currentURL.path)' to '\(originalURL.path)': \(error.localizedDescription)")
+            }
+        }
+        return failures
     }
 
     /// Overload accepting `policy` before `createDirectories` / `removeEmptySourceDirs`.
@@ -407,19 +479,34 @@ public enum FileOrganizer {
         )
     }
 
+    private static func isAudioFileEntry(_ entry: URL) -> Bool {
+        let vals = try? entry.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        if vals?.isSymbolicLink == true {
+            let resolved = entry.resolvingSymlinksInPath()
+            let targetVals = try? resolved.resourceValues(forKeys: [.isDirectoryKey])
+            if targetVals?.isDirectory == true {
+                return false
+            }
+            let linkExt = entry.pathExtension.lowercased()
+            let targetExt = resolved.pathExtension.lowercased()
+            return AudioFormat.directDistributionSupportedExtensions.contains(linkExt)
+                || AudioFormat.directDistributionSupportedExtensions.contains(targetExt)
+        }
+        guard vals?.isRegularFile == true else { return false }
+        let ext = entry.pathExtension.lowercased()
+        return AudioFormat.directDistributionSupportedExtensions.contains(ext)
+    }
+
     private static func directoryContainsRemainingAudioFiles(_ dir: URL, fileManager fm: FileManager) -> Bool {
         guard let entries = try? fm.contentsOfDirectory(
             at: dir,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: []
         ) else {
             return false
         }
         for entry in entries {
-            let vals = try? entry.resourceValues(forKeys: [.isRegularFileKey])
-            guard vals?.isRegularFile == true else { continue }
-            let ext = entry.pathExtension.lowercased()
-            if AudioFormat.directDistributionSupportedExtensions.contains(ext) {
+            if isAudioFileEntry(entry) {
                 return true
             }
         }

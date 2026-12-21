@@ -447,9 +447,9 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertEqual(cleanSnap.peakLinear, 0.999, accuracy: 1e-6)
         XCTAssertEqual(cleanSnap.suggestedAttenuationDb, 0.0, accuracy: 1e-9)
 
-        // Buffer with exactly 5 samples having abs(sample) >= 1.0 (peak = 2.0 -> -(6.0206 + 0.5) ≈ -6.5206 dB)
-        let hotL: [Float] = [1.0, -1.25, 0.5, -2.0]   // 3 clipped samples
-        let hotR: [Float] = [0.25, 1.5, -1.0, 0.9]    // 2 clipped samples -> total = 5
+        // Buffer with exactly 5 samples having abs(sample) > 1.0 (peak = 2.0 -> -(6.0206 + 0.5) ≈ -6.5206 dB)
+        let hotL: [Float] = [1.05, -1.25, 0.5, -2.0]   // 3 clipped samples
+        let hotR: [Float] = [0.25, 1.5, -1.05, 0.9]    // 2 clipped samples -> total = 5
         hotL.withUnsafeBufferPointer { lPtr in
             hotR.withUnsafeBufferPointer { rPtr in
                 detector.observeStereo(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: hotL.count)
@@ -713,5 +713,226 @@ final class WaveNAudioDSPTests: XCTestCase {
         )
         XCTAssertEqual(pcmPath.badge, .bitPerfect, "Clean protected passthrough must NEVER be downgraded by historical clipping")
         XCTAssertFalse(pcmPath.nodes.contains(where: { $0.stage == "Warning" || $0.title == "Headroom Clipping" }))
+    }
+
+    // MARK: - 7. Wave N Release Hardening Regressions (PCM NaN/Multichannel/Silence/Clip, Bench Busy, PrivatePCMSource CAS, Full-Scale -1.0)
+
+    func testBinaryPCMComparatorNaNInfMultichannelLeadingSilenceShiftedClipAndComputeSHA256() async throws {
+        // 1) NaN / ±Inf samples are NEVER masked to 0.0 and ALWAYS fail bit-exact & tolerance (even when identical in both streams)
+        let nanStream: [Float] = [0.25, Float.nan, -0.25, 0.5]
+        let zeroStream: [Float] = [0.25, 0.0, -0.25, 0.5]
+        let infStream: [Float] = [0.25, Float.infinity, -0.25, 0.5]
+
+        let nanVsZero = BinaryPCMComparator.comparePCM(
+            leftA: nanStream, rightA: nanStream, sampleRateA: 48_000, channelsA: 2,
+            leftB: zeroStream, rightB: zeroStream, sampleRateB: 48_000, channelsB: 2,
+            alignOffset: false
+        )
+        XCTAssertFalse(nanVsZero.isBitExact)
+        XCTAssertFalse(nanVsZero.isWithinTolerance)
+        XCTAssertGreaterThan(nanVsZero.differingSamples, 0)
+        XCTAssertEqual(nanVsZero.maxSampleDelta, Double.infinity)
+        XCTAssertNotEqual(nanVsZero.pcmSHA256A, nanVsZero.pcmSHA256B, "NaN must hash its actual bit pattern, never 0.0")
+
+        let nanVsNan = BinaryPCMComparator.comparePCM(
+            leftA: nanStream, rightA: nanStream, sampleRateA: 48_000, channelsA: 2,
+            leftB: nanStream, rightB: nanStream, sampleRateB: 48_000, channelsB: 2,
+            alignOffset: false
+        )
+        XCTAssertFalse(nanVsNan.isBitExact, "Streams containing NaN must never report bit-exact")
+        XCTAssertFalse(nanVsNan.isWithinTolerance)
+
+        let infVsZero = BinaryPCMComparator.comparePCM(
+            leftA: infStream, rightA: infStream, sampleRateA: 48_000, channelsA: 2,
+            leftB: zeroStream, rightB: zeroStream, sampleRateB: 48_000, channelsB: 2,
+            alignOffset: false
+        )
+        XCTAssertFalse(infVsZero.isBitExact)
+        XCTAssertFalse(infVsZero.isWithinTolerance)
+        XCTAssertEqual(infVsZero.maxSampleDelta, Double.infinity)
+
+        // Mono comparePCM with empty right channels works cleanly and invalid sample rate is rejected
+        let monoExact = BinaryPCMComparator.comparePCM(
+            leftA: zeroStream, rightA: [], sampleRateA: 48_000, channelsA: 1,
+            leftB: zeroStream, rightB: [], sampleRateB: 48_000, channelsB: 1,
+            alignOffset: true
+        )
+        XCTAssertTrue(monoExact.isBitExact)
+        XCTAssertEqual(monoExact.comparedFrames, zeroStream.count)
+
+        let badRate = BinaryPCMComparator.comparePCM(
+            leftA: zeroStream, rightA: zeroStream, sampleRateA: 0, channelsA: 2,
+            leftB: zeroStream, rightB: zeroStream, sampleRateB: 0, channelsB: 2,
+            alignOffset: false
+        )
+        XCTAssertFalse(badRate.isBitExact)
+        XCTAssertEqual(badRate.formatMismatchReason, "Invalid sample rate")
+
+        // 2) Leading silence >= 131_072 frames still recovers exact sample lag
+        let sr = 48_000.0
+        let activeSig = makeTestSignal(sampleRate: sr, frames: 16_000)
+        let silenceA = [Float](repeating: 0.0, count: 140_000)
+        let silenceB = [Float](repeating: 0.0, count: 140_257)
+        let longSilenceRes = BinaryPCMComparator.comparePCM(
+            leftA: silenceA + activeSig.left, rightA: silenceA + activeSig.right, sampleRateA: sr, channelsA: 2,
+            leftB: silenceB + activeSig.left, rightB: silenceB + activeSig.right, sampleRateB: sr, channelsB: 2,
+            alignOffset: true
+        )
+        XCTAssertEqual(longSilenceRes.offsetFrames, 257, "Alignment must anchor at active onset even past 131,072 silent frames")
+        XCTAssertTrue(longSilenceRes.isWithinTolerance)
+        XCTAssertEqual(longSilenceRes.differingSamples, 0)
+        XCTAssertFalse(longSilenceRes.isBitExact)
+
+        // 3) Shifted 2ms clip of a 0.5s signal MUST be rejected for isWithinTolerance
+        let fullSig = makeTestSignal(sampleRate: sr, frames: 24_000)
+        let shift96 = [Float](repeating: 0.0, count: 96)
+        let clipL = shift96 + Array(fullSig.left.prefix(96))
+        let clipR = shift96 + Array(fullSig.right.prefix(96))
+        let shiftedClipRes = BinaryPCMComparator.comparePCM(
+            leftA: fullSig.left, rightA: fullSig.right, sampleRateA: sr, channelsA: 2,
+            leftB: clipL, rightB: clipR, sampleRateB: sr, channelsB: 2,
+            alignOffset: true
+        )
+        XCTAssertFalse(shiftedClipRes.isBitExact)
+        XCTAssertFalse(shiftedClipRes.isWithinTolerance, "Shifted 2ms clip must NOT report isWithinTolerance == true")
+
+        // 4) Multichannel (5.1 / 6ch) LFE channel difference detection + computePCMSHA256(url:)
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sk-waven-mc-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        func write6ChWAV(lfeDelta: Float, to url: URL) throws {
+            let frames = 4_096
+            let layout = try XCTUnwrap(AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_5_1_A))
+            let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sr, interleaved: false, channelLayout: layout)
+            let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(frames)))
+            buf.frameLength = AVAudioFrameCount(frames)
+            if let ch = buf.floatChannelData {
+                for i in 0..<frames {
+                    let v = Float(sin(2.0 * Double.pi * 440.0 * Double(i) / sr)) * 0.25
+                    ch[0][i] = v
+                    ch[1][i] = v
+                    ch[2][i] = v * 0.5
+                    ch[3][i] = (i == 1_024) ? (0.1 + lfeDelta) : 0.1 // LFE channel
+                    ch[4][i] = v * 0.25
+                    ch[5][i] = v * 0.25
+                }
+            }
+            let file = try AVAudioFile(forWriting: url, settings: fmt.settings)
+            try file.write(from: buf)
+        }
+
+        let mcA = dir.appendingPathComponent("surround_a.wav")
+        let mcB = dir.appendingPathComponent("surround_b_lfe_diff.wav")
+        try write6ChWAV(lfeDelta: 0.0, to: mcA)
+        try write6ChWAV(lfeDelta: 0.35, to: mcB)
+
+        let mcCompare = try await BinaryPCMComparator.compare(urlA: mcA, urlB: mcB, alignOffset: false)
+        XCTAssertFalse(mcCompare.isBitExact)
+        XCTAssertFalse(mcCompare.isWithinTolerance)
+        XCTAssertEqual(mcCompare.channelsA, 6)
+        XCTAssertEqual(mcCompare.differingSamples, 1, "Exact 1-sample LFE difference on channel 3 must be detected")
+        XCTAssertEqual(mcCompare.maxSampleDelta, 0.35, accuracy: 1e-4)
+        XCTAssertNotEqual(mcCompare.pcmSHA256A, mcCompare.pcmSHA256B)
+
+        let computedHashA = try BinaryPCMComparator.computePCMSHA256(url: mcA)
+        XCTAssertEqual(computedHashA, mcCompare.pcmSHA256A)
+        XCTAssertEqual(computedHashA.count, 64)
+    }
+
+    @MainActor
+    func testBenchBusyDoesNotDeadlockAndPrivatePCMSourceCASCompletionRace() async throws {
+        // 1) BenchError.busy MUST NOT call onPrivateOutputStopped while replay is active
+        let replay = PrivatePCMSource()
+        let bench = BenchProbeEngine(slabs: ProbeSlabs(), replay: replay)
+        bench.outputRate = { 48_000.0 }
+        var stoppedCallbacks = 0
+        bench.onPrivateOutputStopped = { stoppedCallbacks += 1 }
+
+        let tiny = StereoExcerpt(left: [0.1, 0.2, 0.3, 0.4], right: [0.1, 0.2, 0.3, 0.4])
+        // Fill all 4 ring slots so the 5th play throws BenchError.busy
+        for _ in 0..<4 {
+            try replay.play(tiny)
+        }
+        XCTAssertTrue(replay.isActive)
+
+        do {
+            try await bench.previewEarMatch(EarMatchProbeConfig(durationSeconds: 0.2))
+            XCTFail("Expected BenchError.busy when all 4 private replay slots are occupied")
+        } catch let err as BenchError {
+            XCTAssertEqual(err, .busy)
+        }
+        XCTAssertEqual(stoppedCallbacks, 0, "BenchError.busy must NOT tear down active private output and cause deadlock")
+        XCTAssertTrue(replay.isActive)
+
+        // 2) PrivatePCMSource CAS natural completion never clobbers a newly started excerpt or fires after stop()
+        let src = PrivatePCMSource()
+        try src.play(tiny)
+        var outL = [Float](repeating: 0.0, count: 4)
+        var outR = [Float](repeating: 0.0, count: 4)
+        let rendered1 = outL.withUnsafeMutableBufferPointer { l in
+            outR.withUnsafeMutableBufferPointer { r in
+                src.render(left: l.baseAddress!, right: r.baseAddress!, count: 4, gain: 1.0)
+            }
+        }
+        XCTAssertTrue(rendered1)
+        XCTAssertFalse(src.isActive)
+
+        // Explicit stop() after EOF before poll -> consumeNaturalCompletion() must return false
+        src.stop()
+        XCTAssertFalse(src.consumeNaturalCompletion())
+
+        // Starting a new excerpt right after EOF before poll -> consumeNaturalCompletion() must NOT clobber new active excerpt
+        try src.play(tiny)
+        _ = outL.withUnsafeMutableBufferPointer { l in
+            outR.withUnsafeMutableBufferPointer { r in
+                src.render(left: l.baseAddress!, right: r.baseAddress!, count: 4, gain: 1.0)
+            }
+        }
+        XCTAssertFalse(src.isActive)
+        try src.play(tiny)
+        XCTAssertTrue(src.isActive)
+        XCTAssertFalse(src.consumeNaturalCompletion(), "New active excerpt must not be cancelled by prior EOF")
+        XCTAssertTrue(src.isActive)
+    }
+
+    func testFullScaleMinusOnePCMNotFlaggedAsClippingAndCleanUnityLosslessNotDowngraded() {
+        let detector = ClippingDetector()
+        // Valid 16-bit/24-bit full-scale PCM (-32768 / 32768.0 == -1.0) and +1.0 must NOT count as clipping
+        let fullScaleL: [Float] = [-1.0, 1.0, -0.9999695, 0.0]
+        let fullScaleR: [Float] = [1.0, -1.0, 0.9999695, -0.5]
+        fullScaleL.withUnsafeBufferPointer { l in
+            fullScaleR.withUnsafeBufferPointer { r in
+                detector.observeStereo(left: l.baseAddress!, right: r.baseAddress!, frameCount: fullScaleL.count)
+            }
+        }
+        let snap = detector.snapshot()
+        XCTAssertFalse(snap.isClipped, "Exact ±1.0 full-scale PCM is NOT clipping")
+        XCTAssertEqual(snap.clippedSampleCount, 0)
+        XCTAssertEqual(snap.peakLinear, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(snap.suggestedAttenuationDb, 0.0, accuracy: 1e-9)
+
+        // Clean lossless unity passthrough (Built-in CoreAudio, no DSP, no RG, unity volume) stays .lossless
+        let flacTrack = Track(
+            filePath: "/music/clean.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 44_100,
+            bitDepth: 16,
+            channels: 2,
+            isLossless: true
+        )
+        let staleClipping = ClippingMetrics(clippedSampleCount: 12, peakLinear: 1.25, suggestedAttenuationDb: -2.4, isClipped: true)
+        let cleanUnityPath = SignalPathBuilder.build(
+            context: SignalPathContext(
+                track: flacTrack,
+                outputSampleRate: 44_100,
+                volumeLinear: 1.0,
+                clippingMetrics: staleClipping
+            )
+        )
+        XCTAssertEqual(cleanUnityPath.badge, .lossless, "Clean unity lossless passthrough must never be downgraded to .enhanced")
+        XCTAssertFalse(cleanUnityPath.nodes.contains { $0.stage == "Warning" || $0.title == "Headroom Clipping" })
     }
 }

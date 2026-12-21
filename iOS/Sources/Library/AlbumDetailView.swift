@@ -120,6 +120,7 @@ public struct AlbumDetailView: View {
                 MobileAlbumNoteEditorSheet(
                     album: album,
                     notesStore: store.albumNotesStore,
+                    database: store.database,
                     existingRecord: albumNote
                 ) { updated in
                     albumNote = updated
@@ -797,6 +798,7 @@ public struct AlbumDetailView: View {
 private struct MobileAlbumNoteEditorSheet: View {
     let album: GroupedAlbum
     let notesStore: LocalAlbumNotesStore
+    let database: LibraryDatabase
     let existingRecord: AlbumNoteRecord?
     let onSaved: (AlbumNoteRecord?) -> Void
 
@@ -820,11 +822,13 @@ private struct MobileAlbumNoteEditorSheet: View {
     init(
         album: GroupedAlbum,
         notesStore: LocalAlbumNotesStore,
+        database: LibraryDatabase,
         existingRecord: AlbumNoteRecord?,
         onSaved: @escaping (AlbumNoteRecord?) -> Void
     ) {
         self.album = album
         self.notesStore = notesStore
+        self.database = database
         self.existingRecord = existingRecord
         self.onSaved = onSaved
         self._acquiredNote = State(initialValue: existingRecord?.acquiredNote ?? "")
@@ -912,13 +916,27 @@ private struct MobileAlbumNoteEditorSheet: View {
 
     private func saveNote(note: String, acquired: String, failureTitle: String) {
         change.perform(failureTitle) {
+            let albumKey = LocalAlbumNotesStore.albumKey(for: album)
             let updated = try await notesStore.save(
-                albumKey: LocalAlbumNotesStore.albumKey(for: album),
+                albumKey: albumKey,
                 albumTitle: album.title,
                 albumArtist: album.albumArtist,
                 note: note,
                 acquiredNote: acquired
             )
+            if updated == nil {
+                try? await database.upsertSidecarTombstone(SidecarTombstone(
+                    entityKind: SidecarMergeEngine.EntityKind.albumNote,
+                    entityID: albumKey,
+                    deletedAt: Date(),
+                    albumKey: albumKey
+                ))
+            } else {
+                try? await database.deleteSidecarTombstone(
+                    entityKind: SidecarMergeEngine.EntityKind.albumNote,
+                    entityID: albumKey
+                )
+            }
             onSaved(updated)
             dismiss()
         }
@@ -1020,7 +1038,19 @@ private struct AlbumBookletButton: View {
 
 struct MobileAlbumBookletViewer: View {
     let assets: [DigitalBookletAsset]
-    @State private var index = 0
+    let initialPageIndex: Int
+    @State private var index: Int
+
+    init(assets: [DigitalBookletAsset], initialPageIndex: Int = 0) {
+        self.assets = assets
+        let clampedPage = max(0, initialPageIndex)
+        self.initialPageIndex = clampedPage
+        if let first = assets.first, !first.isPDF, !assets.isEmpty {
+            self._index = State(initialValue: min(clampedPage, assets.count - 1))
+        } else {
+            self._index = State(initialValue: 0)
+        }
+    }
 
     var body: some View {
         if assets.indices.contains(index) {
@@ -1028,7 +1058,12 @@ struct MobileAlbumBookletViewer: View {
                 TabView(selection: $index) {
                     ForEach(assets.indices, id: \.self) { page in
                         if abs(page - index) <= 1 {
-                            BookletPage(asset: assets[page]).id(assets[page].id).tag(page)
+                            BookletPage(
+                                asset: assets[page],
+                                initialPDFPageIndex: (page == 0 && assets[page].isPDF) ? initialPageIndex : 0
+                            )
+                            .id(assets[page].id)
+                            .tag(page)
                         } else {
                             Color.clear.tag(page)
                         }
@@ -1056,14 +1091,26 @@ struct MobileAlbumBookletViewer: View {
 
 private struct BookletPage: View {
     let asset: DigitalBookletAsset
+    let initialPDFPageIndex: Int
     @State private var document: PDFDocument?
-    @State private var page = 1
+    @State private var page: Int
     @State private var failed = false
+
+    init(asset: DigitalBookletAsset, initialPDFPageIndex: Int = 0) {
+        self.asset = asset
+        let clamped = max(0, initialPDFPageIndex)
+        self.initialPDFPageIndex = clamped
+        self._page = State(initialValue: clamped + 1)
+    }
 
     var body: some View {
         VStack {
             if let document {
-                ZoomableBookletDocument(document: document, page: $page)
+                ZoomableBookletDocument(
+                    document: document,
+                    initialPageIndex: initialPDFPageIndex,
+                    page: $page
+                )
                 if asset.isPDF {
                     Text("Page \(page) of \(document.pageCount)").font(.caption.monospacedDigit())
                 }
@@ -1086,14 +1133,20 @@ private struct BookletPage: View {
                 return result
             }.value
             guard !Task.isCancelled else { return }
-            if let loaded, !loaded.isLocked, loaded.pageCount > 0 { document = loaded }
-            else { failed = true }
+            if let loaded, !loaded.isLocked, loaded.pageCount > 0 {
+                let targetZeroBased = min(loaded.pageCount - 1, initialPDFPageIndex)
+                page = targetZeroBased + 1
+                document = loaded
+            } else {
+                failed = true
+            }
         }
     }
 }
 
 private struct ZoomableBookletDocument: UIViewRepresentable {
     let document: PDFDocument
+    let initialPageIndex: Int
     @Binding var page: Int
 
     func makeCoordinator() -> Coordinator { Coordinator(page: $page) }
@@ -1104,6 +1157,12 @@ private struct ZoomableBookletDocument: UIViewRepresentable {
         view.displayDirection = .vertical
         view.document = document
         view.autoScales = true
+        if initialPageIndex > 0, document.pageCount > 0 {
+            let targetIndex = min(document.pageCount - 1, initialPageIndex)
+            if let targetPage = document.page(at: targetIndex) {
+                view.go(to: targetPage)
+            }
+        }
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)),
                                                name: .PDFViewPageChanged, object: view)
         return view

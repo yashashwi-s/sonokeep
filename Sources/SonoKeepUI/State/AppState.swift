@@ -2837,10 +2837,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         playbackEngine.onPrivatePreviewCompleted = { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if self.isEarMatchPreviewActive {
-                    self.isEarMatchPreviewActive = false
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.isEarMatchPreviewActive {
+                        self.isEarMatchPreviewActive = false
+                    }
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if self.isEarMatchPreviewActive {
+                        self.isEarMatchPreviewActive = false
+                    }
                 }
             }
         }
@@ -2871,6 +2880,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if self.currentTrack?.id == id { return true }
             if self.selectedTrackIDs.contains(id) { return true }
             return false
+        }
+        AppleScriptBridge.trackByIDProvider = { [weak self] id in
+            guard let self, !self.isSwitchingLibrary else { return nil }
+            if self.scratchTracksByID[id] != nil { return nil }
+            if let track = self.tracksByID[id] ?? self.resolvedTrackCache[id] {
+                return SonoKeepScriptTrack(track: track, specifierContext: .selection)
+            }
+            if let current = self.currentTrack, current.id == id {
+                return SonoKeepScriptTrack(track: current, specifierContext: .selection)
+            }
+            if let selected = self.selectedTracks.first(where: { $0.id == id }) {
+                return SonoKeepScriptTrack(track: selected, specifierContext: .selection)
+            }
+            return nil
+        }
+        AppleScriptBridge.tracksProvider = { [weak self] in
+            guard let self, !self.isSwitchingLibrary else { return [] }
+            let pool = !self.allTracks.isEmpty ? self.allTracks : self.displayedTracks
+            return pool.map { SonoKeepScriptTrack(track: $0, specifierContext: .selection) }
         }
 
         playbackEngine.audioUnitHost.onChainStateUpdated = { [weak self] updatedSlots, overloadWarning in
@@ -4169,13 +4197,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.deleteListeningSession(id: id)
             return
         }
+        guard !isSwitchingLibrary else { return }
         let targetDB = database
+        let expectedGen = activeLibraryGeneration
+        let expectedDBID = ObjectIdentifier(targetDB)
         try? await targetDB.deleteSavedQueue(id: id)
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return
+        }
         try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.savedQueue,
             entityID: id.uuidString,
             deletedAt: Date()
         ))
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return
+        }
         if activeListeningSessionID == id {
             activeListeningSessionID = nil
         }
@@ -5930,13 +5973,39 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.deletePracticeLoop(id: id)
             return
         }
+        guard !isSwitchingLibrary else { return }
         let targetDB = database
+        let expectedGen = activeLibraryGeneration
+        let expectedDBID = ObjectIdentifier(targetDB)
+        var capturedTrackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID
+        if capturedTrackID == nil {
+            capturedTrackID = (try? await targetDB.fetchAllPracticeLoops())?.first(where: { $0.id == id })?.trackID
+        }
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return
+        }
         try? await targetDB.deletePracticeLoop(id: id)
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return
+        }
         try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
             entityID: id.uuidString,
-            deletedAt: Date()
+            deletedAt: Date(),
+            trackID: capturedTrackID
         ))
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return
+        }
         if let track = currentTrack {
             let refreshed = (try? await targetDB.fetchPracticeLoops(
                 forTrackID: track.id,
@@ -5944,6 +6013,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 cueSheetPath: track.cueSheetPath,
                 cueTrackNumber: track.cueTrackNumber
             )) ?? []
+            guard !Task.isCancelled,
+                  !isSwitchingLibrary,
+                  activeLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID else {
+                return
+            }
             if currentTrack?.id == track.id {
                 currentTrackPracticeLoops = refreshed
             }
@@ -6238,7 +6313,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                     [move],
                                     createDirectories: true,
                                     removeEmptySourceDirs: false,
-                                    policy: policy
+                                    policy: policy,
+                                    preserveAlbumSidecars: false
                                 ),
                                    let done = executed.first {
                                     t.filePath = done.destinationPath

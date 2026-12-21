@@ -1002,9 +1002,275 @@ final class WaveNFoundationTests: XCTestCase {
         XCTAssertEqual(marginalia.first?.note, "Keep", "Stale marginalia must not overwrite newer row")
 
         let tombstones = try await db.fetchSidecarTombstones()
-        XCTAssertTrue(tombstones.contains(where: { $0.entityID == dropNoteID.uuidString }))
+        XCTAssertTrue(tombstones.contains(where: { $0.entityID == dropNoteID.uuidString.lowercased() }))
 
         let playsAfter = try await db.fetchPlayEvents(limit: nil)
         XCTAssertEqual(playsAfter.count, 2, "Replay of playA must stay deduplicated while play2 inserts")
+    }
+
+    // MARK: - 13. Wave N Release Hardening Regressions (Scoped Tombstones, Play Dedup Upgrade, Finite Clamping, Mixed-Case SQLite)
+
+    func testScopedTombstoneFilteringAndSQLiteScopeEnforcement() async throws {
+        let allowedTrack = UUID()
+        let forbiddenTrack = UUID()
+        let allowedEdition = UUID()
+        let forbiddenEdition = UUID()
+        let allowedMargID = UUID()
+        let forbiddenMargID = UUID()
+        let allowedBmID = UUID()
+        let forbiddenBmID = UUID()
+        let allowedLoopID = UUID()
+        let forbiddenLoopID = UUID()
+        let queueID = UUID()
+        let t1 = Date(timeIntervalSince1970: 1_750_000_000)
+        let t2 = Date(timeIntervalSince1970: 1_750_001_000)
+
+        let allowedAlbum = "miles davis|kind of blue"
+        let forbiddenAlbum = "bill evans|waltz for debby"
+
+        // 1) SidecarMergeEngine.filter strictly rejects out-of-scope tombstones (NEVER falls through to true!)
+        let knownLocalBundle = SKS3SidecarBundle(
+            originDeviceID: "mac",
+            physicalEditions: [
+                PhysicalEdition(id: allowedEdition, albumKey: allowedAlbum, artist: "Miles Davis", title: "Kind of Blue", format: .lp12, createdAt: t1, updatedAt: t1),
+                PhysicalEdition(id: forbiddenEdition, albumKey: forbiddenAlbum, artist: "Bill Evans", title: "Waltz for Debby", format: .cd, createdAt: t1, updatedAt: t1)
+            ],
+            bookmarks: [
+                TrackBookmark(id: allowedBmID, trackID: allowedTrack, trackPath: "/a.flac", positionSeconds: 10, name: "A", createdAt: t1),
+                TrackBookmark(id: forbiddenBmID, trackID: forbiddenTrack, trackPath: "/b.flac", positionSeconds: 10, name: "B", createdAt: t1)
+            ],
+            practiceLoops: [
+                TrackPracticeLoop(id: allowedLoopID, trackID: allowedTrack, trackPath: "/a.flac", name: "LA", startSeconds: 1, endSeconds: 5, createdAt: t1, updatedAt: t1),
+                TrackPracticeLoop(id: forbiddenLoopID, trackID: forbiddenTrack, trackPath: "/b.flac", name: "LB", startSeconds: 1, endSeconds: 5, createdAt: t1, updatedAt: t1)
+            ],
+            marginalia: [
+                TrackMarginalia(id: allowedMargID, trackID: allowedTrack, timestampSeconds: 5, note: "MA", createdAt: t1, updatedAt: t1),
+                TrackMarginalia(id: forbiddenMargID, trackID: forbiddenTrack, timestampSeconds: 5, note: "MB", createdAt: t1, updatedAt: t1)
+            ]
+        )
+        let allowedIDsMap = SidecarMergeEngine.allowedEntityIDsByKind(
+            from: knownLocalBundle,
+            allowedTrackIDs: [allowedTrack],
+            allowedAlbumKeys: [allowedAlbum]
+        )
+
+        let incomingTombstones: [SidecarTombstone] = [
+            // In-scope via trackID / albumKey / trimmed pipe / allowedEntityIDsByKind
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: allowedMargID.uuidString, deletedAt: t2, trackID: allowedTrack),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.bookmark, entityID: allowedBmID.uuidString, deletedAt: t2), // allowed via allowedIDsMap
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: allowedLoopID.uuidString, deletedAt: t2, trackID: allowedTrack),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: allowedEdition.uuidString, deletedAt: t2, albumKey: allowedAlbum),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink, entityID: "\(allowedEdition.uuidString) |  \(allowedTrack.uuidString) ", deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: allowedAlbum, deletedAt: t2),
+            // Out-of-scope or malformed -> ALL MUST BE REJECTED
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: forbiddenMargID.uuidString, deletedAt: t2, trackID: forbiddenTrack),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: UUID().uuidString, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.bookmark, entityID: forbiddenBmID.uuidString, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: forbiddenLoopID.uuidString, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: forbiddenEdition.uuidString, deletedAt: t2, albumKey: forbiddenAlbum),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: UUID().uuidString, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink, entityID: "malformed-no-pipe", deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink, entityID: "\(allowedEdition.uuidString)|not-a-uuid", deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEditionLink, entityID: "\(allowedEdition.uuidString)|\(forbiddenTrack.uuidString)", deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: forbiddenAlbum, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: queueID.uuidString, deletedAt: t2),
+            SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.hearingDose, entityID: "2026-12-21", deletedAt: t2),
+            SidecarTombstone(entityKind: "unknown_custom_kind", entityID: "anything", deletedAt: t2)
+        ]
+
+        let scopedFiltered = SidecarMergeEngine.filter(
+            bundle: SKS3SidecarBundle(originDeviceID: "iphone", tombstones: incomingTombstones),
+            allowedTrackIDs: [allowedTrack],
+            allowedAlbumKeys: [allowedAlbum],
+            includeLibraryWideRecords: false,
+            allowedEntityIDsByKind: allowedIDsMap
+        )
+        XCTAssertEqual(scopedFiltered.tombstones.count, 6, "Exactly the 6 in-scope tombstones must pass; all out-of-scope/malformed tombstones must be dropped")
+        XCTAssertFalse(scopedFiltered.tombstones.contains { $0.entityID.caseInsensitiveCompare(forbiddenMargID.uuidString) == .orderedSame })
+        XCTAssertFalse(scopedFiltered.tombstones.contains { $0.entityID.caseInsensitiveCompare(forbiddenBmID.uuidString) == .orderedSame })
+        XCTAssertFalse(scopedFiltered.tombstones.contains { $0.entityID.caseInsensitiveCompare(forbiddenLoopID.uuidString) == .orderedSame })
+        XCTAssertFalse(scopedFiltered.tombstones.contains { $0.entityID.caseInsensitiveCompare(forbiddenEdition.uuidString) == .orderedSame })
+        XCTAssertFalse(scopedFiltered.tombstones.contains { $0.entityKind == "unknown_custom_kind" })
+
+        // 2) SQLite applyMergedSidecarBundle with scope params NEVER deletes out-of-scope rows
+        let db = try LibraryDatabase.inMemory()
+        defer { db.closeSynchronously() }
+
+        try await db.upsertTrackMarginalia([
+            TrackMarginalia(id: allowedMargID, trackID: allowedTrack, timestampSeconds: 5, note: "In-scope", createdAt: t1, updatedAt: t1),
+            TrackMarginalia(id: forbiddenMargID, trackID: forbiddenTrack, timestampSeconds: 5, note: "Out-of-scope", createdAt: t1, updatedAt: t1)
+        ])
+        try await db.upsertBookmark(TrackBookmark(id: forbiddenBmID, trackID: forbiddenTrack, trackPath: "/b.flac", positionSeconds: 10, name: "B", createdAt: t1))
+        try await db.upsertSavedQueue(SavedQueue(id: queueID, name: "Library Queue", trackIDs: [forbiddenTrack], updatedAt: t1))
+        try await db.upsertHearingDoseDaily(HearingDoseDailyRecord(dayKey: "2026-12-21", listeningSeconds: 1800, estimatedEquivalentSPLdB: 75, nioshDosePercent: 5, whoDosePercent: 10, updatedAt: t1))
+
+        let hostileBundle = SKS3SidecarBundle(
+            originDeviceID: "scoped-iphone",
+            tombstones: [
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: allowedMargID.uuidString, deletedAt: t2, trackID: allowedTrack),
+                // Spoofed trackID pointing to forbidden row!
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: forbiddenMargID.uuidString, deletedAt: t2, trackID: allowedTrack),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.bookmark, entityID: forbiddenBmID.uuidString, deletedAt: t2, trackID: allowedTrack),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: queueID.uuidString, deletedAt: t2),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.hearingDose, entityID: "2026-12-21", deletedAt: t2)
+            ]
+        )
+        try await db.applyMergedSidecarBundle(
+            hostileBundle,
+            allowedTrackIDs: [allowedTrack],
+            allowedAlbumKeys: [allowedAlbum],
+            includeLibraryWideRecords: false
+        )
+
+        let survivingMarginalia = try await db.fetchAllTrackMarginalia()
+        let survivingBookmarks = try await db.fetchAllBookmarks()
+        let survivingQueues = try await db.fetchSavedQueues()
+        let survivingDose = try await db.fetchHearingDoseDaily(dayKey: "2026-12-21")
+        XCTAssertEqual(survivingMarginalia.map(\.id), [forbiddenMargID], "In-scope row deleted; out-of-scope row MUST survive even with spoofed tombstone trackID")
+        XCTAssertEqual(survivingBookmarks.map(\.id), [forbiddenBmID])
+        XCTAssertEqual(survivingQueues.map(\.id), [queueID])
+        XCTAssertNotNil(survivingDose)
+    }
+
+    func testPlayEventsDedupAcrossDurationGrowthPlayHistoryIfAbsentAndFiniteClamping() async throws {
+        let db = try LibraryDatabase.inMemory()
+        defer { db.closeSynchronously() }
+
+        let trackID = UUID()
+        let t1 = Date(timeIntervalSince1970: 1_750_000_100)
+
+        // 1) SidecarMergeEngine deduplicates by (trackID, roundedEpochSec) ignoring duration, upgrading duration & completed
+        let initialPlay = PlayEventRecord(id: 1, trackID: trackID, playedAt: t1, durationSeconds: 40.0, completed: false)
+        let grownPlay = PlayEventRecord(id: 2, trackID: trackID, playedAt: t1.addingTimeInterval(0.2), durationSeconds: 215.0, completed: true)
+        XCTAssertEqual(
+            SidecarMergeEngine.playEventDeduplicationKey(for: initialPlay),
+            SidecarMergeEngine.playEventDeduplicationKey(for: grownPlay)
+        )
+        let merged = SidecarMergeEngine.merge(
+            local: SKS3SidecarBundle(originDeviceID: "mac", playEvents: [initialPlay]),
+            incoming: SKS3SidecarBundle(originDeviceID: "iphone", playEvents: [grownPlay])
+        )
+        XCTAssertEqual(merged.playEvents.count, 1)
+        XCTAssertEqual(merged.playEvents[0].durationSeconds, 215.0, accuracy: 1e-6)
+        XCTAssertTrue(merged.playEvents[0].completed)
+
+        // 2) SQLite insertPlayEventIfAbsent upgrades duration + completed in place without duplicating
+        let ins1 = try await db.insertPlayEventIfAbsent(initialPlay)
+        let upg2 = try await db.insertPlayEventIfAbsent(grownPlay)
+        let dup3 = try await db.insertPlayEventIfAbsent(PlayEventRecord(trackID: trackID, playedAt: t1, durationSeconds: 100.0, completed: false))
+        XCTAssertTrue(ins1)
+        XCTAssertTrue(upg2)
+        XCTAssertFalse(dup3)
+        let events = try await db.fetchPlayEvents(limit: nil)
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].durationSeconds, 215.0, accuracy: 1e-6)
+        XCTAssertTrue(events[0].completed)
+
+        // 3) insertPlayHistoryEntryIfAbsent deduplicates and upgrades duration/completed in SQLite
+        let hist1 = PlayHistoryEntry(
+            trackID: trackID,
+            trackTitle: "So What",
+            artistDisplay: "Miles Davis",
+            album: "Kind of Blue",
+            playedAt: t1,
+            durationPlayedSeconds: 35.0,
+            completed: false
+        )
+        let hist2 = PlayHistoryEntry(
+            trackID: trackID,
+            trackTitle: "So What",
+            artistDisplay: "Miles Davis",
+            album: "Kind of Blue",
+            playedAt: t1.addingTimeInterval(0.4),
+            durationPlayedSeconds: 562.0,
+            completed: true
+        )
+        let h1 = try await db.insertPlayHistoryEntryIfAbsent(hist1)
+        let h2 = try await db.insertPlayHistoryEntryIfAbsent(hist2)
+        let h3 = try await db.insertPlayHistoryEntryIfAbsent(hist1)
+        XCTAssertTrue(h1)
+        XCTAssertTrue(h2)
+        XCTAssertFalse(h3)
+        let history = try await db.fetchPlayHistory(from: nil, to: nil, limit: 50)
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history[0].durationPlayedSeconds, 562.0, accuracy: 1e-6)
+        XCTAssertTrue(history[0].completed)
+
+        // 4) Finite clamping protects against NaN / ±Inf / huge doubles without fatal integer traps
+        XCTAssertEqual(SidecarMergeEngine.safeInt64(.nan), 0)
+        XCTAssertEqual(SidecarMergeEngine.safeInt64(.infinity), 0)
+        XCTAssertEqual(SidecarMergeEngine.safeInt64(-.infinity), 0)
+        XCTAssertEqual(SidecarMergeEngine.safeInt64(1e30), Int64(1e15))
+        XCTAssertEqual(SidecarMergeEngine.safeInt(.nan), 0)
+        XCTAssertEqual(SidecarMergeEngine.safeInt(1e30), Int(1e14))
+
+        let extremeTrack = Track(
+            filePath: "/music/huge.flac",
+            fileSize: Int64.max - 16,
+            format: .flac,
+            durationSeconds: 1e30,
+            title: "Huge"
+        )
+        let nanDurationTrack = Track(
+            filePath: "/music/nan.flac",
+            fileSize: 1024,
+            format: .flac,
+            durationSeconds: .nan,
+            title: "NaN"
+        )
+        let plan = TravelVaultPlanner.plan(
+            tracks: [extremeTrack, nanDurationTrack],
+            policy: TravelVaultBudgetPolicy(isEnabled: true, targetBudgetBytes: 1_000_000, pinnedTrackIDs: [extremeTrack.id])
+        )
+        XCTAssertEqual(plan.pinnedLosslessTrackIDs, [extremeTrack.id])
+        XCTAssertFalse(plan.fitsBudget)
+
+        let unpinnedExtremePlan = TravelVaultPlanner.plan(
+            tracks: [extremeTrack, nanDurationTrack],
+            policy: TravelVaultBudgetPolicy(isEnabled: true, targetBudgetBytes: 1_000_000)
+        )
+        XCTAssertEqual(unpinnedExtremePlan.excludedTrackIDs, [extremeTrack.id])
+        XCTAssertEqual(unpinnedExtremePlan.tailTranscodeTrackIDs, [nanDurationTrack.id])
+
+        var crazyNote = TrackMarginalia(trackID: trackID, timestampSeconds: 10.0, note: "Extreme", createdAt: t1, updatedAt: t1)
+        crazyNote.timestampSeconds = .nan
+        var hugeNote = TrackMarginalia(trackID: trackID, timestampSeconds: 10.0, note: "Huge", createdAt: t1, updatedAt: t1)
+        hugeNote.timestampSeconds = 1e30
+        let md = MarginaliaExporter.markdown(track: extremeTrack, items: [crazyNote, hugeNote])
+        XCTAssertTrue(md.contains("[00:00]"))
+        XCTAssertTrue(md.contains("Huge"))
+
+        let extremeBookmark = TrackBookmark(trackID: trackID, trackPath: "/a.flac", positionSeconds: 1e30, name: "Far")
+        let mergedExtreme = SidecarMergeEngine.merge(
+            local: SKS3SidecarBundle(originDeviceID: "mac", bookmarks: [extremeBookmark]),
+            incoming: SKS3SidecarBundle(originDeviceID: "ios")
+        )
+        XCTAssertEqual(mergedExtreme.bookmarks.count, 1)
+
+        // 5) Case-insensitive hearing_dose_daily tombstone deletion & mixed-case UUID SQLite safety
+        try await db.upsertHearingDoseDaily(HearingDoseDailyRecord(dayKey: " 2026-12-21 ", listeningSeconds: 600, estimatedEquivalentSPLdB: 75, nioshDosePercent: 2, whoDosePercent: 5, updatedAt: t1))
+        try await db.applyMergedSidecarBundle(SKS3SidecarBundle(
+            originDeviceID: "mac",
+            tombstones: [SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.hearingDose, entityID: "2026-12-21", deletedAt: t1.addingTimeInterval(60))]
+        ))
+        let remainingDose = try await db.fetchHearingDoseDailyHistory(limit: 10)
+        XCTAssertTrue(remainingDose.isEmpty, "hearing_dose_daily tombstone must match LOWER(TRIM(day_key))")
+
+        // Mixed-case duplicate UUID rows in saved_queues must NOT crash applyMergedSidecarBundle
+        let dupQueueID = UUID()
+        let lowerUUID = dupQueueID.uuidString.lowercased()
+        let upperUUID = dupQueueID.uuidString.uppercased()
+        try await db.execute("""
+        INSERT INTO saved_queues (id, name, track_ids_json, current_index, current_position_seconds, updated_at)
+        VALUES ('\(lowerUUID)', 'Lower Queue', '[]', 0, 0, \(t1.timeIntervalSince1970));
+        INSERT INTO saved_queues (id, name, track_ids_json, current_index, current_position_seconds, updated_at)
+        VALUES ('\(upperUUID)', 'Upper Queue', '[]', 0, 0, \(t1.timeIntervalSince1970 + 10));
+        """)
+        try await db.applyMergedSidecarBundle(SKS3SidecarBundle(
+            originDeviceID: "mac",
+            savedQueues: [SavedQueue(id: dupQueueID, name: "Newer Queue", trackIDs: [], updatedAt: t1.addingTimeInterval(20))]
+        ))
+        let queuesAfter = try await db.fetchSavedQueues()
+        XCTAssertTrue(queuesAfter.contains { $0.name == "Newer Queue" })
     }
 }

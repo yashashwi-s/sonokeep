@@ -2057,16 +2057,26 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
         ctx.isPlayingFlag.store(false, ordering: .releasing)
-        stopPollTimer()
         if currentTrack != nil {
             status = .paused
+        }
+        if privatePCMSource.isActive {
+            isPrivateOnlyEngineRunning = true
+            startPollTimer()
+        } else {
+            stopPollTimer()
         }
         // Let the click-free configurable pause mute ramp complete, then pause AVAudioEngine so the RT audio
         // thread stops waking 100x/sec while paused and locked.
         let pauseDelayMs = max(35.0, pauseFadeMilliseconds + 25.0)
         pendingEnginePauseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64((pauseDelayMs * 1_000_000.0).rounded()))
-            guard !Task.isCancelled, let self, self.status != .playing, !self.privatePCMSource.isActive else { return }
+            guard !Task.isCancelled, let self, self.status != .playing else { return }
+            if self.privatePCMSource.isActive {
+                self.isPrivateOnlyEngineRunning = true
+                self.startPollTimer()
+                return
+            }
             self.audioEngine?.pause()
         }
     }
@@ -2115,6 +2125,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         status = .stopped
         isPrivateAuditionActive = false
         setAuditionGainTrimDb(0.0)
+        resetClippingCounter()
     }
 
     public func seek(to seconds: Double) {
@@ -2536,7 +2547,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     private func ensurePrivateReplayOutputRunning(sampleRate: Double) throws {
-        try ensureAudioGraphConfigured(outputSampleRate: max(8_000.0, sampleRate))
+        let targetRate = max(8_000.0, sampleRate)
+        if enableAudioSession {
+            activateAudioSessionIfNeeded(preferredSampleRate: targetRate)
+        }
+        try ensureAudioGraphConfigured(outputSampleRate: targetRate)
         if audioEngine?.isRunning != true {
             startAudioEngineIfNeeded()
             isPrivateOnlyEngineRunning = true
@@ -3413,6 +3428,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .streamCompleted:
                 stopPollTimer()
                 status = .stopped
+                resetClippingCounter()
                 if !isPrivateAuditionActive {
                     onStreamCompleted?()
                 }
@@ -3420,6 +3436,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .sleepFadeFinished:
                 stopPollTimer()
                 status = .paused
+                resetClippingCounter()
                 onSleepFadeFinished?()
                 return
             case .practiceWrap:
@@ -3446,6 +3463,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             if decoderDone && ringDrained && (renderHalted || (currentTrackDuration > 0 && elapsed >= currentTrackDuration - 0.02)) {
                 stopPollTimer()
                 status = .stopped
+                resetClippingCounter()
                 if !isPrivateAuditionActive {
                     onStreamCompleted?()
                 }

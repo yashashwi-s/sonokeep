@@ -124,6 +124,7 @@ public struct MobilePressingForensicsView: View {
                     }
                     .foregroundStyle(palette.instrumentPaper.color)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
                     .background(
                         (trackA == nil || trackB == nil || isComparing)
                             ? palette.steelReference.color.opacity(0.4)
@@ -198,6 +199,7 @@ public struct MobilePressingForensicsView: View {
                         Label(isVerifyingVault ? "Verifying…" : "Verify Track A", systemImage: "checkmark.shield")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -209,6 +211,7 @@ public struct MobilePressingForensicsView: View {
                         Label("Verify 5 Tracks", systemImage: "checklist")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -285,7 +288,7 @@ public struct MobilePressingForensicsView: View {
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     if let track {
-                        Text("\(track.artistDisplay) · \(track.format.displayName) \(track.bitDepth)-bit/\(Int((Double(track.sampleRate) / 1000.0).rounded()))k")
+                        Text(formatTrackSpec(track))
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)
@@ -298,9 +301,31 @@ public struct MobilePressingForensicsView: View {
             }
             .padding(10)
             .frame(minHeight: 50)
+            .contentShape(Rectangle())
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline))
         }
         .buttonStyle(.plain)
+    }
+
+    private func formatCompactSampleRate(_ sampleRateHz: Int) -> String {
+        guard sampleRateHz > 0 else { return "" }
+        if sampleRateHz % 1_000 == 0 {
+            return "\(sampleRateHz / 1_000)k"
+        }
+        return String(format: "%.1fk", Double(sampleRateHz) / 1_000.0)
+    }
+
+    private func formatTrackSpec(_ track: Track) -> String {
+        var specParts: [String] = [track.format.displayName]
+        let rateText = formatCompactSampleRate(track.sampleRate)
+        if track.bitDepth > 0 && !rateText.isEmpty {
+            specParts.append("\(track.bitDepth)-bit/\(rateText)")
+        } else if track.bitDepth > 0 {
+            specParts.append("\(track.bitDepth)-bit")
+        } else if !rateText.isEmpty {
+            specParts.append(rateText)
+        }
+        return "\(track.artistDisplay) · \(specParts.joined(separator: " "))"
     }
 
     private func filterChip(title: String, status: VaultVerificationStatus?) -> some View {
@@ -397,7 +422,10 @@ public struct MobilePressingForensicsView: View {
     }
 
     private func reloadLedger() async {
-        ledgerEntries = (try? await store.database.fetchVaultLedgerEntries(status: ledgerFilter, limit: 100)) ?? []
+        let targetFilter = ledgerFilter
+        let fetched = (try? await store.database.fetchVaultLedgerEntries(status: targetFilter, limit: 100)) ?? []
+        guard !Task.isCancelled, ledgerFilter == targetFilter else { return }
+        ledgerEntries = fetched
     }
 
     private func verifyTrack(_ track: Track) async {
@@ -446,11 +474,9 @@ public struct MobilePressingForensicsView: View {
         let fileHash = await Task.detached(priority: .utility) {
             Self.streamingSHA256Hex(of: resolved)
         }.value
-        let pcmHash: String? = (try? await BinaryPCMComparator.compare(
-            urlA: resolved,
-            urlB: resolved,
-            alignOffset: false
-        ))?.pcmSHA256A
+        let pcmHash: String? = await Task.detached(priority: .utility) {
+            try? BinaryPCMComparator.computePCMSHA256(url: resolved)
+        }.value
 
         let status: VaultVerificationStatus
         let detail: String

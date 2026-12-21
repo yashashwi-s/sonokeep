@@ -95,7 +95,7 @@ public struct MobileWaveNInstrumentDestinationView: View {
                 unavailableView
             }
         case .annotatedFolio:
-            if let library {
+            if let resolvedPlayback, let library {
                 MobileAnnotatedFolioView(store: library, playback: resolvedPlayback)
             } else {
                 unavailableView

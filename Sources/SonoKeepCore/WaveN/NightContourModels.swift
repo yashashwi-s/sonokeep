@@ -210,6 +210,27 @@ public struct HearingDoseDailyRecord: Codable, Sendable, Hashable, Identifiable 
         self.whoDosePercent = max(0.0, whoDosePercent.isFinite ? whoDosePercent : 0.0)
         self.updatedAt = updatedAt
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case dayKey
+        case listeningSeconds
+        case estimatedEquivalentSPLdB
+        case nioshDosePercent
+        case whoDosePercent
+        case updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            dayKey: try c.decode(String.self, forKey: .dayKey),
+            listeningSeconds: try c.decodeIfPresent(Double.self, forKey: .listeningSeconds) ?? 0.0,
+            estimatedEquivalentSPLdB: try c.decodeIfPresent(Double.self, forKey: .estimatedEquivalentSPLdB) ?? 0.0,
+            nioshDosePercent: try c.decodeIfPresent(Double.self, forKey: .nioshDosePercent) ?? 0.0,
+            whoDosePercent: try c.decodeIfPresent(Double.self, forKey: .whoDosePercent) ?? 0.0,
+            updatedAt: try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+        )
+    }
 }
 
 /// Exact acoustic energy-equivalent SPL (`L_eq`) and NIOSH / WHO-ITU 3 dB exchange-rate dose calculator.

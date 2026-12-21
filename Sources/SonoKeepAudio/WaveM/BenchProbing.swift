@@ -379,7 +379,9 @@ private final class BenchWorker: @unchecked Sendable {
         do {
             try replay.play(pcm)
         } catch {
-            onPrivateOutputStopped?()
+            if !replay.isActive && (error as? BenchError) != .busy {
+                onPrivateOutputStopped?()
+            }
             throw error
         }
     }
@@ -395,7 +397,9 @@ private final class BenchWorker: @unchecked Sendable {
         do {
             try replay.play(pcm)
         } catch {
-            onPrivateOutputStopped?()
+            if !replay.isActive && (error as? BenchError) != .busy {
+                onPrivateOutputStopped?()
+            }
             throw error
         }
     }
@@ -416,7 +420,9 @@ private final class BenchWorker: @unchecked Sendable {
         do {
             try replay.play(pcm)
         } catch {
-            onPrivateOutputStopped?()
+            if !replay.isActive && (error as? BenchError) != .busy {
+                onPrivateOutputStopped?()
+            }
             throw error
         }
     }

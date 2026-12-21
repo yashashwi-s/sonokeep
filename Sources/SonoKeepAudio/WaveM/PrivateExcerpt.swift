@@ -115,7 +115,6 @@ final class PrivatePCMSource: @unchecked Sendable {
     private let slots = UnsafeMutablePointer<Slot>.allocate(capacity: 4)
     private let read = CompatAtomicUInt64(0), write = CompatAtomicUInt64(0), active = CompatAtomicUInt64(0)
     private let completedToken = CompatAtomicUInt64(0)
-    private let didCompleteFlag = CompatAtomicBool(false)
     private var offset = 0
     init() { slots.initialize(repeating: Slot(), count: 4) }
     deinit {
@@ -125,25 +124,24 @@ final class PrivatePCMSource: @unchecked Sendable {
     }
     func stop() {
         active.store(0, ordering: .releasing)
-        didCompleteFlag.store(false, ordering: .releasing)
     }
     var isActive: Bool {
         let a = active.load(ordering: .acquiring)
         return a != 0 && completedToken.load(ordering: .acquiring) != a
     }
 
-    /// Atomically consumes a natural EOF completion event emitted by `render(...)`.
-    /// Returns `true` at most once per completed private excerpt and never while a newer excerpt is active.
+    /// Atomically consumes a natural EOF completion event emitted by `render(...)` via CAS on `active`.
+    /// Returns `true` at most once per completed private excerpt and never races with `stop()` or a newer `play()`.
     func consumeNaturalCompletion() -> Bool {
-        guard !isActive else { return false }
-        return didCompleteFlag.exchange(false, ordering: .acquiringAndReleasing)
+        let a = active.load(ordering: .acquiring)
+        guard a != 0, completedToken.load(ordering: .acquiring) == a else { return false }
+        return active.compareExchange(expected: a, desired: 0, ordering: .acquiringAndReleasing)
     }
 
     /// Quiescent-only reset (only call when render is stopped).
     func resetQuiescent() {
         active.store(0, ordering: .releasing)
         completedToken.store(0, ordering: .releasing)
-        didCompleteFlag.store(false, ordering: .releasing)
         read.store(0, ordering: .releasing)
         write.store(0, ordering: .releasing)
         offset = 0
@@ -165,7 +163,6 @@ final class PrivatePCMSource: @unchecked Sendable {
         let nextToken = w &+ 1
         slot.pointee = Slot(data: data, frames: n, token: nextToken)
         active.store(nextToken, ordering: .releasing)
-        didCompleteFlag.store(false, ordering: .releasing)
         write.store(nextToken, ordering: .releasing)
     }
 
@@ -173,8 +170,15 @@ final class PrivatePCMSource: @unchecked Sendable {
     func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, count: Int, gain: Float) -> Bool {
         var r = read.load(ordering: .acquiring)
         let w = write.load(ordering: .acquiring)
-        if r == w { return false }
         let activeToken = active.load(ordering: .acquiring)
+        if r == w {
+            if activeToken != 0 && completedToken.load(ordering: .acquiring) != activeToken {
+                left.update(repeating: 0, count: count)
+                right.update(repeating: 0, count: count)
+                return true
+            }
+            return false
+        }
         while r != w {
             let slot = slots[Int(r & 3)]
             if activeToken != 0, slot.token == activeToken, let src = slot.data {
@@ -192,15 +196,18 @@ final class PrivatePCMSource: @unchecked Sendable {
                     offset = 0
                     read.store(r &+ 1, ordering: .releasing)
                     completedToken.store(slot.token, ordering: .releasing)
-                    if active.load(ordering: .acquiring) == slot.token {
-                        didCompleteFlag.store(true, ordering: .releasing)
-                    }
                 }
                 return true
             }
             offset = 0
             r &+= 1
             read.store(r, ordering: .releasing)
+        }
+        let latestActive = active.load(ordering: .acquiring)
+        if latestActive != 0 && completedToken.load(ordering: .acquiring) != latestActive {
+            left.update(repeating: 0, count: count)
+            right.update(repeating: 0, count: count)
+            return true
         }
         return false
     }

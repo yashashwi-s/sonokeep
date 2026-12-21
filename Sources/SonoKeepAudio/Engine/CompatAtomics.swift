@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CSonoKeepAtomics
 
@@ -123,6 +124,25 @@ internal final class CompatAtomicUInt64: @unchecked Sendable {
             sk_atomic_u64_store_relaxed(storage, value)
         case .releasing:
             sk_atomic_u64_store_release(storage, value)
+        }
+    }
+
+    @inline(__always)
+    @discardableResult
+    func compareExchange(
+        expected: UInt64,
+        desired: UInt64,
+        ordering: CompatAtomicUpdateOrdering
+    ) -> Bool {
+        switch ordering {
+        case .acquiringAndReleasing:
+            return UnsafeMutableRawPointer(storage).withMemoryRebound(to: Int64.self, capacity: 1) { ptr in
+                OSAtomicCompareAndSwap64Barrier(
+                    Int64(bitPattern: expected),
+                    Int64(bitPattern: desired),
+                    ptr
+                )
+            }
         }
     }
 }

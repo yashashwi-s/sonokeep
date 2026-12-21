@@ -30,39 +30,89 @@ public final class StudioLinkSessionController: ObservableObject {
     @Published public private(set) var currentOutputUID: String?
     @Published public private(set) var lastError: String?
     @Published public private(set) var handoffStatus: String?
-    @Published public private(set) var activeViewers: Int = 0
-    @Published public private(set) var isSceneActive: Bool = true
+    @Published public private(set) var isHandingOff: Bool = false
+    @Published public private(set) var activeViewerTokens: Set<UUID> = []
+    @Published public private(set) var activeSceneViewerTokens: Set<UUID> = []
 
+    /// Count of distinct active console viewer tokens.
+    public var activeViewers: Int {
+        activeViewerTokens.count
+    }
+
+    /// True when at least one registered viewer is in an `.active` scene (or global fallback is active when no viewers are registered).
+    public var isSceneActive: Bool {
+        if activeViewerTokens.isEmpty {
+            return legacySceneActive
+        }
+        return !activeSceneViewerTokens.isEmpty
+    }
+
+    private static let legacyDefaultViewerID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    private var legacySceneActive: Bool = true
     private var session: SyncClientSession?
     private var meterPollTask: Task<Void, Never>?
     private var connectionGeneration: UInt64 = 0
 
     public var isPollingActive: Bool {
-        session != nil && connectionState.isConnected && activeViewers > 0 && isSceneActive
+        session != nil && connectionState.isConnected && !activeViewerTokens.isEmpty && !activeSceneViewerTokens.isEmpty
     }
 
     public init() {}
 
     // MARK: - Viewer & Scene Lifecycle (M3)
 
-    /// Called by visible console views on `.onAppear` so 30 Hz polling only runs while observed.
+    /// Registers a distinct viewer token so 30 Hz polling runs while at least one active scene observes telemetry.
+    public func beginViewing(viewerID: UUID, scenePhase: ScenePhase = .active) {
+        activeViewerTokens.insert(viewerID)
+        if scenePhase == .active {
+            activeSceneViewerTokens.insert(viewerID)
+        } else {
+            activeSceneViewerTokens.remove(viewerID)
+        }
+        updateMeterPollingState()
+    }
+
+    /// Unregisters a viewer token on `.onDisappear`; idempotent across duplicate SwiftUI transitions.
+    public func endViewing(viewerID: UUID) {
+        activeViewerTokens.remove(viewerID)
+        activeSceneViewerTokens.remove(viewerID)
+        updateMeterPollingState()
+    }
+
+    /// Updates scene phase for a specific viewer token so backgrounding one iPad window never kills another window's polling.
+    public func setScenePhase(_ phase: ScenePhase, for viewerID: UUID) {
+        guard activeViewerTokens.contains(viewerID) else { return }
+        if phase == .active {
+            activeSceneViewerTokens.insert(viewerID)
+        } else {
+            activeSceneViewerTokens.remove(viewerID)
+        }
+        updateMeterPollingState()
+    }
+
+    /// Legacy convenience overload using a single default viewer token.
     public func beginViewing() {
-        activeViewers += 1
-        updateMeterPollingState()
+        beginViewing(viewerID: Self.legacyDefaultViewerID, scenePhase: legacySceneActive ? .active : .background)
     }
 
-    /// Called by console views on `.onDisappear` so polling suspends immediately when off-screen.
+    /// Legacy convenience overload unregistering the default viewer token.
     public func endViewing() {
-        activeViewers = max(0, activeViewers - 1)
-        updateMeterPollingState()
+        endViewing(viewerID: Self.legacyDefaultViewerID)
     }
 
-    /// Suspends 30 Hz polling immediately whenever the app leaves `.active` scene phase.
+    /// Legacy convenience overload updating scene phase for the default viewer token.
     public func setScenePhase(_ phase: ScenePhase) {
-        let nextActive = (phase == .active)
-        guard nextActive != isSceneActive else { return }
-        isSceneActive = nextActive
-        updateMeterPollingState()
+        legacySceneActive = (phase == .active)
+        if activeViewerTokens.contains(Self.legacyDefaultViewerID) {
+            setScenePhase(phase, for: Self.legacyDefaultViewerID)
+        } else {
+            objectWillChange.send()
+            updateMeterPollingState()
+        }
+    }
+
+    internal func setHandingOffForTesting(_ value: Bool) {
+        isHandingOff = value
     }
 
     // MARK: - Connection Management
@@ -165,7 +215,10 @@ public final class StudioLinkSessionController: ObservableObject {
         library: MobileLibraryStore,
         syncManager: MobileSyncManager
     ) async {
+        guard !isHandingOff else { return }
         guard let session else { return }
+        isHandingOff = true
+        defer { isHandingOff = false }
         let gen = connectionGeneration
         handoffStatus = "Requesting queue from Mac…"
         lastError = nil
@@ -196,15 +249,19 @@ public final class StudioLinkSessionController: ObservableObject {
                 return
             }
 
-            await playback.play(tracks: resolved.tracks, startingAt: resolved.activeIndex)
+            let startSeconds = (resolved.activeTrackMatched && remote.positionSeconds > 0.5)
+                ? remote.positionSeconds
+                : 0.0
+            await playback.play(
+                tracks: resolved.tracks,
+                startingAt: resolved.activeIndex,
+                sourceLabel: remote.originDeviceName.isEmpty ? "Mac Handoff" : remote.originDeviceName,
+                elapsedSeconds: startSeconds,
+                startPaused: !remote.isPlaying
+            )
             guard connectionGeneration == gen else { return }
 
-            if resolved.activeTrackMatched && remote.positionSeconds > 0.5 {
-                playback.seek(to: remote.positionSeconds)
-            }
-            if !remote.isPlaying {
-                playback.pausePlayback()
-            } else {
+            if remote.isPlaying {
                 // Pause Mac only AFTER this device has accepted and started the handed-off queue.
                 _ = try? await session.sendStudioLinkControl(StudioLinkControlCommand(action: .pause))
             }
@@ -228,12 +285,17 @@ public final class StudioLinkSessionController: ObservableObject {
         from playback: MobilePlaybackController,
         syncManager: MobileSyncManager
     ) async {
+        guard !isHandingOff else { return }
         guard let session else { return }
         guard !playback.queue.isEmpty else {
             handoffStatus = "Local queue is empty."
             return
         }
+        isHandingOff = true
+        defer { isHandingOff = false }
         let gen = connectionGeneration
+        let initialTrackID = playback.currentTrack?.id
+        let initialWasPlaying = playback.isPlaying
         handoffStatus = "Sending queue to Mac…"
         lastError = nil
         let clampedIndex = max(0, min(playback.queue.count - 1, playback.currentQueueIndex))
@@ -243,7 +305,7 @@ public final class StudioLinkSessionController: ObservableObject {
             queueTrackIDs: playback.queue.map(\.id),
             currentIndex: clampedIndex,
             positionSeconds: playback.currentTime,
-            isPlaying: playback.isPlaying,
+            isPlaying: initialWasPlaying,
             albumSessionAlbumKey: albumKey,
             capturedAt: Date()
         )
@@ -256,7 +318,7 @@ public final class StudioLinkSessionController: ObservableObject {
                 handoffStatus = message
                 return
             }
-            if playback.isPlaying {
+            if initialWasPlaying && playback.isPlaying && playback.currentTrack?.id == initialTrackID {
                 playback.pausePlayback()
             }
             handoffStatus = "Sent \(payload.queueTrackIDs.count) tracks to Mac."
@@ -395,10 +457,13 @@ public struct StudioLinkConsoleView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var viewerID = UUID()
     @State private var isScrubbing = false
     @State private var draftSeekSeconds: Double = 0
+    @State private var seekCommitToken: UUID?
     @State private var isDraggingVolume = false
     @State private var draftVolume: Double = 1.0
+    @State private var volumeCommitToken: UUID?
 
     public init(console: StudioLinkSessionController = .shared) {
         self.console = console
@@ -448,19 +513,28 @@ public struct StudioLinkConsoleView: View {
         .navigationTitle("Studio Link Console")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            console.setScenePhase(scenePhase)
-            console.beginViewing()
-            draftVolume = console.meters.volumeLinear
+            console.beginViewing(viewerID: viewerID, scenePhase: scenePhase)
+            if !isDraggingVolume, volumeCommitToken == nil {
+                draftVolume = console.meters.volumeLinear
+            }
             syncManager?.startDiscovery()
         }
         .onDisappear {
-            console.endViewing()
+            console.endViewing(viewerID: viewerID)
         }
         .onChange(of: scenePhase) { _, phase in
-            console.setScenePhase(phase)
+            console.setScenePhase(phase, for: viewerID)
+        }
+        .onChange(of: console.connectionState) { _, state in
+            if !state.isConnected {
+                isScrubbing = false
+                seekCommitToken = nil
+                isDraggingVolume = false
+                volumeCommitToken = nil
+            }
         }
         .onChange(of: console.meters.volumeLinear) { _, nextVolume in
-            guard !isDraggingVolume else { return }
+            guard !isDraggingVolume, volumeCommitToken == nil else { return }
             draftVolume = nextVolume
         }
     }
@@ -554,7 +628,9 @@ public struct StudioLinkConsoleView: View {
     private var nowPlayingAndTransportCard: some View {
         let m = console.meters
         let duration = max(1.0, m.durationSeconds)
-        let displayedTime = isScrubbing ? draftSeekSeconds : min(duration, max(0, m.currentTimeSeconds))
+        let displayedTime = (isScrubbing || seekCommitToken != nil)
+            ? draftSeekSeconds
+            : min(duration, max(0, m.currentTimeSeconds))
 
         return consoleCard(
             title: "MAC TRANSPORT",
@@ -582,16 +658,20 @@ public struct StudioLinkConsoleView: View {
                         ) { editing in
                             isScrubbing = editing
                             if editing {
+                                seekCommitToken = nil
                                 draftSeekSeconds = m.currentTimeSeconds
                             } else {
-                                let target = draftSeekSeconds
-                                Task {
-                                    _ = await console.sendControl(StudioLinkControlCommand(action: .seek, doubleValue: target))
-                                }
+                                commitSeek(draftSeekSeconds)
                             }
                         }
                         .tint(palette.primaryInk.color)
                         .accessibilityLabel("Mac playback position")
+                        .accessibilityValue("\(MobileLibraryFormatting.trackDuration(displayedTime)) of \(MobileLibraryFormatting.trackDuration(duration))")
+                        .accessibilityAdjustableAction { direction in
+                            let delta: Double = direction == .increment ? 15.0 : -15.0
+                            let target = min(duration, max(0.0, displayedTime + delta))
+                            commitSeek(target)
+                        }
 
                         HStack {
                             Text(MobileLibraryFormatting.trackDuration(displayedTime))
@@ -625,13 +705,19 @@ public struct StudioLinkConsoleView: View {
                         .foregroundStyle(palette.secondaryInk.color)
                     Slider(value: $draftVolume, in: 0...1) { editing in
                         isDraggingVolume = editing
-                        if !editing {
-                            let v = draftVolume
-                            Task { _ = await console.sendControl(StudioLinkControlCommand(action: .setVolume, doubleValue: v)) }
+                        if editing {
+                            volumeCommitToken = nil
+                        } else {
+                            commitVolume(draftVolume)
                         }
                     }
                     .tint(palette.steelReference.color)
                     .accessibilityLabel("Mac master volume")
+                    .accessibilityValue("\(Int((draftVolume * 100).rounded())) percent")
+                    .accessibilityAdjustableAction { direction in
+                        let delta: Double = direction == .increment ? 0.05 : -0.05
+                        commitVolume(draftVolume + delta)
+                    }
                     Text("\(Int((draftVolume * 100).rounded()))%")
                         .font(.system(.caption2, design: .monospaced))
                         .frame(width: 38, alignment: .trailing)
@@ -874,7 +960,7 @@ public struct StudioLinkConsoleView: View {
                             .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
-                    .disabled(playback == nil || library == nil || syncManager == nil)
+                    .disabled(console.isHandingOff || playback == nil || library == nil || syncManager == nil)
 
                     Button {
                         guard let playback, let syncManager else { return }
@@ -890,7 +976,7 @@ public struct StudioLinkConsoleView: View {
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
-                    .disabled(playback == nil || syncManager == nil || (playback?.queue.isEmpty ?? true))
+                    .disabled(console.isHandingOff || playback == nil || syncManager == nil || (playback?.queue.isEmpty ?? true))
                 }
 
                 if let handoffStatus = console.handoffStatus {
@@ -903,6 +989,35 @@ public struct StudioLinkConsoleView: View {
     }
 
     // MARK: - Helpers
+
+    private func commitSeek(_ target: Double) {
+        let clamped = max(0.0, target)
+        let token = UUID()
+        seekCommitToken = token
+        draftSeekSeconds = clamped
+        Task {
+            _ = await console.sendControl(StudioLinkControlCommand(action: .seek, doubleValue: clamped))
+            if seekCommitToken == token {
+                seekCommitToken = nil
+            }
+        }
+    }
+
+    private func commitVolume(_ value: Double) {
+        let clamped = min(1.0, max(0.0, value))
+        let token = UUID()
+        volumeCommitToken = token
+        draftVolume = clamped
+        Task {
+            _ = await console.sendControl(StudioLinkControlCommand(action: .setVolume, doubleValue: clamped))
+            if volumeCommitToken == token {
+                volumeCommitToken = nil
+                if !isDraggingVolume {
+                    draftVolume = console.meters.volumeLinear
+                }
+            }
+        }
+    }
 
     private func transportButton(
         icon: String,

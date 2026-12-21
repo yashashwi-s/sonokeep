@@ -1584,19 +1584,36 @@ public extension AppState {
             await primary.deletePhysicalEdition(id: id)
             return
         }
+        guard !isSwitchingLibrary else { return }
         let expectedGeneration = waveLLibraryGeneration
         let targetDB = database
         let expectedDBID = ObjectIdentifier(targetDB)
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
+        var capturedAlbumKey = physicalEditions.first(where: { $0.id == id })?.albumKey
+        if capturedAlbumKey == nil {
+            capturedAlbumKey = (try? await targetDB.fetchAllPhysicalEditions())?.first(where: { $0.id == id })?.albumKey
+        }
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
         try? await targetDB.deletePhysicalEdition(id: id)
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
         try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.physicalEdition,
             entityID: id.uuidString,
-            deletedAt: Date()
+            deletedAt: Date(),
+            albumKey: capturedAlbumKey
         ))
         guard !Task.isCancelled,
+              !isSwitchingLibrary,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }

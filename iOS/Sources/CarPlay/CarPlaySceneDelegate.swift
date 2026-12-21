@@ -40,6 +40,9 @@ public final class CarPlaySceneDelegate: UIResponder,
     private var searchTask: Task<Void, Never>?
     private var indexBuildTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    private var playbackRefreshTask: Task<Void, Never>?
+    private var pendingLibraryPlaybackRefresh = false
+    private var isTransitioningTemplate = false
     private var notificationTokens: [NSObjectProtocol] = []
 
     public override init() {
@@ -101,6 +104,10 @@ public final class CarPlaySceneDelegate: UIResponder,
         searchTask?.cancel()
         indexBuildTask?.cancel()
         refreshTask?.cancel()
+        playbackRefreshTask?.cancel()
+        playbackRefreshTask = nil
+        pendingLibraryPlaybackRefresh = false
+        isTransitioningTemplate = false
 
         CPNowPlayingTemplate.shared.remove(self)
         removeNotifications()
@@ -299,16 +306,20 @@ public final class CarPlaySceneDelegate: UIResponder,
     }
 
     private func pushTemplate(_ template: CPTemplate) {
-        guard let interfaceController else { return }
+        guard let interfaceController, !isTransitioningTemplate else { return }
         if interfaceController.topTemplate === template {
             return
         }
         if interfaceController.templates.contains(where: { $0 === template }) {
+            isTransitioningTemplate = true
             interfaceController.pop(to: template, animated: true) { [weak self] success, error in
-                if let error {
-                    self?.logger.error("CarPlay pop(to:) failed: \(error.localizedDescription, privacy: .public)")
-                } else if !success {
-                    self?.logger.warning("CarPlay pop(to:) did not complete")
+                Task { @MainActor [weak self] in
+                    self?.isTransitioningTemplate = false
+                    if let error {
+                        self?.logger.error("CarPlay pop(to:) failed: \(error.localizedDescription, privacy: .public)")
+                    } else if !success {
+                        self?.logger.warning("CarPlay pop(to:) did not complete")
+                    }
                 }
             }
             return
@@ -317,17 +328,30 @@ public final class CarPlaySceneDelegate: UIResponder,
         let currentDepth = interfaceController.templates.count
         if currentDepth >= Self.maximumTemplateStackDepth {
             logger.warning("CarPlay stack reached maximum depth (\(currentDepth)); popping top template before pushing next screen.")
-            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] _, popError in
+            isTransitioningTemplate = true
+            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] success, popError in
                 Task { @MainActor [weak self, weak interfaceController] in
+                    guard let self else { return }
                     if let popError {
-                        self?.logger.error("CarPlay pre-push pop failed: \(popError.localizedDescription, privacy: .public)")
+                        self.logger.error("CarPlay pre-push pop failed: \(popError.localizedDescription, privacy: .public)")
                     }
-                    guard let interfaceController else { return }
-                    interfaceController.pushTemplate(template, animated: true) { [weak self] success, pushError in
-                        if let pushError {
-                            self?.logger.error("CarPlay pushTemplate failed after stack trim: \(pushError.localizedDescription, privacy: .public)")
-                        } else if !success {
-                            self?.logger.warning("CarPlay pushTemplate returned false after stack trim")
+                    guard success,
+                          popError == nil,
+                          let interfaceController,
+                          self.interfaceController === interfaceController,
+                          interfaceController.templates.count < Self.maximumTemplateStackDepth else {
+                        self.isTransitioningTemplate = false
+                        return
+                    }
+                    interfaceController.pushTemplate(template, animated: true) { [weak self, weak interfaceController] pushSuccess, pushError in
+                        Task { @MainActor [weak self, weak interfaceController] in
+                            self?.isTransitioningTemplate = false
+                            let depth = interfaceController?.templates.count ?? -1
+                            if let pushError {
+                                self?.logger.error("CarPlay pushTemplate failed after stack trim (depth=\(depth)): \(pushError.localizedDescription, privacy: .public)")
+                            } else if !pushSuccess {
+                                self?.logger.warning("CarPlay pushTemplate returned false after stack trim (depth=\(depth))")
+                            }
                         }
                     }
                 }
@@ -335,8 +359,10 @@ public final class CarPlaySceneDelegate: UIResponder,
             return
         }
 
+        isTransitioningTemplate = true
         interfaceController.pushTemplate(template, animated: true) { [weak self, weak interfaceController] success, error in
             Task { @MainActor [weak self, weak interfaceController] in
+                self?.isTransitioningTemplate = false
                 let depth = interfaceController?.templates.count ?? -1
                 if let error {
                     self?.logger.error("CarPlay pushTemplate failed (depth=\(depth)): \(error.localizedDescription, privacy: .public)")
@@ -348,44 +374,64 @@ public final class CarPlaySceneDelegate: UIResponder,
     }
 
     private func presentNowPlaying() {
-        guard let interfaceController else { return }
+        guard let interfaceController, !isTransitioningTemplate else { return }
         let nowPlaying = CPNowPlayingTemplate.shared
         if interfaceController.topTemplate === nowPlaying {
             return
         }
         if interfaceController.templates.contains(nowPlaying) {
+            isTransitioningTemplate = true
             interfaceController.pop(to: nowPlaying, animated: true) { [weak self] success, error in
-                if let error {
-                    self?.logger.error("CarPlay pop to Now Playing failed: \(error.localizedDescription, privacy: .public)")
-                } else if !success {
-                    self?.logger.warning("CarPlay pop to Now Playing returned false")
+                Task { @MainActor [weak self] in
+                    self?.isTransitioningTemplate = false
+                    if let error {
+                        self?.logger.error("CarPlay pop to Now Playing failed: \(error.localizedDescription, privacy: .public)")
+                    } else if !success {
+                        self?.logger.warning("CarPlay pop to Now Playing returned false")
+                    }
                 }
             }
             return
         }
 
         if interfaceController.templates.count >= Self.maximumTemplateStackDepth {
-            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] _, popError in
+            isTransitioningTemplate = true
+            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] success, popError in
                 Task { @MainActor [weak self, weak interfaceController] in
+                    guard let self else { return }
                     if let popError {
-                        self?.logger.error("CarPlay pop before Now Playing failed: \(popError.localizedDescription, privacy: .public)")
+                        self.logger.error("CarPlay pop before Now Playing failed: \(popError.localizedDescription, privacy: .public)")
                     }
-                    guard let interfaceController else { return }
-                    interfaceController.pushTemplate(nowPlaying, animated: true) { [weak self] success, pushError in
-                        if let pushError {
-                            self?.logger.error("CarPlay push Now Playing failed after trim: \(pushError.localizedDescription, privacy: .public)")
-                        } else if !success {
-                            self?.logger.warning("CarPlay push Now Playing returned false after trim")
+                    guard success,
+                          popError == nil,
+                          let interfaceController,
+                          self.interfaceController === interfaceController,
+                          interfaceController.templates.count < Self.maximumTemplateStackDepth else {
+                        self.isTransitioningTemplate = false
+                        return
+                    }
+                    interfaceController.pushTemplate(nowPlaying, animated: true) { [weak self] pushSuccess, pushError in
+                        Task { @MainActor [weak self] in
+                            self?.isTransitioningTemplate = false
+                            if let pushError {
+                                self?.logger.error("CarPlay push Now Playing failed after trim: \(pushError.localizedDescription, privacy: .public)")
+                            } else if !pushSuccess {
+                                self?.logger.warning("CarPlay push Now Playing returned false after trim")
+                            }
                         }
                     }
                 }
             }
         } else {
+            isTransitioningTemplate = true
             interfaceController.pushTemplate(nowPlaying, animated: true) { [weak self] success, error in
-                if let error {
-                    self?.logger.error("CarPlay push Now Playing failed: \(error.localizedDescription, privacy: .public)")
-                } else if !success {
-                    self?.logger.warning("CarPlay push Now Playing returned false")
+                Task { @MainActor [weak self] in
+                    self?.isTransitioningTemplate = false
+                    if let error {
+                        self?.logger.error("CarPlay push Now Playing failed: \(error.localizedDescription, privacy: .public)")
+                    } else if !success {
+                        self?.logger.warning("CarPlay push Now Playing returned false")
+                    }
                 }
             }
         }
@@ -465,7 +511,7 @@ public final class CarPlaySceneDelegate: UIResponder,
     private func refreshDynamicTabs() {
         refreshTask?.cancel()
         refreshTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.interfaceController != nil, !Task.isCancelled else { return }
             if let libraryTab = self.libraryTab {
                 await self.templateBuilder.refreshLibraryTab(
                     libraryTab,
@@ -477,6 +523,7 @@ public final class CarPlaySceneDelegate: UIResponder,
                     }
                 )
             }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
             if let playlistsTab = self.playlistsTab {
                 await self.templateBuilder.refreshPlaylistsTab(
                     playlistsTab,
@@ -488,6 +535,7 @@ public final class CarPlaySceneDelegate: UIResponder,
                     }
                 )
             }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
             if let queueTab = self.queueTab {
                 await self.templateBuilder.refreshQueueTab(
                     queueTab,
@@ -496,12 +544,54 @@ public final class CarPlaySceneDelegate: UIResponder,
                     }
                 )
             }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
             if let upNext = self.activeUpNextTemplate {
                 await self.templateBuilder.refreshUpNextTemplate(upNext) { [weak self] in
                     self?.presentNowPlaying()
                 }
             }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
             self.updateNowPlayingButtons()
+        }
+    }
+
+    private func schedulePlaybackRefresh(includeLibrary: Bool) {
+        if includeLibrary {
+            pendingLibraryPlaybackRefresh = true
+        }
+        playbackRefreshTask?.cancel()
+        let shouldRefreshLibrary = pendingLibraryPlaybackRefresh
+        playbackRefreshTask = Task { @MainActor [weak self] in
+            guard let self, self.interfaceController != nil, !Task.isCancelled else { return }
+            self.updateNowPlayingButtons()
+            if shouldRefreshLibrary, let libraryTab = self.libraryTab {
+                await self.templateBuilder.refreshLibraryTab(
+                    libraryTab,
+                    onPushTemplate: { [weak self] template in
+                        self?.pushTemplate(template)
+                    },
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+                guard self.interfaceController != nil, !Task.isCancelled else { return }
+                self.pendingLibraryPlaybackRefresh = false
+            }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
+            if let queueTab = self.queueTab {
+                await self.templateBuilder.refreshQueueTab(
+                    queueTab,
+                    onPresentNowPlaying: { [weak self] in
+                        self?.presentNowPlaying()
+                    }
+                )
+            }
+            guard self.interfaceController != nil, !Task.isCancelled else { return }
+            if let upNext = self.activeUpNextTemplate {
+                await self.templateBuilder.refreshUpNextTemplate(upNext) { [weak self] in
+                    self?.presentNowPlaying()
+                }
+            }
         }
     }
 
@@ -532,14 +622,8 @@ public final class CarPlaySceneDelegate: UIResponder,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, let queueTab = self.queueTab else { return }
-                await self.templateBuilder.refreshQueueTab(
-                    queueTab,
-                    onPresentNowPlaying: { [weak self] in
-                        self?.presentNowPlaying()
-                    }
-                )
+            Task { @MainActor [weak self] in
+                self?.schedulePlaybackRefresh(includeLibrary: false)
             }
         }
         let playbackStateToken = NotificationCenter.default.addObserver(
@@ -547,33 +631,8 @@ public final class CarPlaySceneDelegate: UIResponder,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.updateNowPlayingButtons()
-                if let libraryTab = self.libraryTab {
-                    await self.templateBuilder.refreshLibraryTab(
-                        libraryTab,
-                        onPushTemplate: { [weak self] template in
-                            self?.pushTemplate(template)
-                        },
-                        onPresentNowPlaying: { [weak self] in
-                            self?.presentNowPlaying()
-                        }
-                    )
-                }
-                if let queueTab = self.queueTab {
-                    await self.templateBuilder.refreshQueueTab(
-                        queueTab,
-                        onPresentNowPlaying: { [weak self] in
-                            self?.presentNowPlaying()
-                        }
-                    )
-                }
-                if let upNext = self.activeUpNextTemplate {
-                    await self.templateBuilder.refreshUpNextTemplate(upNext) { [weak self] in
-                        self?.presentNowPlaying()
-                    }
-                }
+            Task { @MainActor [weak self] in
+                self?.schedulePlaybackRefresh(includeLibrary: true)
             }
         }
         notificationTokens = [libraryToken, playbackToken, playbackStateToken]

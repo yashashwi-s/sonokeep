@@ -3905,6 +3905,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         isPrivateABXAuditionActive = false
         abxGainTrimDb = 0.0
         renderState.setABXGainTrimDb(0.0)
+        resetClippingCounter()
         if wasActive {
             setStatus(.stopped)
             refreshBitPerfectAndSignalPath()
@@ -5010,9 +5011,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         guard generation == playbackGeneration else { return }
         switch action {
         case .pauseWhenSilent:
-            // Drop stale pause fade completion if playback already resumed, stopped,
-            // or if isolated private PCM replay is actively using the output stream.
-            guard status == .paused, !renderState.privatePCMSource.isActive else { return }
+            // Drop stale pause fade completion if playback already resumed or stopped.
+            // If isolated private PCM replay is actively using the output stream, transfer
+            // teardown responsibility so pause/Hog Mode release runs as soon as replay completes.
+            guard status == .paused else { return }
+            if renderState.privatePCMSource.isActive {
+                didTemporarilyResumeMainOutputForPrivateReplay = true
+                return
+            }
             halOutputStream?.pause()
             avEngine?.pause()
             stopRenderEventTimer()
@@ -5182,6 +5188,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             isDoPActive = false
             isCurrentlyCrossfading = false
             stopPositionTimer()
+            stopRenderEventTimer()
             if status != .stopped {
                 setStatus(.stopped)
             }

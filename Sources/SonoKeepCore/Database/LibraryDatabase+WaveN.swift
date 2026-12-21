@@ -66,6 +66,8 @@ extension LibraryDatabase {
             entity_kind TEXT NOT NULL,
             entity_id TEXT NOT NULL,
             deleted_at REAL NOT NULL,
+            track_id TEXT,
+            album_key TEXT,
             PRIMARY KEY (entity_kind, entity_id)
         );
         CREATE INDEX IF NOT EXISTS idx_sidecar_tombstones_deleted
@@ -75,12 +77,29 @@ extension LibraryDatabase {
             ON play_events(track_id, played_at);
         """
 
-    /// Idempotently creates any missing Wave N side tables and indexes on an open SQLite handle.
+    /// Idempotently creates any missing Wave N side tables, columns, and indexes on an open SQLite handle.
     internal static func ensureWaveNSchemaLocked(_ handle: OpaquePointer) throws {
         let missingTable = waveNTableNames.contains { !tableExists(handle, name: $0) }
         let missingIndex = waveNIndexNames.contains { !indexExists(handle, name: $0) }
         if missingTable || missingIndex {
             try executeRaw(handle, sql: waveNSchema)
+        }
+        var tombstoneColumns: Set<String> = []
+        var infoStmt: OpaquePointer?
+        if sqlite3_prepare_v2(handle, "PRAGMA table_info(sidecar_tombstones);", -1, &infoStmt, nil) == SQLITE_OK,
+           let stmt = infoStmt {
+            defer { sqlite3_finalize(stmt) }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                tombstoneColumns.insert(columnString(stmt, 1).lowercased())
+            }
+        }
+        if !tombstoneColumns.isEmpty {
+            if !tombstoneColumns.contains("track_id") {
+                try executeRaw(handle, sql: "ALTER TABLE sidecar_tombstones ADD COLUMN track_id TEXT;")
+            }
+            if !tombstoneColumns.contains("album_key") {
+                try executeRaw(handle, sql: "ALTER TABLE sidecar_tombstones ADD COLUMN album_key TEXT;")
+            }
         }
     }
 
@@ -434,21 +453,27 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         try withTransaction {
             let stmt = try prepare("""
-            INSERT INTO sidecar_tombstones (entity_kind, entity_id, deleted_at)
-            VALUES (?, ?, ?)
+            INSERT INTO sidecar_tombstones (entity_kind, entity_id, deleted_at, track_id, album_key)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(entity_kind, entity_id) DO UPDATE SET
-                deleted_at = MAX(sidecar_tombstones.deleted_at, excluded.deleted_at);
+                deleted_at = MAX(sidecar_tombstones.deleted_at, excluded.deleted_at),
+                track_id = COALESCE(excluded.track_id, sidecar_tombstones.track_id),
+                album_key = COALESCE(excluded.album_key, sidecar_tombstones.album_key);
             """)
             defer { sqlite3_finalize(stmt) }
             for tombstone in tombstones {
                 let kind = SidecarMergeEngine.canonicalEntityKind(tombstone.entityKind)
-                let entityID = tombstone.entityID.trimmingCharacters(in: .whitespacesAndNewlines)
+                let entityID = tombstone.entityID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard !kind.isEmpty, !entityID.isEmpty else { continue }
+                let cleanedAlbumKey = tombstone.albumKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let nonEmptyAlbumKey = (cleanedAlbumKey?.isEmpty == false) ? cleanedAlbumKey : nil
                 sqlite3_reset(stmt)
                 sqlite3_clear_bindings(stmt)
                 Self.bindText(stmt, 1, kind)
                 Self.bindText(stmt, 2, entityID)
                 sqlite3_bind_double(stmt, 3, tombstone.deletedAt.timeIntervalSince1970)
+                Self.bindOptionalText(stmt, 4, tombstone.trackID?.uuidString)
+                Self.bindOptionalText(stmt, 5, nonEmptyAlbumKey)
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
@@ -458,17 +483,21 @@ extension LibraryDatabase {
 
     public func fetchSidecarTombstones() throws -> [SidecarTombstone] {
         let stmt = try prepare("""
-        SELECT entity_kind, entity_id, deleted_at
+        SELECT entity_kind, entity_id, deleted_at, track_id, album_key
         FROM sidecar_tombstones
         ORDER BY entity_kind ASC, entity_id ASC;
         """)
         defer { sqlite3_finalize(stmt) }
         var result: [SidecarTombstone] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
+            let rawTrackID = Self.columnOptionalString(stmt, 3)
+            let rawAlbumKey = Self.columnOptionalString(stmt, 4)
             result.append(SidecarTombstone(
                 entityKind: Self.columnString(stmt, 0),
                 entityID: Self.columnString(stmt, 1),
-                deletedAt: Self.columnDate(stmt, 2)
+                deletedAt: Self.columnDate(stmt, 2),
+                trackID: rawTrackID.flatMap(UUID.init(uuidString:)),
+                albumKey: rawAlbumKey
             ))
         }
         return result
@@ -486,22 +515,25 @@ extension LibraryDatabase {
         }
     }
 
-    /// Atomically checks for an existing `(track_id, ROUND(played_at), ROUND(duration_seconds))` play event
-    /// and inserts only if absent so replaying historical sync batches never duplicates rows in `play_events`.
+    /// Atomically checks for an existing `(track_id, ROUND(played_at))` play event:
+    /// - If present and incoming has greater `durationSeconds` or upgrades `completed` (`0 -> 1`), updates the row and returns `true`.
+    /// - If present and already equal/newer, returns `false`.
+    /// - If absent, inserts cleanly and returns `true`.
     @discardableResult
     public func insertPlayEventIfAbsent(_ event: PlayEventRecord) throws -> Bool {
         let handle = try requireHandle()
-        let targetKey = SidecarMergeEngine.playEventDeduplicationKey(for: event)
-        let playedAtSec = event.playedAt.timeIntervalSince1970
+        let rawPlayedAtSec = event.playedAt.timeIntervalSince1970
+        let playedAtSec = rawPlayedAtSec.isFinite ? rawPlayedAtSec : 0.0
+        let targetEpoch = SidecarMergeEngine.safeInt64(playedAtSec)
         let durationSec = event.durationSeconds.isFinite ? max(0.0, event.durationSeconds) : 0.0
-        let minEpoch = playedAtSec.rounded() - 1.0
-        let maxEpoch = playedAtSec.rounded() + 1.0
+        let minEpoch = Double(targetEpoch) - 1.0
+        let maxEpoch = Double(targetEpoch) + 1.0
 
         return try withTransaction {
             let checkStmt = try prepare("""
-            SELECT played_at, duration_seconds
+            SELECT id, played_at, duration_seconds, completed
             FROM play_events
-            WHERE track_id = ? AND played_at >= ? AND played_at <= ?;
+            WHERE LOWER(track_id) = LOWER(?) AND played_at >= ? AND played_at <= ?;
             """)
             defer { sqlite3_finalize(checkStmt) }
             Self.bindText(checkStmt, 1, event.trackID.uuidString)
@@ -509,13 +541,28 @@ extension LibraryDatabase {
             sqlite3_bind_double(checkStmt, 3, maxEpoch)
 
             while sqlite3_step(checkStmt) == SQLITE_ROW {
-                let candidate = PlayEventRecord(
-                    trackID: event.trackID,
-                    playedAt: Self.columnDate(checkStmt, 0),
-                    durationSeconds: Self.columnDouble(checkStmt, 1),
-                    completed: true
-                )
-                if SidecarMergeEngine.playEventDeduplicationKey(for: candidate) == targetKey {
+                let rowEpoch = SidecarMergeEngine.safeInt64(Self.columnDouble(checkStmt, 1))
+                if rowEpoch == targetEpoch {
+                    let existingID = Self.columnInt64(checkStmt, 0)
+                    let rawExistingDur = Self.columnDouble(checkStmt, 2)
+                    let existingDur = rawExistingDur.isFinite ? max(0.0, rawExistingDur) : 0.0
+                    let existingCompleted = Self.columnInt(checkStmt, 3) != 0
+                    if durationSec > existingDur + 1e-9 || (!existingCompleted && event.completed) {
+                        let updateStmt = try prepare("""
+                        UPDATE play_events
+                        SET duration_seconds = MAX(duration_seconds, ?),
+                            completed = MAX(completed, ?)
+                        WHERE id = ?;
+                        """)
+                        defer { sqlite3_finalize(updateStmt) }
+                        sqlite3_bind_double(updateStmt, 1, durationSec)
+                        sqlite3_bind_int(updateStmt, 2, event.completed ? 1 : 0)
+                        sqlite3_bind_int64(updateStmt, 3, existingID)
+                        guard sqlite3_step(updateStmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
+                        return true
+                    }
                     return false
                 }
             }
@@ -571,64 +618,185 @@ extension LibraryDatabase {
     /// Atomically applies a merged `SKS3SidecarBundle` inside a single SQLite transaction:
     /// upserts tombstones, deletes tombstoned rows whose timestamps are `<= deleted_at`,
     /// performs timestamp-guarded upserts, union-merges edition links & bookmarks, and deduplicates play events.
-    public func applyMergedSidecarBundle(_ merged: SKS3SidecarBundle) throws {
+    ///
+    /// When `allowedTrackIDs` / `allowedAlbumKeys` are provided (or `includeLibraryWideRecords == false`),
+    /// tombstone deletes and upserts are strictly enforced against the authorized scope so out-of-scope
+    /// SQLite rows can NEVER be mutated or deleted.
+    public func applyMergedSidecarBundle(
+        _ merged: SKS3SidecarBundle,
+        allowedTrackIDs: Set<UUID>? = nil,
+        allowedAlbumKeys: Set<String>? = nil,
+        includeLibraryWideRecords: Bool = true
+    ) throws {
         let handle = try requireHandle()
+        let isScoped = (allowedTrackIDs != nil || allowedAlbumKeys != nil)
+        let normalizedAllowedAlbums: Set<String>? = allowedAlbumKeys.map { keys in
+            Set(keys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        }
+
         try withTransaction {
+            let effectiveBundle: SKS3SidecarBundle
+            if isScoped || !includeLibraryWideRecords {
+                let localSnapshot = try fetchLocalSidecarBundle(originDeviceID: merged.originDeviceID)
+                let localAllowedIDs = SidecarMergeEngine.allowedEntityIDsByKind(
+                    from: localSnapshot,
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys
+                )
+                effectiveBundle = SidecarMergeEngine.filter(
+                    bundle: merged,
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWideRecords,
+                    allowedEntityIDsByKind: localAllowedIDs
+                )
+            } else {
+                effectiveBundle = merged
+            }
+
             // 1. Upsert incoming tombstones and read the complete tombstone set for deletion enforcement.
-            if !merged.tombstones.isEmpty {
-                try upsertSidecarTombstones(merged.tombstones)
+            if !effectiveBundle.tombstones.isEmpty {
+                try upsertSidecarTombstones(effectiveBundle.tombstones)
             }
             let allTombstones = try fetchSidecarTombstones()
+            let tombstonesToDelete: [SidecarTombstone]
+            if isScoped || !includeLibraryWideRecords {
+                tombstonesToDelete = effectiveBundle.tombstones
+            } else {
+                tombstonesToDelete = allTombstones
+            }
 
-            // 2. Apply tombstone deletions guarded by each row's timestamp.
-            for tombstone in allTombstones {
+            // 2. Apply tombstone deletions guarded by each row's timestamp AND authorized scope.
+            for tombstone in tombstonesToDelete {
                 let kind = SidecarMergeEngine.canonicalEntityKind(tombstone.entityKind)
                 let deletedSec = tombstone.deletedAt.timeIntervalSince1970
+                let cleanEntityID = tombstone.entityID.trimmingCharacters(in: .whitespacesAndNewlines)
                 switch kind {
                 case SidecarMergeEngine.EntityKind.marginalia:
-                    let stmt = try prepare("DELETE FROM track_marginalia WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
-                    defer { sqlite3_finalize(stmt) }
-                    Self.bindText(stmt, 1, tombstone.entityID)
-                    sqlite3_bind_double(stmt, 2, deletedSec)
-                    guard sqlite3_step(stmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    if let allowedTrackIDs {
+                        let checkStmt = try prepare("SELECT id, track_id FROM track_marginalia WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(checkStmt) }
+                        Self.bindText(checkStmt, 1, cleanEntityID)
+                        sqlite3_bind_double(checkStmt, 2, deletedSec)
+                        var deletableIDs: [String] = []
+                        while sqlite3_step(checkStmt) == SQLITE_ROW {
+                            let rowID = Self.columnString(checkStmt, 0)
+                            if let tid = UUID(uuidString: Self.columnString(checkStmt, 1)), allowedTrackIDs.contains(tid) {
+                                deletableIDs.append(rowID)
+                            }
+                        }
+                        if !deletableIDs.isEmpty {
+                            let delStmt = try prepare("DELETE FROM track_marginalia WHERE id = ?;")
+                            defer { sqlite3_finalize(delStmt) }
+                            for rowID in deletableIDs {
+                                sqlite3_reset(delStmt)
+                                sqlite3_clear_bindings(delStmt)
+                                Self.bindText(delStmt, 1, rowID)
+                                guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                                }
+                            }
+                        }
+                    } else if !isScoped {
+                        let stmt = try prepare("DELETE FROM track_marginalia WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(stmt) }
+                        Self.bindText(stmt, 1, cleanEntityID)
+                        sqlite3_bind_double(stmt, 2, deletedSec)
+                        guard sqlite3_step(stmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
 
                 case SidecarMergeEngine.EntityKind.physicalEdition:
-                    let delLinks = try prepare("""
-                    DELETE FROM physical_edition_links
-                    WHERE LOWER(edition_id) = LOWER(?)
-                      AND EXISTS (
-                          SELECT 1 FROM physical_editions
-                          WHERE LOWER(id) = LOWER(?) AND updated_at <= ?
-                      );
-                    """)
-                    defer { sqlite3_finalize(delLinks) }
-                    Self.bindText(delLinks, 1, tombstone.entityID)
-                    Self.bindText(delLinks, 2, tombstone.entityID)
-                    sqlite3_bind_double(delLinks, 3, deletedSec)
-                    guard sqlite3_step(delLinks) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                    }
+                    if isScoped {
+                        let checkEd = try prepare("SELECT id, album_key FROM physical_editions WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(checkEd) }
+                        Self.bindText(checkEd, 1, cleanEntityID)
+                        sqlite3_bind_double(checkEd, 2, deletedSec)
+                        var candidateEditions: [(id: String, albumKey: String?)] = []
+                        while sqlite3_step(checkEd) == SQLITE_ROW {
+                            candidateEditions.append((Self.columnString(checkEd, 0), Self.columnOptionalString(checkEd, 1)))
+                        }
+                        for candidate in candidateEditions {
+                            // Inspect all links on this edition to ensure no out-of-scope track links are destroyed.
+                            let linkCheck = try prepare("SELECT track_id FROM physical_edition_links WHERE LOWER(edition_id) = LOWER(?);")
+                            defer { sqlite3_finalize(linkCheck) }
+                            Self.bindText(linkCheck, 1, candidate.id)
+                            var linkedTrackIDs: [UUID] = []
+                            var hasUnparseableOrOutOfScopeLink = false
+                            while sqlite3_step(linkCheck) == SQLITE_ROW {
+                                if let tid = UUID(uuidString: Self.columnString(linkCheck, 0)),
+                                   (allowedTrackIDs?.contains(tid) ?? true) {
+                                    linkedTrackIDs.append(tid)
+                                } else {
+                                    hasUnparseableOrOutOfScopeLink = true
+                                }
+                            }
+                            let albumMatches = candidate.albumKey.map {
+                                normalizedAllowedAlbums?.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) ?? false
+                            } ?? false
+                            let allLinksInScope = !linkedTrackIDs.isEmpty && !hasUnparseableOrOutOfScopeLink
+                            guard !hasUnparseableOrOutOfScopeLink && (albumMatches || allLinksInScope) else {
+                                continue
+                            }
+                            let delLinks = try prepare("DELETE FROM physical_edition_links WHERE LOWER(edition_id) = LOWER(?);")
+                            defer { sqlite3_finalize(delLinks) }
+                            Self.bindText(delLinks, 1, candidate.id)
+                            guard sqlite3_step(delLinks) == SQLITE_DONE else {
+                                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                            }
+                            let delEd = try prepare("DELETE FROM physical_editions WHERE id = ?;")
+                            defer { sqlite3_finalize(delEd) }
+                            Self.bindText(delEd, 1, candidate.id)
+                            guard sqlite3_step(delEd) == SQLITE_DONE else {
+                                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                            }
+                        }
+                    } else {
+                        let delLinks = try prepare("""
+                        DELETE FROM physical_edition_links
+                        WHERE LOWER(edition_id) = LOWER(?)
+                          AND EXISTS (
+                              SELECT 1 FROM physical_editions
+                              WHERE LOWER(id) = LOWER(?) AND updated_at <= ?
+                          );
+                        """)
+                        defer { sqlite3_finalize(delLinks) }
+                        Self.bindText(delLinks, 1, cleanEntityID)
+                        Self.bindText(delLinks, 2, cleanEntityID)
+                        sqlite3_bind_double(delLinks, 3, deletedSec)
+                        guard sqlite3_step(delLinks) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
 
-                    let delEd = try prepare("DELETE FROM physical_editions WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
-                    defer { sqlite3_finalize(delEd) }
-                    Self.bindText(delEd, 1, tombstone.entityID)
-                    sqlite3_bind_double(delEd, 2, deletedSec)
-                    guard sqlite3_step(delEd) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        let delEd = try prepare("DELETE FROM physical_editions WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(delEd) }
+                        Self.bindText(delEd, 1, cleanEntityID)
+                        sqlite3_bind_double(delEd, 2, deletedSec)
+                        guard sqlite3_step(delEd) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
 
                 case SidecarMergeEngine.EntityKind.physicalEditionLink:
-                    let parts = tombstone.entityID.split(separator: "|", maxSplits: 1)
+                    let parts = cleanEntityID.split(separator: "|", maxSplits: 1)
                     if parts.count == 2 {
+                        let edPart = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trkPart = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        if isScoped {
+                            guard let allowedTrackIDs,
+                                  let trkUUID = UUID(uuidString: trkPart),
+                                  allowedTrackIDs.contains(trkUUID) else {
+                                continue
+                            }
+                        }
                         let stmt = try prepare("""
                         DELETE FROM physical_edition_links
                         WHERE LOWER(edition_id) = LOWER(?) AND LOWER(track_id) = LOWER(?) AND created_at <= ?;
                         """)
                         defer { sqlite3_finalize(stmt) }
-                        Self.bindText(stmt, 1, String(parts[0]))
-                        Self.bindText(stmt, 2, String(parts[1]))
+                        Self.bindText(stmt, 1, edPart)
+                        Self.bindText(stmt, 2, trkPart)
                         sqlite3_bind_double(stmt, 3, deletedSec)
                         guard sqlite3_step(stmt) == SQLITE_DONE else {
                             throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -636,36 +804,90 @@ extension LibraryDatabase {
                     }
 
                 case SidecarMergeEngine.EntityKind.bookmark:
-                    let stmt = try prepare("DELETE FROM track_bookmarks WHERE LOWER(id) = LOWER(?) AND created_at <= ?;")
-                    defer { sqlite3_finalize(stmt) }
-                    Self.bindText(stmt, 1, tombstone.entityID)
-                    sqlite3_bind_double(stmt, 2, deletedSec)
-                    guard sqlite3_step(stmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    if let allowedTrackIDs {
+                        let checkStmt = try prepare("SELECT id, track_id FROM track_bookmarks WHERE LOWER(id) = LOWER(?) AND created_at <= ?;")
+                        defer { sqlite3_finalize(checkStmt) }
+                        Self.bindText(checkStmt, 1, cleanEntityID)
+                        sqlite3_bind_double(checkStmt, 2, deletedSec)
+                        var deletableIDs: [String] = []
+                        while sqlite3_step(checkStmt) == SQLITE_ROW {
+                            let rowID = Self.columnString(checkStmt, 0)
+                            if let tid = UUID(uuidString: Self.columnString(checkStmt, 1)), allowedTrackIDs.contains(tid) {
+                                deletableIDs.append(rowID)
+                            }
+                        }
+                        if !deletableIDs.isEmpty {
+                            let delStmt = try prepare("DELETE FROM track_bookmarks WHERE id = ?;")
+                            defer { sqlite3_finalize(delStmt) }
+                            for rowID in deletableIDs {
+                                sqlite3_reset(delStmt)
+                                sqlite3_clear_bindings(delStmt)
+                                Self.bindText(delStmt, 1, rowID)
+                                guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                                }
+                            }
+                        }
+                    } else if !isScoped {
+                        let stmt = try prepare("DELETE FROM track_bookmarks WHERE LOWER(id) = LOWER(?) AND created_at <= ?;")
+                        defer { sqlite3_finalize(stmt) }
+                        Self.bindText(stmt, 1, cleanEntityID)
+                        sqlite3_bind_double(stmt, 2, deletedSec)
+                        guard sqlite3_step(stmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
 
                 case SidecarMergeEngine.EntityKind.practiceLoop:
-                    let stmt = try prepare("DELETE FROM track_practice_loops WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
-                    defer { sqlite3_finalize(stmt) }
-                    Self.bindText(stmt, 1, tombstone.entityID)
-                    sqlite3_bind_double(stmt, 2, deletedSec)
-                    guard sqlite3_step(stmt) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    if let allowedTrackIDs {
+                        let checkStmt = try prepare("SELECT id, track_id FROM track_practice_loops WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(checkStmt) }
+                        Self.bindText(checkStmt, 1, cleanEntityID)
+                        sqlite3_bind_double(checkStmt, 2, deletedSec)
+                        var deletableIDs: [String] = []
+                        while sqlite3_step(checkStmt) == SQLITE_ROW {
+                            let rowID = Self.columnString(checkStmt, 0)
+                            if let tid = UUID(uuidString: Self.columnString(checkStmt, 1)), allowedTrackIDs.contains(tid) {
+                                deletableIDs.append(rowID)
+                            }
+                        }
+                        if !deletableIDs.isEmpty {
+                            let delStmt = try prepare("DELETE FROM track_practice_loops WHERE id = ?;")
+                            defer { sqlite3_finalize(delStmt) }
+                            for rowID in deletableIDs {
+                                sqlite3_reset(delStmt)
+                                sqlite3_clear_bindings(delStmt)
+                                Self.bindText(delStmt, 1, rowID)
+                                guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                                }
+                            }
+                        }
+                    } else if !isScoped {
+                        let stmt = try prepare("DELETE FROM track_practice_loops WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
+                        defer { sqlite3_finalize(stmt) }
+                        Self.bindText(stmt, 1, cleanEntityID)
+                        sqlite3_bind_double(stmt, 2, deletedSec)
+                        guard sqlite3_step(stmt) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
 
                 case SidecarMergeEngine.EntityKind.savedQueue:
+                    guard includeLibraryWideRecords else { continue }
                     let stmt = try prepare("DELETE FROM saved_queues WHERE LOWER(id) = LOWER(?) AND updated_at <= ?;")
                     defer { sqlite3_finalize(stmt) }
-                    Self.bindText(stmt, 1, tombstone.entityID)
+                    Self.bindText(stmt, 1, cleanEntityID)
                     sqlite3_bind_double(stmt, 2, deletedSec)
                     guard sqlite3_step(stmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
                     }
 
                 case SidecarMergeEngine.EntityKind.hearingDose:
-                    let stmt = try prepare("DELETE FROM hearing_dose_daily WHERE day_key = ? AND updated_at <= ?;")
+                    guard includeLibraryWideRecords else { continue }
+                    let stmt = try prepare("DELETE FROM hearing_dose_daily WHERE LOWER(TRIM(day_key)) = LOWER(TRIM(?)) AND updated_at <= ?;")
                     defer { sqlite3_finalize(stmt) }
-                    Self.bindText(stmt, 1, tombstone.entityID)
+                    Self.bindText(stmt, 1, cleanEntityID)
                     sqlite3_bind_double(stmt, 2, deletedSec)
                     guard sqlite3_step(stmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -693,7 +915,7 @@ extension LibraryDatabase {
             }
 
             // 3. Upsert marginalia (timestamp-guarded so older rows never overwrite newer rows).
-            let liveMarginalia = merged.marginalia.filter {
+            let liveMarginalia = effectiveBundle.marginalia.filter {
                 !isTombstoned(SidecarMergeEngine.EntityKind.marginalia, $0.id.uuidString, updatedAt: $0.updatedAt)
             }
             if !liveMarginalia.isEmpty {
@@ -728,7 +950,7 @@ extension LibraryDatabase {
             }
 
             // 4. Upsert hearing dose daily records (timestamp-guarded).
-            let liveDose = merged.hearingDoseRecords.filter {
+            let liveDose = effectiveBundle.hearingDoseRecords.filter {
                 !isTombstoned(SidecarMergeEngine.EntityKind.hearingDose, $0.dayKey, updatedAt: $0.updatedAt)
             }
             if !liveDose.isEmpty {
@@ -760,12 +982,13 @@ extension LibraryDatabase {
             }
 
             // 5. Upsert physical editions (timestamp-guarded).
-            let liveEditions = merged.physicalEditions.filter {
+            let liveEditions = effectiveBundle.physicalEditions.filter {
                 !isTombstoned(SidecarMergeEngine.EntityKind.physicalEdition, $0.id.uuidString, updatedAt: $0.updatedAt)
             }
             if !liveEditions.isEmpty {
                 let existingEditions = Dictionary(
-                    uniqueKeysWithValues: (try fetchAllPhysicalEditions()).map { ($0.id, $0) }
+                    (try fetchAllPhysicalEditions()).map { ($0.id, $0) },
+                    uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
                 )
                 let toUpsert = liveEditions.filter { edition in
                     guard let existing = existingEditions[edition.id] else { return true }
@@ -777,7 +1000,7 @@ extension LibraryDatabase {
             }
 
             // 6. Union-upsert physical edition links (NEVER deletes existing links for untouched tracks).
-            if !merged.physicalEditionLinks.isEmpty {
+            if !effectiveBundle.physicalEditionLinks.isEmpty {
                 let existingEditionIDs = Set((try fetchAllPhysicalEditions()).map(\.id))
                 let linkStmt = try prepare("""
                 INSERT INTO physical_edition_links (edition_id, track_id, role, created_at)
@@ -788,7 +1011,7 @@ extension LibraryDatabase {
                 WHERE excluded.created_at >= physical_edition_links.created_at;
                 """)
                 defer { sqlite3_finalize(linkStmt) }
-                for link in merged.physicalEditionLinks {
+                for link in effectiveBundle.physicalEditionLinks {
                     guard existingEditionIDs.contains(link.editionID) else { continue }
                     guard !isTombstoned(SidecarMergeEngine.EntityKind.physicalEditionLink, link.id, updatedAt: link.createdAt) else {
                         continue
@@ -806,7 +1029,7 @@ extension LibraryDatabase {
             }
 
             // 7. Union-merge bookmarks preserving unversioned local bookmarks by id and tenth-second position.
-            if !merged.bookmarks.isEmpty {
+            if !effectiveBundle.bookmarks.isEmpty {
                 struct BookmarkPosKey: Hashable {
                     let trackID: UUID
                     let tenthSec: Int
@@ -816,16 +1039,16 @@ extension LibraryDatabase {
                 var existingPosKeys = Set(existingBookmarks.map {
                     BookmarkPosKey(
                         trackID: $0.trackID,
-                        tenthSec: Int((max(0.0, $0.positionSeconds.isFinite ? $0.positionSeconds : 0.0) * 10.0).rounded())
+                        tenthSec: SidecarMergeEngine.safeInt(max(0.0, $0.positionSeconds.isFinite ? $0.positionSeconds : 0.0) * 10.0)
                     )
                 })
-                for bm in merged.bookmarks {
+                for bm in effectiveBundle.bookmarks {
                     guard !isTombstoned(SidecarMergeEngine.EntityKind.bookmark, bm.id.uuidString, updatedAt: bm.createdAt) else {
                         continue
                     }
                     let posKey = BookmarkPosKey(
                         trackID: bm.trackID,
-                        tenthSec: Int((max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0).rounded())
+                        tenthSec: SidecarMergeEngine.safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                     )
                     if existingIDs.contains(bm.id) || existingPosKeys.contains(posKey) {
                         continue
@@ -837,12 +1060,13 @@ extension LibraryDatabase {
             }
 
             // 8. Upsert practice loops (timestamp-guarded).
-            let liveLoops = merged.practiceLoops.filter {
+            let liveLoops = effectiveBundle.practiceLoops.filter {
                 !isTombstoned(SidecarMergeEngine.EntityKind.practiceLoop, $0.id.uuidString, updatedAt: $0.updatedAt)
             }
             if !liveLoops.isEmpty {
                 let existingLoops = Dictionary(
-                    uniqueKeysWithValues: (try fetchAllPracticeLoops()).map { ($0.id, $0) }
+                    (try fetchAllPracticeLoops()).map { ($0.id, $0) },
+                    uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
                 )
                 for loop in liveLoops {
                     if let existing = existingLoops[loop.id], loop.updatedAt < existing.updatedAt {
@@ -853,12 +1077,13 @@ extension LibraryDatabase {
             }
 
             // 9. Upsert saved queues (timestamp-guarded).
-            let liveQueues = merged.savedQueues.filter {
+            let liveQueues = effectiveBundle.savedQueues.filter {
                 !isTombstoned(SidecarMergeEngine.EntityKind.savedQueue, $0.id.uuidString, updatedAt: $0.updatedAt)
             }
             if !liveQueues.isEmpty {
                 let existingQueues = Dictionary(
-                    uniqueKeysWithValues: (try fetchSavedQueues()).map { ($0.id, $0) }
+                    (try fetchSavedQueues()).map { ($0.id, $0) },
+                    uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
                 )
                 for queue in liveQueues {
                     if let existing = existingQueues[queue.id], queue.updatedAt < existing.updatedAt {
@@ -869,7 +1094,7 @@ extension LibraryDatabase {
             }
 
             // 10. Deduplicated play event insertion.
-            for event in merged.playEvents {
+            for event in effectiveBundle.playEvents {
                 _ = try insertPlayEventIfAbsent(event)
             }
         }

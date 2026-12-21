@@ -381,6 +381,7 @@ public struct SyncHelloMessage: Codable, Sendable, Hashable {
     public let capabilities: [String]
     public let latestChangeSeq: Int64
     public let availableStorageBytes: Int64?
+    public let peerAuthProof: Data?
 
     public init(
         peerID: String,
@@ -389,7 +390,8 @@ public struct SyncHelloMessage: Codable, Sendable, Hashable {
         protocolVersion: UInt8 = SyncWireConstants.protocolVersion,
         capabilities: [String] = ["tcp-pool", "quic", "aac256", "studio-sync"],
         latestChangeSeq: Int64 = 0,
-        availableStorageBytes: Int64? = nil
+        availableStorageBytes: Int64? = nil,
+        peerAuthProof: Data? = nil
     ) {
         self.peerID = peerID
         self.displayName = displayName
@@ -398,6 +400,7 @@ public struct SyncHelloMessage: Codable, Sendable, Hashable {
         self.capabilities = capabilities
         self.latestChangeSeq = latestChangeSeq
         self.availableStorageBytes = availableStorageBytes
+        self.peerAuthProof = peerAuthProof
     }
 }
 

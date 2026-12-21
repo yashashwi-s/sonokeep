@@ -952,6 +952,7 @@ public actor LibraryDatabase {
         try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
         do {
             try runColumnMigrations(handle)
+            try ensureWaveNSchemaLocked(handle)
 
             if isUpgradingFromPreV5 {
                 try backfillV5UserEditedFieldsAndLegacyGuard(handle)

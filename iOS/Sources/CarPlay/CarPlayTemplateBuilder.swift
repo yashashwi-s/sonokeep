@@ -696,26 +696,34 @@ public final class CarPlayTemplateBuilder {
     /// Manages in-place `CPListTemplate.updateSections(...)` folder drill-down and pagination so
     /// arbitrarily nested folder trees never consume extra CarPlay template stack depth.
     @MainActor
-    private final class InPlaceFolderBrowser {
+    internal final class InPlaceFolderBrowser {
         private weak var template: CPListTemplate?
         private weak var builder: CarPlayTemplateBuilder?
         private let rootTitle: String
         private let rootSubfolders: [MobileFolderNode]
         private let onPresentNowPlaying: () -> Void
-        private var pathStack: [MobileFolderNode] = []
+        private let itemLimitOverride: Int?
+        private let sectionLimitOverride: Int?
+        private var pathStack: [MobileFolderNode]
 
         init(
             template: CPListTemplate,
             builder: CarPlayTemplateBuilder,
             rootTitle: String,
             rootSubfolders: [MobileFolderNode],
-            onPresentNowPlaying: @escaping () -> Void
+            onPresentNowPlaying: @escaping () -> Void,
+            itemLimit: Int? = nil,
+            sectionLimit: Int? = nil,
+            initialPath: [MobileFolderNode] = []
         ) {
             self.template = template
             self.builder = builder
             self.rootTitle = rootTitle
             self.rootSubfolders = rootSubfolders
             self.onPresentNowPlaying = onPresentNowPlaying
+            self.itemLimitOverride = itemLimit
+            self.sectionLimitOverride = sectionLimit
+            self.pathStack = initialPath
         }
 
         func renderCurrent(pageIndex: Int = 0) {
@@ -734,7 +742,8 @@ public final class CarPlayTemplateBuilder {
             var entries: [Entry] = subfolders.map { .folder($0) }
             entries.append(contentsOf: directTracks.enumerated().map { .track(index: $0.offset, track: $0.element) })
 
-            let limit = max(2, CarPlayTemplateBuilder.effectiveItemLimit)
+            let limit = max(2, itemLimitOverride ?? CarPlayTemplateBuilder.effectiveItemLimit)
+            let maxSections = max(1, sectionLimitOverride ?? CarPlayTemplateBuilder.effectiveSectionLimit)
             let hasBack = !pathStack.isEmpty
             let hasPlayFolder = !allTracks.isEmpty && (!directTracks.isEmpty || subfolders.isEmpty)
             let baseFixed = (hasBack ? 1 : 0) + (hasPlayFolder ? 1 : 0)
@@ -858,6 +867,34 @@ public final class CarPlayTemplateBuilder {
                 }
             }
 
+            let sections = Self.mergedSections(
+                headerControls: headerControls,
+                folderItems: folderItems,
+                trackItems: trackItems,
+                sectionLimit: maxSections
+            )
+            template.updateSections(builder.cappedSections(sections, maxItems: limit, maxSections: maxSections))
+        }
+
+        static func mergedSections(
+            headerControls: [CPListItem],
+            folderItems: [CPListItem],
+            trackItems: [CPListItem],
+            sectionLimit: Int
+        ) -> [SectionInput] {
+            let maxSections = max(1, sectionLimit)
+            if maxSections <= 1 {
+                let combined = headerControls + folderItems + trackItems
+                return combined.isEmpty ? [] : [SectionInput(items: combined)]
+            }
+
+            if maxSections == 2, !headerControls.isEmpty, !folderItems.isEmpty, !trackItems.isEmpty {
+                return [
+                    SectionInput(items: headerControls),
+                    SectionInput(header: "Folders & Songs", items: folderItems + trackItems)
+                ]
+            }
+
             var sections: [SectionInput] = []
             if !headerControls.isEmpty {
                 sections.append(SectionInput(items: headerControls))
@@ -868,7 +905,7 @@ public final class CarPlayTemplateBuilder {
             if !trackItems.isEmpty {
                 sections.append(SectionInput(header: folderItems.isEmpty && headerControls.isEmpty ? nil : "Songs", items: trackItems))
             }
-            template.updateSections(builder.cappedSections(sections))
+            return sections
         }
     }
 

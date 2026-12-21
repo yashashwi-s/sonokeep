@@ -22,11 +22,14 @@ public struct MobileEarMatchView: View {
         bandwidthOctaves: 1.0 / 3.0,
         durationSeconds: 3.0
     )
-    @State private var pins: [EarMatchNotchPin] = []
     @State private var ownedPreviewToken: UUID?
     @State private var auditionTask: Task<Void, Never>?
     @State private var statusMessage: String?
     @State private var showingExportPreview = false
+
+    private var pins: [EarMatchNotchPin] {
+        playback.earMatchPins
+    }
 
     private var isAuditioning: Bool {
         guard let ownedPreviewToken else { return false }
@@ -153,6 +156,7 @@ public struct MobileEarMatchView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(selected ? palette.instrumentPaper.color : palette.primaryInk.color)
                                 .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                                 .background(
                                     selected ? palette.primaryInk.color : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 4)
@@ -193,7 +197,8 @@ public struct MobileEarMatchView: View {
                                     Text(formatFrequency(freq))
                                         .font(.system(.caption2, design: .monospaced, weight: .medium))
                                         .padding(.horizontal, 10)
-                                        .frame(minHeight: 34)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 4)
                                                 .stroke(abs(config.frequencyHz - freq) < 5 ? palette.primaryInk.color : palette.steelReference.color.opacity(0.45), lineWidth: hairline)
@@ -222,6 +227,8 @@ public struct MobileEarMatchView: View {
                         step: 1.0
                     )
                     .tint(palette.primaryInk.color)
+                    .accessibilityLabel("Safe probe level")
+                    .accessibilityValue(String(format: "%.1f dBFS", config.levelDBFS))
                 }
 
                 // Balance (-1 ... +1)
@@ -237,6 +244,8 @@ public struct MobileEarMatchView: View {
                     }
                     Slider(value: $config.balance, in: -1.0...1.0, step: 0.05)
                         .tint(palette.prussian.color)
+                        .accessibilityLabel("Channel balance")
+                        .accessibilityValue(balanceLabel(config.balance))
                 }
 
                 // Audition / Stop / Drop Pin Buttons
@@ -253,6 +262,7 @@ public struct MobileEarMatchView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.instrumentPaper.color)
                             .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                             .background(
                                 isAuditioning ? palette.oxblood.color : palette.primaryInk.color,
                                 in: RoundedRectangle(cornerRadius: 6)
@@ -266,6 +276,7 @@ public struct MobileEarMatchView: View {
                         Label("Drop Pin", systemImage: "pin")
                             .font(.subheadline.weight(.semibold))
                             .frame(minWidth: 118, minHeight: 48)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -293,7 +304,7 @@ public struct MobileEarMatchView: View {
                     .foregroundStyle(palette.secondaryInk.color)
             } else {
                 VStack(spacing: 12) {
-                    ForEach($pins) { $pin in
+                    ForEach($playback.earMatchPins) { $pin in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(formatFrequency(pin.frequencyHz))
@@ -308,16 +319,18 @@ public struct MobileEarMatchView: View {
                                 } label: {
                                     Image(systemName: "play.circle")
                                         .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Audition \(formatFrequency(pin.frequencyHz))")
 
                                 Button(role: .destructive) {
-                                    pins.removeAll { $0.id == pin.id }
+                                    playback.earMatchPins.removeAll { $0.id == pin.id }
                                 } label: {
                                     Image(systemName: "trash")
                                         .foregroundStyle(palette.oxblood.color)
                                         .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Delete pin")
@@ -330,6 +343,8 @@ public struct MobileEarMatchView: View {
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(value: $pin.gainDb, in: -12.0...6.0, step: 0.5)
                                         .tint(palette.primaryInk.color)
+                                        .accessibilityLabel("Gain for \(formatFrequency(pin.frequencyHz)) pin")
+                                        .accessibilityValue(String(format: "%+.1f decibels", pin.gainDb))
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(String(format: "Q %.1f", pin.q))
@@ -337,6 +352,8 @@ public struct MobileEarMatchView: View {
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(value: $pin.q, in: 0.5...18.0, step: 0.5)
                                         .tint(palette.steelReference.color)
+                                        .accessibilityLabel("Q factor for \(formatFrequency(pin.frequencyHz)) pin")
+                                        .accessibilityValue(String(format: "Q %.1f", pin.q))
                                 }
                             }
                         }
@@ -366,6 +383,7 @@ public struct MobileEarMatchView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.instrumentPaper.color)
                         .frame(maxWidth: .infinity, minHeight: 46)
+                        .contentShape(Rectangle())
                         .background(
                             pins.isEmpty ? palette.steelReference.color.opacity(0.4) : palette.celadonHigh.color,
                             in: RoundedRectangle(cornerRadius: 6)
@@ -382,6 +400,7 @@ public struct MobileEarMatchView: View {
                         Label("Export .txt", systemImage: "square.and.arrow.up")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -395,6 +414,7 @@ public struct MobileEarMatchView: View {
                         Label("Copy APO Text", systemImage: "doc.on.doc")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -418,10 +438,13 @@ public struct MobileEarMatchView: View {
     // MARK: - Actions & Formatting
 
     private func startPreview() {
-        stopPreview()
         let token = UUID()
         ownedPreviewToken = token
+        auditionTask?.cancel()
         statusMessage = nil
+        // Claim ownership synchronously before async buffer rendering begins so switching probes
+        // transitions directly T1 -> T2 without passing through `nil` and self-cancelling.
+        playback.claimEarMatchPreviewToken(token)
         let activeConfig = config
         auditionTask = Task { @MainActor in
             do {
@@ -456,8 +479,8 @@ public struct MobileEarMatchView: View {
             q: 5.0,
             note: modeTitle(config.mode)
         )
-        pins.append(pin)
-        pins.sort { $0.frequencyHz < $1.frequencyHz }
+        playback.earMatchPins.append(pin)
+        playback.earMatchPins.sort { $0.frequencyHz < $1.frequencyHz }
         statusMessage = "Pinned \(formatFrequency(pin.frequencyHz)) at −3.0 dB (Q 5.0)."
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }

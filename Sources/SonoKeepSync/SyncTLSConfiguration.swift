@@ -280,10 +280,136 @@ public enum SyncTLSConfiguration {
         return Data(HMAC<SHA256>.authenticationCode(for: material, using: key))
     }
 
+    /// Extracts UTF-8 PSK identity strings recorded on a connected `NWConnection`'s TLS metadata.
+    public static func extractPSKIdentities(from connection: NWConnection) -> [String] {
+        guard let tlsMeta = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+            return []
+        }
+        var identities: [String] = []
+        _ = sec_protocol_metadata_access_pre_shared_keys(tlsMeta.securityProtocolMetadata) { _, identityData in
+            let bytes = dataFromDispatchData(identityData)
+            if let identity = String(data: bytes, encoding: .utf8), !identity.isEmpty {
+                identities.append(identity)
+            }
+        }
+        return identities
+    }
+
+    /// Exports deterministic RFC 5705 TLS keying material bound to the active TLS session's negotiated PSK.
+    public static func exportTLSChannelBindingSecret(
+        from connection: NWConnection,
+        label: String = "EXPORTER-sonokeep-peer-bind-v1",
+        length: Int = 32
+    ) -> Data? {
+        guard length > 0,
+              let tlsMeta = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+            return nil
+        }
+        let secMeta = tlsMeta.securityProtocolMetadata
+        let labelBytes = Array(label.utf8)
+        guard !labelBytes.isEmpty else { return nil }
+        let exported: dispatch_data_t? = labelBytes.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return nil }
+            return base.withMemoryRebound(to: CChar.self, capacity: buf.count) { cPtr in
+                sec_protocol_metadata_create_secret(secMeta, buf.count, cPtr, length)
+            }
+        }
+        guard let exported else { return nil }
+        let data = dataFromDispatchData(exported)
+        return data.count == length ? data : nil
+    }
+
+    /// Computes a session-bound HMAC-SHA256 proof binding `peerID` to both the peer's persistent PSK
+    /// and the active TLS session's RFC 5705 channel-binding secret.
+    public static func computePeerBindingProof(psk: Data, peerID: String, channelSecret: Data) -> Data {
+        let key = SymmetricKey(data: psk)
+        var material = Data("sonokeep-tls-peer-bind-v1|".utf8)
+        material.append(Data(peerID.utf8))
+        material.append(0x7C)
+        material.append(channelSecret)
+        return Data(HMAC<SHA256>.authenticationCode(for: material, using: key))
+    }
+
+    /// Verifies `proof` against the registered PSK for `claimedPeerID` in constant time,
+    /// returning `claimedPeerID` if and only if the proof cryptographically proves ownership of that peer's PSK.
+    public static func verifyPeerBindingProof(
+        _ proof: Data,
+        claimedPeerID: String,
+        channelSecret: Data,
+        credentials: [SyncPSKCredential]
+    ) -> String? {
+        guard !claimedPeerID.isEmpty,
+              proof.count == 32,
+              !channelSecret.isEmpty,
+              let cred = credentials.first(where: { $0.identity == claimedPeerID }) else {
+            return nil
+        }
+        let expected = computePeerBindingProof(psk: cred.psk, peerID: claimedPeerID, channelSecret: channelSecret)
+        guard constantTimeEqual(proof, expected) else {
+            return nil
+        }
+        return claimedPeerID
+    }
+
+    /// Enforces that an untrusted payload-supplied peer identifier never switches or mismatches the
+    /// connection's cryptographically authenticated peer ID.
+    public static func validatePayloadPeerID(
+        _ payloadPeerID: String?,
+        against authenticatedPeerID: String
+    ) throws {
+        guard let raw = payloadPeerID?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return
+        }
+        guard raw == authenticatedPeerID else {
+            throw SyncErrorMessage(
+                code: .unauthorized,
+                message: "Payload peer ID '\(raw)' does not match authenticated TLS-PSK peer '\(authenticatedPeerID)'."
+            )
+        }
+    }
+
+    /// Resolves a uniquely authenticated peer ID from TLS metadata and registered server credentials when unambiguous.
+    public static func resolveUnambiguousPeerID(
+        tlsIdentities: [String],
+        registeredCredentials: [SyncPSKCredential]
+    ) -> String? {
+        let filteredTLS = Array(Set(tlsIdentities.filter { !$0.isEmpty && $0 != "__sonokeep-unpaired__" }))
+        if filteredTLS.count == 1 {
+            return filteredTLS[0]
+        }
+        let filteredCreds = registeredCredentials.filter { !$0.identity.isEmpty && $0.identity != "__sonokeep-unpaired__" }
+        if filteredCreds.count == 1 {
+            return filteredCreds[0].identity
+        }
+        return nil
+    }
+
+    private static func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        var diff: UInt8 = 0
+        for (a, b) in zip(lhs, rhs) {
+            diff |= (a ^ b)
+        }
+        return diff == 0
+    }
+
     internal static func makeDispatchData(from data: Data) -> dispatch_data_t {
         data.withUnsafeBytes { rawBuffer in
             let ptr = rawBuffer.baseAddress ?? UnsafeRawPointer(bitPattern: 0x1)!
             return DispatchData(bytes: UnsafeRawBufferPointer(start: ptr, count: rawBuffer.count)) as __DispatchData
         }
+    }
+
+    internal static func dataFromDispatchData(_ dispatchData: dispatch_data_t) -> Data {
+        let bridged = dispatchData as DispatchData
+        var result = Data()
+        result.reserveCapacity(bridged.count)
+        bridged.enumerateBytes { buffer, _, _ in
+            if let base = buffer.baseAddress, !buffer.isEmpty {
+                result.append(base, count: buffer.count)
+            }
+        }
+        return result
     }
 }

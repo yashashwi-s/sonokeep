@@ -3781,19 +3781,27 @@ struct InspectorAlbumNotesSection: View {
     }
 
     private func saveDraft(_ draft: AlbumNoteRecord, originalNote: String, originalAcquired: String) async {
+        guard !appState.isSwitchingLibrary else { return }
         let key = draft.albumKey
         let capturedDB = appState.database
         let capturedNotesStore = appState.albumNotesStore
+        let expectedGen = appState.activeLibraryGeneration
+        let expectedDBID = ObjectIdentifier(capturedDB)
         isSavingNote = true
         defer { isSavingNote = false }
         appState.unsavedAlbumNotes[key] = draft
         do {
             let updated = try await capturedNotesStore.save(draft)
+            guard !Task.isCancelled,
+                  !appState.isSwitchingLibrary,
+                  appState.activeLibraryGeneration == expectedGen,
+                  ObjectIdentifier(appState.database) == expectedDBID else { return }
             if updated == nil {
                 try? await capturedDB.upsertSidecarTombstone(SidecarTombstone(
                     entityKind: SidecarMergeEngine.EntityKind.albumNote,
                     entityID: key,
-                    deletedAt: Date()
+                    deletedAt: Date(),
+                    albumKey: key
                 ))
             } else {
                 try? await capturedDB.deleteSidecarTombstone(
@@ -3801,6 +3809,10 @@ struct InspectorAlbumNotesSection: View {
                     entityID: key
                 )
             }
+            guard !Task.isCancelled,
+                  !appState.isSwitchingLibrary,
+                  appState.activeLibraryGeneration == expectedGen,
+                  ObjectIdentifier(appState.database) == expectedDBID else { return }
             guard appState.unsavedAlbumNotes[key] == draft else { return }
             appState.unsavedAlbumNotes.removeValue(forKey: key)
             guard key == loadedAlbumKey else { return }
@@ -3812,6 +3824,9 @@ struct InspectorAlbumNotesSection: View {
             acquiredText = updated?.acquiredNote ?? ""
             statusHint = updated == nil ? "Deleted" : "Saved"
         } catch {
+            guard !appState.isSwitchingLibrary,
+                  appState.activeLibraryGeneration == expectedGen,
+                  ObjectIdentifier(appState.database) == expectedDBID else { return }
             guard appState.unsavedAlbumNotes[key] == draft else { return }
             if key == loadedAlbumKey { failedToSave = true }
             appState.showToast(

@@ -1,3 +1,4 @@
+import CarPlay
 import SwiftUI
 import XCTest
 import SonoKeepAudio
@@ -858,6 +859,7 @@ final class MobileWaveNTests: XCTestCase {
             database: db,
             engine: engine,
             userDefaults: defaults,
+            legacyDefaults: nil,
             enableSystemIntegration: false
         )
 
@@ -955,5 +957,339 @@ final class MobileWaveNTests: XCTestCase {
         )
         XCTAssertEqual(resolvedFirstOcc?.activeIndex, 0)
         XCTAssertEqual(resolvedFirstOcc?.activeTrackMatched, true)
+    }
+
+    // MARK: - Wave N Release Hardening Regression Tests
+
+    @MainActor
+    func testLegacyWaveNDefaultsMigrationFromDistinctLegacySuiteIntoAppGroupDefaults() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let appGroupDefaults = makeIsolatedDefaults()
+        let legacySuite = makeIsolatedDefaults()
+
+        let legacyContour = NightContourSettings(
+            isEnabled: true,
+            referenceSPLdB: 81.0,
+            listeningVolumeLinear: 0.42,
+            maxBassBoostDb: 10.5,
+            maxTrebleBoostDb: 4.5
+        )
+        legacySuite.set(try JSONEncoder().encode(legacyContour), forKey: "audio.sonokeep.mobile.waveN.nightContour.v1")
+        legacySuite.set(-4.5, forKey: "audio.sonokeep.mobile.waveN.fineTrimDb.iPhone Speaker")
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            userDefaults: appGroupDefaults,
+            legacyDefaults: legacySuite,
+            enableSystemIntegration: false
+        )
+
+        XCTAssertTrue(controller.nightContourSettings.isEnabled)
+        XCTAssertEqual(controller.nightContourSettings.referenceSPLdB, 81.0, accuracy: 0.01)
+        XCTAssertEqual(controller.nightContourSettings.listeningVolumeLinear, 0.42, accuracy: 0.01)
+        XCTAssertEqual(controller.fineDigitalTrimDb, -4.5, accuracy: 0.01)
+        XCTAssertEqual(engine.nightContourSettings, controller.nightContourSettings)
+        XCTAssertEqual(engine.fineDigitalTrimDb, -4.5, accuracy: 0.01)
+
+        // Legacy keys MUST be removed from the distinct legacy suite after migration.
+        XCTAssertNil(legacySuite.object(forKey: "audio.sonokeep.mobile.waveN.nightContour.v1"))
+        XCTAssertNil(legacySuite.object(forKey: "audio.sonokeep.mobile.waveN.fineTrimDb.iPhone Speaker"))
+
+        // EarMatch pins persist across controller re-initialization on the same App Group defaults.
+        let pin = EarMatchNotchPin(frequencyHz: 6_800, gainDb: -4.0, q: 6.5, note: "Swept Sine")
+        controller.earMatchPins = [pin]
+
+        let staleLegacySuite = makeIsolatedDefaults()
+        staleLegacySuite.set(-12.0, forKey: "audio.sonokeep.mobile.waveN.fineTrimDb.iPhone Speaker")
+        let reloaded = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: appGroupDefaults,
+            legacyDefaults: staleLegacySuite,
+            enableSystemIntegration: false
+        )
+        XCTAssertEqual(reloaded.nightContourSettings.referenceSPLdB, 81.0, accuracy: 0.01)
+        XCTAssertEqual(reloaded.fineDigitalTrimDb, -4.5, accuracy: 0.01)
+        XCTAssertEqual(reloaded.earMatchPins, [pin])
+    }
+
+    @MainActor
+    func testApplySuggestedHeadroomAttenuationStartsFromNeutralDefaultsWhenStereoMatrixDisabled() throws {
+        let db = try LibraryDatabase.inMemory()
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            userDefaults: makeIsolatedDefaults(),
+            legacyDefaults: nil,
+            enableSystemIntegration: false
+        )
+
+        // Configure dormant non-neutral settings while Stereo Matrix is disabled.
+        controller.stereoMatrixSettings = StereoMatrixSettings(
+            isEnabled: false,
+            balance: 0.45,
+            monoDownmix: true,
+            swapChannels: true,
+            invertPolarityLeft: true,
+            invertPolarityRight: true,
+            stereoWidth: 1.4,
+            headroomDb: -5.0
+        )
+
+        let applied = controller.applySuggestedHeadroomAttenuation(
+            overrideMetrics: ClippingMetrics(
+                clippedSampleCount: 64,
+                peakLinear: 1.5,
+                suggestedAttenuationDb: -3.5
+            )
+        )
+
+        XCTAssertEqual(applied, -3.5, accuracy: 0.01)
+        XCTAssertTrue(controller.stereoMatrixSettings.isEnabled)
+        XCTAssertEqual(controller.stereoMatrixSettings.headroomDb, -3.5, accuracy: 0.01, "Must not stack onto inactive headroomDb")
+        XCTAssertEqual(controller.stereoMatrixSettings.balance, 0.0, accuracy: 0.001)
+        XCTAssertFalse(controller.stereoMatrixSettings.monoDownmix)
+        XCTAssertFalse(controller.stereoMatrixSettings.swapChannels)
+        XCTAssertFalse(controller.stereoMatrixSettings.invertPolarityLeft)
+        XCTAssertFalse(controller.stereoMatrixSettings.invertPolarityRight)
+        XCTAssertEqual(controller.stereoMatrixSettings.stereoWidth, 1.0, accuracy: 0.001)
+
+        // Subsequent attenuation while enabled stacks cleanly onto active headroom.
+        let stacked = controller.applySuggestedHeadroomAttenuation(
+            overrideMetrics: ClippingMetrics(
+                clippedSampleCount: 16,
+                peakLinear: 1.26,
+                suggestedAttenuationDb: -2.0
+            )
+        )
+        XCTAssertEqual(stacked, -5.5, accuracy: 0.01)
+        XCTAssertEqual(controller.stereoMatrixSettings.headroomDb, -5.5, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testMobileSyncManagerAlbumNoteMergeHandlesCaseVariantKeysAndPreservesNewerLocalNote() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let db = try LibraryDatabase.inMemory()
+        let notesStore = LocalAlbumNotesStore(storageURL: dir.appendingPathComponent("case-notes.json"))
+        let syncManager = MobileSyncManager(
+            database: db,
+            stateDirectoryURL: dir.appendingPathComponent("case-sync-state", isDirectory: true),
+            localPeerID: "iphone-case-test",
+            observeAppLifecycle: false,
+            albumNotesStore: notesStore
+        )
+
+        let tOlder = Date(timeIntervalSince1970: 1_760_000_000)
+        let tOld = Date(timeIntervalSince1970: 1_760_005_000)
+        let tNew = Date(timeIntervalSince1970: 1_760_010_000)
+        let tNewest = Date(timeIntervalSince1970: 1_760_020_000)
+
+        // Seed two case-variant keys for the same album in LocalAlbumNotesStore (previously crashed Dictionary(uniqueKeysWithValues:)).
+        try await notesStore.save(
+            albumKey: "Miles Davis|Kind of Blue",
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Older uppercase-key local note",
+            updatedAt: tOld
+        )
+        try await notesStore.save(
+            albumKey: "miles davis|kind of blue",
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Newer local note",
+            updatedAt: tNew
+        )
+
+        // 1. Stale remote note with a third casing must NOT crash and must NOT clobber the newer local note.
+        let staleRemote = SKS3SidecarBundle(
+            originDeviceID: "mac-stale",
+            albumNotes: [
+                AlbumNoteRecord(
+                    albumKey: "MILES DAVIS|KIND OF BLUE",
+                    albumTitle: "Kind of Blue",
+                    albumArtist: "Miles Davis",
+                    note: "Stale remote note",
+                    updatedAt: tOlder
+                )
+            ]
+        )
+        _ = try await syncManager.applyRemoteSidecarBundle(staleRemote)
+        let preserved = await notesStore.note(forKey: "miles davis|kind of blue")
+        XCTAssertEqual(preserved?.note, "Newer local note")
+
+        // 2. Newer remote note with different casing must replace older case-variant keys without accumulating duplicates.
+        let newerRemote = SKS3SidecarBundle(
+            originDeviceID: "mac-fresh",
+            albumNotes: [
+                AlbumNoteRecord(
+                    albumKey: "MILES DAVIS|KIND OF BLUE",
+                    albumTitle: "Kind of Blue",
+                    albumArtist: "Miles Davis",
+                    note: "Newest authoritative pressing note",
+                    updatedAt: tNewest
+                )
+            ]
+        )
+        _ = try await syncManager.applyRemoteSidecarBundle(newerRemote)
+        let allAfter = await notesStore.allNotes()
+        XCTAssertEqual(allAfter.count, 1, "Old case-variant duplicates must be removed when saving newer canonical note")
+        XCTAssertEqual(allAfter.first?.albumKey, "MILES DAVIS|KIND OF BLUE")
+        XCTAssertEqual(allAfter.first?.note, "Newest authoritative pressing note")
+    }
+
+    @MainActor
+    func testStudioLinkViewerTokenTrackingAndHandoffGuard() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let console = StudioLinkSessionController()
+        let viewerA = UUID()
+        let viewerB = UUID()
+
+        XCTAssertTrue(console.activeViewerTokens.isEmpty)
+        XCTAssertFalse(console.isHandingOff)
+
+        // Multi-window viewer registration with per-viewer scene phase tracking.
+        console.beginViewing(viewerID: viewerA, scenePhase: .active)
+        console.beginViewing(viewerID: viewerB, scenePhase: .active)
+        XCTAssertEqual(console.activeViewers, 2)
+        XCTAssertEqual(console.activeViewerTokens, [viewerA, viewerB])
+        XCTAssertEqual(console.activeSceneViewerTokens, [viewerA, viewerB])
+        XCTAssertTrue(console.isSceneActive)
+
+        // Backgrounding window B must NOT disable scene activity for window A.
+        console.setScenePhase(.background, for: viewerB)
+        XCTAssertEqual(console.activeSceneViewerTokens, [viewerA])
+        XCTAssertTrue(console.isSceneActive)
+
+        // Duplicate endViewing for window B is idempotent and never underflows window A.
+        console.endViewing(viewerID: viewerB)
+        console.endViewing(viewerID: viewerB)
+        XCTAssertEqual(console.activeViewers, 1)
+        XCTAssertEqual(console.activeViewerTokens, [viewerA])
+        XCTAssertTrue(console.isSceneActive)
+
+        // Backgrounding the last active viewer suspends polling immediately.
+        console.setScenePhase(.background, for: viewerA)
+        XCTAssertTrue(console.activeSceneViewerTokens.isEmpty)
+        XCTAssertFalse(console.isSceneActive)
+        XCTAssertFalse(console.isPollingActive)
+
+        console.endViewing(viewerID: viewerA)
+        XCTAssertEqual(console.activeViewers, 0)
+
+        // Verify `isHandingOff` guards against re-entrant `sendQueueToMac` calls.
+        let db = try LibraryDatabase.inMemory()
+        let playback = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedDefaults(),
+            legacyDefaults: nil,
+            enableSystemIntegration: false
+        )
+        let syncManager = MobileSyncManager(
+            database: db,
+            stateDirectoryURL: dir.appendingPathComponent("sl-state", isDirectory: true),
+            localPeerID: "ipad-sl",
+            observeAppLifecycle: false
+        )
+        console.setHandingOffForTesting(true)
+        XCTAssertTrue(console.isHandingOff)
+        await console.sendQueueToMac(from: playback, syncManager: syncManager)
+        XCTAssertNil(console.handoffStatus, "Re-entrant sendQueueToMac must exit immediately while isHandingOff is true")
+        console.setHandingOffForTesting(false)
+        XCTAssertFalse(console.isHandingOff)
+    }
+
+    @MainActor
+    func testCarPlayInPlaceFolderBrowserPreservesSongsAtSectionLimitTwo() {
+        let subTrack = Track(
+            filePath: "/music/Mix/Disc2/sub.flac",
+            format: .flac,
+            title: "Subfolder Track",
+            artists: ["Artist"],
+            album: "Mix"
+        )
+        let directTrack1 = Track(
+            filePath: "/music/Mix/song1.flac",
+            format: .flac,
+            title: "Direct Song 1",
+            artists: ["Artist"],
+            album: "Mix"
+        )
+        let directTrack2 = Track(
+            filePath: "/music/Mix/song2.flac",
+            format: .flac,
+            title: "Direct Song 2",
+            artists: ["Artist"],
+            album: "Mix"
+        )
+        let subFolder = MobileFolderNode(
+            id: "/music/Mix/Disc2",
+            name: "Disc 2",
+            path: "/music/Mix/Disc2",
+            subfolders: [],
+            tracks: [subTrack],
+            totalTrackCount: 1
+        )
+        let mixedFolder = MobileFolderNode(
+            id: "/music/Mix",
+            name: "Mix",
+            path: "/music/Mix",
+            subfolders: [subFolder],
+            tracks: [directTrack1, directTrack2],
+            totalTrackCount: 3
+        )
+
+        let builder = CarPlayTemplateBuilder()
+        let template = CPListTemplate(title: "Folders", sections: [])
+        let browser = CarPlayTemplateBuilder.InPlaceFolderBrowser(
+            template: template,
+            builder: builder,
+            rootTitle: "Folders",
+            rootSubfolders: [mixedFolder],
+            onPresentNowPlaying: {},
+            itemLimit: 12,
+            sectionLimit: 2,
+            initialPath: [mixedFolder]
+        )
+
+        browser.renderCurrent(pageIndex: 0)
+
+        XCTAssertLessThanOrEqual(template.sections.count, 2, "Must stay within CarPlay maximumSectionCount == 2")
+        XCTAssertEqual(template.sections.count, 2)
+        let renderedTitles = template.sections.flatMap { section in
+            section.items.compactMap { ($0 as? CPListItem)?.text }
+        }
+        XCTAssertTrue(renderedTitles.contains("Back to Folders"))
+        XCTAssertTrue(renderedTitles.contains("Play Folder"))
+        XCTAssertTrue(renderedTitles.contains("Disc 2"))
+        XCTAssertTrue(renderedTitles.contains("Direct Song 1"), "Songs must remain accessible when sectionLimit == 2")
+        XCTAssertTrue(renderedTitles.contains("Direct Song 2"), "Songs must remain accessible when sectionLimit == 2")
+
+        // Also verify sectionLimit == 1 collapses cleanly without dropping songs.
+        let singleSectionTemplate = CPListTemplate(title: "Folders", sections: [])
+        let singleSectionBrowser = CarPlayTemplateBuilder.InPlaceFolderBrowser(
+            template: singleSectionTemplate,
+            builder: builder,
+            rootTitle: "Folders",
+            rootSubfolders: [mixedFolder],
+            onPresentNowPlaying: {},
+            itemLimit: 12,
+            sectionLimit: 1,
+            initialPath: [mixedFolder]
+        )
+        singleSectionBrowser.renderCurrent(pageIndex: 0)
+        XCTAssertEqual(singleSectionTemplate.sections.count, 1)
+        let singleTitles = singleSectionTemplate.sections.flatMap { section in
+            section.items.compactMap { ($0 as? CPListItem)?.text }
+        }
+        XCTAssertTrue(singleTitles.contains("Direct Song 1"))
+        XCTAssertTrue(singleTitles.contains("Direct Song 2"))
     }
 }

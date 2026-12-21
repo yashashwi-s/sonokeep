@@ -438,7 +438,9 @@ public struct MobileAdaptiveShellView<
             } else if command == .audioLab {
                 nowPlayingActions.onOpenEQ()
             }
-        case .nowPlaying: isPresentingNowPlaying = true
+        case .nowPlaying:
+            (playback ?? studio.playback)?.showMiniPlayer()
+            isPresentingNowPlaying = true
         case .newWindow: openWindow(id: MobileWindowID.main)
         case .playerWindow: openWindow(id: MobileWindowID.nowPlaying)
         case .session(let id):
@@ -471,6 +473,7 @@ public struct MobileAdaptiveShellView<
         switch destination {
         case .nowPlaying:
             activeCompactSheet = nil
+            (playback ?? studio.playback)?.showMiniPlayer()
             isPresentingNowPlaying = true
         case .home:
             isPresentingNowPlaying = false
@@ -723,6 +726,13 @@ public struct MobileAdaptiveShellView<
                             .toolbar { compactUtilityToolbar }
                     } else {
                         searchContent()
+                            .toolbar {
+                                if nowPlayingState.currentTrack != nil && nowPlayingState.isMiniPlayerDismissed {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        restoreMiniPlayerToolbarButton
+                                    }
+                                }
+                            }
                     }
                 }
                 .id(isLibraryEmpty)
@@ -755,9 +765,28 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    private var restoreMiniPlayerToolbarButton: some View {
+        Button {
+            if let controller = playback ?? studio.playback {
+                controller.showMiniPlayer()
+            } else {
+                isPresentingNowPlaying = true
+            }
+        } label: {
+            Image(systemName: "waveform.circle")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Now Playing")
+        .accessibilityHint("Restores the mini player for your paused queue")
+    }
+
     @ToolbarContentBuilder
     private var compactUtilityToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            if nowPlayingState.currentTrack != nil && nowPlayingState.isMiniPlayerDismissed {
+                restoreMiniPlayerToolbarButton
+            }
             if !isLibraryEmpty {
                 Button {
                     activeCompactSheet = .importMusic

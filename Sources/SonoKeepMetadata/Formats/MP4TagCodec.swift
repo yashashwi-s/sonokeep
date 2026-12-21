@@ -77,7 +77,11 @@ public enum MP4TagCodec {
         return atoms
     }
 
-    internal static func parseChildAtomsStrict(in data: Data, range: Range<Int>) throws -> [AtomSpan] {
+    internal static func parseChildAtomsStrict(
+        in data: Data,
+        range: Range<Int>,
+        allowSizeToEOF: Bool = false
+    ) throws -> [AtomSpan] {
         var atoms: [AtomSpan] = []
         var pos = range.lowerBound
         let end = min(range.upperBound, data.count)
@@ -102,6 +106,9 @@ public enum MP4TagCodec {
                 headerSize = 16
                 totalSize = Int(size64)
             } else if size32 == 0 {
+                guard allowSizeToEOF else {
+                    throw SonoKeepError.tagWriteFailure("Invalid size-to-EOF (size == 0) nested MP4 atom '\(type)' at offset \(pos)")
+                }
                 headerSize = 8
                 totalSize = end - pos
             } else {
@@ -120,6 +127,38 @@ public enum MP4TagCodec {
             throw SonoKeepError.tagWriteFailure("Unparsed trailing MP4 container bytes (\(end - pos) byte(s))")
         }
         return atoms
+    }
+
+    /// Resolves the child atom start offset inside an MP4 `meta` box and whether it has a standard 4-byte FullBox header.
+    /// Treats `meta` as a 4-byte FullBox whenever its first 4 payload bytes are zero (`version == 0 && flags == 0`)
+    /// and strict child-atom parsing succeeds from `payloadStart + 4` (even when preceded by a `free` atom),
+    /// falling back to headerless `meta` only if the FullBox layout does not parse.
+    internal static func resolveMetaContentStart(in data: Data, meta: AtomSpan) -> (contentStart: Int, isStandardFullBox: Bool) {
+        guard meta.payloadSize >= 4 else {
+            return (meta.payloadStart, false)
+        }
+        let fullBoxStart = meta.payloadStart + 4
+        let hasZeroFullBoxHeader = readUInt32BE(data, at: meta.payloadStart) == 0
+        if hasZeroFullBoxHeader {
+            if fullBoxStart == meta.end {
+                return (fullBoxStart, true)
+            }
+            if let children = try? parseChildAtomsStrict(in: data, range: fullBoxStart..<meta.end, allowSizeToEOF: false),
+               !children.isEmpty {
+                return (fullBoxStart, true)
+            }
+        }
+        if meta.payloadSize >= 12 {
+            let probeType = readFourCC(data, at: meta.payloadStart + 8)
+            if probeType == "hdlr" || probeType == "ilst" {
+                return (fullBoxStart, true)
+            }
+        }
+        if let headerlessChildren = try? parseChildAtomsStrict(in: data, range: meta.payloadStart..<meta.end, allowSizeToEOF: false),
+           !headerlessChildren.isEmpty {
+            return (meta.payloadStart, false)
+        }
+        return (hasZeroFullBoxHeader ? fullBoxStart : meta.payloadStart, hasZeroFullBoxHeader)
     }
 
     internal static func buildBox(type: String, payload: Data, useExtendedHeader: Bool = false) -> Data {
@@ -142,19 +181,24 @@ public enum MP4TagCodec {
 
     /// Validates that an MP4 container's top-level boxes, `moov` hierarchy, and all `stco`/`co64`
     /// chunk offset tables are strictly well-formed and fall inside `[mdatDataStart, fileSize)` bounds.
-    internal static func validateContainerForRewrite(data: Data) throws {
-        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count)
+    internal static func validateContainerForRewrite(data rawData: Data) throws {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
+        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count, allowSizeToEOF: true)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("MP4 container is missing moov atom")
         }
-        _ = try parseChildAtomsStrict(in: data, range: moov.payloadStart..<moov.end)
+        let moovChildren = try parseChildAtomsStrict(in: data, range: moov.payloadStart..<moov.end, allowSizeToEOF: false)
+        if let udta = moovChildren.first(where: { $0.type == "udta" }) {
+            _ = try parseChildAtomsStrict(in: data, range: udta.payloadStart..<udta.end, allowSizeToEOF: false)
+        }
         try validateChunkOffsets(in: data)
     }
 
     /// Validates that EVERY `stco` / `co64` chunk offset inside `moov` falls strictly within
     /// the container's `[mdatDataStart, newFileSize)` bounds and inside a valid `mdat` payload.
-    internal static func validateChunkOffsets(in data: Data) throws {
-        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count)
+    internal static func validateChunkOffsets(in rawData: Data) throws {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
+        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count, allowSizeToEOF: true)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.tagWriteFailure("Rebuilt MP4 is missing moov atom")
         }
@@ -206,7 +250,8 @@ public enum MP4TagCodec {
 
     // MARK: - Read MP4 / M4A (ALAC & AAC)
 
-    public static func readMP4(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
+    public static func readMP4(data rawData: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
         let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
         guard topAtoms.contains(where: { $0.type == "ftyp" || $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Invalid MP4/M4A container: missing ftyp/moov atom")
@@ -334,14 +379,7 @@ public enum MP4TagCodec {
         if let udta = moovChildren.first(where: { $0.type == "udta" }) {
             let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
             if let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 {
-                // meta is a FullBox (4 bytes version/flags), though rare broken files omit it
-                let metaContentStart: Int
-                if meta.payloadSize >= 12 {
-                    let probeType = readFourCC(data, at: meta.payloadStart + 8)
-                    metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
-                } else {
-                    metaContentStart = meta.payloadStart + 4
-                }
+                let metaContentStart = resolveMetaContentStart(in: data, meta: meta).contentStart
                 let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
                 if let ilst = metaChildren.first(where: { $0.type == "ilst" }) {
                     parseILST(data: data, range: ilst.payloadStart..<ilst.end, into: &track, artworks: &artworks)
@@ -681,13 +719,7 @@ public enum MP4TagCodec {
         let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
         guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else { return [] }
 
-        let metaContentStart: Int
-        if meta.payloadSize >= 12 {
-            let probeType = readFourCC(data, at: meta.payloadStart + 8)
-            metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
-        } else {
-            metaContentStart = meta.payloadStart + 4
-        }
+        let metaContentStart = resolveMetaContentStart(in: data, meta: meta).contentStart
 
         let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
         guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else { return [] }
@@ -720,7 +752,8 @@ public enum MP4TagCodec {
     }
 
     /// Extracts raw `moov -> udta` bytes for compact tag-region rollback snapshots.
-    internal static func extractUdtaAtom(from data: Data) throws -> (hadUdta: Bool, udtaBytes: Data) {
+    internal static func extractUdtaAtom(from rawData: Data) throws -> (hadUdta: Bool, udtaBytes: Data) {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
         let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot extract MP4 udta: missing moov atom")
@@ -743,7 +776,8 @@ public enum MP4TagCodec {
     /// Extracts all MP4 container bytes outside the single `mdat` audio atom (`[0..<mdat.offset]` and `[mdat.end..<EOF]`)
     /// so tag-region rollback restores the exact original `ftyp`, `moov`, `free` padding, and `stco`/`co64` offsets byte-for-byte
     /// without duplicating the large `mdat` audio payload.
-    internal static func extractContainerAroundMdat(from data: Data) -> (leading: Data, trailing: Data)? {
+    internal static func extractContainerAroundMdat(from rawData: Data) -> (leading: Data, trailing: Data)? {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
         let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
         guard topAtoms.contains(where: { $0.type == "moov" }) else { return nil }
         let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
@@ -760,10 +794,11 @@ public enum MP4TagCodec {
     /// Splices previously captured pre-`mdat` and post-`mdat` MP4 container bytes around the current `mdat` atom,
     /// restoring the exact pre-edit file SHA-256 even when tag edits grew/shrank `moov`, consumed `free`, or shifted `stco`/`co64`.
     internal static func spliceContainerAroundMdat(
-        into currentData: Data,
+        into rawCurrentData: Data,
         leading: Data,
         trailing: Data
     ) throws -> Data {
+        let currentData = rawCurrentData.startIndex == 0 ? rawCurrentData : Data(rawCurrentData)
         let topAtoms = parseChildAtoms(in: currentData, range: 0..<currentData.count)
         let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
         guard mdatAtoms.count == 1, let mdat = mdatAtoms.first,
@@ -780,11 +815,12 @@ public enum MP4TagCodec {
     // MARK: - Write MP4 / M4A (Rebuilding moov + Reusing free Padding + Adjusting stco/co64 Offsets)
 
     public static func writeMP4(
-        originalData: Data,
+        originalData rawOriginalData: Data,
         track: Track,
         artworks: [EmbeddedArtwork]
     ) throws -> Data {
-        let topAtoms = parseChildAtoms(in: originalData, range: 0..<originalData.count)
+        let originalData = rawOriginalData.startIndex == 0 ? rawOriginalData : Data(rawOriginalData)
+        let topAtoms = try parseChildAtomsStrict(in: originalData, range: 0..<originalData.count, allowSizeToEOF: true)
         guard let oldMoov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
         }
@@ -792,10 +828,10 @@ public enum MP4TagCodec {
         let newMetaBox = buildMetaAtom(from: track, artworks: artworks, preservedILSTAtoms: preservedILSTAtoms)
 
         // Rebuild udta inside moov (preserving any non-meta, non-free children of udta)
-        let moovChildren = parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        let moovChildren = try parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end, allowSizeToEOF: false)
         var newUdtaPayload = Data()
         if let oldUdta = moovChildren.first(where: { $0.type == "udta" }) {
-            let udtaChildren = parseChildAtoms(in: originalData, range: oldUdta.payloadStart..<oldUdta.end)
+            let udtaChildren = try parseChildAtomsStrict(in: originalData, range: oldUdta.payloadStart..<oldUdta.end, allowSizeToEOF: false)
             for child in udtaChildren where child.type != "meta" && child.type != "free" {
                 newUdtaPayload.append(originalData[child.offset..<child.end])
             }
@@ -806,14 +842,15 @@ public enum MP4TagCodec {
         return try replaceUdtaInMP4(originalData: originalData, newUdtaBox: newUdtaBox)
     }
 
-    internal static func replaceUdtaInMP4(originalData: Data, newUdtaBox: Data?) throws -> Data {
-        let topAtoms = try parseChildAtomsStrict(in: originalData, range: 0..<originalData.count)
+    internal static func replaceUdtaInMP4(originalData rawOriginalData: Data, newUdtaBox: Data?) throws -> Data {
+        let originalData = rawOriginalData.startIndex == 0 ? rawOriginalData : Data(rawOriginalData)
+        let topAtoms = try parseChildAtomsStrict(in: originalData, range: 0..<originalData.count, allowSizeToEOF: true)
         guard let moovIndex = topAtoms.firstIndex(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
         }
         let oldMoov = topAtoms[moovIndex]
         let moovUseExtended = (oldMoov.headerSize == 16)
-        let moovChildren = try parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        let moovChildren = try parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end, allowSizeToEOF: false)
 
         var provisionalMoovChildren: [Data] = []
         for child in moovChildren where child.type != "udta" && child.type != "free" {
@@ -1052,9 +1089,9 @@ public enum MP4TagCodec {
     private static func buildIntAtom(type: String, value: Int, byteWidth: Int) -> Data {
         let bytes: Data
         switch byteWidth {
-        case 1: bytes = Data([UInt8(value & 0xFF)])
+        case 1: bytes = Data([UInt8(max(0, min(255, value)))])
         case 2: bytes = BinaryEncode.uint16BE(UInt16(max(0, min(65535, value))))
-        default: bytes = BinaryEncode.uint32BE(UInt32(max(0, value)))
+        default: bytes = BinaryEncode.uint32BE(UInt32(max(0, min(Int(UInt32.max), value))))
         }
         return buildBox(type: type, payload: buildDataSubAtom(typeIndicator: 21, value: bytes))
     }
@@ -1062,8 +1099,8 @@ public enum MP4TagCodec {
     private static func buildPairAtom(type: String, number: Int?, total: Int?, padTrailingZeros: Bool) -> Data? {
         guard number != nil || total != nil else { return nil }
         var bytes = Data([0, 0])
-        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, number ?? 0))))
-        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, total ?? 0))))
+        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, min(65535, number ?? 0)))))
+        bytes.append(BinaryEncode.uint16BE(UInt16(max(0, min(65535, total ?? 0)))))
         if padTrailingZeros {
             bytes.append(Data([0, 0]))
         }
@@ -1215,7 +1252,8 @@ public enum MP4TagCodec {
 
     // MARK: - Raw Extended Frame Inspection
 
-    public static func inspectMP4RawFrames(data: Data) -> [RawTagFrame] {
+    public static func inspectMP4RawFrames(data rawData: Data) -> [RawTagFrame] {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
         let topAtoms = parseChildAtoms(in: data, range: 0..<data.count)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else { return [] }
         let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
@@ -1223,13 +1261,7 @@ public enum MP4TagCodec {
         let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
         guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else { return [] }
 
-        let metaContentStart: Int
-        if meta.payloadSize >= 12 {
-            let probeType = readFourCC(data, at: meta.payloadStart + 8)
-            metaContentStart = (probeType == "hdlr" || probeType == "ilst") ? (meta.payloadStart + 4) : meta.payloadStart
-        } else {
-            metaContentStart = meta.payloadStart + 4
-        }
+        let metaContentStart = resolveMetaContentStart(in: data, meta: meta).contentStart
 
         let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
         guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else { return [] }

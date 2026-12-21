@@ -289,6 +289,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var cachedEndpointsByPeerID: [String: NWEndpoint] = [:]
     private var prioritizedTrackIDs: [UUID] = []
     private var activeSyncTask: Task<Void, Never>?
+    private var sidecarSyncTailTask: Task<Void, Never>?
     private var activeSession: SyncClientSession?
     private var activeSyncPeerID: String?
     private var isBackgroundExpirationActive = false
@@ -2701,7 +2702,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             originDeviceID: localPeerID,
             albumNotes: albumNotes
         )
-        return try await filterSidecarBundle(fullBundle, forScope: scope)
+        return try await filterSidecarBundle(fullBundle, forScope: scope, referenceLocalBundle: fullBundle)
     }
 
     /// Merges an incoming remote `SKS3SidecarBundle` deterministically via `SidecarMergeEngine`
@@ -2712,11 +2713,41 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         _ remote: SKS3SidecarBundle,
         scope: SyncScopeConfiguration? = nil
     ) async throws -> Int {
-        let scopedRemote = try await filterSidecarBundle(remote, forScope: scope)
+        let result = try await applyRemoteSidecarBundleReturningScoped(remote, scope: scope)
+        return result.appliedCount
+    }
+
+    private func applyRemoteSidecarBundleReturningScoped(
+        _ remote: SKS3SidecarBundle,
+        scope: SyncScopeConfiguration? = nil
+    ) async throws -> (appliedCount: Int, scopedRemote: SKS3SidecarBundle) {
         let local = try await buildLocalSidecarBundle()
+        let resolvedScope = try await resolveSidecarScope(for: scope)
+        let scopedRemote: SKS3SidecarBundle
+        if resolvedScope.isScoped {
+            let allowedEntityIDsByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+                from: local,
+                allowedTrackIDs: resolvedScope.allowedTrackIDs,
+                allowedAlbumKeys: resolvedScope.allowedAlbumKeys
+            )
+            scopedRemote = SidecarMergeEngine.filter(
+                bundle: remote,
+                allowedTrackIDs: resolvedScope.allowedTrackIDs,
+                allowedAlbumKeys: resolvedScope.allowedAlbumKeys,
+                includeLibraryWideRecords: resolvedScope.includeLibraryWideRecords,
+                allowedEntityIDsByKind: allowedEntityIDsByKind
+            )
+        } else {
+            scopedRemote = remote
+        }
         let merged = SidecarMergeEngine.merge(local: local, incoming: scopedRemote)
 
-        try await database.applyMergedSidecarBundle(merged)
+        try await database.applyMergedSidecarBundle(
+            merged,
+            allowedTrackIDs: resolvedScope.allowedTrackIDs,
+            allowedAlbumKeys: resolvedScope.allowedAlbumKeys,
+            includeLibraryWideRecords: resolvedScope.includeLibraryWideRecords
+        )
 
         // Backfill `play_history` UI entries for newly added play events whose tracks exist locally.
         let localPlayEventKeys = Set(local.playEvents.map { SidecarMergeEngine.playEventDeduplicationKey(for: $0) })
@@ -2726,7 +2757,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             guard !localPlayEventKeys.contains(key) else { continue }
             newPlayEventsCount += 1
             if let track = try? await database.fetchTrack(id: event.trackID) {
-                try? await database.insertPlayHistoryEntry(PlayHistoryEntry(
+                _ = try? await database.insertPlayHistoryEntryIfAbsent(PlayHistoryEntry(
                     trackID: event.trackID,
                     trackTitle: track.displayTitle,
                     artistDisplay: track.artistDisplay,
@@ -2754,59 +2785,91 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let existingLocalNotes = await notesStore.allNotes()
             for localNote in existingLocalNotes {
                 let normKey = localNote.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if let allowedAlbumKeys = resolvedScope.allowedAlbumKeys, !allowedAlbumKeys.contains(normKey) {
+                    continue
+                }
                 if let deletedAt = albumNoteTombstones[normKey], deletedAt >= localNote.updatedAt {
                     try await notesStore.delete(forKey: localNote.albumKey)
                     appliedNotesCount += 1
                 }
             }
 
+            let currentLocalNotes = await notesStore.allNotes()
             let localNotesByKey = Dictionary(
-                uniqueKeysWithValues: existingLocalNotes.map {
+                currentLocalNotes.map {
                     ($0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0)
-                }
+                },
+                uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 }
             )
+            var localKeysByNormKey: [String: [String]] = [:]
+            for localNote in currentLocalNotes {
+                let normKey = localNote.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                localKeysByNormKey[normKey, default: []].append(localNote.albumKey)
+            }
             for note in merged.albumNotes where !note.isEmpty {
                 let normKey = note.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if let allowedAlbumKeys = resolvedScope.allowedAlbumKeys, !allowedAlbumKeys.contains(normKey) {
+                    continue
+                }
                 let existing = localNotesByKey[normKey]
                 if existing == nil
-                    || note.updatedAt > existing!.updatedAt
-                    || note.note != existing!.note
-                    || note.acquiredNote != existing!.acquiredNote {
+                    || (note.updatedAt >= existing!.updatedAt
+                        && (note.note != existing!.note || note.acquiredNote != existing!.acquiredNote)) {
+                    if let existing, existing.albumKey != note.albumKey {
+                        try await notesStore.delete(forKey: existing.albumKey)
+                    }
+                    for variantKey in localKeysByNormKey[normKey] ?? [] where variantKey != note.albumKey && variantKey != existing?.albumKey {
+                        try await notesStore.delete(forKey: variantKey)
+                    }
                     _ = try await notesStore.save(note)
                     appliedNotesCount += 1
                 }
             }
         }
 
-        return Self.countAppliedChanges(
+        let appliedCount = Self.countAppliedChanges(
             local: local,
             merged: merged,
             newPlayEventsCount: newPlayEventsCount,
             appliedNotesCount: appliedNotesCount
         )
+        return (appliedCount: appliedCount, scopedRemote: scopedRemote)
     }
 
     /// Exchanges SKS3 collector sidecar state over an already connected `SyncClientSession`,
-    /// strictly scoping by `scope` and paginating outgoing bundles below the 8 MiB SKS2 frame cap.
+    /// strictly scoping by `scope`, serializing concurrent sync requests, and paginating both
+    /// outgoing upload and incoming download below 4 MiB per SKS2 frame.
     @discardableResult
     public func syncSidecarBundle(
         using session: SyncClientSession,
         scope: SyncScopeConfiguration? = nil
     ) async throws -> SKS3SidecarBundle {
-        let scopedLocal = try await buildLocalSidecarBundle(forScope: scope)
-        let pages = SidecarMergeEngine.paginate(scopedLocal)
-        let outgoingPages = pages.isEmpty ? [scopedLocal] : pages
-
-        var accumulatedRemote = SKS3SidecarBundle(originDeviceID: "")
-        for page in outgoingPages {
+        let previous = sidecarSyncTailTask
+        let task = Task<SKS3SidecarBundle, Error> { @MainActor in
+            await previous?.value
             try Task.checkCancellation()
-            let remotePage = try await session.syncSidecarBundle(page)
-            accumulatedRemote = SidecarMergeEngine.merge(local: accumulatedRemote, incoming: remotePage)
+            return try await self.performSyncSidecarBundle(using: session, scope: scope)
         }
+        sidecarSyncTailTask = Task<Void, Never> { @MainActor in
+            _ = try? await task.value
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
 
-        let scopedRemote = try await filterSidecarBundle(accumulatedRemote, forScope: scope)
-        _ = try await applyRemoteSidecarBundle(scopedRemote, scope: scope)
-        return scopedRemote
+    private func performSyncSidecarBundle(
+        using session: SyncClientSession,
+        scope: SyncScopeConfiguration?
+    ) async throws -> SKS3SidecarBundle {
+        let scopedLocal = try await buildLocalSidecarBundle(forScope: scope)
+        try Task.checkCancellation()
+        let accumulatedRemote = try await session.syncSidecarBundlePaginated(scopedLocal)
+        try Task.checkCancellation()
+        let result = try await applyRemoteSidecarBundleReturningScoped(accumulatedRemote, scope: scope)
+        return result.scopedRemote
     }
 
     /// Connects to a paired Mac on demand and executes an SKS3 collector sidecar bundle exchange.
@@ -2824,32 +2887,54 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return try await syncSidecarBundle(using: session, scope: peer.scope)
     }
 
-    /// Filters a sidecar bundle strictly to the tracks and albums authorized by `scope`.
-    private func filterSidecarBundle(
-        _ bundle: SKS3SidecarBundle,
-        forScope scope: SyncScopeConfiguration?
-    ) async throws -> SKS3SidecarBundle {
-        guard let scope, !scope.syncEntireLibrary else {
-            return bundle
+    private struct ResolvedSidecarScope: Sendable {
+        let allowedTrackIDs: Set<UUID>?
+        let allowedAlbumKeys: Set<String>?
+        let includeLibraryWideRecords: Bool
+
+        var isScoped: Bool {
+            allowedTrackIDs != nil || allowedAlbumKeys != nil || !includeLibraryWideRecords
+        }
+    }
+
+    private func resolveSidecarScope(for scope: SyncScopeConfiguration?) async throws -> ResolvedSidecarScope {
+        guard let scope, !(scope.syncEntireLibrary && scope.spaceLimitBytes == nil) else {
+            return ResolvedSidecarScope(
+                allowedTrackIDs: nil,
+                allowedAlbumKeys: nil,
+                includeLibraryWideRecords: true
+            )
         }
 
-        let allTracks = try await database.fetchAllTracks()
-        let manuals = scope.manualPlaylistIDs.isEmpty ? [] : (try await database.fetchManualPlaylists())
-        var manualTrackIDs: Set<UUID> = []
-        for pl in manuals where scope.manualPlaylistIDs.contains(pl.id) {
-            manualTrackIDs.formUnion(pl.trackIDs)
-        }
+        let allTracks = try await database.fetchAllTracks().filter { !$0.isOffline }
+        let allManualPlaylists = try await database.fetchManualPlaylists()
+        let allSmartPlaylists = try await database.fetchSmartPlaylists()
+        let virtualTags = (try? await database.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
+        let sources = (try? await database.fetchSources()) ?? []
+        let sourceNames = Dictionary(
+            sources.map { ($0.id, $0.name) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
-        let smarts = scope.smartPlaylistIDs.isEmpty ? [] : (try await database.fetchSmartPlaylists())
+        let selectedManualPlaylists: [ManualPlaylist] = scope.syncEntireLibrary
+            ? allManualPlaylists
+            : allManualPlaylists.filter { scope.manualPlaylistIDs.contains($0.id) }
+        let manualTrackIDs = Set(selectedManualPlaylists.flatMap(\.trackIDs))
+
+        let selectedSmartPlaylists: [SmartPlaylist] = scope.syncEntireLibrary
+            ? allSmartPlaylists
+            : allSmartPlaylists.filter { scope.smartPlaylistIDs.contains($0.id) }
         var smartTrackIDs: Set<UUID> = []
-        if !smarts.isEmpty {
+        if !selectedSmartPlaylists.isEmpty {
             let evaluator = SmartPlaylistEvaluator()
-            for sp in smarts where scope.smartPlaylistIDs.contains(sp.id) {
+            for sp in selectedSmartPlaylists {
                 let matched = evaluator.evaluate(
                     sp,
                     tracks: allTracks,
-                    manualPlaylists: manuals,
-                    smartPlaylists: smarts
+                    virtualTagDefinitions: virtualTags,
+                    sourceNames: sourceNames,
+                    manualPlaylists: allManualPlaylists,
+                    smartPlaylists: allSmartPlaylists
                 )
                 smartTrackIDs.formUnion(matched.map(\.id))
             }
@@ -2857,25 +2942,27 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         var mostPlayedIDs: Set<UUID> = []
         if let topCount = scope.includeMostPlayedCount, topCount > 0 {
-            let ranked = allTracks
-                .filter { $0.playCount > 0 }
-                .sorted { $0.playCount > $1.playCount }
-                .prefix(topCount)
-            mostPlayedIDs = Set(ranked.map(\.id))
+            let ranked = allTracks.sorted { lhs, rhs in
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                if lhs.rating != rhs.rating { return lhs.rating > rhs.rating }
+                let lDate = lhs.lastPlayed ?? .distantPast
+                let rDate = rhs.lastPlayed ?? .distantPast
+                if lDate != rDate { return lDate > rDate }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            mostPlayedIDs = Set(ranked.prefix(topCount).map(\.id))
         }
 
         var recentlyAddedIDs: Set<UUID> = []
         if let recentCount = scope.includeRecentlyAddedCount, recentCount > 0 {
-            let ranked = allTracks
-                .sorted { $0.dateAdded > $1.dateAdded }
-                .prefix(recentCount)
-            recentlyAddedIDs = Set(ranked.map(\.id))
+            let ranked = allTracks.sorted { lhs, rhs in
+                if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            recentlyAddedIDs = Set(ranked.prefix(recentCount).map(\.id))
         }
 
-        var allowedTrackIDs: Set<UUID> = []
-        var allowedAlbumKeys: Set<String> = Set(
-            scope.albumKeys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        )
+        var matchedTracks: [Track] = []
         for track in allTracks where scope.includes(
             track: track,
             manualPlaylistTrackIDs: manualTrackIDs,
@@ -2883,15 +2970,100 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             mostPlayedTrackIDs: mostPlayedIDs,
             recentlyAddedTrackIDs: recentlyAddedIDs
         ) {
+            matchedTracks.append(track)
+        }
+
+        let finalTracks: [Track]
+        if let limitBytes = scope.spaceLimitBytes, limitBytes > 0 {
+            let prioritized = matchedTracks.sorted { lhs, rhs in
+                if lhs.isLoved != rhs.isLoved { return lhs.isLoved }
+                if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
+                if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            var kept: [Track] = []
+            var running: Int64 = 0
+            for track in prioritized {
+                let est = Self.estimateScopedTransferBytes(
+                    for: track,
+                    saveSpaceAAC256: scope.saveSpaceTranscodeAAC256
+                )
+                if running + est <= limitBytes {
+                    kept.append(track)
+                    running += est
+                }
+            }
+            finalTracks = kept
+        } else {
+            finalTracks = matchedTracks
+        }
+
+        var allowedTrackIDs: Set<UUID> = []
+        var allowedAlbumKeys: Set<String> = Set(
+            scope.albumKeys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+        for track in finalTracks {
             allowedTrackIDs.insert(track.id)
             allowedAlbumKeys.insert(AlbumGrouper.canonicalAlbumKey(for: track).lowercased())
         }
 
-        return SidecarMergeEngine.filter(
-            bundle: bundle,
+        return ResolvedSidecarScope(
             allowedTrackIDs: allowedTrackIDs,
             allowedAlbumKeys: allowedAlbumKeys,
             includeLibraryWideRecords: false
+        )
+    }
+
+    private static let losslessTranscodeFormats: Set<AudioFormat> = [
+        .flac, .alac, .wav, .aiff, .wavpack, .ape
+    ]
+
+    private static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
+        let originalSize = max(0, track.fileSize)
+        let format: AudioFormat
+        if track.format != .unknown {
+            format = track.format
+        } else {
+            let ext = URL(fileURLWithPath: track.filePath).pathExtension
+            format = AudioFormat.from(fileExtension: ext)
+        }
+        guard saveSpaceAAC256 && losslessTranscodeFormats.contains(format) else {
+            return originalSize
+        }
+        let duration = track.effectiveDurationSeconds
+        if duration > 0 {
+            let estimated = Int64((duration * 32_000.0).rounded()) + 96_000
+            if originalSize > 0 {
+                return min(originalSize, max(16_384, estimated))
+            }
+            return max(16_384, estimated)
+        }
+        return originalSize > 0 ? max(16_384, Int64(Double(originalSize) * 0.35)) : 0
+    }
+
+    /// Filters a sidecar bundle strictly to the tracks and albums authorized by `scope`.
+    private func filterSidecarBundle(
+        _ bundle: SKS3SidecarBundle,
+        forScope scope: SyncScopeConfiguration?,
+        referenceLocalBundle: SKS3SidecarBundle? = nil
+    ) async throws -> SKS3SidecarBundle {
+        let resolvedScope = try await resolveSidecarScope(for: scope)
+        guard resolvedScope.isScoped else {
+            return bundle
+        }
+
+        let allowedEntityIDsByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+            from: referenceLocalBundle ?? bundle,
+            allowedTrackIDs: resolvedScope.allowedTrackIDs,
+            allowedAlbumKeys: resolvedScope.allowedAlbumKeys
+        )
+
+        return SidecarMergeEngine.filter(
+            bundle: bundle,
+            allowedTrackIDs: resolvedScope.allowedTrackIDs,
+            allowedAlbumKeys: resolvedScope.allowedAlbumKeys,
+            includeLibraryWideRecords: resolvedScope.includeLibraryWideRecords,
+            allowedEntityIDsByKind: allowedEntityIDsByKind
         )
     }
 
@@ -2903,25 +3075,25 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     ) -> Int {
         var count = newPlayEventsCount + appliedNotesCount
 
-        let localEditions = Dictionary(uniqueKeysWithValues: local.physicalEditions.map { ($0.id, $0) })
+        let localEditions = Dictionary(local.physicalEditions.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.physicalEditions.filter { localEditions[$0.id] != $0 }.count
 
-        let localLinks = Dictionary(uniqueKeysWithValues: local.physicalEditionLinks.map { ($0.id, $0) })
+        let localLinks = Dictionary(local.physicalEditionLinks.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.physicalEditionLinks.filter { localLinks[$0.id] != $0 }.count
 
         let localBookmarkIDs = Set(local.bookmarks.map(\.id))
         count += merged.bookmarks.filter { !localBookmarkIDs.contains($0.id) }.count
 
-        let localLoops = Dictionary(uniqueKeysWithValues: local.practiceLoops.map { ($0.id, $0) })
+        let localLoops = Dictionary(local.practiceLoops.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.practiceLoops.filter { localLoops[$0.id] != $0 }.count
 
-        let localMarginalia = Dictionary(uniqueKeysWithValues: local.marginalia.map { ($0.id, $0) })
+        let localMarginalia = Dictionary(local.marginalia.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.marginalia.filter { localMarginalia[$0.id] != $0 }.count
 
-        let localQueues = Dictionary(uniqueKeysWithValues: local.savedQueues.map { ($0.id, $0) })
+        let localQueues = Dictionary(local.savedQueues.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.savedQueues.filter { localQueues[$0.id] != $0 }.count
 
-        let localDose = Dictionary(uniqueKeysWithValues: local.hearingDoseRecords.map { ($0.dayKey, $0) })
+        let localDose = Dictionary(local.hearingDoseRecords.map { ($0.dayKey, $0) }, uniquingKeysWith: { _, latest in latest })
         count += merged.hearingDoseRecords.filter { localDose[$0.dayKey] != $0 }.count
 
         let localTombstones = Set(local.tombstones)

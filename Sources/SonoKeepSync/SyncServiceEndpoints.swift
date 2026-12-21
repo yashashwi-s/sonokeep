@@ -191,7 +191,12 @@ public extension SyncServerHandler {
     func didPairPeer(_ result: SyncPairingResult) async {}
 
     func handleStudioLinkControl(_ command: StudioLinkControlCommand, fromPeerID: String) async throws -> StudioLinkMeterPayload? {
-        nil
+        StudioLinkMeterPayload(
+            controlAck: StudioLinkControlAck(
+                accepted: false,
+                errorMessage: "Studio Link handler unavailable."
+            )
+        )
     }
 
     func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
@@ -199,7 +204,13 @@ public extension SyncServerHandler {
     }
 
     func handleStudioLinkHandoff(_ payload: StudioLinkHandoffPayload, fromPeerID: String) async throws -> StudioLinkHandoffPayload {
-        payload
+        StudioLinkHandoffPayload(
+            originDeviceName: serverDisplayName,
+            controlAck: StudioLinkControlAck(
+                accepted: false,
+                errorMessage: "Studio Link handler unavailable."
+            )
+        )
     }
 
     func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
@@ -217,6 +228,7 @@ public actor SyncServerListener {
     private let handler: any SyncServerHandler
     private let pskStore: any SyncPSKStore
     public let pairingManager: SyncPairingManager
+    public var maxSidecarResponsePageBytes: Int
     private let queue = DispatchQueue(label: "audio.sonokeep.sync.server", qos: .userInitiated)
 
     private var syncListener: NWListener?
@@ -230,11 +242,13 @@ public actor SyncServerListener {
     public init(
         handler: any SyncServerHandler,
         pskStore: any SyncPSKStore = SyncKeychainStore(),
-        pairingManager: SyncPairingManager? = nil
+        pairingManager: SyncPairingManager? = nil,
+        maxSidecarResponsePageBytes: Int = 4 * 1024 * 1024
     ) {
         self.handler = handler
         self.pskStore = pskStore
         self.pairingManager = pairingManager ?? SyncPairingManager(pskStore: pskStore)
+        self.maxSidecarResponsePageBytes = max(256, maxSidecarResponsePageBytes)
     }
 
     public static func makeBonjourTXTRecord(
@@ -454,7 +468,25 @@ public actor SyncServerListener {
 
         do {
             try await framed.start()
-            var remotePeerID = "paired-peer"
+
+            let tlsIdentities = SyncTLSConfiguration.extractPSKIdentities(from: nwConn)
+            let initialCredentials = (try? pskStore.allCredentials()) ?? []
+            var authenticatedPeerID: String? = SyncTLSConfiguration.resolveUnambiguousPeerID(
+                tlsIdentities: tlsIdentities,
+                registeredCredentials: initialCredentials
+            )
+            var pendingSidecarResponsePages: [SKS3SidecarBundle] = []
+
+            func requireAuthenticatedPeerID(validating payloadPeerID: String? = nil) throws -> String {
+                guard let boundPeerID = authenticatedPeerID else {
+                    throw SyncErrorMessage(
+                        code: .unauthorized,
+                        message: "Peer identity must be cryptographically bound via TLS-PSK handshake before this request."
+                    )
+                }
+                try SyncTLSConfiguration.validatePayloadPeerID(payloadPeerID, against: boundPeerID)
+                return boundPeerID
+            }
 
             while true {
                 let frame = try await framed.receiveFrame()
@@ -464,62 +496,122 @@ public actor SyncServerListener {
                     switch frame.header.msgType {
                     case .hello:
                         let msg = try frame.decodeJSON(SyncHelloMessage.self)
-                        remotePeerID = msg.peerID
-                        let resp = try await handler.handleHello(msg, fromPeerID: remotePeerID)
+                        let peerID: String
+                        if let boundPeerID = authenticatedPeerID {
+                            try SyncTLSConfiguration.validatePayloadPeerID(msg.peerID, against: boundPeerID)
+                            if let proof = msg.peerAuthProof,
+                               let channelSecret = SyncTLSConfiguration.exportTLSChannelBindingSecret(from: nwConn) {
+                                let creds = (try? pskStore.allCredentials()) ?? initialCredentials
+                                guard SyncTLSConfiguration.verifyPeerBindingProof(
+                                    proof,
+                                    claimedPeerID: boundPeerID,
+                                    channelSecret: channelSecret,
+                                    credentials: creds
+                                ) == boundPeerID else {
+                                    throw SyncErrorMessage(
+                                        code: .unauthorized,
+                                        message: "TLS-bound peer authentication proof verification failed for '\(boundPeerID)'."
+                                    )
+                                }
+                            }
+                            peerID = boundPeerID
+                        } else {
+                            let claimed = msg.peerID.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !claimed.isEmpty,
+                                  let proof = msg.peerAuthProof,
+                                  let channelSecret = SyncTLSConfiguration.exportTLSChannelBindingSecret(from: nwConn) else {
+                                throw SyncErrorMessage(
+                                    code: .unauthorized,
+                                    message: "Multi-peer TLS connection requires a valid TLS-bound peer authentication proof."
+                                )
+                            }
+                            let creds = (try? pskStore.allCredentials()) ?? initialCredentials
+                            guard let verifiedPeerID = SyncTLSConfiguration.verifyPeerBindingProof(
+                                proof,
+                                claimedPeerID: claimed,
+                                channelSecret: channelSecret,
+                                credentials: creds
+                            ) else {
+                                throw SyncErrorMessage(
+                                    code: .unauthorized,
+                                    message: "Invalid TLS-bound peer authentication proof for claimed peer '\(claimed)'."
+                                )
+                            }
+                            authenticatedPeerID = verifiedPeerID
+                            peerID = verifiedPeerID
+                        }
+                        let resp = try await handler.handleHello(msg, fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .hello, streamID: streamID, body: resp))
 
                     case .scopeGet:
                         let msg = try frame.decodeJSON(SyncScopeGetMessage.self)
-                        if !msg.peerID.isEmpty { remotePeerID = msg.peerID }
-                        let resp = try await handler.handleScopeGet(msg, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID(validating: msg.peerID)
+                        let resp = try await handler.handleScopeGet(msg, fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .scopeGet, streamID: streamID, body: resp))
 
                     case .scopeUpdate:
                         let msg = try frame.decodeJSON(SyncScopeUpdateMessage.self)
-                        if !msg.peerID.isEmpty { remotePeerID = msg.peerID }
-                        let resp = try await handler.handleScopeUpdate(msg, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID(validating: msg.peerID)
+                        let resp = try await handler.handleScopeUpdate(msg, fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .scopeUpdate, streamID: streamID, body: resp))
 
                     case .changeLogReq:
                         let msg = try frame.decodeJSON(SyncChangeLogRequestMessage.self)
-                        let resp = try await handler.handleChangeLog(msg, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID()
+                        let resp = try await handler.handleChangeLog(msg, fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .changeLogResp, streamID: streamID, body: resp))
 
                     case .mutationPush:
                         let msg = try frame.decodeJSON(SyncMutationPushMessage.self)
-                        if !msg.originDeviceID.isEmpty { remotePeerID = msg.originDeviceID }
-                        let ack = try await handler.handleMutationPush(msg, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID(validating: msg.originDeviceID)
+                        let ack = try await handler.handleMutationPush(msg, fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .mutationAck, streamID: streamID, body: ack))
 
                     case .fileChunkReq:
                         let msg = try frame.decodeJSON(SyncFileChunkRequestMessage.self)
-                        let resp = try await handler.handleFileChunk(msg, fromPeerID: remotePeerID)
+                        let peerID = authenticatedPeerID ?? "paired-peer"
+                        let resp = try await handler.handleFileChunk(msg, fromPeerID: peerID)
                         try await framed.send(try resp.toFrame(streamID: streamID))
 
                     case .artworkReq:
                         let msg = try frame.decodeJSON(SyncArtworkRequestMessage.self)
-                        let resp = try await handler.handleArtwork(msg, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID()
+                        let resp = try await handler.handleArtwork(msg, fromPeerID: peerID)
                         try await framed.send(try resp.toFrame(streamID: streamID))
 
                     case .storageFull:
                         let msg = try frame.decodeJSON(SyncStorageFullMessage.self)
-                        await handler.handleStorageFull(msg, fromPeerID: remotePeerID)
+                        let peerID = authenticatedPeerID ?? "paired-peer"
+                        await handler.handleStorageFull(msg, fromPeerID: peerID)
 
                     case .studioLinkControl:
                         let cmd = try frame.decodeJSON(StudioLinkControlCommand.self)
-                        var meters = try await handler.handleStudioLinkControl(cmd, fromPeerID: remotePeerID) ?? StudioLinkMeterPayload()
-                        if meters.controlAck == nil {
-                            meters.controlAck = StudioLinkControlAck(accepted: true)
+                        let peerID = try requireAuthenticatedPeerID()
+                        let meters: StudioLinkMeterPayload
+                        if var returned = try await handler.handleStudioLinkControl(cmd, fromPeerID: peerID) {
+                            if returned.controlAck == nil {
+                                returned.controlAck = StudioLinkControlAck(accepted: true)
+                            }
+                            meters = returned
+                        } else {
+                            meters = StudioLinkMeterPayload(
+                                controlAck: StudioLinkControlAck(
+                                    accepted: false,
+                                    errorMessage: "Studio Link handler unavailable."
+                                )
+                            )
                         }
                         try await framed.send(try SyncFrame.json(msgType: .studioLinkMeters, streamID: streamID, body: meters))
 
                     case .studioLinkMeters:
-                        let meters = try await handler.handleStudioLinkMetersRequest(fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID()
+                        let meters = try await handler.handleStudioLinkMetersRequest(fromPeerID: peerID)
                         try await framed.send(try SyncFrame.json(msgType: .studioLinkMeters, streamID: streamID, body: meters))
 
                     case .studioLinkHandoff:
                         let payload = try frame.decodeJSON(StudioLinkHandoffPayload.self)
-                        var resp = try await handler.handleStudioLinkHandoff(payload, fromPeerID: remotePeerID)
+                        let peerID = try requireAuthenticatedPeerID()
+                        var resp = try await handler.handleStudioLinkHandoff(payload, fromPeerID: peerID)
                         if resp.controlAck == nil {
                             resp.controlAck = StudioLinkControlAck(accepted: true)
                         }
@@ -527,9 +619,60 @@ public actor SyncServerListener {
 
                     case .sidecarSync:
                         let bundle = try frame.decodeJSON(SKS3SidecarBundle.self)
-                        if !bundle.originDeviceID.isEmpty { remotePeerID = bundle.originDeviceID }
-                        let resp = try await handler.handleSidecarSync(bundle, fromPeerID: remotePeerID)
-                        try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: resp))
+                        let peerID = try requireAuthenticatedPeerID(validating: bundle.originDeviceID)
+                        let pageLimit = self.maxSidecarResponsePageBytes
+
+                        if let reqPage = bundle.requestedResponsePageIndex {
+                            if reqPage >= 0 && reqPage < pendingSidecarResponsePages.count {
+                                let pageToSend = pendingSidecarResponsePages[reqPage]
+                                if reqPage == pendingSidecarResponsePages.count - 1 {
+                                    pendingSidecarResponsePages.removeAll()
+                                }
+                                try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: pageToSend))
+                            } else {
+                                let recomputed = try await handler.handleSidecarSync(
+                                    SKS3SidecarBundle(originDeviceID: peerID),
+                                    fromPeerID: peerID
+                                )
+                                let pages = SidecarMergeEngine.paginate(recomputed, maxEncodedBytes: pageLimit)
+                                if reqPage >= 0 && reqPage < pages.count {
+                                    if reqPage < pages.count - 1 {
+                                        pendingSidecarResponsePages = pages
+                                    } else {
+                                        pendingSidecarResponsePages.removeAll()
+                                    }
+                                    try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: pages[reqPage]))
+                                } else {
+                                    pendingSidecarResponsePages.removeAll()
+                                    let emptyFinal = SKS3SidecarBundle(
+                                        originDeviceID: handler.serverPeerID,
+                                        pageIndex: max(0, pages.count - 1),
+                                        totalPages: max(1, pages.count)
+                                    )
+                                    try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: emptyFinal))
+                                }
+                            }
+                        } else if bundle.totalPages > 1 && bundle.pageIndex + 1 < bundle.totalPages {
+                            if bundle.pageIndex == 0 {
+                                pendingSidecarResponsePages.removeAll()
+                            }
+                            _ = try await handler.handleSidecarSync(bundle, fromPeerID: peerID)
+                            let ack = SKS3SidecarBundle(
+                                originDeviceID: handler.serverPeerID,
+                                pageIndex: 0,
+                                totalPages: 0
+                            )
+                            try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: ack))
+                        } else {
+                            let resp = try await handler.handleSidecarSync(bundle, fromPeerID: peerID)
+                            let pages = SidecarMergeEngine.paginate(resp, maxEncodedBytes: pageLimit)
+                            if pages.count > 1 {
+                                pendingSidecarResponsePages = pages
+                            } else {
+                                pendingSidecarResponsePages.removeAll()
+                            }
+                            try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: pages[0]))
+                        }
 
                     default:
                         let err = SyncErrorMessage(code: .protocolViolation, message: "Unsupported message type \(frame.header.msgType).")
@@ -565,6 +708,7 @@ public actor SyncClientSession {
     private var controlConnection: SyncFramedConnection?
     private var dataPool: SyncParallelTCPPool?
     private var activePSK: Data?
+    private var hasAuthenticatedHello: Bool = false
 
     public init(
         endpoint: NWEndpoint,
@@ -663,6 +807,7 @@ public actor SyncClientSession {
         try await framed.start(timeoutSeconds: timeoutSeconds)
         self.controlConnection = framed
         self.activePSK = psk
+        self.hasAuthenticatedHello = false
     }
 
     public func disconnect() async {
@@ -671,18 +816,56 @@ public actor SyncClientSession {
         await dataPool?.close()
         dataPool = nil
         activePSK = nil
+        hasAuthenticatedHello = false
+    }
+
+    /// Ensures the server connection has cryptographically bound `clientPeerID` via TLS-bound `hello` proof
+    /// before issuing scoped requests on multi-peer servers (no-op if `hello(...)` already succeeded).
+    private func ensureSessionPeerBoundIfNeeded() async throws {
+        guard !hasAuthenticatedHello else { return }
+        _ = try await hello(
+            SyncHelloMessage(
+                peerID: clientPeerID,
+                displayName: "",
+                deviceModel: ""
+            )
+        )
     }
 
     public func hello(_ local: SyncHelloMessage) async throws -> SyncHelloMessage {
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: local))
+        var outgoing = local
+        if outgoing.peerAuthProof == nil,
+           let psk = activePSK,
+           let channelSecret = SyncTLSConfiguration.exportTLSChannelBindingSecret(from: conn.connection) {
+            let effectivePeerID = outgoing.peerID.isEmpty ? clientPeerID : outgoing.peerID
+            let proof = SyncTLSConfiguration.computePeerBindingProof(
+                psk: psk,
+                peerID: effectivePeerID,
+                channelSecret: channelSecret
+            )
+            outgoing = SyncHelloMessage(
+                peerID: effectivePeerID,
+                displayName: outgoing.displayName,
+                deviceModel: outgoing.deviceModel,
+                protocolVersion: outgoing.protocolVersion,
+                capabilities: outgoing.capabilities,
+                latestChangeSeq: outgoing.latestChangeSeq,
+                availableStorageBytes: outgoing.availableStorageBytes,
+                peerAuthProof: proof
+            )
+        }
+        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: outgoing))
         guard resp.header.msgType == .hello else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
-        return try resp.decodeJSON(SyncHelloMessage.self)
+        let decoded = try resp.decodeJSON(SyncHelloMessage.self)
+        hasAuthenticatedHello = true
+        return decoded
     }
 
     public func getScope() async throws -> SyncScopeResponseMessage {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let req = SyncScopeGetMessage(peerID: clientPeerID)
         let resp = try await conn.request(try SyncFrame.json(msgType: .scopeGet, body: req))
@@ -693,6 +876,7 @@ public actor SyncClientSession {
     }
 
     public func updateScope(_ scope: SyncScopeConfiguration) async throws -> SyncScopeResponseMessage {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let req = SyncScopeUpdateMessage(peerID: clientPeerID, scope: scope)
         let resp = try await conn.request(try SyncFrame.json(msgType: .scopeUpdate, body: req))
@@ -703,6 +887,7 @@ public actor SyncClientSession {
     }
 
     public func fetchChangeLog(afterSeq: Int64, limit: Int = 2000) async throws -> SyncChangeLogResponseMessage {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let req = SyncChangeLogRequestMessage(afterSeq: afterSeq, limit: limit)
         let resp = try await conn.request(try SyncFrame.json(msgType: .changeLogReq, body: req))
@@ -713,6 +898,7 @@ public actor SyncClientSession {
     }
 
     public func pushMutations(_ push: SyncMutationPushMessage) async throws -> SyncMutationAckMessage {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame.json(msgType: .mutationPush, body: push))
         guard resp.header.msgType == .mutationAck else {
@@ -722,6 +908,7 @@ public actor SyncClientSession {
     }
 
     public func fetchArtwork(sha256: String) async throws -> SyncArtworkResponseMessage {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let req = SyncArtworkRequestMessage(artworkSHA256: sha256)
         let resp = try await conn.request(try SyncFrame.json(msgType: .artworkReq, body: req))
@@ -737,25 +924,37 @@ public actor SyncClientSession {
     }
 
     /// Decodes a `StudioLinkControlAck` from a StudioLink control/handoff response frame.
-    /// Keeps backward compatibility with legacy servers returning empty payloads or payloads without an explicit `controlAck`.
+    /// Keeps backward compatibility with legacy servers returning empty payloads or genuine meter/handoff payloads
+    /// without an explicit `controlAck`, while strictly rejecting arbitrary unrelated JSON objects.
     public static func decodeStudioLinkControlAck(from frame: SyncFrame) throws -> StudioLinkControlAck {
         if frame.payload.isEmpty {
             return StudioLinkControlAck(accepted: true)
         }
-        if let directAck = try? frame.decodeJSON(StudioLinkControlAck.self) {
+        guard let rawObject = try? JSONSerialization.jsonObject(with: frame.payload),
+              let dict = rawObject as? [String: Any] else {
+            return StudioLinkControlAck(accepted: false, errorMessage: "Invalid Studio Link response.")
+        }
+        if dict["accepted"] is Bool,
+           let directAck = try? frame.decodeJSON(StudioLinkControlAck.self) {
             return directAck
         }
-        if frame.header.msgType == .studioLinkHandoff,
+        if dict["queueTrackIDs"] != nil,
            let handoff = try? frame.decodeJSON(StudioLinkHandoffPayload.self) {
             return handoff.controlAck ?? StudioLinkControlAck(accepted: true)
         }
-        if let meters = try? frame.decodeJSON(StudioLinkMeterPayload.self) {
+        let hasMeterKeys = dict["updatedAt"] != nil
+            || dict["isPlaying"] != nil
+            || dict["outputDeviceName"] != nil
+            || dict["controlAck"] != nil
+        if hasMeterKeys,
+           let meters = try? frame.decodeJSON(StudioLinkMeterPayload.self) {
             return meters.controlAck ?? StudioLinkControlAck(accepted: true)
         }
-        return try frame.decodeJSON(StudioLinkControlAck.self)
+        return StudioLinkControlAck(accepted: false, errorMessage: "Invalid Studio Link response.")
     }
 
     public func sendStudioLinkControl(_ command: StudioLinkControlCommand) async throws -> StudioLinkMeterPayload {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkControl, body: command))
         guard resp.header.msgType == .studioLinkMeters || resp.header.msgType == .studioLinkControl else {
@@ -764,23 +963,27 @@ public actor SyncClientSession {
         if resp.payload.isEmpty {
             return StudioLinkMeterPayload(controlAck: StudioLinkControlAck(accepted: true))
         }
-        if let directAck = try? resp.decodeJSON(StudioLinkControlAck.self) {
-            return StudioLinkMeterPayload(controlAck: directAck)
+        let ack = try Self.decodeStudioLinkControlAck(from: resp)
+        if let rawObject = try? JSONSerialization.jsonObject(with: resp.payload),
+           let dict = rawObject as? [String: Any],
+           dict["updatedAt"] != nil || dict["isPlaying"] != nil || dict["outputDeviceName"] != nil,
+           var meters = try? resp.decodeJSON(StudioLinkMeterPayload.self) {
+            if meters.controlAck == nil {
+                meters.controlAck = ack
+            }
+            return meters
         }
-        var meters = try resp.decodeJSON(StudioLinkMeterPayload.self)
-        if meters.controlAck == nil {
-            meters.controlAck = StudioLinkControlAck(accepted: true)
-        }
-        return meters
+        return StudioLinkMeterPayload(controlAck: ack)
     }
 
     /// Sends a StudioLink control command and returns its explicit `StudioLinkControlAck` (defaulting to accepted on legacy servers).
     public func sendStudioLinkControlAck(_ command: StudioLinkControlCommand) async throws -> StudioLinkControlAck {
         let meters = try await sendStudioLinkControl(command)
-        return meters.controlAck ?? StudioLinkControlAck(accepted: true)
+        return meters.controlAck ?? StudioLinkControlAck(accepted: false, errorMessage: "Invalid Studio Link response.")
     }
 
     public func requestStudioLinkMeters() async throws -> StudioLinkMeterPayload {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame(msgType: .studioLinkMeters, payload: Data()))
         guard resp.header.msgType == .studioLinkMeters else {
@@ -790,6 +993,7 @@ public actor SyncClientSession {
     }
 
     public func sendStudioLinkHandoff(_ payload: StudioLinkHandoffPayload) async throws -> StudioLinkHandoffPayload {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkHandoff, body: payload))
         guard resp.header.msgType == .studioLinkHandoff else {
@@ -798,29 +1002,73 @@ public actor SyncClientSession {
         if resp.payload.isEmpty {
             return StudioLinkHandoffPayload(controlAck: StudioLinkControlAck(accepted: true))
         }
-        if var handoff = try? resp.decodeJSON(StudioLinkHandoffPayload.self) {
+        let ack = try Self.decodeStudioLinkControlAck(from: resp)
+        if let rawObject = try? JSONSerialization.jsonObject(with: resp.payload),
+           let dict = rawObject as? [String: Any],
+           dict["queueTrackIDs"] != nil,
+           var handoff = try? resp.decodeJSON(StudioLinkHandoffPayload.self) {
             if handoff.controlAck == nil {
-                handoff.controlAck = StudioLinkControlAck(accepted: true)
+                handoff.controlAck = ack
             }
             return handoff
         }
-        let ack = try resp.decodeJSON(StudioLinkControlAck.self)
         return StudioLinkHandoffPayload(controlAck: ack)
     }
 
     /// Sends a StudioLink handoff payload and returns its explicit `StudioLinkControlAck` (defaulting to accepted on legacy servers).
     public func sendStudioLinkHandoffAck(_ payload: StudioLinkHandoffPayload) async throws -> StudioLinkControlAck {
         let handoff = try await sendStudioLinkHandoff(payload)
-        return handoff.controlAck ?? StudioLinkControlAck(accepted: true)
+        return handoff.controlAck ?? StudioLinkControlAck(accepted: false, errorMessage: "Invalid Studio Link response.")
     }
 
     public func syncSidecarBundle(_ bundle: SKS3SidecarBundle) async throws -> SKS3SidecarBundle {
+        try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame.json(msgType: .sidecarSync, body: bundle))
         guard resp.header.msgType == .sidecarSync else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
         return try resp.decodeJSON(SKS3SidecarBundle.self)
+    }
+
+    /// Paginates `localBundle` below `maxEncodedBytes`, uploads all pages sequentially via `.sidecarSync`,
+    /// and pulls + merges every paginated response page via `requestedResponsePageIndex`.
+    public func syncSidecarBundlePaginated(
+        _ localBundle: SKS3SidecarBundle,
+        maxEncodedBytes: Int = 4 * 1024 * 1024
+    ) async throws -> SKS3SidecarBundle {
+        var outbound = localBundle
+        if outbound.originDeviceID.isEmpty {
+            outbound.originDeviceID = clientPeerID
+        }
+        outbound.requestedResponsePageIndex = nil
+
+        let uploadPages = SidecarMergeEngine.paginate(outbound, maxEncodedBytes: maxEncodedBytes)
+        var firstResp = SKS3SidecarBundle(originDeviceID: serverPeerID)
+        for (idx, page) in uploadPages.enumerated() {
+            let resp = try await syncSidecarBundle(page)
+            if idx == uploadPages.count - 1 {
+                firstResp = resp
+            }
+        }
+
+        var accumulated = firstResp
+        if firstResp.totalPages > 1 {
+            for nextIdx in 1..<firstResp.totalPages {
+                let pageReq = SKS3SidecarBundle(
+                    originDeviceID: clientPeerID,
+                    pageIndex: 0,
+                    totalPages: 1,
+                    requestedResponsePageIndex: nextIdx
+                )
+                let nextResp = try await syncSidecarBundle(pageReq)
+                accumulated = SidecarMergeEngine.merge(local: accumulated, incoming: nextResp)
+            }
+        }
+        accumulated.pageIndex = 0
+        accumulated.totalPages = 1
+        accumulated.requestedResponsePageIndex = nil
+        return accumulated
     }
 
     /// Downloads a track audio file over `1...8` parallel TLS 1.2 PSK TCP lanes with `.skpart` resume,

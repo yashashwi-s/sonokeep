@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
@@ -541,6 +542,12 @@ final class WaveNWorkspaceTests: XCTestCase {
         XCTAssertEqual(afterVolumeCmd?.controlAck?.accepted, true)
         XCTAssertEqual(appState.volume, 0.62, accuracy: 0.01)
 
+        try await appState.database.upsertSyncPeer(SyncPeerRecord(
+            peerID: "iphone-peer",
+            displayName: "iPhone StudioLink",
+            scope: SyncScopeConfiguration(syncEntireLibrary: true)
+        ))
+
         let incomingNote = TrackMarginalia(
             trackID: tracks[0].id,
             timestampSeconds: 12.0,
@@ -954,12 +961,12 @@ final class WaveNWorkspaceTests: XCTestCase {
         await Task.yield()
         XCTAssertFalse(appState.isEarMatchPreviewActive)
 
-        // M11: AppleScript selected track uses identity-preserving NSUniqueIDSpecifier on sonoKeepSelection
+        // M11 + P0 #6: AppleScript selected track uses identity-preserving NSUniqueIDSpecifier on sonoKeepTracks
         let scriptSelectionTrack = SonoKeepScriptTrack(track: tracks[1])
         if let specifier = scriptSelectionTrack.objectSpecifier {
             let uniqueSpec = specifier as? NSUniqueIDSpecifier
             XCTAssertNotNil(uniqueSpec, "Selected AppleScript track must use NSUniqueIDSpecifier, never currentTrack NSPropertySpecifier")
-            XCTAssertEqual(uniqueSpec?.key, "sonoKeepSelection")
+            XCTAssertEqual(uniqueSpec?.key, "sonoKeepTracks")
             XCTAssertEqual(uniqueSpec?.uniqueID as? String, tracks[1].id.uuidString)
         }
         let foreignTrack = Track(filePath: "/Music/OtherLib/Foreign.flac", format: .flac, title: "Foreign", rating: 20)
@@ -1003,5 +1010,507 @@ final class WaveNWorkspaceTests: XCTestCase {
             accuracy: 0.001,
             "Cancelled Needle Drop must NEVER apply a stale 20s post-cancel seek"
         )
+    }
+
+    // MARK: - 10. Release Hardening Regression Tests (Astra Bug A/B, P0 #1/#2/#3/#6, P1 #13/#15/#16)
+
+    /// Astra Bug A + P0 #1: Repeated-track Studio Link handoff (`[A, B, A]`, `currentIndex: 2`)
+    /// must never crash, must select the exact second occurrence of A, and empty-queue pull-handoff
+    /// queries from iOS must return `accepted: true` with Mac's active queue.
+    func testStudioLinkRepeatedTrackHandoffExactOccurrenceAndPullQuery() async throws {
+        let (appState, _) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+
+        // Enable shuffle to prove Studio Link handoff still preserves exact queue order & occurrence index.
+        appState.shuffleMode = .tracks
+
+        // 1. Direct repeated-track handoff: [A, B, A] targeting second occurrence (index 2)
+        let repeatedQueue = [tracks[0].id, tracks[1].id, tracks[0].id]
+        let repeatedResp = await appState.applyStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: repeatedQueue,
+                currentIndex: 2,
+                positionSeconds: 0.0,
+                isPlaying: false
+            )
+        )
+        XCTAssertEqual(repeatedResp.controlAck?.accepted, true)
+        XCTAssertEqual(repeatedResp.controlAck?.activeTrackID, tracks[0].id)
+        XCTAssertEqual(repeatedResp.queueTrackIDs, repeatedQueue)
+        XCTAssertEqual(repeatedResp.currentIndex, 2)
+        XCTAssertEqual(appState.queueTrackIDs, repeatedQueue)
+        XCTAssertEqual(appState.queueCurrentIndex, 2)
+
+        // 2. Repeated-track handoff with leading missing UUID: [missing, A, B, A] targeting index 3 -> resolves to index 2
+        let shiftedRepeatedResp = await appState.applyStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: [UUID(), tracks[0].id, tracks[1].id, tracks[0].id],
+                currentIndex: 3,
+                positionSeconds: 0.0,
+                isPlaying: false
+            )
+        )
+        XCTAssertEqual(shiftedRepeatedResp.controlAck?.accepted, true)
+        XCTAssertEqual(shiftedRepeatedResp.controlAck?.activeTrackID, tracks[0].id)
+        XCTAssertEqual(shiftedRepeatedResp.queueTrackIDs, repeatedQueue)
+        XCTAssertEqual(shiftedRepeatedResp.currentIndex, 2)
+
+        // 3. P0 #1: Empty-queue pull-handoff query returns Mac's active queue with accepted == true
+        appState.currentTrack = tracks[0]
+        let pullResp = await appState.applyStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: [],
+                currentIndex: 0,
+                positionSeconds: 0.0,
+                isPlaying: false
+            )
+        )
+        XCTAssertEqual(pullResp.controlAck?.accepted, true)
+        XCTAssertNil(pullResp.controlAck?.errorMessage)
+        XCTAssertEqual(pullResp.controlAck?.activeTrackID, tracks[0].id)
+        XCTAssertEqual(pullResp.queueTrackIDs, repeatedQueue)
+        XCTAssertEqual(pullResp.currentIndex, 2)
+
+        // 4. Pull-handoff query when Mac queue is genuinely empty returns accepted == false
+        appState.queueManager.clear()
+        appState.syncQueueSnapshot()
+        appState.currentTrack = nil
+        let emptyPullResp = await appState.applyStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: [],
+                currentIndex: 0,
+                positionSeconds: 0.0,
+                isPlaying: false
+            )
+        )
+        XCTAssertEqual(emptyPullResp.controlAck?.accepted, false)
+        XCTAssertEqual(emptyPullResp.controlAck?.errorMessage, "Mac queue is empty.")
+        XCTAssertTrue(emptyPullResp.queueTrackIDs.isEmpty)
+    }
+
+    /// P0 #2: An unregistered/unknown peer calling `handleSidecarSync` MUST fail closed:
+    /// zero leaked records returned and zero mutations applied (even when `defaultScopeForNewPeers` is full-library).
+    func testUnregisteredPeerSidecarSyncFailsClosed() async throws {
+        let (appState, dir) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let futureDeleteDate = Date(timeIntervalSince1970: 1_700_100_000)
+        let albumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[0])
+
+        let macMarginalia = TrackMarginalia(
+            trackID: tracks[0].id,
+            timestampSeconds: 15.0,
+            note: "Private Mac marginalia",
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.upsertTrackMarginalia(macMarginalia)
+
+        let macBookmark = TrackBookmark(
+            trackID: tracks[0].id,
+            trackPath: tracks[0].filePath,
+            positionSeconds: 45.0,
+            name: "Private Mac Bookmark",
+            createdAt: baseDate
+        )
+        try await appState.database.upsertBookmark(macBookmark)
+
+        let macLoop = TrackPracticeLoop(
+            trackID: tracks[0].id,
+            trackPath: tracks[0].filePath,
+            name: "Private Mac Loop",
+            startSeconds: 10.0,
+            endSeconds: 20.0,
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.upsertPracticeLoop(macLoop)
+
+        let macEdition = PhysicalEdition(
+            albumKey: albumKey,
+            artist: "Miles Davis",
+            title: "Kind of Blue 1959 6-Eye",
+            format: .lp12,
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.savePhysicalEdition(
+            macEdition,
+            replaceLinks: true,
+            links: [PhysicalEditionLink(editionID: macEdition.id, trackID: tracks[0].id, createdAt: baseDate)]
+        )
+
+        let macNote = AlbumNoteRecord(
+            albumKey: albumKey,
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Private Mac album journal",
+            updatedAt: baseDate
+        )
+        _ = try await appState.albumNotesStore.save(macNote)
+
+        _ = try await appState.database.insertPlayEventIfAbsent(
+            PlayEventRecord(trackID: tracks[0].id, playedAt: baseDate, durationSeconds: 300.0, completed: true)
+        )
+
+        let server = MacCompanionSyncServer(
+            database: appState.database,
+            pskStore: InMemorySyncPSKStore(),
+            stateDirectory: dir.appendingPathComponent("FailClosedServer", isDirectory: true),
+            serverPeerID: "mac-fail-closed",
+            defaultScopeForNewPeers: SyncScopeConfiguration(syncEntireLibrary: true),
+            onSidecarSync: { bundle, _, allowedTrackIDs, allowedAlbumKeys, includeLibraryWide in
+                try await appState.mergeAndExportSKS3SidecarBundle(
+                    bundle,
+                    originDeviceID: "mac-fail-closed",
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWide
+                )
+            }
+        )
+
+        let rogueMarginalia = TrackMarginalia(
+            trackID: tracks[0].id,
+            timestampSeconds: 99.0,
+            note: "Rogue injected note",
+            createdAt: futureDeleteDate,
+            updatedAt: futureDeleteDate
+        )
+        let rogueIncoming = SKS3SidecarBundle(
+            originDeviceID: "unregistered-rogue-peer",
+            playEvents: [PlayEventRecord(trackID: tracks[0].id, playedAt: futureDeleteDate, durationSeconds: 120.0, completed: true)],
+            albumNotes: [AlbumNoteRecord(albumKey: albumKey, albumTitle: "Kind of Blue", albumArtist: "Miles Davis", note: "Overwritten by rogue", updatedAt: futureDeleteDate)],
+            marginalia: [rogueMarginalia],
+            tombstones: [
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: macMarginalia.id.uuidString, deletedAt: futureDeleteDate, trackID: tracks[0].id),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.bookmark, entityID: macBookmark.id.uuidString, deletedAt: futureDeleteDate, trackID: tracks[0].id),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: macLoop.id.uuidString, deletedAt: futureDeleteDate, trackID: tracks[0].id),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: macEdition.id.uuidString, deletedAt: futureDeleteDate, albumKey: albumKey),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: albumKey, deletedAt: futureDeleteDate, albumKey: albumKey)
+            ]
+        )
+
+        let exported = try await server.handleSidecarSync(rogueIncoming, fromPeerID: "unregistered-rogue-peer")
+
+        // Zero leaked records to unknown peer
+        XCTAssertTrue(exported.playEvents.isEmpty)
+        XCTAssertTrue(exported.albumNotes.isEmpty)
+        XCTAssertTrue(exported.physicalEditions.isEmpty)
+        XCTAssertTrue(exported.physicalEditionLinks.isEmpty)
+        XCTAssertTrue(exported.bookmarks.isEmpty)
+        XCTAssertTrue(exported.practiceLoops.isEmpty)
+        XCTAssertTrue(exported.marginalia.isEmpty)
+        XCTAssertTrue(exported.savedQueues.isEmpty)
+        XCTAssertTrue(exported.hearingDoseRecords.isEmpty)
+        XCTAssertTrue(exported.tombstones.isEmpty)
+
+        // Zero mutations applied to Mac state
+        let storedMarginalia = try await appState.database.fetchAllTrackMarginalia()
+        XCTAssertTrue(storedMarginalia.contains(where: { $0.id == macMarginalia.id }))
+        XCTAssertFalse(storedMarginalia.contains(where: { $0.id == rogueMarginalia.id }))
+        let storedBookmarks = try await appState.database.fetchAllBookmarks()
+        XCTAssertTrue(storedBookmarks.contains(where: { $0.id == macBookmark.id }))
+        let storedLoops = try await appState.database.fetchAllPracticeLoops()
+        XCTAssertTrue(storedLoops.contains(where: { $0.id == macLoop.id }))
+        let storedEditions = try await appState.database.fetchAllPhysicalEditions()
+        XCTAssertTrue(storedEditions.contains(where: { $0.id == macEdition.id }))
+        let storedNote = await appState.albumNotesStore.note(forKey: albumKey)
+        XCTAssertEqual(storedNote?.note, "Private Mac album journal")
+        let storedPlayEvents = try await appState.database.fetchPlayEvents()
+        XCTAssertEqual(storedPlayEvents.count, 1)
+
+        // Direct-SQLite fallback (no onSidecarSync callback) must also fail closed for unknown peers
+        let directServer = MacCompanionSyncServer(
+            database: appState.database,
+            pskStore: InMemorySyncPSKStore(),
+            stateDirectory: dir.appendingPathComponent("FailClosedDirectServer", isDirectory: true),
+            serverPeerID: "mac-fail-closed-direct",
+            defaultScopeForNewPeers: SyncScopeConfiguration(syncEntireLibrary: true)
+        )
+        let directExport = try await directServer.handleSidecarSync(rogueIncoming, fromPeerID: "another-unknown-peer")
+        XCTAssertTrue(directExport.marginalia.isEmpty)
+        XCTAssertTrue(directExport.bookmarks.isEmpty)
+        XCTAssertTrue(directExport.practiceLoops.isEmpty)
+        XCTAssertTrue(directExport.physicalEditions.isEmpty)
+        XCTAssertTrue(directExport.playEvents.isEmpty)
+        XCTAssertTrue(directExport.tombstones.isEmpty)
+    }
+
+    /// Astra Bug B + P0 #3: Scoped peer sending out-of-scope marginalia, bookmark, practiceLoop,
+    /// and physicalEdition tombstones MUST NEVER delete Mac's out-of-scope rows, and album-note
+    /// sync must delete stale raw case-variant keys so `album-notes.json` never accumulates duplicates.
+    func testScopedPeerOutOfScopeTombstonesNeverDeleteMacRowsAndAlbumNoteCaseVariantsDeduplicate() async throws {
+        let (appState, dir) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let deleteDate = Date(timeIntervalSince1970: 1_700_050_000)
+        let allowedAlbumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[0]) // Kind of Blue
+        let outAlbumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[2])     // Spirit of Eden
+
+        // Seed out-of-scope rows on Mac (tracks[2] / Spirit of Eden)
+        let outMarginalia = TrackMarginalia(
+            trackID: tracks[2].id,
+            timestampSeconds: 30.0,
+            note: "Out-of-scope Spirit of Eden marginalia",
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.upsertTrackMarginalia(outMarginalia)
+
+        let outBookmark = TrackBookmark(
+            trackID: tracks[2].id,
+            trackPath: tracks[2].filePath,
+            positionSeconds: 77.0,
+            name: "Out-of-scope Spirit of Eden bookmark",
+            createdAt: baseDate
+        )
+        try await appState.database.upsertBookmark(outBookmark)
+
+        let outLoop = TrackPracticeLoop(
+            trackID: tracks[2].id,
+            trackPath: tracks[2].filePath,
+            name: "Out-of-scope Spirit of Eden loop",
+            startSeconds: 12.0,
+            endSeconds: 24.0,
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.upsertPracticeLoop(outLoop)
+
+        let outEdition = PhysicalEdition(
+            albumKey: outAlbumKey,
+            artist: "Talk Talk",
+            title: "Spirit of Eden (1988 Parlophone LP)",
+            format: .lp12,
+            createdAt: baseDate,
+            updatedAt: baseDate
+        )
+        try await appState.database.savePhysicalEdition(
+            outEdition,
+            replaceLinks: true,
+            links: [PhysicalEditionLink(editionID: outEdition.id, trackID: tracks[2].id, createdAt: baseDate)]
+        )
+
+        // Register a scoped peer allowed ONLY Kind of Blue
+        let scopedPeerID = "iphone-kind-of-blue-only"
+        try await appState.database.upsertSyncPeer(SyncPeerRecord(
+            peerID: scopedPeerID,
+            displayName: "Scoped iPhone",
+            scope: SyncScopeConfiguration(syncEntireLibrary: false, albumKeys: [allowedAlbumKey])
+        ))
+
+        let server = MacCompanionSyncServer(
+            database: appState.database,
+            pskStore: InMemorySyncPSKStore(),
+            stateDirectory: dir.appendingPathComponent("ScopedTombstoneServer", isDirectory: true),
+            serverPeerID: "mac-scoped-tombstone",
+            onSidecarSync: { bundle, _, allowedTrackIDs, allowedAlbumKeys, includeLibraryWide in
+                try await appState.mergeAndExportSKS3SidecarBundle(
+                    bundle,
+                    originDeviceID: "mac-scoped-tombstone",
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWide
+                )
+            }
+        )
+
+        // Attack/bug payload: scoped peer sends tombstones targeting Mac's out-of-scope rows
+        // (both legacy nil-metadata tombstones AND explicit out-of-scope trackID/albumKey tombstones).
+        let maliciousBundle = SKS3SidecarBundle(
+            originDeviceID: scopedPeerID,
+            tombstones: [
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: outMarginalia.id.uuidString, deletedAt: deleteDate),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.bookmark, entityID: outBookmark.id.uuidString, deletedAt: deleteDate),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: outLoop.id.uuidString, deletedAt: deleteDate, trackID: tracks[2].id),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: outEdition.id.uuidString, deletedAt: deleteDate, albumKey: outAlbumKey)
+            ]
+        )
+
+        let export = try await server.handleSidecarSync(maliciousBundle, fromPeerID: scopedPeerID)
+
+        // Out-of-scope rows MUST survive intact in Mac SQLite
+        let survivingMarginalia = try await appState.database.fetchAllTrackMarginalia()
+        XCTAssertTrue(survivingMarginalia.contains(where: { $0.id == outMarginalia.id }), "Scoped peer must NEVER delete out-of-scope marginalia")
+        let survivingBookmarks = try await appState.database.fetchAllBookmarks()
+        XCTAssertTrue(survivingBookmarks.contains(where: { $0.id == outBookmark.id }), "Scoped peer must NEVER delete out-of-scope bookmark")
+        let survivingLoops = try await appState.database.fetchAllPracticeLoops()
+        XCTAssertTrue(survivingLoops.contains(where: { $0.id == outLoop.id }), "Scoped peer must NEVER delete out-of-scope practice loop")
+        let survivingEditions = try await appState.database.fetchAllPhysicalEditions()
+        XCTAssertTrue(survivingEditions.contains(where: { $0.id == outEdition.id }), "Scoped peer must NEVER delete out-of-scope physical edition")
+
+        // Out-of-scope rows must not leak in export either
+        XCTAssertFalse(export.marginalia.contains(where: { $0.id == outMarginalia.id }))
+        XCTAssertFalse(export.bookmarks.contains(where: { $0.id == outBookmark.id }))
+        XCTAssertFalse(export.practiceLoops.contains(where: { $0.id == outLoop.id }))
+        XCTAssertFalse(export.physicalEditions.contains(where: { $0.id == outEdition.id }))
+
+        // P0 #3: Case-variant album note duplicate cleanup in albumNotesStore
+        let uppercaseVariantKey = allowedAlbumKey.uppercased()
+        if uppercaseVariantKey != allowedAlbumKey {
+            _ = try await appState.albumNotesStore.save(AlbumNoteRecord(
+                albumKey: uppercaseVariantKey,
+                albumTitle: "Kind of Blue",
+                albumArtist: "Miles Davis",
+                note: "Older uppercase-key variant",
+                updatedAt: baseDate
+            ))
+            let newerCanonicalNote = AlbumNoteRecord(
+                albumKey: allowedAlbumKey,
+                albumTitle: "Kind of Blue",
+                albumArtist: "Miles Davis",
+                note: "Newer canonical-key note",
+                updatedAt: deleteDate
+            )
+            _ = try await appState.mergeAndExportSKS3SidecarBundle(
+                SKS3SidecarBundle(originDeviceID: scopedPeerID, albumNotes: [newerCanonicalNote]),
+                originDeviceID: "mac-scoped-tombstone"
+            )
+            let allStoredNotes = await appState.albumNotesStore.allNotes()
+            let matching = allStoredNotes.filter {
+                $0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == allowedAlbumKey.lowercased()
+            }
+            XCTAssertEqual(matching.count, 1, "album-notes.json must never accumulate case-variant duplicates")
+            XCTAssertEqual(matching.first?.albumKey, allowedAlbumKey)
+            XCTAssertEqual(matching.first?.note, "Newer canonical-key note")
+        }
+    }
+
+    /// P1 #13: When Stereo Matrix is disabled, `applySuggestedHeadroomAttenuation` must start from a clean
+    /// neutral `StereoMatrixSettings` base (never stacking onto dormant headroom or silently enabling dormant
+    /// `monoDownmix`, `invertPolarity*`, `swapChannels`, `balance`, or `stereoWidth`).
+    func testApplySuggestedHeadroomAttenuationUsesNeutralBaseWhenStereoMatrixDisabled() async throws {
+        let (appState, _) = try await makeTestAppState()
+
+        let dormantMatrix = StereoMatrixSettings(
+            isEnabled: false,
+            balance: -0.65,
+            monoDownmix: true,
+            swapChannels: true,
+            invertPolarityLeft: true,
+            invertPolarityRight: true,
+            stereoWidth: 0.35,
+            headroomDb: -5.0
+        )
+        appState.updateStereoMatrixSettings(dormantMatrix)
+        XCTAssertFalse(appState.preferences.stereoMatrixSettings.isEnabled)
+
+        let clip = ClippingMetrics(
+            clippedSampleCount: 64,
+            peakLinear: 1.334,
+            suggestedAttenuationDb: -2.5,
+            isClipped: true
+        )
+        let applied = appState.applySuggestedHeadroomAttenuation(overrideMetrics: clip)
+
+        XCTAssertEqual(applied, -2.5, accuracy: 0.01, "Disabled Stereo Matrix must NOT stack onto dormant -5.0 dB headroom")
+        let active = appState.preferences.stereoMatrixSettings
+        XCTAssertTrue(active.isEnabled)
+        XCTAssertEqual(active.headroomDb, -2.5, accuracy: 0.01)
+        XCTAssertEqual(active.balance, 0.0, accuracy: 0.0001)
+        XCTAssertFalse(active.monoDownmix)
+        XCTAssertFalse(active.swapChannels)
+        XCTAssertFalse(active.invertPolarityLeft)
+        XCTAssertFalse(active.invertPolarityRight)
+        XCTAssertEqual(active.stereoWidth, 1.0, accuracy: 0.0001)
+
+        // When Stereo Matrix is ALREADY enabled, additional suggested headroom stacks onto active headroom
+        // while preserving intentional active settings (e.g. stereoWidth).
+        var customizedActive = active
+        customizedActive.stereoWidth = 1.2
+        appState.updateStereoMatrixSettings(customizedActive)
+        let stacked = appState.applySuggestedHeadroomAttenuation(
+            overrideMetrics: ClippingMetrics(clippedSampleCount: 12, peakLinear: 1.188, suggestedAttenuationDb: -1.5, isClipped: true)
+        )
+        XCTAssertEqual(stacked, -4.0, accuracy: 0.01)
+        XCTAssertEqual(appState.preferences.stereoMatrixSettings.stereoWidth, 1.2, accuracy: 0.0001)
+    }
+
+    /// P0 #6 + P1 #16: AppleScript `SonoKeepScriptTrack` `.selection` uses `NSUniqueIDSpecifier`
+    /// on `"sonoKeepTracks"`, `NSApplication.shared.valueInSonoKeepTracks(withUniqueID:)` resolves active
+    /// library tracks cleanly, writable setters fail closed when delegate is nil, and Probe #1 completion
+    /// never clobbers a newly started Probe #2.
+    func testAppleScriptTrackUniqueIDSpecifierLookupWritableGuardAndPreviewCompletionRace() async throws {
+        let (appState, _) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+        appState.selectedTrackIDs = [tracks[1].id]
+
+        // 1. SDEF declares <element type="track"> backed by sonoKeepTracks
+        XCTAssertTrue(AppleScriptBridge.sdefXML.contains("<cocoa key=\"sonoKeepTracks\"/>"))
+
+        // 2. Selection track objectSpecifier targets NSUniqueIDSpecifier with key "sonoKeepTracks"
+        let selectedScriptTrack = SonoKeepScriptTrack(track: tracks[1], specifierContext: .selection)
+        if let liveSpecifier = selectedScriptTrack.objectSpecifier {
+            let uniqueSpec = try XCTUnwrap(liveSpecifier as? NSUniqueIDSpecifier)
+            XCTAssertEqual(uniqueSpec.key, "sonoKeepTracks")
+            XCTAssertEqual(uniqueSpec.uniqueID as? String, tracks[1].id.uuidString)
+        }
+        let appDesc = try XCTUnwrap(
+            (NSApplication.shared.classDescription as? NSScriptClassDescription)
+                ?? NSScriptClassDescription(for: NSApplication.self)
+                ?? NSScriptClassDescription(
+                    suiteName: "SonoKeepTestSuite",
+                    className: "SonoKeepTestApplication",
+                    dictionary: ["AppleEventCode": "capp"]
+                )
+        )
+        let builtSelectionSpec = try XCTUnwrap(
+            selectedScriptTrack.makeObjectSpecifier(containerClassDescription: appDesc) as? NSUniqueIDSpecifier
+        )
+        XCTAssertEqual(builtSelectionSpec.key, "sonoKeepTracks")
+        XCTAssertEqual(builtSelectionSpec.uniqueID as? String, tracks[1].id.uuidString)
+
+        let currentScriptTrack = SonoKeepScriptTrack(track: tracks[0], specifierContext: .currentTrack)
+        let builtCurrentSpec = try XCTUnwrap(
+            currentScriptTrack.makeObjectSpecifier(containerClassDescription: appDesc) as? NSPropertySpecifier
+        )
+        XCTAssertEqual(builtCurrentSpec.key, "sonoKeepCurrentTrack")
+
+        // 3. valueInSonoKeepTracks(withUniqueID:) resolves both selected and non-selected active library tracks
+        let resolvedSelected = NSApplication.shared.valueInSonoKeepTracks(withUniqueID: tracks[1].id.uuidString)
+        XCTAssertEqual(resolvedSelected?.uniqueID, tracks[1].id.uuidString)
+        XCTAssertEqual(resolvedSelected?.title, tracks[1].displayTitle)
+
+        let resolvedUnselected = NSApplication.shared.valueInSonoKeepTracks(withUniqueID: tracks[0].id.uuidString)
+        XCTAssertEqual(resolvedUnselected?.uniqueID, tracks[0].id.uuidString)
+        XCTAssertEqual(resolvedUnselected?.title, tracks[0].displayTitle)
+
+        XCTAssertNil(NSApplication.shared.valueInSonoKeepTracks(withUniqueID: UUID().uuidString))
+
+        // 4. Writable setters fail closed when AppCommandBridge.shared.delegate is nil
+        let savedDelegate = AppCommandBridge.shared.delegate
+        AppCommandBridge.shared.delegate = nil
+        defer { AppCommandBridge.shared.delegate = savedDelegate }
+
+        let detachedScriptTrack = SonoKeepScriptTrack(track: tracks[0], specifierContext: .selection)
+        let originalRating = detachedScriptTrack.rating
+        let originalLoved = detachedScriptTrack.loved
+        detachedScriptTrack.rating = 40
+        detachedScriptTrack.loved = !originalLoved
+        XCTAssertEqual(detachedScriptTrack.rating, originalRating, "Setter must not mutate cached rating when command delegate is nil")
+        XCTAssertEqual(detachedScriptTrack.loved, originalLoved, "Setter must not mutate cached loved flag when command delegate is nil")
+
+        // 5. P1 #16: Probe #1 natural completion does not clobber a newly started Probe #2
+        appState.isEarMatchPreviewActive = true
+        appState.playbackEngine.onPrivatePreviewCompleted?()
+        // Immediately start Probe #2 before yielding to any deferred MainActor tasks
+        appState.isEarMatchPreviewActive = true
+        await Task.yield()
+        XCTAssertTrue(appState.isEarMatchPreviewActive, "Probe #1 completion must never clobber newly started Probe #2")
     }
 }

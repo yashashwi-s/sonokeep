@@ -8,7 +8,7 @@ import SonoKeepMetadata
 /// and open Markdown / JSON export via `MarginaliaExporter`.
 public struct MobileAnnotatedFolioView: View {
     @ObservedObject private var store: MobileLibraryStore
-    private let playback: MobilePlaybackController?
+    @ObservedObject private var playback: MobilePlaybackController
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
@@ -19,11 +19,12 @@ public struct MobileAnnotatedFolioView: View {
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var showingTrackPicker = false
     @State private var showingBookletSheet = false
+    @State private var requestedBookletPageIndex = 0
     @State private var editingItem: TrackMarginalia?
     @State private var showingNewEditor = false
     @State private var statusMessage: String?
 
-    public init(store: MobileLibraryStore, playback: MobilePlaybackController? = nil) {
+    public init(store: MobileLibraryStore, playback: MobilePlaybackController) {
         self.store = store
         self.playback = playback
     }
@@ -38,7 +39,7 @@ public struct MobileAnnotatedFolioView: View {
 
     private var isSelectedTrackPlaying: Bool {
         guard let selectedTrack else { return false }
-        return playback?.currentTrack?.id == selectedTrack.id
+        return playback.currentTrack?.id == selectedTrack.id
     }
 
     private var markdownExport: String {
@@ -94,7 +95,7 @@ public struct MobileAnnotatedFolioView: View {
         }
         .sheet(isPresented: $showingBookletSheet) {
             NavigationStack {
-                MobileAlbumBookletViewer(assets: booklets)
+                MobileAlbumBookletViewer(assets: booklets, initialPageIndex: requestedBookletPageIndex)
                     .navigationTitle("Album Booklet")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -120,7 +121,7 @@ public struct MobileAnnotatedFolioView: View {
         }
         .sheet(isPresented: $showingNewEditor) {
             if let track = selectedTrack {
-                let defaultTime = isSelectedTrackPlaying ? (playback?.currentTime ?? 0.0) : 0.0
+                let defaultTime = isSelectedTrackPlaying ? playback.clock.currentTime : 0.0
                 MarginaliaEditorSheet(
                     track: track,
                     existing: nil,
@@ -133,7 +134,7 @@ public struct MobileAnnotatedFolioView: View {
         }
         .task {
             if selectedTrack == nil {
-                selectedTrack = playback?.currentTrack ?? store.tracks.first
+                selectedTrack = playback.currentTrack ?? store.tracks.first
             }
             await reloadSelectedTrackData()
         }
@@ -164,6 +165,7 @@ public struct MobileAnnotatedFolioView: View {
                 Spacer()
                 if !booklets.isEmpty {
                     Button {
+                        requestedBookletPageIndex = 0
                         showingBookletSheet = true
                     } label: {
                         Label("Booklet", systemImage: "book")
@@ -208,12 +210,13 @@ public struct MobileAnnotatedFolioView: View {
                             .frame(maxHeight: .infinity, alignment: .center)
 
                         // Playhead indicator
-                        if isSelectedTrackPlaying, let currentTime = playback?.currentTime {
-                            let ratio = min(1.0, max(0.0, currentTime / duration))
-                            Rectangle()
-                                .fill(palette.primaryInk.color)
-                                .frame(width: 2, height: 34)
-                                .offset(x: width * ratio)
+                        if isSelectedTrackPlaying {
+                            AnnotatedFolioPlayheadBar(
+                                clock: playback.clock,
+                                duration: duration,
+                                width: width,
+                                color: palette.primaryInk.color
+                            )
                         }
 
                         // Hairline pins for each marginalia entry
@@ -251,21 +254,14 @@ public struct MobileAnnotatedFolioView: View {
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(palette.secondaryInk.color)
 
-                Button {
+                AnnotatedFolioPinAtPlayheadButton(
+                    clock: playback.clock,
+                    isSelectedTrackPlaying: isSelectedTrackPlaying,
+                    foregroundColor: palette.instrumentPaper.color,
+                    backgroundColor: palette.primaryInk.color
+                ) {
                     showingNewEditor = true
-                } label: {
-                    Label(
-                        isSelectedTrackPlaying
-                            ? "Pin Note at Playhead (\(MobileLibraryFormatting.trackDuration(playback?.currentTime ?? 0)))"
-                            : "Add Time-Coded Marginalia Pin",
-                        systemImage: "plus"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.instrumentPaper.color)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -304,16 +300,19 @@ public struct MobileAnnotatedFolioView: View {
 
                                 if let page = item.bookletPageIndex {
                                     Button {
-                                        if !booklets.isEmpty { showingBookletSheet = true }
+                                        guard !booklets.isEmpty else { return }
+                                        requestedBookletPageIndex = max(0, page)
+                                        showingBookletSheet = true
                                     } label: {
                                         Label("p. \(page + 1)", systemImage: "book")
                                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(palette.prussian.color)
+                                            .foregroundStyle(booklets.isEmpty ? palette.secondaryInk.color.opacity(0.6) : palette.prussian.color)
                                             .frame(minWidth: 44, minHeight: 44)
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .accessibilityLabel("Open booklet page \(page + 1)")
+                                    .disabled(booklets.isEmpty)
+                                    .accessibilityLabel(booklets.isEmpty ? "Booklet page \(page + 1) unavailable" : "Open booklet page \(page + 1)")
                                 }
 
                                 Spacer()
@@ -368,6 +367,7 @@ public struct MobileAnnotatedFolioView: View {
                         Label("Share Markdown", systemImage: "doc.richtext")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -379,6 +379,7 @@ public struct MobileAnnotatedFolioView: View {
                         Label("Share JSON", systemImage: "curlybraces")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -401,9 +402,13 @@ public struct MobileAnnotatedFolioView: View {
             booklets = []
             return
         }
-        marginalia = (try? await store.database.fetchTrackMarginalia(trackID: track.id)) ?? []
-        let albumTracks = store.album(containing: track.id)?.tracks ?? [track]
-        booklets = await MobileAlbumBooklets.discover(for: albumTracks)
+        let targetTrackID = track.id
+        let fetchedMarginalia = (try? await store.database.fetchTrackMarginalia(trackID: targetTrackID)) ?? []
+        let albumTracks = store.album(containing: targetTrackID)?.tracks ?? [track]
+        let fetchedBooklets = await MobileAlbumBooklets.discover(for: albumTracks)
+        guard !Task.isCancelled, selectedTrack?.id == targetTrackID else { return }
+        marginalia = fetchedMarginalia
+        booklets = fetchedBooklets
     }
 
     private func saveMarginalia(_ item: TrackMarginalia) async {
@@ -423,7 +428,8 @@ public struct MobileAnnotatedFolioView: View {
             try? await store.database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.marginalia,
                 entityID: item.id.uuidString,
-                deletedAt: Date()
+                deletedAt: Date(),
+                trackID: item.trackID
             ))
             await reloadSelectedTrackData()
         } catch {
@@ -432,7 +438,6 @@ public struct MobileAnnotatedFolioView: View {
     }
 
     private func jumpTo(_ item: TrackMarginalia, in track: Track) {
-        guard let playback else { return }
         if playback.currentTrack?.id == track.id {
             playback.seek(to: item.timestampSeconds)
         } else {
@@ -488,6 +493,47 @@ public struct MobileAnnotatedFolioView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
         )
+    }
+}
+
+private struct AnnotatedFolioPlayheadBar: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let duration: Double
+    let width: CGFloat
+    let color: Color
+
+    var body: some View {
+        let ratio = min(1.0, max(0.0, clock.currentTime / max(1.0, duration)))
+        Rectangle()
+            .fill(color)
+            .frame(width: 2, height: 34)
+            .offset(x: width * ratio)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct AnnotatedFolioPinAtPlayheadButton: View {
+    @ObservedObject var clock: MobilePlaybackClock
+    let isSelectedTrackPlaying: Bool
+    let foregroundColor: Color
+    let backgroundColor: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(
+                isSelectedTrackPlaying
+                    ? "Pin Note at Playhead (\(MobileLibraryFormatting.trackDuration(clock.currentTime)))"
+                    : "Add Time-Coded Marginalia Pin",
+                systemImage: "plus"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(foregroundColor)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(Rectangle())
+            .background(backgroundColor, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
     }
 }
 

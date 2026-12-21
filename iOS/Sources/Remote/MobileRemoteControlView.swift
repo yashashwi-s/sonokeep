@@ -10,6 +10,7 @@ public struct MobileRemoteControlView: View {
     @ObservedObject private var client: MobileRemoteControlClient
     @ObservedObject private var studioLink: StudioLinkSessionController
 
+    @State private var studioLinkViewerID = UUID()
     @State private var searchText: String = ""
     @State private var draftVolume: Double = 1
     @State private var isDraggingVolume = false
@@ -77,6 +78,7 @@ public struct MobileRemoteControlView: View {
         .onAppear {
             client.startDiscovery()
             syncManager?.startDiscovery()
+            studioLink.beginViewing(viewerID: studioLinkViewerID, scenePhase: scenePhase)
             if !isDraggingVolume, volumeCommit == nil {
                 draftVolume = Double(client.snapshot.volume)
             }
@@ -85,11 +87,13 @@ public struct MobileRemoteControlView: View {
             }
         }
         .onDisappear {
-            // Keep active Mac connection alive across tab navigation; only pause Bonjour discovery.
+            // Keep active Mac connection alive across tab navigation; only pause Bonjour discovery and meter polling.
             client.stopDiscovery()
+            studioLink.endViewing(viewerID: studioLinkViewerID)
             showsToken = false
         }
         .onChange(of: scenePhase) { _, phase in
+            studioLink.setScenePhase(phase, for: studioLinkViewerID)
             if phase == .active {
                 client.startDiscovery()
             } else {
@@ -139,6 +143,12 @@ public struct MobileRemoteControlView: View {
                 }
                 .padding(.vertical, 4)
             }
+
+            if studioLink.connectionState.isConnected {
+                Button("Disconnect Studio Link", role: .destructive) {
+                    studioLink.disconnect()
+                }
+            }
         } header: {
             Text("Encrypted Studio Link")
         }
@@ -186,7 +196,12 @@ public struct MobileRemoteControlView: View {
                     default: EmptyView()
                     }
                     Spacer()
-                    Button { client.disconnect() } label: {
+                    Button {
+                        client.disconnect()
+                        if studioLink.connectionState.isConnected {
+                            studioLink.disconnect()
+                        }
+                    } label: {
                         Text("Disconnect")
                             .frame(minHeight: MobileDesignTokens.minTapTarget)
                             .contentShape(Rectangle())
@@ -237,6 +252,9 @@ public struct MobileRemoteControlView: View {
                                         isPresented: $confirmingForget, titleVisibility: .visible) {
                         Button("Forget Mac", role: .destructive) {
                             client.forgetMac()
+                            if studioLink.connectionState.isConnected {
+                                studioLink.disconnect()
+                            }
                             searchText = ""
                             showsToken = false
                         }

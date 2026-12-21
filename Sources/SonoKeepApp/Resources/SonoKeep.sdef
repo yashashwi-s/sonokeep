@@ -23,6 +23,9 @@
             <element type="playlist" access="r" description="All manual and smart playlists in the active library.">
                 <cocoa key="sonoKeepPlaylists"/>
             </element>
+            <element type="track" access="r" description="Tracks in the active SonoKeep library.">
+                <cocoa key="sonoKeepTracks"/>
+            </element>
             <property name="current track" code="cTrk" type="track" access="r" description="The currently loaded or playing track.">
                 <cocoa key="sonoKeepCurrentTrack"/>
             </property>
@@ -54,7 +57,7 @@
             </property>
         </class>
 
-        <class name="track" code="MBTr" description="An audio track in the SonoKeep library.">
+        <class name="track" code="MBTr" plural="tracks" description="An audio track in the SonoKeep library.">
             <cocoa class="SonoKeepScriptTrack"/>
             <property name="id" code="ID  " type="text" access="r" description="Unique UUID identifier of the track.">
                 <cocoa key="uniqueID"/>

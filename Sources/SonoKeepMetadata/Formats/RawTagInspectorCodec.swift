@@ -1346,7 +1346,8 @@ public enum RawTagInspectorCodec {
         return ("com.apple.iTunes", trimmed, "com.apple.iTunes:\(trimmed)")
     }
 
-    private static func inspectMP4(data: Data) -> ParsedContainerInspection {
+    private static func inspectMP4(data rawData: Data) -> ParsedContainerInspection {
+        let data = rawData.startIndex == 0 ? rawData : Data(rawData)
         let topAtoms = MP4TagCodec.parseChildAtoms(in: data, range: 0..<data.count)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
             return ParsedContainerInspection(
@@ -1388,19 +1389,10 @@ public enum RawTagInspectorCodec {
             )
         }
 
-        let metaContentStart: Int
-        if meta.payloadSize >= 12 {
-            let probeType = MP4TagCodec.readFourCC(data, at: meta.payloadStart + 8)
-            if probeType == "hdlr" || probeType == "ilst" {
-                metaContentStart = meta.payloadStart + 4
-            } else {
-                metaContentStart = meta.payloadStart
-                if writeBlockReason == nil {
-                    writeBlockReason = "MP4 meta atom uses a non-standard header layout; raw editing is disabled for safety."
-                }
-            }
-        } else {
-            metaContentStart = meta.payloadStart + 4
+        let resolvedMeta = MP4TagCodec.resolveMetaContentStart(in: data, meta: meta)
+        let metaContentStart = resolvedMeta.contentStart
+        if !resolvedMeta.isStandardFullBox && writeBlockReason == nil {
+            writeBlockReason = "MP4 meta atom uses a non-standard header layout; raw editing is disabled for safety."
         }
 
         let metaChildren = MP4TagCodec.parseChildAtoms(in: data, range: metaContentStart..<meta.end)
@@ -1554,8 +1546,9 @@ public enum RawTagInspectorCodec {
         return MP4TagCodec.buildBox(type: "----", payload: payload)
     }
 
-    private static func rewriteMP4RawAtoms(originalData: Data, changes: [RawTagStagedChange]) throws -> Data {
-        let topAtoms = MP4TagCodec.parseChildAtoms(in: originalData, range: 0..<originalData.count)
+    private static func rewriteMP4RawAtoms(originalData rawOriginalData: Data, changes: [RawTagStagedChange]) throws -> Data {
+        let originalData = rawOriginalData.startIndex == 0 ? rawOriginalData : Data(rawOriginalData)
+        let topAtoms = try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: 0..<originalData.count, allowSizeToEOF: true)
         guard let oldMoov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.tagWriteFailure("Cannot raw-edit MP4: missing moov atom.")
         }
@@ -1564,9 +1557,9 @@ public enum RawTagInspectorCodec {
             throw SonoKeepError.tagWriteFailure("Cannot raw-edit MP4 without a single mdat atom.")
         }
 
-        let moovChildren = MP4TagCodec.parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        let moovChildren = try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end, allowSizeToEOF: false)
         let oldUdta = moovChildren.first(where: { $0.type == "udta" })
-        let udtaChildren = oldUdta.map { MP4TagCodec.parseChildAtoms(in: originalData, range: $0.payloadStart..<$0.end) } ?? []
+        let udtaChildren = try oldUdta.map { try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: $0.payloadStart..<$0.end, allowSizeToEOF: false) } ?? []
         let oldMeta = udtaChildren.first(where: { $0.type == "meta" && $0.payloadSize >= 4 })
 
         var existingMetaOtherChildren: [Data] = []
@@ -1574,13 +1567,11 @@ public enum RawTagInspectorCodec {
         var ilstItems: [MP4TagCodec.AtomSpan] = []
 
         if let meta = oldMeta {
-            if meta.payloadSize >= 12 {
-                let probeType = MP4TagCodec.readFourCC(originalData, at: meta.payloadStart + 8)
-                guard probeType == "hdlr" || probeType == "ilst" else {
-                    throw SonoKeepError.tagWriteFailure("MP4 meta atom lacks standard FullBox header; raw write refused.")
-                }
+            let resolvedMeta = MP4TagCodec.resolveMetaContentStart(in: originalData, meta: meta)
+            guard resolvedMeta.isStandardFullBox else {
+                throw SonoKeepError.tagWriteFailure("MP4 meta atom lacks standard FullBox header; raw write refused.")
             }
-            let metaChildren = MP4TagCodec.parseChildAtoms(in: originalData, range: (meta.payloadStart + 4)..<meta.end)
+            let metaChildren = MP4TagCodec.parseChildAtoms(in: originalData, range: resolvedMeta.contentStart..<meta.end)
             for child in metaChildren {
                 if child.type == "ilst" {
                     ilstItems = MP4TagCodec.parseChildAtoms(in: originalData, range: child.payloadStart..<child.end)

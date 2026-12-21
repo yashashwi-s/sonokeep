@@ -16,6 +16,7 @@ public struct MobileNightContourView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     @State private var recentDoseHistory: [HearingDoseDailyRecord] = []
+    @State private var headroomStatusMessage: String?
     @State private var statusMessage: String?
 
     public init(playback: MobilePlaybackController, store: MobileLibraryStore) {
@@ -95,7 +96,14 @@ public struct MobileNightContourView: View {
                 Toggle(isOn: Binding(
                     get: { playback.nightContourSettings.isEnabled },
                     set: { next in
-                        playback.nightContourSettings.isEnabled = next
+                        if next {
+                            var updated = playback.nightContourSettings
+                            updated.listeningVolumeLinear = max(0.02, min(1.0, updated.listeningVolumeLinear))
+                            updated.isEnabled = true
+                            playback.nightContourSettings = updated
+                        } else {
+                            playback.nightContourSettings.isEnabled = false
+                        }
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     }
                 )) {
@@ -144,7 +152,10 @@ public struct MobileNightContourView: View {
                 sliderRow(
                     title: "Listening Level (below reference)",
                     valueText: String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb),
-                    value: $playback.nightContourSettings.listeningVolumeLinear,
+                    value: Binding(
+                        get: { max(0.02, min(1.0, playback.nightContourSettings.listeningVolumeLinear)) },
+                        set: { playback.nightContourSettings.listeningVolumeLinear = max(0.02, min(1.0, $0)) }
+                    ),
                     range: 0.02...1.0,
                     step: 0.01
                 )
@@ -290,6 +301,7 @@ public struct MobileNightContourView: View {
                 HStack(spacing: 10) {
                     Button {
                         playback.resetClippingCounter()
+                        headroomStatusMessage = nil
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Label("Reset Counter", systemImage: "arrow.counterclockwise")
@@ -303,7 +315,7 @@ public struct MobileNightContourView: View {
                     if metrics.suggestedAttenuationDb < -0.1 {
                         Button {
                             let applied = playback.applySuggestedHeadroomAttenuation()
-                            statusMessage = String(format: "Upstream Stereo Matrix headroom set to %.1f dB.", applied)
+                            headroomStatusMessage = String(format: "Upstream Stereo Matrix headroom set to %.1f dB.", applied)
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Label(
@@ -318,6 +330,12 @@ public struct MobileNightContourView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                }
+
+                if let headroomStatusMessage {
+                    Text(headroomStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
                 }
             }
         }
@@ -358,11 +376,12 @@ public struct MobileNightContourView: View {
                 )
 
                 HStack(spacing: 10) {
+                    let currentSPL = playback.estimatedCurrentSPLdB()
                     Button {
                         Task { await logManualExposureSlice(seconds: 15 * 60) }
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
-                        Label("Log 15 min @ \(Int(playback.nightContourSettings.estimatedSPLdB.rounded())) dB", systemImage: "plus.circle")
+                        Label("Log 15 min @ \(Int(currentSPL.rounded())) dB", systemImage: "plus.circle")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
@@ -524,6 +543,8 @@ public struct MobileNightContourView: View {
             }
             Slider(value: value, in: range, step: step)
                 .tint(palette.primaryInk.color)
+                .accessibilityLabel(title)
+                .accessibilityValue(valueText)
         }
     }
 
@@ -531,7 +552,7 @@ public struct MobileNightContourView: View {
         do {
             _ = try await playback.recordManualHearingDoseExposure(
                 seconds: seconds,
-                atSPLdB: playback.nightContourSettings.estimatedSPLdB
+                atSPLdB: playback.estimatedCurrentSPLdB()
             )
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil

@@ -172,6 +172,7 @@ public struct IPadWorkspaceView<
     private let settingsContent: () -> SettingsContent
 
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobilePlaybackController) private var playback
     @State private var customize = false
     @State private var pendingArrangementPresentation: StudioIPadArrangement?
     @Environment(IPadWorkspacePresentation.self) private var scenePresentation: IPadWorkspacePresentation?
@@ -253,7 +254,7 @@ public struct IPadWorkspaceView<
                 Divider()
                 columns(metrics)
 
-                if nowPlayingState.currentTrack != nil {
+                if nowPlayingState.isMiniPlayerVisible {
                     IPadMiniPlayerDockBar(
                         state: nowPlayingState,
                         actions: nowPlayingActions,
@@ -674,6 +675,30 @@ public struct IPadWorkspaceView<
             .accessibilityLabel("Toggle Sources")
             Text(destinationTitle).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if nowPlayingState.currentTrack != nil && nowPlayingState.isMiniPlayerDismissed {
+                Button {
+                    if let controller = playback ?? studio.playback {
+                        controller.showMiniPlayer()
+                    } else {
+                        isPresentingNowPlaying = true
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform.circle")
+                        if expanded {
+                            Text("Now Playing").font(.subheadline)
+                        }
+                    }
+                    .foregroundStyle(palette.accentColor)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Now Playing")
+                .accessibilityHint("Restores the minimized player for your paused queue")
+                .help("Restore Mini Player")
+            }
             Button { workspace.paletteVisible = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "command")
@@ -691,7 +716,10 @@ public struct IPadWorkspaceView<
             .help("Listening Inspector (⌥⌘I)")
             Menu {
                 Button("Customize Workspace", systemImage: "slider.horizontal.3") { customize = true }
-                Button("Open Now Playing", systemImage: "play.rectangle") { isPresentingNowPlaying = true }
+                Button("Open Now Playing", systemImage: "play.rectangle") {
+                    (playback ?? studio.playback)?.showMiniPlayer()
+                    isPresentingNowPlaying = true
+                }
                 Button("New Window", systemImage: "macwindow.badge.plus") {
                     if let onOpenNewWindow { onOpenNewWindow() }
                     else { openWindow(id: MobileWindowID.main) }
@@ -893,6 +921,10 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         Button("Repeat", systemImage: "repeat", action: actions.onCycleRepeatMode)
                         Button("Up Next", systemImage: "list.bullet", action: onOpenQueue)
                         Button("Lyrics", systemImage: "quote.bubble", action: onOpenLyrics)
+                        if let onDismissMiniPlayer = actions.onDismissMiniPlayer {
+                            Divider()
+                            Button("Hide Mini Player", systemImage: "chevron.down.circle", action: onDismissMiniPlayer)
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
                     }.accessibilityLabel("More playback actions")

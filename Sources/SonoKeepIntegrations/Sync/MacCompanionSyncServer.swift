@@ -1222,11 +1222,21 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             let (allowedTrackIDs, allowedAlbumKeys, includeLibraryWideRecords) = try await resolveSidecarScope(
                 forPeerID: fromPeerID
             )
+            let localBundle = try await database.fetchLocalSidecarBundle(
+                originDeviceID: serverPeerID,
+                albumNotes: []
+            )
+            let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+                from: localBundle,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys
+            )
             let scopedIncoming = SidecarMergeEngine.filter(
                 bundle: bundle,
                 allowedTrackIDs: allowedTrackIDs,
                 allowedAlbumKeys: allowedAlbumKeys,
-                includeLibraryWideRecords: includeLibraryWideRecords
+                includeLibraryWideRecords: includeLibraryWideRecords,
+                allowedEntityIDsByKind: allowedByKind
             )
 
             if let onSidecarSync {
@@ -1241,19 +1251,21 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                     bundle: rawExport,
                     allowedTrackIDs: allowedTrackIDs,
                     allowedAlbumKeys: allowedAlbumKeys,
-                    includeLibraryWideRecords: includeLibraryWideRecords
+                    includeLibraryWideRecords: includeLibraryWideRecords,
+                    allowedEntityIDsByKind: allowedByKind
                 )
             }
 
             // Direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests):
             // enforces full peer scope, timestamp-precedence + link/tombstone merge, durable play-event dedup,
             // and single-transaction atomic commit without swallowing errors.
-            let localBundle = try await database.fetchLocalSidecarBundle(
-                originDeviceID: serverPeerID,
-                albumNotes: []
-            )
             let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
-            try await database.applyMergedSidecarBundle(merged)
+            try await database.applyMergedSidecarBundle(
+                merged,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys,
+                includeLibraryWideRecords: includeLibraryWideRecords
+            )
 
             var exportBundle = merged
             exportBundle.originDeviceID = serverPeerID
@@ -1261,7 +1273,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 bundle: exportBundle,
                 allowedTrackIDs: allowedTrackIDs,
                 allowedAlbumKeys: allowedAlbumKeys,
-                includeLibraryWideRecords: includeLibraryWideRecords
+                includeLibraryWideRecords: includeLibraryWideRecords,
+                allowedEntityIDsByKind: allowedByKind
             )
         }
     }
@@ -1269,8 +1282,11 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private func resolveSidecarScope(
         forPeerID peerID: String
     ) async throws -> (allowedTrackIDs: Set<UUID>?, allowedAlbumKeys: Set<String>?, includeLibraryWideRecords: Bool) {
-        let peer = try await database.fetchSyncPeer(peerID: peerID)
-        let scope = peer?.scope ?? defaultScopeForNewPeers
+        // P0 #2: Fail closed when a peer is not registered in SQLite (never fall back to unscoped defaultScopeForNewPeers).
+        guard let peer = try await database.fetchSyncPeer(peerID: peerID) else {
+            return (allowedTrackIDs: Set<UUID>(), allowedAlbumKeys: Set<String>(), includeLibraryWideRecords: false)
+        }
+        let scope = peer.scope
         if scope.syncEntireLibrary && scope.spaceLimitBytes == nil {
             return (allowedTrackIDs: nil, allowedAlbumKeys: nil, includeLibraryWideRecords: true)
         }

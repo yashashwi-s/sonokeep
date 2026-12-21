@@ -48,6 +48,9 @@ public enum AppleScriptBridge {
                 <element type="playlist" access="r" description="All manual and smart playlists in the active library.">
                     <cocoa key="sonoKeepPlaylists"/>
                 </element>
+                <element type="track" access="r" description="Tracks in the active SonoKeep library.">
+                    <cocoa key="sonoKeepTracks"/>
+                </element>
                 <property name="current track" code="cTrk" type="track" access="r" description="The currently loaded or playing track.">
                     <cocoa key="sonoKeepCurrentTrack"/>
                 </property>
@@ -79,7 +82,7 @@ public enum AppleScriptBridge {
                 </property>
             </class>
 
-            <class name="track" code="MBTr" description="An audio track in the SonoKeep library.">
+            <class name="track" code="MBTr" plural="tracks" description="An audio track in the SonoKeep library.">
                 <cocoa class="SonoKeepScriptTrack"/>
                 <property name="id" code="ID  " type="text" access="r" description="Unique UUID identifier of the track.">
                     <cocoa key="uniqueID"/>
@@ -171,6 +174,15 @@ public enum AppleScriptBridge {
     @MainActor
     public static var trackExistsInActiveLibraryProvider: (@MainActor (UUID) -> Bool)?
 
+    /// Optional live track-by-ID resolver registered by the host app so Cocoa Scripting's
+    /// `valueInSonoKeepTracksWithUniqueID:` resolves any active-library track directly by UUID.
+    @MainActor
+    public static var trackByIDProvider: (@MainActor (UUID) -> SonoKeepScriptTrack?)?
+
+    /// Optional live tracks provider registered by the host app for AppleScript `tracks` element access.
+    @MainActor
+    public static var tracksProvider: (@MainActor () -> [SonoKeepScriptTrack])?
+
     /// Synchronous snapshot cache updated by `SonoKeepApp` when `liveSnapshotProvider` is unset.
     @MainActor
     public static var latestSnapshot: NowPlayingSnapshot = NowPlayingSnapshot()
@@ -229,20 +241,32 @@ public final class SonoKeepScriptTrack: NSObject {
             return nil
         }
         let existsInActiveLibrary: Bool
+        let hasCommandDelegate: Bool
         if Thread.isMainThread {
-            existsInActiveLibrary = MainActor.assumeIsolated {
-                AppleScriptBridge.trackExistsInActiveLibraryProvider?(targetID) ?? true
+            (existsInActiveLibrary, hasCommandDelegate) = MainActor.assumeIsolated {
+                (
+                    AppleScriptBridge.trackExistsInActiveLibraryProvider?(targetID) ?? true,
+                    AppCommandBridge.shared.delegate != nil
+                )
             }
         } else {
-            existsInActiveLibrary = DispatchQueue.main.sync {
+            (existsInActiveLibrary, hasCommandDelegate) = DispatchQueue.main.sync {
                 MainActor.assumeIsolated {
-                    AppleScriptBridge.trackExistsInActiveLibraryProvider?(targetID) ?? true
+                    (
+                        AppleScriptBridge.trackExistsInActiveLibraryProvider?(targetID) ?? true,
+                        AppCommandBridge.shared.delegate != nil
+                    )
                 }
             }
         }
         guard existsInActiveLibrary else {
             NSScriptCommand.current()?.scriptErrorNumber = errOSACantAssign
             NSScriptCommand.current()?.scriptErrorString = "Track \(uniqueID) is not in the active library."
+            return nil
+        }
+        guard hasCommandDelegate else {
+            NSScriptCommand.current()?.scriptErrorNumber = Int(errAEEventNotHandled)
+            NSScriptCommand.current()?.scriptErrorString = "SonoKeep is not ready to accept AppleScript track updates."
             return nil
         }
         return targetID
@@ -256,7 +280,10 @@ public final class SonoKeepScriptTrack: NSObject {
             let previous = _rating
             _rating = clamped
             Task { @MainActor [weak self] in
-                guard AppCommandBridge.shared.delegate != nil else { return }
+                guard AppCommandBridge.shared.delegate != nil else {
+                    self?._rating = previous
+                    return
+                }
                 let applied = (try? await AppCommandBridge.shared.rateTrack(id: targetID, rating: clamped)) ?? false
                 if !applied {
                     self?._rating = previous
@@ -272,7 +299,10 @@ public final class SonoKeepScriptTrack: NSObject {
             let previous = _loved
             _loved = newValue
             Task { @MainActor [weak self] in
-                guard AppCommandBridge.shared.delegate != nil else { return }
+                guard AppCommandBridge.shared.delegate != nil else {
+                    self?._loved = previous
+                    return
+                }
                 let applied = (try? await AppCommandBridge.shared.setTrackLoved(id: targetID, isLoved: newValue)) ?? false
                 if !applied {
                     self?._loved = previous
@@ -307,11 +337,7 @@ public final class SonoKeepScriptTrack: NSObject {
         super.init()
     }
 
-    public override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard let appDescription = (NSApplication.shared.classDescription as? NSScriptClassDescription)
-            ?? NSScriptClassDescription(for: NSApplication.self) else {
-            return nil
-        }
+    public func makeObjectSpecifier(containerClassDescription appDescription: NSScriptClassDescription) -> NSScriptObjectSpecifier? {
         switch specifierContext {
         case .currentTrack:
             return NSPropertySpecifier(
@@ -324,10 +350,18 @@ public final class SonoKeepScriptTrack: NSObject {
             return NSUniqueIDSpecifier(
                 containerClassDescription: appDescription,
                 containerSpecifier: nil,
-                key: "sonoKeepSelection",
+                key: "sonoKeepTracks",
                 uniqueID: uniqueID
             )
         }
+    }
+
+    public override var objectSpecifier: NSScriptObjectSpecifier? {
+        guard let appDescription = (NSApplication.shared.classDescription as? NSScriptClassDescription)
+            ?? NSScriptClassDescription(for: NSApplication.self) else {
+            return nil
+        }
+        return makeObjectSpecifier(containerClassDescription: appDescription)
     }
 }
 
@@ -554,6 +588,47 @@ public extension NSApplication {
     @objc var sonoKeepPlaylists: [SonoKeepScriptPlaylist] {
         MainActor.assumeIsolated {
             AppleScriptBridge.playlistsProvider?() ?? []
+        }
+    }
+
+    @objc var sonoKeepTracks: [SonoKeepScriptTrack] {
+        MainActor.assumeIsolated {
+            if let tracks = AppleScriptBridge.tracksProvider?() {
+                return tracks
+            }
+            var seen = Set<String>()
+            var result: [SonoKeepScriptTrack] = []
+            for track in AppleScriptBridge.selectionProvider?() ?? [] {
+                if seen.insert(track.uniqueID.lowercased()).inserted {
+                    result.append(track)
+                }
+            }
+            if let current = AppleScriptBridge.currentScriptTrack(),
+               !current.uniqueID.isEmpty,
+               seen.insert(current.uniqueID.lowercased()).inserted {
+                result.append(current)
+            }
+            return result
+        }
+    }
+
+    @objc(valueInSonoKeepTracksWithUniqueID:)
+    func valueInSonoKeepTracks(withUniqueID uniqueID: String) -> SonoKeepScriptTrack? {
+        MainActor.assumeIsolated {
+            if let uuid = UUID(uuidString: uniqueID),
+               let resolved = AppleScriptBridge.trackByIDProvider?(uuid) {
+                return resolved
+            }
+            if let selected = AppleScriptBridge.selectionProvider?().first(where: {
+                $0.uniqueID.caseInsensitiveCompare(uniqueID) == .orderedSame
+            }) {
+                return selected
+            }
+            if let current = AppleScriptBridge.currentScriptTrack(),
+               current.uniqueID.caseInsensitiveCompare(uniqueID) == .orderedSame {
+                return current
+            }
+            return nil
         }
     }
 

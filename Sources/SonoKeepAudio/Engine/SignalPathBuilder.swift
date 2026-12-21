@@ -368,7 +368,7 @@ public enum SignalPathBuilder {
             )
         }
 
-        // 4b. Post-DSP Headroom Clipping Warning stage (never emitted for clean protected passthrough or DoP)
+        // 4b. Post-DSP Headroom Clipping Warning stage (never emitted for clean unity lossless passthrough, protected passthrough, or DoP)
         let isDoP = context.isDoPActive
         let hasFineTrim = !isDoP && context.fineDigitalTrimDb < -0.005
         let isUnityVolume = context.volumeLinear >= 0.9999 && !hasFineTrim
@@ -381,7 +381,8 @@ public enum SignalPathBuilder {
             !anyDSPActive &&
             isUnityVolume
         )
-        let showClippingWarning = context.clippingMetrics.isClipped && !isProtectedPassthrough && !isDoP
+        let canIntroduceOvershoot = !isDoP && (anyDSPActive || rgActive || context.volumeLinear > 1.0001)
+        let showClippingWarning = context.clippingMetrics.isClipped && canIntroduceOvershoot && !isProtectedPassthrough && !isDoP
 
         if showClippingWarning {
             let count = context.clippingMetrics.clippedSampleCount

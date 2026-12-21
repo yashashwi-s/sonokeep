@@ -790,19 +790,27 @@ public extension AppState {
         }
         let metrics = overrideMetrics ?? clippingMetrics
         let suggested = metrics.suggestedAttenuationDb
-        guard suggested < -0.05 else { return preferences.stereoMatrixSettings.headroomDb }
+        guard suggested < -0.05 else {
+            return preferences.stereoMatrixSettings.isEnabled ? preferences.stereoMatrixSettings.headroomDb : 0.0
+        }
 
-        var matrix = preferences.stereoMatrixSettings
-        let combined = max(-12.0, min(0.0, ((matrix.headroomDb + suggested) * 10.0).rounded() / 10.0))
-        matrix.isEnabled = true
-        matrix.headroomDb = combined
+        var matrix: StereoMatrixSettings
+        let appliedHeadroom: Double
+        if preferences.stereoMatrixSettings.isEnabled {
+            matrix = preferences.stereoMatrixSettings
+            appliedHeadroom = max(-12.0, min(0.0, ((matrix.headroomDb + suggested) * 10.0).rounded() / 10.0))
+            matrix.headroomDb = appliedHeadroom
+        } else {
+            appliedHeadroom = max(-12.0, min(0.0, (suggested * 10.0).rounded() / 10.0))
+            matrix = StereoMatrixSettings(isEnabled: true, headroomDb: appliedHeadroom)
+        }
         updateStereoMatrixSettings(matrix)
         resetClippingCounter()
         showToast(
             "Headroom Applied",
-            detail: String(format: "Digital headroom set to %.1f dB", combined)
+            detail: String(format: "Digital headroom set to %.1f dB", appliedHeadroom)
         )
-        return combined
+        return appliedHeadroom
     }
 
     // MARK: - 9. Tone Console, EqualizerAPO Import/Export & EarMatch Bench
@@ -902,6 +910,9 @@ public extension AppState {
             return
         }
         guard !Task.isCancelled else { return }
+        // Clear any prior natural-completion latch before starting a new probe so Probe #1 EOF
+        // cannot fire a stale completion while Probe #2 is preparing or playing.
+        playbackEngine.stopEarMatchPreview()
         earMatchPreviewToken &+= 1
         let expectedToken = earMatchPreviewToken
         let expectedGen = waveNLibraryGeneration
@@ -1134,6 +1145,7 @@ public extension AppState {
             await primary.deleteTrackMarginalia(id: id, trackID: trackID)
             return
         }
+        guard !isSwitchingLibrary else { return }
         marginaliaLoadToken &+= 1
         let expectedToken = marginaliaLoadToken
         let expectedGen = waveNLibraryGeneration
@@ -1141,10 +1153,17 @@ public extension AppState {
         let expectedDBID = ObjectIdentifier(db)
         do {
             try await db.deleteTrackMarginalia(id: id)
+            guard !Task.isCancelled,
+                  !isSwitchingLibrary,
+                  waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID else {
+                return
+            }
             try await db.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.marginalia,
                 entityID: id.uuidString,
-                deletedAt: Date()
+                deletedAt: Date(),
+                trackID: trackID
             ))
             guard !Task.isCancelled,
                   waveNLibraryGeneration == expectedGen,
@@ -1305,7 +1324,11 @@ public extension AppState {
                 task.cancel()
             }
         }
-        return await task.value
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private nonisolated static func verifyTrackForVaultLedger(_ track: Track) -> VaultLedgerEntry {
@@ -1617,13 +1640,27 @@ public extension AppState {
             try await primary.deleteAlbumNote(forKey: albumKey)
             return
         }
+        guard !isSwitchingLibrary else {
+            throw CancellationError()
+        }
         let capturedDB = database
         let capturedNotesStore = albumNotesStore
+        let expectedGen = activeLibraryGeneration
+        let expectedWaveNGen = waveNLibraryGeneration
+        let expectedDBID = ObjectIdentifier(capturedDB)
         try await capturedNotesStore.delete(forKey: albumKey)
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              waveNLibraryGeneration == expectedWaveNGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            throw CancellationError()
+        }
         try await capturedDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.albumNote,
             entityID: albumKey,
-            deletedAt: Date()
+            deletedAt: Date(),
+            albumKey: albumKey
         ))
     }
 
@@ -1798,6 +1835,7 @@ public extension AppState {
         let expectedDBID = ObjectIdentifier(capturedDB)
 
         guard !incoming.queueTrackIDs.isEmpty else {
+            // Pull-handoff query from iOS ("Hand Off to This Device"): return Mac's current queue.
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
                 queueTrackIDs: queueTrackIDs,
@@ -1806,17 +1844,32 @@ public extension AppState {
                 isPlaying: playbackStatus == .playing,
                 albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
                 capturedAt: Date(),
-                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Handoff queue is empty.")
+                controlAck: StudioLinkControlAck(
+                    accepted: !queueTrackIDs.isEmpty,
+                    errorMessage: queueTrackIDs.isEmpty ? "Mac queue is empty." : nil,
+                    activeTrackID: currentTrack?.id
+                )
             )
         }
 
-        let requestedActiveID: UUID? = (incoming.currentIndex >= 0 && incoming.currentIndex < incoming.queueTrackIDs.count)
-            ? incoming.queueTrackIDs[incoming.currentIndex]
-            : incoming.queueTrackIDs.first
+        let requestedActiveID: UUID?
+        let targetOccurrenceIndex: Int
+        if incoming.currentIndex >= 0 && incoming.currentIndex < incoming.queueTrackIDs.count {
+            let activeID = incoming.queueTrackIDs[incoming.currentIndex]
+            requestedActiveID = activeID
+            targetOccurrenceIndex = incoming.queueTrackIDs[..<incoming.currentIndex]
+                .reduce(0) { $0 + ($1 == activeID ? 1 : 0) }
+        } else {
+            requestedActiveID = incoming.queueTrackIDs.first
+            targetOccurrenceIndex = 0
+        }
+
+        var seenTrackIDs = Set<UUID>()
+        let uniqueTrackIDs = incoming.queueTrackIDs.filter { seenTrackIDs.insert($0).inserted }
 
         let fetched: [Track]
         do {
-            fetched = try await capturedDB.fetchTracks(ids: incoming.queueTrackIDs, includeBlobs: true)
+            fetched = try await capturedDB.fetchTracks(ids: uniqueTrackIDs, includeBlobs: true)
         } catch {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
@@ -1834,8 +1887,11 @@ public extension AppState {
             )
         }
 
-        let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
-        let resolved = incoming.queueTrackIDs.compactMap { byID[$0] }
+        let byID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let resolved = incoming.queueTrackIDs.compactMap { id -> Track? in
+            guard let track = byID[id], !track.isOffline else { return nil }
+            return track
+        }
         guard !resolved.isEmpty else {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
@@ -1852,17 +1908,24 @@ public extension AppState {
             )
         }
 
-        // Resolve the active track strictly by exact UUID before falling back to bounded index.
+        // Resolve the active track strictly by exact (trackID, occurrenceIndex) so repeated tracks
+        // in the queue land on the exact requested occurrence before falling back to last match / bounded index.
         let startIdx: Int
-        if let requestedActiveID,
-           let exactIdx = resolved.firstIndex(where: { $0.id == requestedActiveID }) {
-            startIdx = exactIdx
+        if let requestedActiveID {
+            let matchingIndices = resolved.indices.filter { resolved[$0].id == requestedActiveID }
+            if targetOccurrenceIndex < matchingIndices.count {
+                startIdx = matchingIndices[targetOccurrenceIndex]
+            } else if let lastMatch = matchingIndices.last {
+                startIdx = lastMatch
+            } else {
+                startIdx = max(0, min(resolved.count - 1, incoming.currentIndex))
+            }
         } else {
             startIdx = max(0, min(resolved.count - 1, incoming.currentIndex))
         }
         let resolvedActiveTrackID = resolved[startIdx].id
 
-        await playTracks(resolved, startAt: startIdx)
+        await playTracksInternal(resolved, startAt: startIdx, preserveAutoDJSeed: false, preserveOrder: true)
 
         guard !Task.isCancelled,
               !isSwitchingLibrary,
@@ -1928,15 +1991,8 @@ public extension AppState {
             }
         }
 
-        // H1: Enforce peer sync scope on incoming bundle before merging.
-        let scopedIncoming = SidecarMergeEngine.filter(
-            bundle: incoming,
-            allowedTrackIDs: allowedTrackIDs,
-            allowedAlbumKeys: allowedAlbumKeys,
-            includeLibraryWideRecords: includeLibraryWide
-        )
-
-        // Read complete local sidecar bundle strictly from capturedDB and capturedNotesStore (includes playEvents & tombstones).
+        // Read complete local sidecar bundle strictly from capturedDB and capturedNotesStore BEFORE filtering incoming,
+        // so scoped tombstone filtering knows every authorized local entity ID per kind.
         let localNotes = await capturedNotesStore.allNotes()
         try verifyActiveLibraryUnchanged()
         let localBundle = try await capturedDB.fetchLocalSidecarBundle(
@@ -1944,6 +2000,21 @@ public extension AppState {
             albumNotes: localNotes
         )
         try verifyActiveLibraryUnchanged()
+
+        let allowedByKind = SidecarMergeEngine.allowedEntityIDsByKind(
+            from: localBundle,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys
+        )
+
+        // H1 + Astra Bug B: Enforce peer sync scope & authorized entity IDs on incoming bundle before merging.
+        let scopedIncoming = SidecarMergeEngine.filter(
+            bundle: incoming,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWide,
+            allowedEntityIDsByKind: allowedByKind
+        )
 
         // C2 + H2: Timestamp-precedence, union-link, tombstone-honoring, play-event-dedup merge.
         let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
@@ -1954,11 +2025,24 @@ public extension AppState {
         // C1: Re-verify active library BEFORE any write commits!
         try verifyActiveLibraryUnchanged()
 
-        // C2: Atomic single-transaction SQLite apply (propagates errors; never try?).
-        try await capturedDB.applyMergedSidecarBundle(merged)
+        // C2: Atomic single-transaction scoped SQLite apply (propagates errors; never try?).
+        try await capturedDB.applyMergedSidecarBundle(
+            merged,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWide
+        )
         try verifyActiveLibraryUnchanged()
 
-        // C2: Timestamp-precedence & tombstone-honoring merge strictly against capturedNotesStore.
+        // C2 + P0 #3: Timestamp-precedence, tombstone-honoring, case-variant-deduplicating merge against capturedNotesStore.
+        let normalizedAllowedAlbumKeys: Set<String>? = allowedAlbumKeys.map { keys in
+            Set(keys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        }
+        var existingNotesListByNormKey: [String: [AlbumNoteRecord]] = [:]
+        for existingNote in localNotes {
+            let normKey = existingNote.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            existingNotesListByNormKey[normKey, default: []].append(existingNote)
+        }
         let existingNotesByNormKey = Dictionary(
             localNotes.map { ($0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0) },
             uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
@@ -1967,14 +2051,30 @@ public extension AppState {
             merged.albumNotes.map { ($0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0) },
             uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
         )
-        for (normKey, existingNote) in existingNotesByNormKey where mergedNotesByNormKey[normKey] == nil {
-            try verifyActiveLibraryUnchanged()
-            try await capturedNotesStore.delete(forKey: existingNote.albumKey)
+        for (normKey, existingList) in existingNotesListByNormKey where mergedNotesByNormKey[normKey] == nil {
+            if let normalizedAllowedAlbumKeys, !normalizedAllowedAlbumKeys.contains(normKey) {
+                continue
+            }
+            for existingNote in existingList {
+                try verifyActiveLibraryUnchanged()
+                try await capturedNotesStore.delete(forKey: existingNote.albumKey)
+            }
         }
         for note in merged.albumNotes {
             let normKey = note.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let normalizedAllowedAlbumKeys, !normalizedAllowedAlbumKeys.contains(normKey) {
+                continue
+            }
             let existing = existingNotesByNormKey[normKey]
-            if existing == nil || (existing != note && note.updatedAt >= (existing?.updatedAt ?? .distantPast)) {
+            let staleVariants = (existingNotesListByNormKey[normKey] ?? []).filter { $0.albumKey != note.albumKey }
+            let shouldSave = existing == nil
+                || (existing != note && note.updatedAt >= (existing?.updatedAt ?? .distantPast))
+                || !staleVariants.isEmpty
+            if shouldSave {
+                for variant in staleVariants {
+                    try verifyActiveLibraryUnchanged()
+                    try await capturedNotesStore.delete(forKey: variant.albumKey)
+                }
                 try verifyActiveLibraryUnchanged()
                 _ = try await capturedNotesStore.save(note)
             }
@@ -1985,14 +2085,15 @@ public extension AppState {
         await refreshWaveNDatabaseState()
         try verifyActiveLibraryUnchanged()
 
-        // H1: Filter outgoing merged bundle strictly against the authenticated peer's sync scope.
+        // H1 + Astra Bug B: Filter outgoing merged bundle strictly against the authenticated peer's sync scope.
         var exportBundle = merged
         exportBundle.originDeviceID = originDeviceID
         return SidecarMergeEngine.filter(
             bundle: exportBundle,
             allowedTrackIDs: allowedTrackIDs,
             allowedAlbumKeys: allowedAlbumKeys,
-            includeLibraryWideRecords: includeLibraryWide
+            includeLibraryWideRecords: includeLibraryWide,
+            allowedEntityIDsByKind: allowedByKind
         )
     }
 

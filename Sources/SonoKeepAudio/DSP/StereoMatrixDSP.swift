@@ -220,7 +220,7 @@ public struct ClippingMetrics: Sendable, Hashable {
 ///
 /// Audio-thread guarantees:
 /// - ZERO locks, ZERO heap allocations, ZERO Swift ARC/ObjC calls in `observeStereo(...)`.
-/// - Counts individual stereo samples with `abs(sample) >= 1.0`, tracks peak linear overshoot,
+/// - Counts individual stereo samples with `abs(sample) > 1.0`, tracks peak linear overshoot,
 ///   and recommends headroom attenuation `-(20 * log10(peakLinear) + 0.5)` dB when `peakLinear > 1.0`.
 public final class ClippingDetector: @unchecked Sendable {
     private let clippedSampleCountAtom = CompatAtomicUInt64(0)
@@ -254,8 +254,8 @@ public final class ClippingDetector: @unchecked Sendable {
             let r = right[i]
             let absL: Float = l.isFinite ? abs(l) : 16.0
             let absR: Float = r.isFinite ? abs(r) : 16.0
-            if absL >= 1.0 { blockClips &+= 1 }
-            if absR >= 1.0 { blockClips &+= 1 }
+            if absL > 1.0 { blockClips &+= 1 }
+            if absR > 1.0 { blockClips &+= 1 }
             if absL > blockPeak { blockPeak = absL }
             if absR > blockPeak { blockPeak = absR }
         }
@@ -296,7 +296,7 @@ public final class ClippingDetector: @unchecked Sendable {
         let suggestedDb: Double = peak > 1.0
             ? min(0.0, -(20.0 * log10(Double(peak)) + 0.5))
             : 0.0
-        let clipped = count > 0 || peak >= 1.0
+        let clipped = count > 0 || peak > 1.0
         return ClippingMetrics(
             clippedSampleCount: count,
             peakLinear: peak,

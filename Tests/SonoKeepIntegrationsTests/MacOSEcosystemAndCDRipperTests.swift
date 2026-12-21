@@ -428,6 +428,7 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         XCTAssertTrue(collector.suiteNames.contains("Standard Suite"))
         XCTAssertTrue(collector.suiteNames.contains("SonoKeep Suite"))
         XCTAssertTrue(collector.classNames.contains("track"))
+        XCTAssertTrue(AppleScriptBridge.sdefXML.contains("<cocoa key=\"sonoKeepTracks\"/>"))
         XCTAssertTrue(collector.propertyNames.contains("current track"))
         XCTAssertTrue(collector.propertyNames.contains("player state"))
         XCTAssertTrue(collector.propertyNames.contains("player position"))

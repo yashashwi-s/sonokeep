@@ -41,28 +41,140 @@ public enum SidecarMergeEngine: Sendable {
         }
     }
 
-    /// Canonical deduplication key for a play event: `"trackUUID|roundedEpochSec|roundedDurationSec"`.
+    /// Safely converts a floating-point value to `Int64` by guarding against `NaN`/`±Inf` and clamping to `[min, max]`.
+    public static func safeInt64(_ value: Double, min lower: Double = -1e15, max upper: Double = 1e15) -> Int64 {
+        guard value.isFinite else {
+            return Int64(Swift.min(upper, Swift.max(lower, 0.0)))
+        }
+        let rounded = value.rounded()
+        guard rounded.isFinite else {
+            return Int64(Swift.min(upper, Swift.max(lower, 0.0)))
+        }
+        return Int64(Swift.min(upper, Swift.max(lower, rounded)))
+    }
+
+    /// Safely converts a floating-point value to `Int` by guarding against `NaN`/`±Inf` and clamping to `[min, max]`.
+    public static func safeInt(_ value: Double, min lower: Double = 0, max upper: Double = 1e14) -> Int {
+        guard value.isFinite else {
+            return Int(Swift.min(upper, Swift.max(lower, 0.0)))
+        }
+        let rounded = value.rounded()
+        guard rounded.isFinite else {
+            return Int(Swift.min(upper, Swift.max(lower, 0.0)))
+        }
+        return Int(Swift.min(upper, Swift.max(lower, rounded)))
+    }
+
+    /// Canonical deduplication key for a play event: `"trackUUID|roundedEpochSec"` (omits duration so
+    /// subsequent duration updates merge into the same play event instead of creating duplicates).
     public static func playEventDeduplicationKey(for event: PlayEventRecord) -> String {
-        let epochSec = Int64(event.playedAt.timeIntervalSince1970.rounded())
-        let safeDuration = event.durationSeconds.isFinite ? max(0.0, event.durationSeconds) : 0.0
-        let durSec = Int64(safeDuration.rounded())
-        return "\(event.trackID.uuidString.uppercased())|\(epochSec)|\(durSec)"
+        let epochSec = safeInt64(event.playedAt.timeIntervalSince1970)
+        return "\(event.trackID.uuidString.uppercased())|\(epochSec)"
+    }
+
+    /// Computes canonical lowercased entity IDs of rows in `bundle` belonging to `allowedTrackIDs` / `allowedAlbumKeys`,
+    /// grouped by canonical `EntityKind` (`marginalia`, `bookmark`, `practiceLoop`, `physicalEdition`,
+    /// `physicalEditionLink`, `albumNote`).
+    public static func allowedEntityIDsByKind(
+        from bundle: SKS3SidecarBundle,
+        allowedTrackIDs: Set<UUID>?,
+        allowedAlbumKeys: Set<String>?
+    ) -> [String: Set<String>] {
+        let normalizedAlbumKeys: Set<String>? = allowedAlbumKeys.map { keys in
+            Set(keys.map { normalizeAlbumKey($0) })
+        }
+        let isScoped = (allowedTrackIDs != nil || normalizedAlbumKeys != nil)
+
+        var result: [String: Set<String>] = [:]
+
+        let allowedMarginalia = allowedTrackIDs.map { allowed in
+            bundle.marginalia.filter { allowed.contains($0.trackID) }
+        } ?? bundle.marginalia
+        if !allowedMarginalia.isEmpty {
+            result[EntityKind.marginalia] = Set(allowedMarginalia.map { normalizeEntityID($0.id.uuidString) })
+        }
+
+        let allowedBookmarks = allowedTrackIDs.map { allowed in
+            bundle.bookmarks.filter { allowed.contains($0.trackID) }
+        } ?? bundle.bookmarks
+        if !allowedBookmarks.isEmpty {
+            result[EntityKind.bookmark] = Set(allowedBookmarks.map { normalizeEntityID($0.id.uuidString) })
+        }
+
+        let allowedLoops = allowedTrackIDs.map { allowed in
+            bundle.practiceLoops.filter { allowed.contains($0.trackID) }
+        } ?? bundle.practiceLoops
+        if !allowedLoops.isEmpty {
+            result[EntityKind.practiceLoop] = Set(allowedLoops.map { normalizeEntityID($0.id.uuidString) })
+        }
+
+        let allowedLinks = allowedTrackIDs.map { allowed in
+            bundle.physicalEditionLinks.filter { allowed.contains($0.trackID) }
+        } ?? bundle.physicalEditionLinks
+        if !allowedLinks.isEmpty {
+            result[EntityKind.physicalEditionLink] = Set(allowedLinks.map { normalizeEntityID($0.id) })
+        }
+        let referencedEditionIDs = Set(allowedLinks.map(\.editionID))
+
+        let allowedNotes: [AlbumNoteRecord]
+        let allowedEditions: [PhysicalEdition]
+        if isScoped {
+            if let normalizedAlbumKeys {
+                allowedNotes = bundle.albumNotes.filter {
+                    normalizedAlbumKeys.contains(normalizeAlbumKey($0.albumKey))
+                }
+            } else {
+                allowedNotes = []
+            }
+            allowedEditions = bundle.physicalEditions.filter { edition in
+                if referencedEditionIDs.contains(edition.id) {
+                    return true
+                }
+                if let normalizedAlbumKeys,
+                   let albumKey = edition.albumKey,
+                   normalizedAlbumKeys.contains(normalizeAlbumKey(albumKey)) {
+                    return true
+                }
+                return false
+            }
+        } else {
+            allowedNotes = bundle.albumNotes
+            allowedEditions = bundle.physicalEditions
+        }
+
+        if !allowedNotes.isEmpty {
+            result[EntityKind.albumNote] = Set(allowedNotes.map { normalizeEntityID($0.albumKey) })
+        }
+        if !allowedEditions.isEmpty {
+            result[EntityKind.physicalEdition] = Set(allowedEditions.map { normalizeEntityID($0.id.uuidString) })
+        }
+
+        return result
     }
 
     /// Filters a sidecar bundle strictly to a peer's authorized sync scope.
     ///
-    /// When `allowedTrackIDs != nil` (scoped peer):
+    /// When `allowedTrackIDs != nil` or `allowedAlbumKeys != nil` (scoped peer):
     /// - `playEvents`, `bookmarks`, `practiceLoops`, `marginalia`, and `physicalEditionLinks` are filtered strictly to `allowedTrackIDs`.
     /// - `albumNotes` and `physicalEditions` are filtered to `allowedAlbumKeys` or editions referenced by remaining `physicalEditionLinks`.
     /// - Library-wide `savedQueues` and `hearingDoseRecords` are excluded unless `includeLibraryWideRecords == true`.
+    /// - Tombstones are strictly scope-checked per entity kind (unknown or out-of-scope tombstones are NEVER allowed through).
     public static func filter(
         bundle: SKS3SidecarBundle,
         allowedTrackIDs: Set<UUID>?,
         allowedAlbumKeys: Set<String>?,
-        includeLibraryWideRecords: Bool
+        includeLibraryWideRecords: Bool,
+        allowedEntityIDsByKind: [String: Set<String>] = [:]
     ) -> SKS3SidecarBundle {
         let normalizedAlbumKeys: Set<String>? = allowedAlbumKeys.map { keys in
             Set(keys.map { normalizeAlbumKey($0) })
+        }
+        var normalizedAllowedIDsByKind: [String: Set<String>] = [:]
+        if !allowedEntityIDsByKind.isEmpty {
+            for (rawKind, ids) in allowedEntityIDsByKind {
+                let kind = canonicalEntityKind(rawKind)
+                normalizedAllowedIDsByKind[kind, default: []].formUnion(ids.map { normalizeEntityID($0) })
+            }
         }
 
         let filteredPlayEvents: [PlayEventRecord]
@@ -119,22 +231,66 @@ public enum SidecarMergeEngine: Sendable {
 
         let filteredTombstones = bundle.tombstones.filter { tombstone in
             let kind = canonicalEntityKind(tombstone.entityKind)
-            if !includeLibraryWideRecords && (kind == EntityKind.savedQueue || kind == EntityKind.hearingDose) {
+            if kind == EntityKind.savedQueue || kind == EntityKind.hearingDose {
+                return includeLibraryWideRecords
+            }
+            guard isScoped else {
+                return true
+            }
+            let normID = normalizeEntityID(tombstone.entityID)
+            switch kind {
+            case EntityKind.albumNote:
+                guard let normalizedAlbumKeys else { return false }
+                if normalizedAlbumKeys.contains(normalizeAlbumKey(tombstone.entityID)) {
+                    return true
+                }
+                if let albumKey = tombstone.albumKey,
+                   normalizedAlbumKeys.contains(normalizeAlbumKey(albumKey)) {
+                    return true
+                }
+                return false
+
+            case EntityKind.physicalEditionLink:
+                if let trackID = tombstone.trackID, allowedTrackIDs?.contains(trackID) == true {
+                    return true
+                }
+                let parts = tombstone.entityID.split(separator: "|", maxSplits: 1)
+                if parts.count == 2,
+                   let trackUUID = UUID(uuidString: String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)),
+                   allowedTrackIDs?.contains(trackUUID) == true {
+                    return true
+                }
+                if normalizedAllowedIDsByKind[kind]?.contains(normID) == true {
+                    return true
+                }
+                return false
+
+            case EntityKind.marginalia, EntityKind.bookmark, EntityKind.practiceLoop:
+                if let trackID = tombstone.trackID, allowedTrackIDs?.contains(trackID) == true {
+                    return true
+                }
+                if normalizedAllowedIDsByKind[kind]?.contains(normID) == true {
+                    return true
+                }
+                return false
+
+            case EntityKind.physicalEdition:
+                if let albumKey = tombstone.albumKey,
+                   normalizedAlbumKeys?.contains(normalizeAlbumKey(albumKey)) == true {
+                    return true
+                }
+                if let editionUUID = UUID(uuidString: tombstone.entityID.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   referencedEditionIDs.contains(editionUUID) {
+                    return true
+                }
+                if normalizedAllowedIDsByKind[kind]?.contains(normID) == true {
+                    return true
+                }
+                return false
+
+            default:
                 return false
             }
-            if isScoped {
-                if kind == EntityKind.albumNote {
-                    guard let normalizedAlbumKeys else { return false }
-                    return normalizedAlbumKeys.contains(normalizeAlbumKey(tombstone.entityID))
-                }
-                if kind == EntityKind.physicalEditionLink, let allowedTrackIDs {
-                    let parts = tombstone.entityID.split(separator: "|", maxSplits: 1)
-                    if parts.count == 2, let trackUUID = UUID(uuidString: String(parts[1])) {
-                        return allowedTrackIDs.contains(trackUUID)
-                    }
-                }
-            }
-            return true
         }
 
         return SKS3SidecarBundle(
@@ -150,7 +306,8 @@ public enum SidecarMergeEngine: Sendable {
             hearingDoseRecords: filteredHearingDose,
             tombstones: filteredTombstones,
             pageIndex: bundle.pageIndex,
-            totalPages: bundle.totalPages
+            totalPages: bundle.totalPages,
+            requestedResponsePageIndex: bundle.requestedResponsePageIndex
         )
     }
 
@@ -169,19 +326,33 @@ public enum SidecarMergeEngine: Sendable {
                 let normID = normalizeEntityID(t.entityID)
                 guard !normKind.isEmpty, !normID.isEmpty else { continue }
                 let key = TombstoneKey(kind: normKind, entityID: normID)
+                let cleanedAlbumKey = t.albumKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let nonEmptyAlbumKey = (cleanedAlbumKey?.isEmpty == false) ? cleanedAlbumKey : nil
                 if let existing = tombstonesByKey[key] {
                     if t.deletedAt > existing.deletedAt {
                         tombstonesByKey[key] = SidecarTombstone(
                             entityKind: normKind,
-                            entityID: t.entityID,
-                            deletedAt: t.deletedAt
+                            entityID: normID,
+                            deletedAt: t.deletedAt,
+                            trackID: t.trackID ?? existing.trackID,
+                            albumKey: nonEmptyAlbumKey ?? existing.albumKey
+                        )
+                    } else {
+                        tombstonesByKey[key] = SidecarTombstone(
+                            entityKind: normKind,
+                            entityID: normID,
+                            deletedAt: existing.deletedAt,
+                            trackID: existing.trackID ?? t.trackID,
+                            albumKey: existing.albumKey ?? nonEmptyAlbumKey
                         )
                     }
                 } else {
                     tombstonesByKey[key] = SidecarTombstone(
                         entityKind: normKind,
-                        entityID: t.entityID,
-                        deletedAt: t.deletedAt
+                        entityID: normID,
+                        deletedAt: t.deletedAt,
+                        trackID: t.trackID,
+                        albumKey: nonEmptyAlbumKey
                     )
                 }
             }
@@ -380,7 +551,7 @@ public enum SidecarMergeEngine: Sendable {
                 }
                 let posKey = BookmarkSemanticKey(
                     trackID: bm.trackID,
-                    tenthSecondBucket: Int((max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0).rounded())
+                    tenthSecondBucket: safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                 )
                 guard !seenBookmarkIDs.contains(bm.id), !seenBookmarkPositions.contains(posKey) else {
                     continue
@@ -398,29 +569,28 @@ public enum SidecarMergeEngine: Sendable {
             return $0.id.uuidString < $1.id.uuidString
         }
 
-        // 8. Play events: durable deduplication across ALL events (zero 10k truncation).
+        // 8. Play events: durable deduplication across ALL events (zero 10k truncation),
+        // merging duration growth and completion flags for matching (trackID, roundedEpochSec).
         var playEventsByKey: [String: PlayEventRecord] = [:]
         playEventsByKey.reserveCapacity(local.playEvents.count + incoming.playEvents.count)
-        for event in local.playEvents {
-            let key = playEventDeduplicationKey(for: event)
-            if let existing = playEventsByKey[key] {
-                if !existing.completed && event.completed {
-                    playEventsByKey[key] = event
+        func ingestPlayEvents(_ list: [PlayEventRecord]) {
+            for event in list {
+                let key = playEventDeduplicationKey(for: event)
+                let incomingDur = event.durationSeconds.isFinite ? max(0.0, event.durationSeconds) : 0.0
+                if var existing = playEventsByKey[key] {
+                    let existingDur = existing.durationSeconds.isFinite ? max(0.0, existing.durationSeconds) : 0.0
+                    existing.durationSeconds = max(existingDur, incomingDur)
+                    existing.completed = existing.completed || event.completed
+                    playEventsByKey[key] = existing
+                } else {
+                    var sanitized = event
+                    sanitized.durationSeconds = incomingDur
+                    playEventsByKey[key] = sanitized
                 }
-            } else {
-                playEventsByKey[key] = event
             }
         }
-        for event in incoming.playEvents {
-            let key = playEventDeduplicationKey(for: event)
-            if let existing = playEventsByKey[key] {
-                if !existing.completed && event.completed {
-                    playEventsByKey[key] = event
-                }
-            } else {
-                playEventsByKey[key] = event
-            }
-        }
+        ingestPlayEvents(local.playEvents)
+        ingestPlayEvents(incoming.playEvents)
         let mergedPlayEvents = playEventsByKey.values.sorted {
             if $0.playedAt != $1.playedAt { return $0.playedAt > $1.playedAt }
             return $0.trackID.uuidString < $1.trackID.uuidString

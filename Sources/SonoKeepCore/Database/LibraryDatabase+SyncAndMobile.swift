@@ -471,6 +471,72 @@ extension LibraryDatabase {
         }
     }
 
+    /// Atomically deduplicates a play-history entry on `(LOWER(track_id), ABS(played_at - ?) < 1.0)`:
+    /// upgrades `duration_played_seconds` / `completed` if a matching row exists and incoming is higher/newly completed,
+    /// returns `false` if an equal or newer duplicate already exists, or inserts cleanly and returns `true`.
+    @discardableResult
+    public func insertPlayHistoryEntryIfAbsent(_ entry: PlayHistoryEntry) throws -> Bool {
+        let handle = try requireHandle()
+        let rawPlayedAt = entry.playedAt.timeIntervalSince1970
+        let playedAtSec = rawPlayedAt.isFinite ? rawPlayedAt : 0.0
+        let durSec = entry.durationPlayedSeconds.isFinite ? max(0.0, entry.durationPlayedSeconds) : 0.0
+
+        return try withTransaction {
+            let checkStmt = try prepare("""
+            SELECT id, duration_played_seconds, completed
+            FROM play_history
+            WHERE LOWER(track_id) = LOWER(?) AND ABS(played_at - ?) < 1.0
+            LIMIT 1;
+            """)
+            defer { sqlite3_finalize(checkStmt) }
+            Self.bindText(checkStmt, 1, entry.trackID.uuidString)
+            sqlite3_bind_double(checkStmt, 2, playedAtSec)
+
+            if sqlite3_step(checkStmt) == SQLITE_ROW {
+                let existingID = Self.columnString(checkStmt, 0)
+                let rawExistingDur = Self.columnDouble(checkStmt, 1)
+                let existingDur = rawExistingDur.isFinite ? max(0.0, rawExistingDur) : 0.0
+                let existingCompleted = Self.columnBool(checkStmt, 2)
+
+                if durSec > existingDur + 1e-9 || (!existingCompleted && entry.completed) {
+                    let updateStmt = try prepare("""
+                    UPDATE play_history
+                    SET duration_played_seconds = MAX(duration_played_seconds, ?),
+                        completed = MAX(completed, ?)
+                    WHERE id = ?;
+                    """)
+                    defer { sqlite3_finalize(updateStmt) }
+                    sqlite3_bind_double(updateStmt, 1, durSec)
+                    sqlite3_bind_int(updateStmt, 2, entry.completed ? 1 : 0)
+                    Self.bindText(updateStmt, 3, existingID)
+                    guard sqlite3_step(updateStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                    return true
+                }
+                return false
+            }
+
+            let insertStmt = try prepare("""
+            INSERT INTO play_history (id, track_id, track_title, artist_display, album, played_at, duration_played_seconds, completed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(insertStmt) }
+            Self.bindText(insertStmt, 1, entry.id.uuidString)
+            Self.bindText(insertStmt, 2, entry.trackID.uuidString)
+            Self.bindText(insertStmt, 3, entry.trackTitle)
+            Self.bindText(insertStmt, 4, entry.artistDisplay)
+            Self.bindText(insertStmt, 5, entry.album)
+            sqlite3_bind_double(insertStmt, 6, playedAtSec)
+            sqlite3_bind_double(insertStmt, 7, durSec)
+            sqlite3_bind_int(insertStmt, 8, entry.completed ? 1 : 0)
+            guard sqlite3_step(insertStmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+            return true
+        }
+    }
+
     public func fetchPlayHistory(from startDate: Date?, to endDate: Date?, limit: Int = 500) throws -> [PlayHistoryEntry] {
         var clauses: [String] = []
         var binds: [(OpaquePointer, Int32) -> Void] = []

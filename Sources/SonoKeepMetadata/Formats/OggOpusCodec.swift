@@ -338,11 +338,11 @@ public enum OggOpusCodec {
         }
 
         var headerBytes = Data()
-        var nextSeq: UInt32 = 0
+        var nextSeq: UInt32 = bosPage.sequenceNumber
         for idx in 0..<audioStartPageIdx {
             headerBytes.append(pages[idx].serializeWithValidCRC())
             if pages[idx].serialNumber == serial {
-                nextSeq = pages[idx].sequenceNumber + 1
+                nextSeq = pages[idx].sequenceNumber &+ 1
             }
         }
         return (headerBytes, nextSeq)
@@ -373,11 +373,20 @@ public enum OggOpusCodec {
             var page = pages[idx]
             if page.serialNumber == serial {
                 page.sequenceNumber = seq
-                seq += 1
+                seq &+= 1
             }
             out.append(page.serializeWithValidCRC())
         }
         return out
+    }
+
+    private static func hasValidCRC(_ page: OggPage) -> Bool {
+        let reserialized = page.serializeWithValidCRC()
+        let calcCRC = UInt32(reserialized[22])
+            | (UInt32(reserialized[23]) << 8)
+            | (UInt32(reserialized[24]) << 16)
+            | (UInt32(reserialized[25]) << 24)
+        return page.checksum == calcCRC
     }
 
     // MARK: - Write Ogg Vorbis / Ogg Opus
@@ -393,6 +402,20 @@ public enum OggOpusCodec {
         }
         let serial = bosPage.serialNumber
 
+        // Reject multiplexed or chained Ogg streams to prevent stream corruption.
+        let isSingleStream = pages.allSatisfy { $0.serialNumber == serial }
+            && pages.filter(\.isBOS).count == 1
+        guard isSingleStream else {
+            throw SonoKeepError.tagWriteFailure("Chained or multiplexed Ogg streams cannot be safely rewritten.")
+        }
+
+        // Validate every existing page CRC32 before rewriting so corrupt pages are never silently re-signed.
+        for (idx, page) in pages.enumerated() {
+            guard hasValidCRC(page) else {
+                throw SonoKeepError.corruptFile("Ogg page \(idx) failed CRC32 integrity check")
+            }
+        }
+
         // Detect codec from BOS packet
         let (bosPackets, afterBosIdx) = extractPackets(from: pages, serial: serial, maxPackets: 1)
         guard let idPacket = bosPackets.first else {
@@ -407,9 +430,9 @@ public enum OggOpusCodec {
         }
 
         var out = Data()
-        // Page 0: Original BOS page untouched (seq 0)
+        // Page 0: Original BOS page untouched (preserving its original sequence number)
         out.append(bosPage.serializeWithValidCRC())
-        var nextSeq: UInt32 = 1
+        var nextSeq: UInt32 = bosPage.sequenceNumber &+ 1
 
         if isOpus {
             // Opus has 2 header packets: Packet 0 (OpusHead), Packet 1 (OpusTags)
@@ -438,7 +461,7 @@ public enum OggOpusCodec {
             for p in commentPages {
                 out.append(p.serializeWithValidCRC())
             }
-            nextSeq += UInt32(commentPages.count)
+            nextSeq &+= UInt32(truncatingIfNeeded: commentPages.count)
 
             // If audio packets were packed on the same page as OpusTags, emit them on a new page preserving granule/EOS
             if allHeaderPackets.count > 2 {
@@ -456,7 +479,7 @@ public enum OggOpusCodec {
                 for p in trailingPages {
                     out.append(p.serializeWithValidCRC())
                 }
-                nextSeq += UInt32(trailingPages.count)
+                nextSeq &+= UInt32(truncatingIfNeeded: trailingPages.count)
             }
 
             // Re-emit all remaining pages with updated sequence numbers & recomputed CRC32
@@ -465,7 +488,7 @@ public enum OggOpusCodec {
                 var page = pages[idx]
                 if page.serialNumber == serial {
                     page.sequenceNumber = nextSeq
-                    nextSeq += 1
+                    nextSeq &+= 1
                 }
                 out.append(page.serializeWithValidCRC())
             }
@@ -501,7 +524,7 @@ public enum OggOpusCodec {
             for p in headerPages {
                 out.append(p.serializeWithValidCRC())
             }
-            nextSeq += UInt32(headerPages.count)
+            nextSeq &+= UInt32(truncatingIfNeeded: headerPages.count)
 
             // Emit any trailing audio packets that had been packed onto the setup header page on a new page preserving granule/EOS
             if allHeaderPackets.count > 3 {
@@ -519,7 +542,7 @@ public enum OggOpusCodec {
                 for p in trailingPages {
                     out.append(p.serializeWithValidCRC())
                 }
-                nextSeq += UInt32(trailingPages.count)
+                nextSeq &+= UInt32(truncatingIfNeeded: trailingPages.count)
             }
 
             // Ensure we start after all pages consumed for the 3 header packets
@@ -528,7 +551,7 @@ public enum OggOpusCodec {
                 var page = pages[idx]
                 if page.serialNumber == serial {
                     page.sequenceNumber = nextSeq
-                    nextSeq += 1
+                    nextSeq &+= 1
                 }
                 out.append(page.serializeWithValidCRC())
             }
@@ -559,7 +582,12 @@ public enum OggOpusCodec {
             if isLastPage && markFinalPageEOS {
                 headerType |= 0x04
             }
-            let granule: UInt64 = packetCompletedOnCurrentPage ? finalGranule : UInt64.max
+            let granule: UInt64
+            if finalGranule == 0 {
+                granule = packetCompletedOnCurrentPage ? 0 : UInt64.max
+            } else {
+                granule = isLastPage ? finalGranule : UInt64.max
+            }
             result.append(OggPage(
                 version: 0,
                 headerType: headerType,
@@ -570,7 +598,7 @@ public enum OggOpusCodec {
                 segmentTable: currentLacing,
                 payload: currentPayload
             ))
-            seq += 1
+            seq &+= 1
             currentLacing = []
             currentPayload = Data()
             pageContinuesPrevious = nextPageContinues
@@ -637,14 +665,8 @@ public enum OggOpusCodec {
         }
         let serial = bosPage.serialNumber
         let isSingleStream = pages.allSatisfy { $0.serialNumber == serial }
-        let hasValidPageCRCs = pages.allSatisfy { page in
-            let reserialized = page.serializeWithValidCRC()
-            let calcCRC = UInt32(reserialized[22])
-                | (UInt32(reserialized[23]) << 8)
-                | (UInt32(reserialized[24]) << 16)
-                | (UInt32(reserialized[25]) << 24)
-            return page.checksum == calcCRC
-        }
+            && pages.filter(\.isBOS).count == 1
+        let hasValidPageCRCs = pages.allSatisfy { hasValidCRC($0) }
 
         let (bosPackets, afterBosIdx) = extractPackets(from: pages, serial: serial, maxPackets: 1)
         guard let idPacket = bosPackets.first else { return nil }
@@ -749,12 +771,15 @@ public enum OggOpusCodec {
         guard stream.isSingleStream else {
             throw SonoKeepError.tagWriteFailure("Chained or multiplexed Ogg streams are read-only in Raw Tag Inspector.")
         }
+        guard stream.hasValidPageCRCs else {
+            throw SonoKeepError.corruptFile("Ogg/Opus stream contains a page with invalid CRC32 checksum.")
+        }
 
         let pages = stream.pages
         let serial = stream.serial
         var out = Data()
         out.append(stream.bosPage.serializeWithValidCRC())
-        var nextSeq: UInt32 = 1
+        var nextSeq: UInt32 = stream.bosPage.sequenceNumber &+ 1
 
         if stream.isOpus {
             var opusTagsPacket = Data("OpusTags".utf8)
@@ -770,7 +795,7 @@ public enum OggOpusCodec {
             for p in commentPages {
                 out.append(p.serializeWithValidCRC())
             }
-            nextSeq += UInt32(commentPages.count)
+            nextSeq &+= UInt32(truncatingIfNeeded: commentPages.count)
 
             if stream.allHeaderPackets.count > 2 {
                 let trailingAudioPackets = Array(stream.allHeaderPackets.dropFirst(2))
@@ -787,7 +812,7 @@ public enum OggOpusCodec {
                 for p in trailingPages {
                     out.append(p.serializeWithValidCRC())
                 }
-                nextSeq += UInt32(trailingPages.count)
+                nextSeq &+= UInt32(truncatingIfNeeded: trailingPages.count)
             }
 
             let startIdx = max(stream.afterBosIdx, stream.audioStartPageIdx)
@@ -795,7 +820,7 @@ public enum OggOpusCodec {
                 var page = pages[idx]
                 if page.serialNumber == serial {
                     page.sequenceNumber = nextSeq
-                    nextSeq += 1
+                    nextSeq &+= 1
                 }
                 out.append(page.serializeWithValidCRC())
             }
@@ -816,7 +841,7 @@ public enum OggOpusCodec {
             for p in headerPages {
                 out.append(p.serializeWithValidCRC())
             }
-            nextSeq += UInt32(headerPages.count)
+            nextSeq &+= UInt32(truncatingIfNeeded: headerPages.count)
 
             if stream.allHeaderPackets.count > 3 {
                 let trailingAudioPackets = Array(stream.allHeaderPackets.dropFirst(3))
@@ -833,7 +858,7 @@ public enum OggOpusCodec {
                 for p in trailingPages {
                     out.append(p.serializeWithValidCRC())
                 }
-                nextSeq += UInt32(trailingPages.count)
+                nextSeq &+= UInt32(truncatingIfNeeded: trailingPages.count)
             }
 
             let startIdx = max(stream.afterBosIdx, stream.audioStartPageIdx)
@@ -841,7 +866,7 @@ public enum OggOpusCodec {
                 var page = pages[idx]
                 if page.serialNumber == serial {
                     page.sequenceNumber = nextSeq
-                    nextSeq += 1
+                    nextSeq &+= 1
                 }
                 out.append(page.serializeWithValidCRC())
             }

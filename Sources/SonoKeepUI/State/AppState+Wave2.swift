@@ -1310,16 +1310,33 @@ extension AppState {
             await primary.deleteBookmark(id: id, registerUndo: registerUndo)
             return
         }
+        guard !isSwitchingLibrary else { return }
         let targetDB = database
         let expectedGen = activeLibraryGeneration
-        let existing = allBookmarks.first(where: { $0.id == id })
+        let expectedDBID = ObjectIdentifier(targetDB)
+        var existing = allBookmarks.first(where: { $0.id == id })
+        if existing == nil {
+            existing = (try? await targetDB.fetchAllBookmarks())?.first(where: { $0.id == id })
+        }
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else { return }
         try? await targetDB.deleteBookmark(id: id)
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else { return }
         try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.bookmark,
             entityID: id.uuidString,
-            deletedAt: Date()
+            deletedAt: Date(),
+            trackID: existing?.trackID
         ))
-        guard activeLibraryGeneration == expectedGen else { return }
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else { return }
         if lastBookmarkConfirmation?.id == id {
             lastBookmarkConfirmation = nil
         }
@@ -1327,7 +1344,9 @@ extension AppState {
         if registerUndo, let removed = existing, let um = undoManager {
             um.registerUndo(withTarget: self) { target in
                 Task { @MainActor in
-                    guard target.activeLibraryGeneration == expectedGen else { return }
+                    guard !target.isSwitchingLibrary,
+                          target.activeLibraryGeneration == expectedGen,
+                          ObjectIdentifier(target.database) == expectedDBID else { return }
                     let db = target.database
                     try? await db.deleteSidecarTombstone(
                         entityKind: SidecarMergeEngine.EntityKind.bookmark,

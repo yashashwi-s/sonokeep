@@ -626,4 +626,233 @@ final class WaveNMetadataTests: XCTestCase {
         file.append(page2.serializeWithValidCRC())
         try file.write(to: url, options: .atomic)
     }
+
+    // MARK: - 7. Wave N Release Hardening Regressions (MP4, Ogg/Opus, FileOrganizer)
+
+    func testMP4NestedSizeToEOFRejectionFreeBeforeHdlrClampingAndNonZeroSliceStartIndex() throws {
+        func makeBox(type: String, payload: Data) -> Data {
+            var out = Data()
+            var sizeBE = UInt32(8 + payload.count).bigEndian
+            withUnsafeBytes(of: &sizeBE) { out.append(contentsOf: $0) }
+            out.append(type.data(using: .isoLatin1)!)
+            out.append(payload)
+            return out
+        }
+
+        func makeMP4WithCustomMoov(
+            metaPrefixFree: Bool,
+            nestedSizeZeroInsideMoov: Bool
+        ) -> Data {
+            let ftyp = makeBox(type: "ftyp", payload: Data("M4A \u{00}\u{00}\u{00}\u{00}M4A isom".utf8))
+            var mvhdPayload = Data(repeating: 0, count: 20)
+            // timescale = 1000, duration = 5000
+            mvhdPayload[14] = 0x03; mvhdPayload[15] = 0xE8
+            mvhdPayload[18] = 0x13; mvhdPayload[19] = 0x88
+            let mvhd = makeBox(type: "mvhd", payload: mvhdPayload)
+
+            // Build udta -> meta (FullBox 4 zeros + optional `free` before `hdlr` + `ilst`)
+            var hdlrPayload = Data(repeating: 0, count: 8)
+            hdlrPayload.append(Data("mdirappl".utf8))
+            hdlrPayload.append(Data(repeating: 0, count: 9))
+            let hdlr = makeBox(type: "hdlr", payload: hdlrPayload)
+
+            let titleData = MP4TagCodec.buildDataSubAtom(typeIndicator: 1, value: Data("Free Prefix Title".utf8))
+            let ilst = makeBox(type: "ilst", payload: makeBox(type: "©nam", payload: titleData))
+
+            var metaPayload = Data([0, 0, 0, 0]) // FullBox version=0 flags=0
+            if metaPrefixFree {
+                metaPayload.append(makeBox(type: "free", payload: Data(repeating: 0, count: 8)))
+            }
+            metaPayload.append(hdlr)
+            metaPayload.append(ilst)
+            let meta = makeBox(type: "meta", payload: metaPayload)
+            let udta = makeBox(type: "udta", payload: meta)
+
+            let mdatPayload = Data(repeating: 0x55, count: 64)
+
+            func buildMoov(chunkOffset: UInt32) -> Data {
+                var stcoPayload = Data([0, 0, 0, 0, 0, 0, 0, 1])
+                var offBE = chunkOffset.bigEndian
+                withUnsafeBytes(of: &offBE) { stcoPayload.append(contentsOf: $0) }
+                let stco = makeBox(type: "stco", payload: stcoPayload)
+                let stbl = makeBox(type: "stbl", payload: stco)
+                let minf = makeBox(type: "minf", payload: stbl)
+                let mdia = makeBox(type: "mdia", payload: minf)
+                let trak = makeBox(type: "trak", payload: mdia)
+                var moovPayload = Data()
+                moovPayload.append(mvhd)
+                moovPayload.append(trak)
+                if nestedSizeZeroInsideMoov {
+                    // Malformed size32 == 0 inside moov
+                    moovPayload.append(Data([0, 0, 0, 0]))
+                    moovPayload.append(Data("udta".utf8))
+                    moovPayload.append(meta)
+                } else {
+                    moovPayload.append(udta)
+                }
+                return makeBox(type: "moov", payload: moovPayload)
+            }
+
+            let probeMoov = buildMoov(chunkOffset: 0)
+            let exactMdatPayloadStart = UInt32(ftyp.count + probeMoov.count + 8)
+            let finalMoov = buildMoov(chunkOffset: exactMdatPayloadStart)
+            let mdat = makeBox(type: "mdat", payload: mdatPayload)
+
+            var file = Data()
+            file.append(ftyp)
+            file.append(finalMoov)
+            file.append(mdat)
+            return file
+        }
+
+        // 1) Nested size32 == 0 inside moov MUST be rejected
+        let badNested = makeMP4WithCustomMoov(metaPrefixFree: false, nestedSizeZeroInsideMoov: true)
+        XCTAssertThrowsError(try MP4TagCodec.validateContainerForRewrite(data: badNested))
+        let dummyTrack = Track(filePath: "/tmp/t.m4a", format: .aac, title: "Updated")
+        XCTAssertThrowsError(try MP4TagCodec.writeMP4(originalData: badNested, track: dummyTrack, artworks: []))
+
+        // 2) FullBox `meta` starting with `free` before `hdlr`/`ilst` reads, inspects, and writes cleanly
+        let freeMetaData = makeMP4WithCustomMoov(metaPrefixFree: true, nestedSizeZeroInsideMoov: false)
+        let (readTrack, _) = try MP4TagCodec.readMP4(data: freeMetaData, url: URL(fileURLWithPath: "/tmp/free.m4a"))
+        XCTAssertEqual(readTrack.title, "Free Prefix Title")
+        let rawFrames = MP4TagCodec.inspectMP4RawFrames(data: freeMetaData)
+        XCTAssertTrue(rawFrames.contains { $0.frameID == "©nam" && $0.value == "Free Prefix Title" })
+
+        // 3) UInt16 > 65535 clamping in trackNumber / trackTotal / discNumber / discTotal + non-zero Data slice startIndex
+        var clampedTrack = readTrack
+        clampedTrack.title = "Sliced Rewrite"
+        clampedTrack.trackNumber = 99_999
+        clampedTrack.trackTotal = 120_000
+        clampedTrack.discNumber = 70_000
+        clampedTrack.discTotal = 80_000
+
+        let prefixed = Data([0xAA, 0xBB, 0xCC, 0xDD]) + freeMetaData
+        let sliced = prefixed.dropFirst(4)
+        XCTAssertEqual(sliced.startIndex, 4)
+
+        try MP4TagCodec.validateContainerForRewrite(data: sliced)
+        let (slicedRead, _) = try MP4TagCodec.readMP4(data: sliced, url: URL(fileURLWithPath: "/tmp/sliced.m4a"))
+        XCTAssertEqual(slicedRead.title, "Free Prefix Title")
+        let slicedFrames = MP4TagCodec.inspectMP4RawFrames(data: sliced)
+        XCTAssertFalse(slicedFrames.isEmpty)
+
+        let rewritten = try MP4TagCodec.writeMP4(originalData: sliced, track: clampedTrack, artworks: [])
+        let (reparsed, _) = try MP4TagCodec.readMP4(data: rewritten, url: URL(fileURLWithPath: "/tmp/sliced.m4a"))
+        XCTAssertEqual(reparsed.title, "Sliced Rewrite")
+        XCTAssertEqual(reparsed.trackNumber, 65_535)
+        XCTAssertEqual(reparsed.trackTotal, 65_535)
+        XCTAssertEqual(reparsed.discNumber, 65_535)
+        XCTAssertEqual(reparsed.discTotal, 65_535)
+    }
+
+    func testOggOpusRejectsMultiplexedAndCorruptCRCAndPreservesNonZeroBOSSequence() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sk-waven-ogg-hard-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let opusURL = dir.appendingPathComponent("valid.opus")
+        try makeSyntheticOpusFile(at: opusURL)
+        let validData = try Data(contentsOf: opusURL)
+        let basePages = try OggOpusCodec.parsePages(from: validData)
+        XCTAssertEqual(basePages.count, 3)
+
+        let editTrack = Track(filePath: opusURL.path, format: .opus, title: "Hardened Opus", artists: ["Bill Evans"])
+
+        // 1) Multiplexed stream (extra page with different serial number) MUST be rejected
+        var extraStreamPage = basePages[2]
+        extraStreamPage.serialNumber = 0xDEAD_BEEF
+        var multiplexed = Data(validData)
+        multiplexed.append(extraStreamPage.serializeWithValidCRC())
+        XCTAssertThrowsError(try OggOpusCodec.writeOggOrOpus(originalData: multiplexed, track: editTrack, artworks: []))
+
+        // 2) Corrupt page CRC (1-byte flip in audio payload without updating CRC) MUST be rejected
+        var corruptData = validData
+        corruptData[corruptData.count - 1] ^= 0xFF
+        XCTAssertThrowsError(try OggOpusCodec.writeOggOrOpus(originalData: corruptData, track: editTrack, artworks: []))
+
+        // 3) Non-zero BOS sequence number (including UInt32.max wrap) is preserved cleanly without overflow trap
+        var wrappedStream = Data()
+        var p0 = basePages[0]; p0.sequenceNumber = UInt32.max
+        var p1 = basePages[1]; p1.sequenceNumber = 0
+        var p2 = basePages[2]; p2.sequenceNumber = 1
+        wrappedStream.append(p0.serializeWithValidCRC())
+        wrappedStream.append(p1.serializeWithValidCRC())
+        wrappedStream.append(p2.serializeWithValidCRC())
+
+        let rewritten = try OggOpusCodec.writeOggOrOpus(originalData: wrappedStream, track: editTrack, artworks: [])
+        let rewrittenPages = try OggOpusCodec.parsePages(from: rewritten)
+        XCTAssertEqual(rewrittenPages.count, 3)
+        XCTAssertEqual(rewrittenPages[0].sequenceNumber, UInt32.max)
+        XCTAssertEqual(rewrittenPages[1].sequenceNumber, 0)
+        XCTAssertEqual(rewrittenPages[2].sequenceNumber, 1)
+        let (reRead, _) = try OggOpusCodec.readOggOrOpus(data: rewritten, url: opusURL)
+        XCTAssertEqual(reRead.title, "Hardened Opus")
+    }
+
+    func testFileOrganizerResilientRollbackCaseInsensitiveAPFSSplitAndHiddenAudioProtection() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("sk-waven-org-hard-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        // 1) Resilient rollback continues past individual failure and restores earlier completed moves
+        let src1 = root.appendingPathComponent("src/a.flac")
+        let dst1 = root.appendingPathComponent("dst/a.flac")
+        let src2 = root.appendingPathComponent("src/b.flac")
+        let dst2 = root.appendingPathComponent("dst/b.flac")
+        try fm.createDirectory(at: dst1.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("audio-a".utf8).write(to: dst1)
+        // dst2 intentionally does NOT exist -> triggers rollback error on move 2, MUST still roll back move 1!
+        let failures = FileOrganizer.rollbackCompletedMoves([
+            FileMoveRecord(trackID: UUID(), sourcePath: src1.path, destinationPath: dst1.path),
+            FileMoveRecord(trackID: UUID(), sourcePath: src2.path, destinationPath: dst2.path)
+        ])
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertTrue(fm.fileExists(atPath: src1.path), "Earlier move MUST still be rolled back after later move fails rollback")
+        XCTAssertFalse(fm.fileExists(atPath: dst1.path))
+
+        // 2) Case-insensitive APFS split check: Album/01.flac -> DestA and album/02.flac -> DestB must NOT move cover.jpg
+        let albumDir = root.appendingPathComponent("Album", isDirectory: true)
+        try fm.createDirectory(at: albumDir, withIntermediateDirectories: true)
+        let f1 = albumDir.appendingPathComponent("01.flac")
+        let f2 = albumDir.appendingPathComponent("02.flac")
+        let cover = albumDir.appendingPathComponent("cover.jpg")
+        try Data("t1".utf8).write(to: f1)
+        try Data("t2".utf8).write(to: f2)
+        try Data("jpg".utf8).write(to: cover)
+
+        let lowerAlbumPathF2 = root.appendingPathComponent("album/02.flac").path
+        let destA = root.appendingPathComponent("DestA/01.flac")
+        let destB = root.appendingPathComponent("DestB/02.flac")
+
+        let previewSplitSidecars = FileOrganizer.previewSidecarMoves(for: [
+            OrganizePlanItem(trackID: UUID(), sourcePath: f1.path, destinationPath: destA.path, willChange: true, collisionResolved: false),
+            OrganizePlanItem(trackID: UUID(), sourcePath: lowerAlbumPathF2, destinationPath: destB.path, willChange: true, collisionResolved: false)
+        ])
+        XCTAssertTrue(previewSplitSidecars.isEmpty, "Case-only source directory spelling split must NOT move shared sidecars")
+
+        _ = try FileOrganizer.executeMoves([
+            FileMoveRecord(trackID: UUID(), sourcePath: f1.path, destinationPath: destA.path),
+            FileMoveRecord(trackID: UUID(), sourcePath: lowerAlbumPathF2, destinationPath: destB.path)
+        ], preserveAlbumSidecars: true)
+        XCTAssertTrue(fm.fileExists(atPath: cover.path), "cover.jpg must stay behind on ambiguous case-insensitive split")
+
+        // 3) Hidden audio file in source directory prevents moving sibling sidecars
+        let hiddenDir = root.appendingPathComponent("HiddenAlbum", isDirectory: true)
+        try fm.createDirectory(at: hiddenDir, withIntermediateDirectories: true)
+        let visibleAudio = hiddenDir.appendingPathComponent("01.flac")
+        let hiddenAudio = hiddenDir.appendingPathComponent(".02_hidden.flac")
+        let booklet = hiddenDir.appendingPathComponent("booklet.pdf")
+        try Data("v".utf8).write(to: visibleAudio)
+        try Data("h".utf8).write(to: hiddenAudio)
+        try Data("pdf".utf8).write(to: booklet)
+
+        let hiddenDest = root.appendingPathComponent("HiddenDest/01.flac")
+        _ = try FileOrganizer.executeMoves([
+            FileMoveRecord(trackID: UUID(), sourcePath: visibleAudio.path, destinationPath: hiddenDest.path)
+        ], preserveAlbumSidecars: true)
+        XCTAssertTrue(fm.fileExists(atPath: booklet.path), "Hidden remaining audio file must keep album sidecars in place")
+    }
 }
