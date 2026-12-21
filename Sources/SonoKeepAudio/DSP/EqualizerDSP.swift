@@ -454,7 +454,7 @@ public extension HeadphoneProfile {
             options: [.caseInsensitive]
         )
         let filterRegex = try? NSRegularExpression(
-            pattern: #"^\s*Filter(?:\s+\d+)?\s*:\s*(ON|OFF)\s+(PK|PEQ|LSC|LS|HSC|HS|LP|LPQ|HP|HPQ)\s+Fc\s+([+-]?\d+(?:\.\d+)?)\s*(?:Hz)?(?:\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*(?:dB)?)?(?:\s+Q\s+([+-]?\d+(?:\.\d+)?))?"#,
+            pattern: #"^\s*Filter(?:\s+\d+)?\s*:\s*(ON|OFF)\s+(PK|PEQ|LSC|LS|HSC|HS|LP|LPQ|HP|HPQ|NO|BP|AP)\s+Fc\s+([+-]?\d+(?:\.\d+)?)\s*(?:Hz)?(?:\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*(?:dB)?)?(?:\s+Q\s+([+-]?\d+(?:\.\d+)?))?"#,
             options: [.caseInsensitive]
         )
 
@@ -518,6 +518,9 @@ public extension HeadphoneProfile {
                 case "HSC", "HS": filterType = .highShelf
                 case "LP", "LPQ": filterType = .lowPass
                 case "HP", "HPQ": filterType = .highPass
+                case "NO": filterType = .notch
+                case "BP": filterType = .bandPass
+                case "AP": filterType = .allPass
                 default: continue
                 }
 

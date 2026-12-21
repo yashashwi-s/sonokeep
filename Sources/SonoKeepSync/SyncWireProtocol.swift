@@ -50,6 +50,12 @@ public enum SyncMessageType: UInt8, Codable, Sendable, Hashable, CaseIterable {
     case artworkResp = 0x33
 
     case storageFull = 0x40
+
+    case studioLinkControl = 0x50
+    case studioLinkMeters = 0x51
+    case studioLinkHandoff = 0x52
+    case sidecarSync = 0x53
+
     case error = 0x7F
 }
 

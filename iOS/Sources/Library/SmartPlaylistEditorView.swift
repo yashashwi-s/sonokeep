@@ -876,6 +876,7 @@ struct SmartRuleRows: View {
         case .sourceName: return "Source Name"
         case .virtualTag: return "Virtual Tag"
         case .customField: return "Custom Field"
+        case .playlist: return "Playlist"
         case .anyText: return "Any Text"
         }
     }

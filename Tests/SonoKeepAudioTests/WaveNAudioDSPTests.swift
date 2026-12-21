@@ -1,0 +1,480 @@
+import AVFoundation
+import Foundation
+import XCTest
+@testable import SonoKeepAudio
+@testable import SonoKeepCore
+
+final class WaveNAudioDSPTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private func makeSine(
+        frequencyHz: Double,
+        sampleRate: Double,
+        frameCount: Int,
+        amplitude: Float = 0.25
+    ) -> [Float] {
+        let step = 2.0 * Double.pi * frequencyHz / sampleRate
+        return (0..<frameCount).map { i in
+            amplitude * Float(sin(step * Double(i)))
+        }
+    }
+
+    private func rms(of samples: ArraySlice<Float>) -> Double {
+        guard !samples.isEmpty else { return 0.0 }
+        let sumSq = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        return sqrt(sumSq / Double(samples.count))
+    }
+
+    private func writeStereoWAV(
+        left: [Float],
+        right: [Float],
+        sampleRate: Double,
+        to url: URL
+    ) throws {
+        let frames = min(left.count, right.count)
+        let fmt = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2))
+        let buf = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(frames)))
+        buf.frameLength = AVAudioFrameCount(frames)
+        if let ch = buf.floatChannelData {
+            for i in 0..<frames {
+                ch[0][i] = left[i]
+                ch[1][i] = right[i]
+            }
+        }
+        let file = try AVAudioFile(forWriting: url, settings: fmt.settings)
+        try file.write(from: buf)
+    }
+
+    /// Generates a deterministic non-periodic broadband + transient stereo signal for offset recovery tests.
+    private func makeTestSignal(sampleRate: Double, frames: Int) -> (left: [Float], right: [Float]) {
+        var state: UInt64 = 0xCAFE_BABE_1234_5678
+        var left = [Float](repeating: 0.0, count: frames)
+        var right = [Float](repeating: 0.0, count: frames)
+        let twoPi = 2.0 * Double.pi
+        for i in 0..<frames {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            let n1 = Float(Double(state >> 11) / Double(UInt64(1) << 53) * 2.0 - 1.0)
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            let n2 = Float(Double(state >> 11) / Double(UInt64(1) << 53) * 2.0 - 1.0)
+
+            let t = Double(i) / sampleRate
+            let chirp = Float(sin(twoPi * (180.0 * t + 650.0 * t * t)))
+            let env = Float(0.5 - 0.5 * cos(twoPi * Double(i) / Double(max(1, frames - 1))))
+            left[i] = (0.35 * chirp + 0.12 * n1) * (0.2 + 0.8 * env)
+            right[i] = (0.30 * chirp + 0.12 * n2) * (0.2 + 0.8 * env)
+        }
+        return (left, right)
+    }
+
+    // MARK: - 1. BiquadFilter (.notch, .bandPass, .allPass) & EqualizerAPO Export
+
+    func testBiquadNotchBandPassAndAllPassResponses() {
+        let sr = 48_000.0
+        let fc = 1_000.0
+        let q = 4.0
+
+        // 1) Notch: deep null at fc, unity far below and far above fc
+        let notch = BiquadCoefficients.design(type: .notch, frequencyHz: fc, sampleRate: sr, q: q)
+        XCTAssertLessThan(notch.magnitudeResponseDb(atFrequencyHz: fc, sampleRate: sr), -80.0)
+        XCTAssertEqual(notch.magnitudeResponseDb(atFrequencyHz: 100.0, sampleRate: sr), 0.0, accuracy: 0.15)
+        XCTAssertEqual(notch.magnitudeResponseDb(atFrequencyHz: 10_000.0, sampleRate: sr), 0.0, accuracy: 0.15)
+
+        // Verify time-domain stereo notch rejection at 1 kHz vs passthrough at 100 Hz
+        let frames = 24_000
+        var fcL = makeSine(frequencyHz: fc, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+        var awayR = makeSine(frequencyHz: 100.0, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+        let inFcRMS = rms(of: fcL[12_000..<frames])
+        let inAwayRMS = rms(of: awayR[12_000..<frames])
+
+        var notchFilter = StereoBiquadFilter(coefficients: notch)
+        fcL.withUnsafeMutableBufferPointer { lBuf in
+            awayR.withUnsafeMutableBufferPointer { rBuf in
+                notchFilter.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+        let notchFcDb = 20.0 * log10(max(1e-9, rms(of: fcL[12_000..<frames]) / inFcRMS))
+        let notchAwayDb = 20.0 * log10(max(1e-9, rms(of: awayR[12_000..<frames]) / inAwayRMS))
+        XCTAssertLessThan(notchFcDb, -40.0)
+        XCTAssertEqual(notchAwayDb, 0.0, accuracy: 0.25)
+
+        // 2) BandPass (constant 0 dB peak): exact 0 dB peak at fc, strong attenuation far from fc
+        let bp = BiquadCoefficients.design(type: .bandPass, frequencyHz: fc, sampleRate: sr, q: q)
+        XCTAssertEqual(bp.magnitudeResponseDb(atFrequencyHz: fc, sampleRate: sr), 0.0, accuracy: 0.02)
+        XCTAssertLessThan(bp.magnitudeResponseDb(atFrequencyHz: 100.0, sampleRate: sr), -25.0)
+        XCTAssertLessThan(bp.magnitudeResponseDb(atFrequencyHz: 10_000.0, sampleRate: sr), -25.0)
+
+        var bpFcL = makeSine(frequencyHz: fc, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+        var bpAwayR = makeSine(frequencyHz: 10_000.0, sampleRate: sr, frameCount: frames, amplitude: 0.5)
+        let bpInFcRMS = rms(of: bpFcL[12_000..<frames])
+        let bpInAwayRMS = rms(of: bpAwayR[12_000..<frames])
+
+        var bpFilter = StereoBiquadFilter(coefficients: bp)
+        bpFcL.withUnsafeMutableBufferPointer { lBuf in
+            bpAwayR.withUnsafeMutableBufferPointer { rBuf in
+                bpFilter.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+        let bpFcDb = 20.0 * log10(max(1e-9, rms(of: bpFcL[12_000..<frames]) / bpInFcRMS))
+        let bpAwayDb = 20.0 * log10(max(1e-9, rms(of: bpAwayR[12_000..<frames]) / bpInAwayRMS))
+        XCTAssertEqual(bpFcDb, 0.0, accuracy: 0.15)
+        XCTAssertLessThan(bpAwayDb, -24.0)
+
+        // 3) AllPass: flat 0.00 dB magnitude across the full audio band while rotating phase at fc
+        let ap = BiquadCoefficients.design(type: .allPass, frequencyHz: fc, sampleRate: sr, q: 1.0)
+        for testFreq in [30.0, 100.0, 500.0, 1_000.0, 4_000.0, 12_000.0, 20_000.0] {
+            XCTAssertEqual(
+                ap.magnitudeResponseDb(atFrequencyHz: testFreq, sampleRate: sr),
+                0.0,
+                accuracy: 1e-6,
+                "AllPass must have unity magnitude at \(testFreq) Hz"
+            )
+        }
+        let apAtFc = ap.complexResponse(atFrequencyHz: fc, sampleRate: sr)
+        XCTAssertEqual(apAtFc.magnitudeDb, 0.0, accuracy: 1e-6)
+        // Phase passes through ±π at center frequency
+        XCTAssertEqual(abs(apAtFc.phaseRadians), Double.pi, accuracy: 0.05)
+
+        // 4) EqualizerAPO export emits NO, BP, AP and round-trips through parseAutoEQText
+        let bands = [
+            EQBand(frequencyHz: 6_500.0, gainDb: 0.0, q: 6.0, filterType: .notch, isEnabled: true),
+            EQBand(frequencyHz: 1_000.0, gainDb: 0.0, q: 2.0, filterType: .bandPass, isEnabled: true),
+            EQBand(frequencyHz: 400.0, gainDb: 0.0, q: 0.71, filterType: .allPass, isEnabled: true)
+        ]
+        let exported = EqualizerAPOExporter.exportText(name: "WaveN Filters", preampDb: 0.0, parametricBands: bands)
+        XCTAssertTrue(exported.contains("ON NO Fc 6500.0 Hz Q 6.00"))
+        XCTAssertTrue(exported.contains("ON BP Fc 1000.0 Hz Q 2.00"))
+        XCTAssertTrue(exported.contains("ON AP Fc 400.0 Hz Q 0.71"))
+
+        let reparsed = HeadphoneProfile.parseAutoEQText(exported, name: "WaveN RoundTrip")
+        XCTAssertEqual(reparsed?.bands.count, 3)
+        XCTAssertEqual(reparsed?.bands[0].filterType, .notch)
+        XCTAssertEqual(reparsed?.bands[1].filterType, .bandPass)
+        XCTAssertEqual(reparsed?.bands[2].filterType, .allPass)
+    }
+
+    // MARK: - 2. NightContourDSP (ISO 226:2023 Dynamic Loudness Compensation)
+
+    func testNightContourDSPBitIdenticalAtReferenceBoostsWhenAttenuatedAndBypassesOnProtectedOutput() {
+        let sr = 48_000.0
+        let dsp = NightContourDSP(sampleRate: sr)
+        let frames = 16_384
+
+        // 1) Enabled at reference SPL (volume = 1.0, LUFS = -14.0 -> 0 dB attenuation) => exact bit-identical passthrough
+        let referenceSettings = NightContourSettings(
+            isEnabled: true,
+            referenceSPLdB: 78.0,
+            listeningVolumeLinear: 1.0,
+            targetTrackLUFS: -14.0
+        )
+        XCTAssertEqual(referenceSettings.computedBassBoostDb, 0.0, accuracy: 1e-9)
+        XCTAssertEqual(referenceSettings.computedTrebleBoostDb, 0.0, accuracy: 1e-9)
+
+        dsp.configure(referenceSettings)
+        XCTAssertFalse(dsp.isAudioThreadActive)
+
+        let origL = makeSine(frequencyHz: 40.0, sampleRate: sr, frameCount: frames, amplitude: 0.25)
+        let origR = makeSine(frequencyHz: 14_000.0, sampleRate: sr, frameCount: frames, amplitude: 0.25)
+        var refL = origL
+        var refR = origR
+        refL.withUnsafeMutableBufferPointer { lBuf in
+            refR.withUnsafeMutableBufferPointer { rBuf in
+                dsp.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+        XCTAssertEqual(refL, origL, "At reference SPL NightContourDSP must be exact bit-identical passthrough")
+        XCTAssertEqual(refR, origR, "At reference SPL NightContourDSP must be exact bit-identical passthrough")
+
+        // 2) At -24 dB attenuation below reference SPL => measurable low-shelf bass and high-shelf treble lift
+        let minus24Linear = pow(10.0, -24.0 / 20.0)
+        let quietSettings = NightContourSettings(
+            isEnabled: true,
+            referenceSPLdB: 78.0,
+            listeningVolumeLinear: minus24Linear,
+            targetTrackLUFS: -14.0
+        )
+        XCTAssertGreaterThan(quietSettings.computedBassBoostDb, 2.0)
+        XCTAssertGreaterThan(quietSettings.computedTrebleBoostDb, 0.5)
+
+        dsp.configure(quietSettings)
+        XCTAssertTrue(dsp.isAudioThreadActive)
+
+        var quietL = origL // 40 Hz bass probe
+        var quietR = origR // 14 kHz treble probe
+        quietL.withUnsafeMutableBufferPointer { lBuf in
+            quietR.withUnsafeMutableBufferPointer { rBuf in
+                dsp.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+
+        let bassLiftDb = 20.0 * log10(rms(of: quietL[6_000..<frames]) / rms(of: origL[6_000..<frames]))
+        let trebleLiftDb = 20.0 * log10(rms(of: quietR[6_000..<frames]) / rms(of: origR[6_000..<frames]))
+        XCTAssertGreaterThan(bassLiftDb, 1.5, "Expected measurable bass shelf lift at -24 dB listening level")
+        XCTAssertGreaterThan(trebleLiftDb, 0.4, "Expected measurable treble shelf lift at -24 dB listening level")
+
+        // 3) Immediate zero-CPU bit-identical bypass on Protected / DoP output
+        dsp.setProtectedOutputBypass(true)
+        XCTAssertFalse(dsp.isAudioThreadActive)
+
+        var protectedL = origL
+        var protectedR = origR
+        protectedL.withUnsafeMutableBufferPointer { lBuf in
+            protectedR.withUnsafeMutableBufferPointer { rBuf in
+                dsp.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: frames)
+            }
+        }
+        XCTAssertEqual(protectedL, origL, "Protected/DoP bypass must immediately produce bit-identical passthrough")
+        XCTAssertEqual(protectedR, origR, "Protected/DoP bypass must immediately produce bit-identical passthrough")
+    }
+
+    // MARK: - 3. EarMatchSweepGenerator Safety Ceiling, Energy & Click-Free Endpoints
+
+    func testEarMatchSweepGeneratorSafetyCeilingEnergyAndClickFreeEndpointsAcrossAllModes() {
+        let sr = 48_000.0
+        let maxAllowedPeak = Float(pow(10.0, -24.0 / 20.0)) + 1e-5
+
+        for mode in EarMatchMode.allCases {
+            // Attempt an unsafe 0.0 dBFS request; both config and generator must hard-cap <= -24.0 dBFS
+            let config = EarMatchProbeConfig(
+                mode: mode,
+                frequencyHz: 2_000.0,
+                levelDBFS: 0.0,
+                balance: 0.0,
+                bandwidthOctaves: 1.0 / 3.0,
+                durationSeconds: 0.5
+            )
+            let rendered = EarMatchSweepGenerator.render(config: config, sampleRate: sr)
+            XCTAssertEqual(rendered.left.count, rendered.right.count)
+            XCTAssertGreaterThan(rendered.left.count, 1_000)
+
+            // Every sample must be finite and <= -24 dBFS
+            var maxAbs: Float = 0.0
+            for i in 0..<rendered.left.count {
+                let l = rendered.left[i]
+                let r = rendered.right[i]
+                XCTAssertTrue(l.isFinite, "Non-finite left sample in mode \(mode)")
+                XCTAssertTrue(r.isFinite, "Non-finite right sample in mode \(mode)")
+                maxAbs = max(maxAbs, abs(l), abs(r))
+            }
+            XCTAssertLessThanOrEqual(
+                maxAbs,
+                maxAllowedPeak,
+                "Mode \(mode) exceeded -24 dBFS safety ceiling (\(maxAbs) > \(maxAllowedPeak))"
+            )
+
+            // Must have meaningful non-zero psychoacoustic energy
+            let energyL = rms(of: rendered.left[...])
+            let energyR = rms(of: rendered.right[...])
+            XCTAssertGreaterThan(energyL, 0.005, "Mode \(mode) left channel has insufficient energy")
+            XCTAssertGreaterThan(energyR, 0.005, "Mode \(mode) right channel has insufficient energy")
+
+            // Click-free exact zero endpoints
+            XCTAssertEqual(rendered.left.first, 0.0, "Mode \(mode) left start must be 0.0")
+            XCTAssertEqual(rendered.right.first, 0.0, "Mode \(mode) right start must be 0.0")
+            XCTAssertEqual(rendered.left.last, 0.0, "Mode \(mode) left end must be 0.0")
+            XCTAssertEqual(rendered.right.last, 0.0, "Mode \(mode) right end must be 0.0")
+        }
+
+        // Verify phantomCenterBalance shifts L/R energy cleanly under balance
+        let leftBiased = EarMatchSweepGenerator.render(
+            config: EarMatchProbeConfig(
+                mode: .phantomCenterBalance,
+                frequencyHz: 1_000.0,
+                levelDBFS: -24.0,
+                balance: -0.75,
+                durationSeconds: 0.4
+            ),
+            sampleRate: sr
+        )
+        XCTAssertGreaterThan(rms(of: leftBiased.left[...]), rms(of: leftBiased.right[...]) * 2.0)
+    }
+
+    // MARK: - 4. BinaryPCMComparator (Bit-Exact, Shifted Offset Recovery, 1-Sample Diff)
+
+    func testBinaryPCMComparatorBitExactShiftedOffsetAndSingleSampleDiff() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sk-waven-pcm-cmp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sr = 48_000.0
+        let frames = 24_000 // 0.5 s
+        let signal = makeTestSignal(sampleRate: sr, frames: frames)
+
+        let urlA = dir.appendingPathComponent("master_a.wav")
+        let urlCopy = dir.appendingPathComponent("master_copy.wav")
+        try writeStereoWAV(left: signal.left, right: signal.right, sampleRate: sr, to: urlA)
+        try writeStereoWAV(left: signal.left, right: signal.right, sampleRate: sr, to: urlCopy)
+
+        // 1) Identical WAVs => bit-exact, 0 differing samples, matching SHA-256
+        let exact = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlCopy, alignOffset: true)
+        XCTAssertTrue(exact.isBitExact)
+        XCTAssertEqual(exact.comparedFrames, frames)
+        XCTAssertEqual(exact.differingSamples, 0)
+        XCTAssertEqual(exact.offsetFrames, 0)
+        XCTAssertEqual(exact.maxSampleDelta, 0.0, accuracy: 1e-9)
+        XCTAssertEqual(exact.pcmSHA256A, exact.pcmSHA256B)
+        XCTAssertEqual(exact.pcmSHA256A.count, 64)
+        XCTAssertNil(exact.formatMismatchReason)
+
+        // 2) Shifted copy (+257 leading zero frames prepended to B) => recovers exact +257 sample lag
+        let shift = 257
+        let shiftedL = [Float](repeating: 0.0, count: shift) + signal.left
+        let shiftedR = [Float](repeating: 0.0, count: shift) + signal.right
+        let urlShifted = dir.appendingPathComponent("master_shifted.wav")
+        try writeStereoWAV(left: shiftedL, right: shiftedR, sampleRate: sr, to: urlShifted)
+
+        let aligned = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlShifted, alignOffset: true)
+        XCTAssertTrue(aligned.isBitExact)
+        XCTAssertEqual(aligned.offsetFrames, shift)
+        XCTAssertEqual(aligned.comparedFrames, frames)
+        XCTAssertEqual(aligned.differingSamples, 0)
+        XCTAssertLessThanOrEqual(aligned.maxSampleDelta, BinaryPCMComparator.sampleTolerance)
+        XCTAssertNotEqual(aligned.pcmSHA256A, aligned.pcmSHA256B)
+
+        // 3) Single-sample altered WAV => detects exact 1 differing sample and accurate delta
+        var alteredL = signal.left
+        let injectedDelta: Float = 0.025
+        alteredL[frames / 2] += injectedDelta
+        let urlAltered = dir.appendingPathComponent("master_1sample_diff.wav")
+        try writeStereoWAV(left: alteredL, right: signal.right, sampleRate: sr, to: urlAltered)
+
+        let diff = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlAltered, alignOffset: true)
+        XCTAssertFalse(diff.isBitExact)
+        XCTAssertEqual(diff.offsetFrames, 0)
+        XCTAssertEqual(diff.comparedFrames, frames)
+        XCTAssertEqual(diff.differingSamples, 1)
+        XCTAssertEqual(diff.maxSampleDelta, Double(injectedDelta), accuracy: 1e-5)
+        XCTAssertEqual(diff.maxDeltaDB, 20.0 * log10(Double(injectedDelta)), accuracy: 0.05)
+        XCTAssertNotEqual(diff.pcmSHA256A, diff.pcmSHA256B)
+    }
+
+    // MARK: - 5. ClippingDetector, ClippingMetrics & SignalPathBuilder Integration
+
+    func testClippingDetectorCountsExactSamplesComputesAttenuationAndResetsCleanly() {
+        let detector = ClippingDetector()
+        XCTAssertEqual(detector.snapshot(), .zero)
+
+        // Clean buffer below full scale -> zero clips, 0.0 dB suggested attenuation
+        let cleanL: [Float] = [0.1, -0.5, 0.99, -0.999]
+        let cleanR: [Float] = [-0.2, 0.4, -0.8, 0.95]
+        cleanL.withUnsafeBufferPointer { lPtr in
+            cleanR.withUnsafeBufferPointer { rPtr in
+                detector.observeStereo(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: cleanL.count)
+            }
+        }
+        let cleanSnap = detector.snapshot()
+        XCTAssertFalse(cleanSnap.isClipped)
+        XCTAssertEqual(cleanSnap.clippedSampleCount, 0)
+        XCTAssertEqual(cleanSnap.peakLinear, 0.999, accuracy: 1e-6)
+        XCTAssertEqual(cleanSnap.suggestedAttenuationDb, 0.0, accuracy: 1e-9)
+
+        // Buffer with exactly 5 samples having abs(sample) >= 1.0 (peak = 2.0 -> -(6.0206 + 0.5) ≈ -6.5206 dB)
+        let hotL: [Float] = [1.0, -1.25, 0.5, -2.0]   // 3 clipped samples
+        let hotR: [Float] = [0.25, 1.5, -1.0, 0.9]    // 2 clipped samples -> total = 5
+        hotL.withUnsafeBufferPointer { lPtr in
+            hotR.withUnsafeBufferPointer { rPtr in
+                detector.observeStereo(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: hotL.count)
+            }
+        }
+
+        let hotSnap = detector.snapshot()
+        XCTAssertTrue(hotSnap.isClipped)
+        XCTAssertEqual(hotSnap.clippedSampleCount, 5)
+        XCTAssertEqual(hotSnap.peakLinear, 2.0, accuracy: 1e-6)
+        let expectedAtten = -(20.0 * log10(2.0) + 0.5)
+        XCTAssertEqual(hotSnap.suggestedAttenuationDb, expectedAtten, accuracy: 1e-4)
+
+        // SignalPathBuilder emits Night Contour stage and Headroom Clipping warning annotation
+        let track = Track(
+            filePath: "/music/master.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 48_000,
+            bitDepth: 24,
+            channels: 2,
+            isLossless: true
+        )
+        let path = SignalPathBuilder.build(
+            context: SignalPathContext(
+                track: track,
+                outputSampleRate: 48_000,
+                nightContourSummary: "ISO 226 · Bass +4.5 dB · Treble +1.5 dB (≈54 dB SPL)",
+                fineDigitalTrimDb: -3.5,
+                clippingMetrics: hotSnap
+            )
+        )
+        XCTAssertTrue(path.nodes.contains(where: { $0.title == "Night Contour" }))
+        let warningNode = path.nodes.first(where: { $0.stage == "Warning" && $0.title == "Headroom Clipping" })
+        XCTAssertNotNil(warningNode)
+        XCTAssertTrue(warningNode?.detail.contains("5 samples") == true)
+        XCTAssertTrue(warningNode?.detail.contains("-6.5 dB") == true)
+        XCTAssertTrue(path.nodes.contains(where: { $0.stage == "Volume" && $0.title == "Fine Digital Trim" }))
+        XCTAssertEqual(path.badge, .enhanced)
+
+        // Reset clears latched state immediately and subsequent clean pass stays unclipped
+        detector.reset()
+        XCTAssertEqual(detector.snapshot(), .zero)
+
+        cleanL.withUnsafeBufferPointer { lPtr in
+            cleanR.withUnsafeBufferPointer { rPtr in
+                detector.observeStereo(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: cleanL.count)
+            }
+        }
+        let postReset = detector.snapshot()
+        XCTAssertFalse(postReset.isClipped)
+        XCTAssertEqual(postReset.clippedSampleCount, 0)
+        XCTAssertEqual(postReset.peakLinear, 0.999, accuracy: 1e-6)
+        XCTAssertEqual(postReset.suggestedAttenuationDb, 0.0, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testAudioPlaybackEngineFineDigitalTrimNightContourAndClippingReset() {
+        let engine = AudioPlaybackEngine()
+        XCTAssertEqual(engine.fineDigitalTrimDb, 0.0)
+        XCTAssertEqual(engine.clippingMetrics, .zero)
+
+        // Fine digital trim clamps to [-24.0, 0.0] and updates wait-free atomic gain
+        engine.fineDigitalTrimDb = -6.0
+        XCTAssertEqual(engine.fineDigitalTrimDb, -6.0, accuracy: 1e-6)
+        XCTAssertEqual(engine.renderState.currentFineDigitalTrimLinearGain, Float(pow(10.0, -6.0 / 20.0)), accuracy: 1e-4)
+
+        engine.fineDigitalTrimDb = 5.0
+        XCTAssertEqual(engine.fineDigitalTrimDb, 0.0, accuracy: 1e-6)
+        engine.fineDigitalTrimDb = -40.0
+        XCTAssertEqual(engine.fineDigitalTrimDb, -24.0, accuracy: 1e-6)
+
+        // Protected DoP output bypasses Night Contour and fine digital trim immediately
+        engine.nightContourSettings = NightContourSettings(
+            isEnabled: true,
+            referenceSPLdB: 78.0,
+            listeningVolumeLinear: pow(10.0, -24.0 / 20.0),
+            targetTrackLUFS: -14.0
+        )
+        XCTAssertTrue(engine.nightContourDSP.isAudioThreadActive)
+
+        engine.setDoPActiveForTesting(true)
+        XCTAssertFalse(engine.nightContourDSP.isAudioThreadActive)
+        XCTAssertEqual(engine.renderState.currentFineDigitalTrimLinearGain, 1.0, accuracy: 1e-6)
+
+        engine.setDoPActiveForTesting(false)
+        XCTAssertTrue(engine.nightContourDSP.isAudioThreadActive)
+
+        // Clipping detector integration & resetClippingCounter
+        let hot: [Float] = [1.5, -1.5]
+        hot.withUnsafeBufferPointer { ptr in
+            engine.clippingDetector.observeStereo(left: ptr.baseAddress!, right: ptr.baseAddress!, frameCount: hot.count)
+        }
+        engine.refreshClippingMetrics()
+        XCTAssertTrue(engine.clippingMetrics.isClipped)
+        XCTAssertEqual(engine.clippingMetrics.clippedSampleCount, 4)
+
+        engine.resetClippingCounter()
+        XCTAssertEqual(engine.clippingMetrics, .zero)
+        XCTAssertFalse(engine.clippingMetrics.isClipped)
+    }
+}

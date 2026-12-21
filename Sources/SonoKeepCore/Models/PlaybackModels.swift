@@ -51,6 +51,9 @@ public enum EQFilterType: String, Codable, CaseIterable, Sendable, Hashable {
     case highShelf
     case lowPass
     case highPass
+    case notch
+    case bandPass
+    case allPass
 }
 
 public struct EQBand: Codable, Sendable, Hashable, Identifiable {

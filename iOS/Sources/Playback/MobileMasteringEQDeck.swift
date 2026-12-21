@@ -317,6 +317,9 @@ extension EQFilterType {
         case .highShelf: "High Shelf"
         case .lowPass: "Low Pass"
         case .highPass: "High Pass"
+        case .notch: "Notch"
+        case .bandPass: "Band Pass"
+        case .allPass: "All Pass"
         }
     }
 }

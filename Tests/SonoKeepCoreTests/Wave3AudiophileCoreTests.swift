@@ -181,10 +181,13 @@ final class Wave3AudiophileCoreTests: XCTestCase {
         XCTAssertTrue(RawTagContainerKind.vorbisFLAC.supportsSafeRawRoundTrip)
         XCTAssertTrue(RawTagContainerKind.id3v23.supportsSafeRawRoundTrip)
         XCTAssertTrue(RawTagContainerKind.id3v24.supportsSafeRawRoundTrip)
-        XCTAssertFalse(RawTagContainerKind.mp4.supportsSafeRawRoundTrip)
-        XCTAssertFalse(RawTagContainerKind.vorbisOgg.supportsSafeRawRoundTrip)
-        XCTAssertFalse(RawTagContainerKind.apev2.supportsSafeRawRoundTrip)
+        XCTAssertTrue(RawTagContainerKind.mp4.supportsSafeRawRoundTrip)
+        XCTAssertTrue(RawTagContainerKind.vorbisOgg.supportsSafeRawRoundTrip)
+        XCTAssertTrue(RawTagContainerKind.apev2.supportsSafeRawRoundTrip)
         XCTAssertFalse(RawTagContainerKind.id3v22.supportsSafeRawRoundTrip)
+        XCTAssertFalse(RawTagContainerKind.riffInfo.supportsSafeRawRoundTrip)
+        XCTAssertFalse(RawTagContainerKind.id3v1.supportsSafeRawRoundTrip)
+        XCTAssertFalse(RawTagContainerKind.unsupported.supportsSafeRawRoundTrip)
 
         let frame = RawTagInspectorFrame(
             container: .vorbisFLAC,

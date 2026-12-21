@@ -390,6 +390,22 @@ private final class BenchWorker: @unchecked Sendable {
         try replay.play(pcm)
     }
 
+    /// Renders and plays a safety-capped (`<= -24 dBFS`) EarMatch psychoacoustic probe through
+    /// the isolated `PrivatePCMSource` output path without affecting queue or play history.
+    public func previewEarMatch(_ config: EarMatchProbeConfig) async throws {
+        guard !isProtectedOutput(), let fs = outputRate(), fs >= 8_000.0 else { throw BenchError.unavailable }
+        lease &+= 1
+        let request = lease
+        let pcm = try await Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            return EarMatchSweepGenerator.stereoExcerpt(config: config, sampleRate: fs)
+        }.value
+        try Task.checkCancellation()
+        guard !isProtectedOutput(), request == lease, outputRate() == fs else { throw BenchError.stale }
+        try ensurePrivateOutputRunning?(fs)
+        try replay.play(pcm)
+    }
+
     public func stopListening() {
         lease &+= 1
         replay.stop()

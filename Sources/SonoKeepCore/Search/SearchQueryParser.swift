@@ -277,6 +277,14 @@ public enum SearchHasAttribute: String, Sendable, Hashable, CaseIterable {
     case booklet
 }
 
+/// Relative-date / play-state constraint for `added:` and `played:` search filters.
+/// Age constraints compare elapsed seconds (`referenceDate - trackDate`).
+public enum SearchRelativeDateConstraint: Sendable, Hashable {
+    case never
+    case any
+    case age(SearchNumericConstraint)
+}
+
 public enum SearchField: Sendable, Hashable {
     case title
     case artist
@@ -292,6 +300,8 @@ public enum SearchField: Sendable, Hashable {
     case year
     case originalYear
     case decade
+    case dateAdded
+    case lastPlayed
     case format
     case bitrate
     case sampleRate
@@ -316,6 +326,7 @@ public enum SearchField: Sendable, Hashable {
     case corrupt
     case loved
     case compilation
+    case cue
     case has
     case virtual(key: String)
     case custom(key: String)
@@ -326,6 +337,7 @@ public enum SearchTerm: Sendable, Hashable {
     case freeRegex(SearchRegex)
     case textField(SearchField, SearchTextMatcher)
     case numericField(SearchField, SearchNumericConstraint)
+    case relativeDateField(SearchField, SearchRelativeDateConstraint)
     case boolField(SearchField, Bool)
     case hasAttribute(SearchHasAttribute)
     case virtualTag(key: String, matcher: SearchTextMatcher, numeric: SearchNumericConstraint?)
@@ -475,7 +487,7 @@ public struct SearchQuery: Sendable, Hashable {
         switch term {
         case .freeText:
             return ftsForTerm(term) != nil
-        case .freeRegex, .virtualTag, .customField:
+        case .freeRegex, .virtualTag, .customField, .relativeDateField:
             return false
         case .textField(let field, let matcher):
             guard case .contains(let raw) = matcher else { return false }
@@ -514,14 +526,15 @@ public struct SearchQuery: Sendable, Hashable {
         }
     }
 
-    /// Exact in-memory evaluator supporting all field scopes, ranges, regexes, boolean logic, and virtual tags.
+    /// Exact in-memory evaluator supporting all field scopes, ranges, regexes, boolean logic, relative dates, and virtual tags.
     public func matches(
         track: Track,
         virtualTags: [String: String] = [:],
-        sourceName: String? = nil
+        sourceName: String? = nil,
+        referenceDate: Date = Date()
     ) -> Bool {
         guard let root else { return true }
-        return evaluate(root, track: track, virtualTags: virtualTags, sourceName: sourceName)
+        return evaluate(root, track: track, virtualTags: virtualTags, sourceName: sourceName, referenceDate: referenceDate)
     }
 
     /// Extracts an FTS5 `MATCH` query from positive free-text / text-field terms for fast SQLite pre-filtering.
@@ -576,17 +589,18 @@ public struct SearchQuery: Sendable, Hashable {
         _ expr: SearchExpression,
         track: Track,
         virtualTags: [String: String],
-        sourceName: String?
+        sourceName: String?,
+        referenceDate: Date
     ) -> Bool {
         switch expr {
         case .term(let term):
-            return evaluateTerm(term, track: track, virtualTags: virtualTags, sourceName: sourceName)
+            return evaluateTerm(term, track: track, virtualTags: virtualTags, sourceName: sourceName, referenceDate: referenceDate)
         case .not(let inner):
-            return !evaluate(inner, track: track, virtualTags: virtualTags, sourceName: sourceName)
+            return !evaluate(inner, track: track, virtualTags: virtualTags, sourceName: sourceName, referenceDate: referenceDate)
         case .and(let items):
-            return items.allSatisfy { evaluate($0, track: track, virtualTags: virtualTags, sourceName: sourceName) }
+            return items.allSatisfy { evaluate($0, track: track, virtualTags: virtualTags, sourceName: sourceName, referenceDate: referenceDate) }
         case .or(let items):
-            return items.contains { evaluate($0, track: track, virtualTags: virtualTags, sourceName: sourceName) }
+            return items.contains { evaluate($0, track: track, virtualTags: virtualTags, sourceName: sourceName, referenceDate: referenceDate) }
         }
     }
 
@@ -594,7 +608,8 @@ public struct SearchQuery: Sendable, Hashable {
         _ term: SearchTerm,
         track: Track,
         virtualTags: [String: String],
-        sourceName: String?
+        sourceName: String?,
+        referenceDate: Date
     ) -> Bool {
         switch term {
         case .freeText(let text, _):
@@ -692,6 +707,33 @@ public struct SearchQuery: Sendable, Hashable {
                 return false
             }
 
+        case .relativeDateField(let field, let constraint):
+            switch field {
+            case .dateAdded:
+                switch constraint {
+                case .never:
+                    return false
+                case .any:
+                    return true
+                case .age(let ageConstraint):
+                    let elapsed = referenceDate.timeIntervalSince(track.dateAdded)
+                    return ageConstraint.matches(elapsed)
+                }
+            case .lastPlayed:
+                switch constraint {
+                case .never:
+                    return track.lastPlayed == nil && track.playCount == 0
+                case .any:
+                    return track.lastPlayed != nil || track.playCount > 0
+                case .age(let ageConstraint):
+                    guard let lastPlayed = track.lastPlayed else { return false }
+                    let elapsed = referenceDate.timeIntervalSince(lastPlayed)
+                    return ageConstraint.matches(elapsed)
+                }
+            default:
+                return false
+            }
+
         case .boolField(let field, let expected):
             let effectiveLossless = track.isLossless || track.format.isLossless
             let effectiveHiRes = track.computedIsHiRes || (effectiveLossless && (track.sampleRate > 48000 || track.bitDepth > 16))
@@ -708,6 +750,9 @@ public struct SearchQuery: Sendable, Hashable {
                 return track.isLoved == expected
             case .compilation:
                 return track.isCompilation == expected
+            case .cue:
+                let isCue = (track.cueSheetPath?.isEmpty == false) || track.cueTrackNumber != nil
+                return isCue == expected
             default:
                 return false
             }
@@ -1010,6 +1055,55 @@ public struct SearchQuery: Sendable, Hashable {
             let smartField = mapToSmartField(field)
             return convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: negated)
 
+        case .relativeDateField(let field, let constraint):
+            let smartField = mapToSmartField(field)
+            switch constraint {
+            case .never:
+                return .predicate(SmartRulePredicate(field: smartField, op: negated ? .isNotEmpty : .isEmpty))
+            case .any:
+                return .predicate(SmartRulePredicate(field: smartField, op: negated ? .isEmpty : .isNotEmpty))
+            case .age(let ageConstraint):
+                func fmtDays(_ seconds: Double) -> String {
+                    let days = seconds / 86_400.0
+                    if days.rounded(.towardZero) == days && abs(days) < 1e12 {
+                        return String(Int64(days))
+                    }
+                    return String(format: "%.4f", days)
+                }
+                switch ageConstraint {
+                case .lessThan(let s), .lessThanOrEqual(let s):
+                    return .predicate(SmartRulePredicate(
+                        field: smartField,
+                        op: negated ? .notInLastDays : .inLastDays,
+                        value: fmtDays(s)
+                    ))
+                case .greaterThan(let s), .greaterThanOrEqual(let s):
+                    return .predicate(SmartRulePredicate(
+                        field: smartField,
+                        op: negated ? .inLastDays : .notInLastDays,
+                        value: fmtDays(s)
+                    ))
+                case .range(let lo, let hi):
+                    let inner = SmartRuleGroup(matchMode: .all, children: [
+                        .predicate(SmartRulePredicate(field: smartField, op: .notInLastDays, value: fmtDays(lo))),
+                        .predicate(SmartRulePredicate(field: smartField, op: .inLastDays, value: fmtDays(hi)))
+                    ])
+                    return negated ? .group(SmartRuleGroup(matchMode: .none, children: [.group(inner)])) : .group(inner)
+                case .equal(let s):
+                    return .predicate(SmartRulePredicate(
+                        field: smartField,
+                        op: negated ? .notInLastDays : .inLastDays,
+                        value: fmtDays(s)
+                    ))
+                case .notEqual(let s):
+                    return .predicate(SmartRulePredicate(
+                        field: smartField,
+                        op: negated ? .inLastDays : .notInLastDays,
+                        value: fmtDays(s)
+                    ))
+                }
+            }
+
         case .boolField(let field, let flag):
             let smartField = mapToSmartField(field)
             let effectiveFlag = negated ? !flag : flag
@@ -1130,6 +1224,8 @@ public struct SearchQuery: Sendable, Hashable {
         case .orchestra: return .anyText
         case .year, .decade: return .year
         case .originalYear: return .originalYear
+        case .dateAdded: return .dateAdded
+        case .lastPlayed: return .lastPlayed
         case .format: return .format
         case .bitrate: return .bitrate
         case .sampleRate: return .sampleRate
@@ -1154,6 +1250,7 @@ public struct SearchQuery: Sendable, Hashable {
         case .corrupt: return .isCorrupt
         case .loved: return .isLoved
         case .compilation: return .isCompilation
+        case .cue: return .filePath
         case .has: return .hasArtwork
         case .virtual: return .virtualTag
         case .custom: return .customField
@@ -1705,6 +1802,7 @@ public enum SearchQueryParser {
                 case "offline": return .term(.boolField(.offline, true))
                 case "corrupt": return .term(.boolField(.corrupt, true))
                 case "compilation": return .term(.boolField(.compilation, true))
+                case "cue": return .term(.boolField(.cue, true))
                 default: break
                 }
             }
@@ -1735,13 +1833,15 @@ public enum SearchQueryParser {
         case "year": return .year
         case "originalyear", "original_year": return .originalYear
         case "decade": return .decade
+        case "added", "dateadded", "date_added": return .dateAdded
+        case "played", "lastplayed", "last_played": return .lastPlayed
         case "format": return .format
         case "bitrate": return .bitrate
         case "samplerate", "sample_rate": return .sampleRate
         case "bitdepth", "bit_depth": return .bitDepth
         case "rating": return .rating
         case "plays", "playcount", "play_count": return .plays
-        case "skips", "skipcount", "skip_count": return .skips
+        case "skips", "skipped", "skipcount", "skip_count": return .skips
         case "bpm": return .bpm
         case "duration": return .duration
         case "dr", "dynamicrange", "dynamic_range": return .dynamicRange
@@ -1759,6 +1859,7 @@ public enum SearchQueryParser {
         case "corrupt", "is_corrupt": return .corrupt
         case "loved", "is_loved": return .loved
         case "compilation", "is_compilation": return .compilation
+        case "cue", "iscue", "is_cue": return .cue
         case "has": return .has
         default:
             return nil
@@ -1799,8 +1900,18 @@ public enum SearchQueryParser {
             }
             return .freeText(value, isPhrase: false)
 
+        // Relative date & play-state filters (`added:<7d`, `added:>30d`, `added:<24h`, `played:<7d`, `played:>90d`, `played:never`)
+        case .dateAdded, .lastPlayed:
+            if let rel = parseRelativeDateConstraint(value) {
+                return .relativeDateField(field, rel)
+            }
+            if strict {
+                throw SonoKeepError.invalidQuery("Invalid relative date filter '\(value)'")
+            }
+            return .freeText(value, isPhrase: false)
+
         // Boolean fields
-        case .hiRes, .lossless, .offline, .corrupt, .loved, .compilation:
+        case .hiRes, .lossless, .offline, .corrupt, .loved, .compilation, .cue:
             if let boolVal = parseBoolValue(value) {
                 return .boolField(field, boolVal)
             }
@@ -1931,6 +2042,99 @@ public enum SearchQueryParser {
         }
         if let v = parseNumericScalar(s, field: field) {
             return .equal(v)
+        }
+        return nil
+    }
+
+    private static func parseRelativeDateConstraint(_ raw: String) -> SearchRelativeDateConstraint? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !s.isEmpty else { return nil }
+        switch s {
+        case "never", "none", "unplayed", "false", "no", "0":
+            return .never
+        case "ever", "any", "yes", "true":
+            return .any
+        default:
+            break
+        }
+
+        if let rangeMarker = s.range(of: "..") {
+            let leftStr = String(s[..<rangeMarker.lowerBound])
+            let rightStr = String(s[rangeMarker.upperBound...])
+            if let lo = parseRelativeAgeSeconds(leftStr),
+               let hi = parseRelativeAgeSeconds(rightStr) {
+                return .age(.range(min(lo, hi), max(lo, hi)))
+            }
+            return nil
+        }
+
+        if s.hasPrefix(">="), let v = parseRelativeAgeSeconds(String(s.dropFirst(2))) {
+            return .age(.greaterThanOrEqual(v))
+        }
+        if s.hasPrefix("<="), let v = parseRelativeAgeSeconds(String(s.dropFirst(2))) {
+            return .age(.lessThanOrEqual(v))
+        }
+        if s.hasPrefix("!="), let v = parseRelativeAgeSeconds(String(s.dropFirst(2))) {
+            return .age(.notEqual(v))
+        }
+        if s.hasPrefix(">"), let v = parseRelativeAgeSeconds(String(s.dropFirst(1))) {
+            return .age(.greaterThan(v))
+        }
+        if s.hasPrefix("<"), let v = parseRelativeAgeSeconds(String(s.dropFirst(1))) {
+            return .age(.lessThan(v))
+        }
+        if s.hasPrefix("="), let v = parseRelativeAgeSeconds(String(s.dropFirst(1))) {
+            return .age(.equal(v))
+        }
+        if let v = parseRelativeAgeSeconds(s) {
+            return .age(.lessThanOrEqual(v))
+        }
+        return nil
+    }
+
+    private static func parseRelativeAgeSeconds(_ raw: String) -> Double? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !s.isEmpty else { return nil }
+        let units: [(suffix: String, multiplier: Double)] = [
+            ("months", 30.0 * 86_400.0),
+            ("month", 30.0 * 86_400.0),
+            ("years", 365.0 * 86_400.0),
+            ("year", 365.0 * 86_400.0),
+            ("weeks", 7.0 * 86_400.0),
+            ("week", 7.0 * 86_400.0),
+            ("days", 86_400.0),
+            ("day", 86_400.0),
+            ("hours", 3_600.0),
+            ("hour", 3_600.0),
+            ("mins", 60.0),
+            ("min", 60.0),
+            ("secs", 1.0),
+            ("sec", 1.0),
+            ("hrs", 3_600.0),
+            ("hr", 3_600.0),
+            ("wks", 7.0 * 86_400.0),
+            ("wk", 7.0 * 86_400.0),
+            ("yrs", 365.0 * 86_400.0),
+            ("yr", 365.0 * 86_400.0),
+            ("mo", 30.0 * 86_400.0),
+            ("d", 86_400.0),
+            ("h", 3_600.0),
+            ("w", 7.0 * 86_400.0),
+            ("y", 365.0 * 86_400.0),
+            ("m", 60.0),
+            ("s", 1.0)
+        ]
+        for (suffix, mult) in units {
+            if s.hasSuffix(suffix) {
+                let numPart = String(s.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+                if let val = Double(numPart), val.isFinite, val >= 0 {
+                    return val * mult
+                }
+                return nil
+            }
+        }
+        if let val = Double(s), val.isFinite, val >= 0 {
+            return val * 86_400.0
         }
         return nil
     }

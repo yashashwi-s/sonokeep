@@ -160,9 +160,12 @@ public enum EqualizerAPOExporter {
             case .highShelf: code = "HSC"
             case .lowPass: code = "LP"
             case .highPass: code = "HP"
+            case .notch: code = "NO"
+            case .bandPass: code = "BP"
+            case .allPass: code = "AP"
             }
             switch band.filterType {
-            case .lowPass, .highPass:
+            case .lowPass, .highPass, .notch, .bandPass, .allPass:
                 lines.append(
                     String(
                         format: "Filter %d: %@ %@ Fc %.1f Hz Q %.2f",
@@ -181,5 +184,131 @@ public enum EqualizerAPOExporter {
         }
 
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+// MARK: - Real-Time Headroom Clipping Counter & Latching Clip LED
+
+/// Snapshot of post-DSP headroom clipping telemetry produced wait-free by `ClippingDetector`.
+public struct ClippingMetrics: Sendable, Hashable {
+    public let clippedSampleCount: UInt64
+    public let peakLinear: Float
+    public let suggestedAttenuationDb: Double
+    public let isClipped: Bool
+
+    public static let zero = ClippingMetrics(
+        clippedSampleCount: 0,
+        peakLinear: 0.0,
+        suggestedAttenuationDb: 0.0,
+        isClipped: false
+    )
+
+    public init(
+        clippedSampleCount: UInt64 = 0,
+        peakLinear: Float = 0.0,
+        suggestedAttenuationDb: Double = 0.0,
+        isClipped: Bool = false
+    ) {
+        self.clippedSampleCount = clippedSampleCount
+        self.peakLinear = peakLinear.isFinite ? max(0.0, peakLinear) : 0.0
+        self.suggestedAttenuationDb = suggestedAttenuationDb.isFinite ? suggestedAttenuationDb : 0.0
+        self.isClipped = isClipped
+    }
+}
+
+/// Wait-free, zero-allocation real-time post-DSP headroom clipping detector and latching peak tracker.
+///
+/// Audio-thread guarantees:
+/// - ZERO locks, ZERO heap allocations, ZERO Swift ARC/ObjC calls in `observeStereo(...)`.
+/// - Counts individual stereo samples with `abs(sample) >= 1.0`, tracks peak linear overshoot,
+///   and recommends headroom attenuation `-(20 * log10(peakLinear) + 0.5)` dB when `peakLinear > 1.0`.
+public final class ClippingDetector: @unchecked Sendable {
+    private let clippedSampleCountAtom = CompatAtomicUInt64(0)
+    private let peakLinearBitsAtom = CompatAtomicUInt64(UInt64(Float(0.0).bitPattern))
+    private let resetPending = CompatAtomicBool(false)
+
+    // Audio-thread-exclusive latching accumulators
+    private var audioClippedCount: UInt64 = 0
+    private var audioPeakLinear: Float = 0.0
+
+    public init() {}
+
+    /// Observes post-DSP stereo samples on the real-time audio render thread with zero allocations.
+    public func observeStereo(
+        left: UnsafePointer<Float>,
+        right: UnsafePointer<Float>,
+        frameCount: Int
+    ) {
+        guard frameCount > 0 else { return }
+
+        let didReset = resetPending.exchange(false, ordering: .acquiringAndReleasing)
+        if didReset {
+            audioClippedCount = 0
+            audioPeakLinear = 0.0
+        }
+
+        var blockClips: UInt64 = 0
+        var blockPeak: Float = 0.0
+        for i in 0..<frameCount {
+            let l = left[i]
+            let r = right[i]
+            let absL: Float = l.isFinite ? abs(l) : 16.0
+            let absR: Float = r.isFinite ? abs(r) : 16.0
+            if absL >= 1.0 { blockClips &+= 1 }
+            if absR >= 1.0 { blockClips &+= 1 }
+            if absL > blockPeak { blockPeak = absL }
+            if absR > blockPeak { blockPeak = absR }
+        }
+
+        // Re-check resetPending in case reset() raced while scanning this block
+        if resetPending.exchange(false, ordering: .acquiringAndReleasing) {
+            audioClippedCount = 0
+            audioPeakLinear = 0.0
+            clippedSampleCountAtom.store(0, ordering: .releasing)
+            peakLinearBitsAtom.store(UInt64(Float(0.0).bitPattern), ordering: .releasing)
+            return
+        }
+
+        var changed = didReset
+        if blockClips > 0 {
+            audioClippedCount &+= blockClips
+            changed = true
+        }
+        if blockPeak > audioPeakLinear {
+            audioPeakLinear = blockPeak
+            changed = true
+        }
+        if changed {
+            clippedSampleCountAtom.store(audioClippedCount, ordering: .releasing)
+            peakLinearBitsAtom.store(UInt64(audioPeakLinear.bitPattern), ordering: .releasing)
+        }
+    }
+
+    /// Returns a wait-free snapshot of the latched clipping counter and recommended headroom trim.
+    public func snapshot() -> ClippingMetrics {
+        if resetPending.load(ordering: .acquiring) {
+            return .zero
+        }
+        let count = clippedSampleCountAtom.load(ordering: .acquiring)
+        let peakBits = UInt32(truncatingIfNeeded: peakLinearBitsAtom.load(ordering: .acquiring))
+        let rawPeak = Float(bitPattern: peakBits)
+        let peak: Float = rawPeak.isFinite ? max(0.0, rawPeak) : 0.0
+        let suggestedDb: Double = peak > 1.0
+            ? min(0.0, -(20.0 * log10(Double(peak)) + 0.5))
+            : 0.0
+        let clipped = count > 0 || peak >= 1.0
+        return ClippingMetrics(
+            clippedSampleCount: count,
+            peakLinear: peak,
+            suggestedAttenuationDb: suggestedDb,
+            isClipped: clipped
+        )
+    }
+
+    /// Clears the latched clipping counter and peak overshoot from any thread without blocking.
+    public func reset() {
+        resetPending.store(true, ordering: .releasing)
+        clippedSampleCountAtom.store(0, ordering: .releasing)
+        peakLinearBitsAtom.store(UInt64(Float(0.0).bitPattern), ordering: .releasing)
     }
 }

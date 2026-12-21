@@ -973,12 +973,15 @@ private extension SmartRuleField {
         case .sourceName: return "Library Source"
         case .virtualTag: return "Virtual Tag"
         case .customField: return "Custom Field"
+        case .playlist: return "Playlist"
         case .anyText: return "Any Text Field"
         }
     }
 
     var preferredOperators: [SmartRuleOperator] {
         switch self {
+        case .playlist:
+            return [.equals, .notEquals, .contains, .notContains]
         case .isLoved, .isSkippedInAutomation, .isLossless, .isHiRes, .isOffline, .isCorrupt, .isCompilation, .hasArtwork, .hasLyrics, .hasReplayGain:
             return [.isTrue, .isFalse]
         case .integrity:

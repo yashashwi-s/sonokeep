@@ -205,14 +205,189 @@ public enum EQPlotGeometry: Sendable {
         return clampQ(base * scrollFactor * scaleFactor)
     }
 
-    /// Returns whether a filter type exposes vertical gain adjustment (`false` for high-pass / low-pass).
+    /// Returns whether a filter type exposes vertical gain adjustment (`false` for high-pass / low-pass / notch / band-pass / all-pass).
     public static func supportsGainAdjustment(_ type: EQFilterType) -> Bool {
         switch type {
         case .peaking, .lowShelf, .highShelf:
             return true
-        case .highPass, .lowPass:
+        case .highPass, .lowPass, .notch, .bandPass, .allPass:
             return false
         }
+    }
+
+    /// Evaluates the exact Robert Bristow-Johnson Audio EQ Cookbook magnitude response (in dB)
+    /// for a single `EQBand` at `frequencyHz` and `sampleRate`. Disabled bands return `0.0 dB`.
+    public static func magnitudeDB(
+        for band: EQBand,
+        at frequencyHz: Double,
+        sampleRate: Double = 48_000.0
+    ) -> Double {
+        guard band.isEnabled else { return 0.0 }
+        return magnitudeDB(
+            filterType: band.filterType,
+            frequencyHz: band.frequencyHz,
+            gainDb: band.gainDb,
+            q: band.q,
+            at: frequencyHz,
+            sampleRate: sampleRate
+        )
+    }
+
+    /// Evaluates the exact Audio EQ Cookbook biquad magnitude response (in dB) at `evalFrequencyHz`.
+    /// - `.notch`: 0 dB passband with a deep rejection null at `frequencyHz`.
+    /// - `.bandPass`: constant 0 dB peak gain at `frequencyHz` with ±6 dB/octave skirt roll-off.
+    /// - `.allPass`: flat 0.0 dB magnitude across all frequencies (phase rotation only).
+    public static func magnitudeDB(
+        filterType: EQFilterType,
+        frequencyHz: Double,
+        gainDb: Double = 0.0,
+        q: Double = 0.7071067811865476,
+        at evalFrequencyHz: Double,
+        sampleRate: Double = 48_000.0
+    ) -> Double {
+        guard sampleRate.isFinite, sampleRate > 0,
+              evalFrequencyHz.isFinite, evalFrequencyHz >= 0,
+              frequencyHz.isFinite else {
+            return 0.0
+        }
+
+        if filterType == .allPass {
+            return 0.0
+        }
+
+        let safeFreq = min(max(frequencyHz, 1.0), sampleRate * 0.495)
+        let safeQ = max(q.isFinite ? q : 0.7071067811865476, 0.05)
+        let safeGain = gainDb.isFinite ? gainDb : 0.0
+        let w0 = 2.0 * Double.pi * safeFreq / sampleRate
+        let cosW0 = cos(w0)
+        let sinW0 = sin(w0)
+        let alpha = sinW0 / (2.0 * safeQ)
+
+        let b0: Double
+        let b1: Double
+        let b2: Double
+        let a0: Double
+        let a1: Double
+        let a2: Double
+
+        switch filterType {
+        case .peaking:
+            if abs(safeGain) < 1e-6 { return 0.0 }
+            let A = pow(10.0, safeGain / 40.0)
+            b0 = 1.0 + alpha * A
+            b1 = -2.0 * cosW0
+            b2 = 1.0 - alpha * A
+            a0 = 1.0 + alpha / A
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha / A
+
+        case .lowShelf:
+            if abs(safeGain) < 1e-6 { return 0.0 }
+            let A = pow(10.0, safeGain / 40.0)
+            let twoSqrtAAlpha = 2.0 * sqrt(A) * alpha
+            let aPlus1 = A + 1.0
+            let aMinus1 = A - 1.0
+            b0 = A * (aPlus1 - aMinus1 * cosW0 + twoSqrtAAlpha)
+            b1 = 2.0 * A * (aMinus1 - aPlus1 * cosW0)
+            b2 = A * (aPlus1 - aMinus1 * cosW0 - twoSqrtAAlpha)
+            a0 = aPlus1 + aMinus1 * cosW0 + twoSqrtAAlpha
+            a1 = -2.0 * (aMinus1 + aPlus1 * cosW0)
+            a2 = aPlus1 + aMinus1 * cosW0 - twoSqrtAAlpha
+
+        case .highShelf:
+            if abs(safeGain) < 1e-6 { return 0.0 }
+            let A = pow(10.0, safeGain / 40.0)
+            let twoSqrtAAlpha = 2.0 * sqrt(A) * alpha
+            let aPlus1 = A + 1.0
+            let aMinus1 = A - 1.0
+            b0 = A * (aPlus1 + aMinus1 * cosW0 + twoSqrtAAlpha)
+            b1 = -2.0 * A * (aMinus1 + aPlus1 * cosW0)
+            b2 = A * (aPlus1 + aMinus1 * cosW0 - twoSqrtAAlpha)
+            a0 = aPlus1 - aMinus1 * cosW0 + twoSqrtAAlpha
+            a1 = 2.0 * (aMinus1 - aPlus1 * cosW0)
+            a2 = aPlus1 - aMinus1 * cosW0 - twoSqrtAAlpha
+
+        case .lowPass:
+            b0 = (1.0 - cosW0) * 0.5
+            b1 = 1.0 - cosW0
+            b2 = (1.0 - cosW0) * 0.5
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .highPass:
+            b0 = (1.0 + cosW0) * 0.5
+            b1 = -(1.0 + cosW0)
+            b2 = (1.0 + cosW0) * 0.5
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .notch:
+            b0 = 1.0
+            b1 = -2.0 * cosW0
+            b2 = 1.0
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .bandPass:
+            // Constant 0 dB peak gain band-pass (Audio EQ Cookbook)
+            b0 = alpha
+            b1 = 0.0
+            b2 = -alpha
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .allPass:
+            b0 = 1.0 - alpha
+            b1 = -2.0 * cosW0
+            b2 = 1.0 + alpha
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+        }
+
+        guard abs(a0) > 1e-18 else { return 0.0 }
+        let invA0 = 1.0 / a0
+        let nb0 = b0 * invA0
+        let nb1 = b1 * invA0
+        let nb2 = b2 * invA0
+        let na1 = a1 * invA0
+        let na2 = a2 * invA0
+
+        let w = 2.0 * Double.pi * evalFrequencyHz / sampleRate
+        let cosW = cos(w)
+        let sinW = sin(w)
+        let cos2W = cos(2.0 * w)
+        let sin2W = sin(2.0 * w)
+
+        let numRe = nb0 + nb1 * cosW + nb2 * cos2W
+        let numIm = -nb1 * sinW - nb2 * sin2W
+        let denRe = 1.0 + na1 * cosW + na2 * cos2W
+        let denIm = -na1 * sinW - na2 * sin2W
+
+        let numMagSq = numRe * numRe + numIm * numIm
+        let denMagSq = denRe * denRe + denIm * denIm
+        guard denMagSq > 1e-30 else { return 0.0 }
+
+        let mag = sqrt(numMagSq / denMagSq)
+        return 20.0 * log10(max(mag, 1e-12))
+    }
+
+    /// Evaluates the cascaded magnitude response (in dB) of `bands` plus `preampDb` at `frequencyHz`.
+    public static func combinedMagnitudeDB(
+        bands: [EQBand],
+        preampDb: Double = 0.0,
+        at frequencyHz: Double,
+        sampleRate: Double = 48_000.0
+    ) -> Double {
+        var total = preampDb.isFinite ? preampDb : 0.0
+        for band in bands where band.isEnabled {
+            total += magnitudeDB(for: band, at: frequencyHz, sampleRate: sampleRate)
+        }
+        return total
     }
 
     /// Hit-tests bands near `(pointX, pointY)` inside `plotWidth × plotHeight`.

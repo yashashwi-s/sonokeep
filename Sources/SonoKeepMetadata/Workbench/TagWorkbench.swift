@@ -575,15 +575,103 @@ public enum TagWorkbench {
 
     // MARK: - 7. Copy or Format Field via Template Engine
 
-    public static func formatTemplate(_ template: String, for track: Track) -> String {
-        let pattern = #"%([a-zA-Z0-9_]+)(?::([^%]+))?%"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return template }
-        let ns = template as NSString
-        let matches = regex.matches(in: template, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return template }
+    private static let templateTokenRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"%([a-zA-Z0-9_]+)(?::([^%]+))?%"#
+    )
 
-        var result = template
-        // Replace from end to start so NSRange offsets remain valid
+    /// Evaluates a format template supporting `%token%`, `%token:modifier%`, and `[...]` conditional blocks.
+    /// A bracketed block `[...]` that contains one or more `%token%` placeholders is omitted in its entirety
+    /// if any direct `%token%` inside it resolves to an empty string (e.g. `"[%year% - ]%album%"`).
+    /// Literal bracket groups containing no `%token%` placeholders (e.g. `"[Live]"`) are preserved verbatim.
+    public static func formatTemplate(_ template: String, for track: Track) -> String {
+        guard template.contains("%") else { return template }
+        let chars = Array(template)
+        var cursor = 0
+        return evaluateTemplateSegment(chars: chars, cursor: &cursor, stopAtCloseBracket: false, track: track).output
+    }
+
+    private static func evaluateTemplateSegment(
+        chars: [Character],
+        cursor: inout Int,
+        stopAtCloseBracket: Bool,
+        track: Track
+    ) -> (output: String, hadDirectToken: Bool, hadEmptyDirectToken: Bool, closedByBracket: Bool) {
+        var buffer = ""
+        var hadDirectToken = false
+        var hadEmptyDirectToken = false
+
+        func flushLiteralAndTokens(_ literal: String) {
+            guard !literal.isEmpty else { return }
+            let expanded = expandDirectTokens(in: literal, track: track)
+            if expanded.tokenCount > 0 {
+                hadDirectToken = true
+                if expanded.anyEmpty {
+                    hadEmptyDirectToken = true
+                }
+            }
+            buffer.append(expanded.text)
+        }
+
+        var currentText = ""
+        while cursor < chars.count {
+            let ch = chars[cursor]
+            if ch == "]" && stopAtCloseBracket {
+                flushLiteralAndTokens(currentText)
+                cursor += 1
+                return (buffer, hadDirectToken, hadEmptyDirectToken, true)
+            }
+            if ch == "[" {
+                flushLiteralAndTokens(currentText)
+                currentText = ""
+                let savedCursor = cursor
+                cursor += 1
+                let inner = evaluateTemplateSegment(chars: chars, cursor: &cursor, stopAtCloseBracket: true, track: track)
+                if inner.closedByBracket {
+                    if inner.hadDirectToken {
+                        // Conditional block: omit entirely if any direct token inside was empty.
+                        if !inner.hadEmptyDirectToken {
+                            buffer.append(inner.output)
+                        }
+                    } else {
+                        // Literal bracket text containing no direct tokens (e.g. "[Live]" or wrapper around nested blocks).
+                        // If the original substring had no tokens at all, keep literal `[...]`; otherwise keep inner output.
+                        let rawInterior = String(chars[(savedCursor + 1)..<(cursor - 1)])
+                        if rawInterior.contains("%") {
+                            buffer.append(inner.output)
+                        } else {
+                            buffer.append("[\(inner.output)]")
+                        }
+                    }
+                } else {
+                    // Unmatched '[': treat as literal '[' followed by evaluated remainder.
+                    buffer.append("[")
+                    buffer.append(inner.output)
+                }
+                continue
+            }
+            currentText.append(ch)
+            cursor += 1
+        }
+
+        flushLiteralAndTokens(currentText)
+        return (buffer, hadDirectToken, hadEmptyDirectToken, false)
+    }
+
+    private static func expandDirectTokens(
+        in segment: String,
+        track: Track
+    ) -> (text: String, tokenCount: Int, anyEmpty: Bool) {
+        guard segment.contains("%"), let regex = templateTokenRegex else {
+            return (segment, 0, false)
+        }
+        let ns = segment as NSString
+        let matches = regex.matches(in: segment, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else {
+            return (segment, 0, false)
+        }
+
+        var result = segment
+        var anyEmpty = false
         for match in matches.reversed() {
             let tokenName = ns.substring(with: match.range(at: 1)).lowercased()
             let modifier: String? = match.range(at: 2).location != NSNotFound
@@ -591,11 +679,14 @@ public enum TagWorkbench {
                 : nil
 
             let resolved = resolveTemplateToken(name: tokenName, modifier: modifier, track: track)
+            if resolved.isEmpty {
+                anyEmpty = true
+            }
             if let swiftRange = Range(match.range, in: result) {
                 result.replaceSubrange(swiftRange, with: resolved)
             }
         }
-        return result
+        return (result, matches.count, anyEmpty)
     }
 
     private static func resolveTemplateToken(name: String, modifier: String?, track: Track) -> String {

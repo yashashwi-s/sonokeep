@@ -119,7 +119,7 @@ public enum RawTagInspectorCodec {
         } else if let structureReason = parsed.unsupportedWriteReason {
             readOnlyReason = structureReason
         } else if !parsed.kind.supportsSafeRawRoundTrip {
-            readOnlyReason = "\(parsed.kind.displayName) containers are inspectable read-only in this build. Byte-preserving raw editing is verified for FLAC Vorbis Comments and MP3 ID3v2.3/v2.4."
+            readOnlyReason = "\(parsed.kind.displayName) containers are inspectable read-only in this build. Byte-preserving raw editing is verified for FLAC, Ogg/Opus, MP3 ID3v2.3/v2.4, MP4/M4A, and APEv2."
         } else {
             readOnlyReason = nil
         }
@@ -156,7 +156,29 @@ public enum RawTagInspectorCodec {
     public static func affectedMetadataFields(for changes: [RawTagStagedChange]) -> Set<TrackMetadataField> {
         var result = Set<TrackMetadataField>()
         for change in changes {
-            let key = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let trimmed = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = trimmed.uppercased()
+            switch trimmed {
+            case "©nam": result.insert(.title); continue
+            case "©ART": result.insert(.artist); result.insert(.artists); continue
+            case "aART": result.insert(.albumArtist); result.insert(.albumArtists); continue
+            case "©alb": result.insert(.album); continue
+            case "©wrt": result.insert(.composer); continue
+            case "©gen": result.insert(.genre); result.insert(.genres); continue
+            case "©day": result.insert(.year); result.insert(.releaseDate); continue
+            case "©cmt": result.insert(.comment); continue
+            case "©grp": result.insert(.grouping); continue
+            case "©lyr": result.insert(.lyrics); continue
+            case "cprt": result.insert(.copyright); continue
+            case "©wrk": result.insert(.work); continue
+            case "©mvn": result.insert(.movement); continue
+            case "sonm": result.insert(.sortTitle); continue
+            case "soar": result.insert(.sortArtist); continue
+            case "soal": result.insert(.sortAlbum); continue
+            case "soaa": result.insert(.sortAlbumArtist); continue
+            case "soco": result.insert(.sortComposer); continue
+            default: break
+            }
             switch key {
             case "TITLE", "TIT2":
                 result.insert(.title)
@@ -275,11 +297,25 @@ public enum RawTagInspectorCodec {
         for change in changes {
             let rawID = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
             let upper = rawID.uppercased()
+            let mp4StandardIDs: Set<String> = [
+                "©nam", "©ART", "aART", "©alb", "©gen", "gnre", "©wrt", "©day",
+                "©cmt", "©grp", "cprt", "tmpo", "cpil", "pgap", "trkn", "disk",
+                "©lyr", "©wrk", "©mvn", "©mvi", "©mvc",
+                "sonm", "soar", "soal", "soaa", "soco", "covr"
+            ]
+            if mp4StandardIDs.contains(rawID) {
+                continue
+            }
             if upper == "TXXX" {
                 if let desc = change.descriptionKey?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !desc.isEmpty,
                    !standardIDs.contains(desc.uppercased()) {
                     customKeys.insert(desc)
+                }
+            } else if rawID == "----" {
+                if let parsed = parseMP4FreeformDescriptor(change.descriptionKey),
+                   !standardIDs.contains(parsed.name.uppercased()) {
+                    customKeys.insert(parsed.name)
                 }
             } else if !rawID.isEmpty && !standardIDs.contains(upper) {
                 customKeys.insert(rawID)
@@ -324,9 +360,10 @@ public enum RawTagInspectorCodec {
 
         // H5: Verify every staged modify/delete still matches the exact frame value reviewed by the user on disk
         for change in changes where change.kind == .modify || change.kind == .delete {
-            let normID = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let normID = canonicalFrameIdentifier(change.frameIdentifier, container: preReport.containerKind)
             guard let liveFrame = preReport.frames.first(where: {
-                $0.frameIdentifier.uppercased() == normID && $0.occurrenceIndex == change.occurrenceIndex
+                canonicalFrameIdentifier($0.frameIdentifier, container: preReport.containerKind) == normID
+                    && $0.occurrenceIndex == change.occurrenceIndex
             }) else {
                 throw SonoKeepError.tagWriteFailure(
                     "File changed on disk since inspection: \(change.frameIdentifier) (#\(change.occurrenceIndex)) no longer exists."
@@ -338,11 +375,19 @@ public enum RawTagInspectorCodec {
                 )
             }
             if let expectedDesc = change.descriptionKey,
-               let liveDesc = liveFrame.descriptionKey,
-               liveDesc != expectedDesc {
-                throw SonoKeepError.tagWriteFailure(
-                    "File changed on disk since inspection: \(change.frameIdentifier) (#\(change.occurrenceIndex)) description no longer matches."
-                )
+               let liveDesc = liveFrame.descriptionKey {
+                let normalizedExpected: String
+                if preReport.containerKind == .mp4 && liveFrame.frameIdentifier == "----",
+                   let parsedDesc = parseMP4FreeformDescriptor(expectedDesc) {
+                    normalizedExpected = parsedDesc.descriptionKey
+                } else {
+                    normalizedExpected = expectedDesc
+                }
+                if liveDesc != normalizedExpected && liveDesc != expectedDesc {
+                    throw SonoKeepError.tagWriteFailure(
+                        "File changed on disk since inspection: \(change.frameIdentifier) (#\(change.occurrenceIndex)) description no longer matches."
+                    )
+                }
             }
         }
 
@@ -374,12 +419,18 @@ public enum RawTagInspectorCodec {
         switch preReport.containerKind {
         case .vorbisFLAC:
             updatedData = try rewriteFLACRawComments(originalData: originalData, changes: changes)
+        case .vorbisOgg:
+            updatedData = try rewriteOggRawComments(originalData: originalData, changes: changes)
         case .id3v23:
             updatedData = try rewriteMP3ID3v2RawFrames(originalData: originalData, targetMajorVersion: 3, changes: changes)
         case .id3v24:
             updatedData = try rewriteMP3ID3v2RawFrames(originalData: originalData, targetMajorVersion: 4, changes: changes)
+        case .mp4:
+            updatedData = try rewriteMP4RawAtoms(originalData: originalData, changes: changes)
+        case .apev2:
+            updatedData = try rewriteAPEv2RawItems(originalData: originalData, changes: changes)
         default:
-            throw SonoKeepError.tagWriteFailure("Byte-preserving raw edits are only supported for FLAC and MP3 ID3v2.3/v2.4.")
+            throw SonoKeepError.tagWriteFailure("Byte-preserving raw edits are not supported for \(preReport.containerKind.displayName).")
         }
 
         // 3. Atomic write + strict ordered raw read-back & audio SHA-256 verification
@@ -440,13 +491,34 @@ public enum RawTagInspectorCodec {
             let audioStart = try FLACVorbisCodec.locateAudioStartOffset(in: data)
             let slice = audioStart < data.count ? data[audioStart..<data.count] : Data()
             return SHA256.hash(data: slice).map { String(format: "%02x", $0) }.joined()
+        case .vorbisOgg:
+            let fingerprint = try OggOpusCodec.audioStreamFingerprintData(from: data)
+            return SHA256.hash(data: fingerprint).map { String(format: "%02x", $0) }.joined()
         case .id3v23, .id3v24:
             let (leadEnd, trailStart) = ID3TagCodec.locateMP3TagRegions(in: data)
             let slice = leadEnd < trailStart ? data[leadEnd..<trailStart] : Data()
             return SHA256.hash(data: slice).map { String(format: "%02x", $0) }.joined()
+        case .mp4:
+            let topAtoms = MP4TagCodec.parseChildAtoms(in: data, range: 0..<data.count)
+            let mdats = topAtoms.filter { $0.type == "mdat" }
+            guard mdats.count == 1, let mdat = mdats.first,
+                  mdat.payloadStart <= mdat.end, mdat.end <= data.count else {
+                throw SonoKeepError.corruptFile("MP4 container does not have a single verifiable mdat atom.")
+            }
+            let slice = data[mdat.payloadStart..<mdat.end]
+            return SHA256.hash(data: slice).map { String(format: "%02x", $0) }.joined()
+        case .apev2:
+            let audioEnd = APEv2Codec.locateTrailingTagStart(in: data)
+            let slice = audioEnd > 0 ? data[0..<audioEnd] : Data()
+            return SHA256.hash(data: slice).map { String(format: "%02x", $0) }.joined()
         default:
             return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         }
+    }
+
+    private static func canonicalFrameIdentifier(_ id: String, container: RawTagContainerKind) -> String {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        return container == .mp4 ? trimmed : trimmed.uppercased()
     }
 
     // MARK: - FLAC Raw Inspection & Byte-Preserving Rewrite
@@ -932,9 +1004,8 @@ public enum RawTagInspectorCodec {
             )
         }
 
-        if let apeRange = APEv2Codec.findTagRange(in: data),
-           let ape = try? APEv2Codec.readTagBytes(in: data, range: apeRange) {
-            return buildAPEv2Report(items: ape.items)
+        if let apeRange = APEv2Codec.findTagRange(in: data) {
+            return inspectAPEv2Range(data: data, range: apeRange)
         }
         if data.count >= 128 {
             let tail = data.count - 128
@@ -1255,25 +1326,86 @@ public enum RawTagInspectorCodec {
         return payload
     }
 
-    // MARK: - Read-Only Container Inspectors (MP4, Ogg, APEv2, RIFF/DSF, ID3v1)
+    // MARK: - MP4 / M4A Raw Inspection & Byte-Preserving Rewrite
+
+    private static let mp4NonTextAtomTypes: Set<String> = [
+        "covr", "trkn", "disk", "tmpo", "cpil", "pgap", "gnre", "©mvi", "©mvc"
+    ]
+
+    private static func parseMP4FreeformDescriptor(_ raw: String?) -> (mean: String, name: String, descriptionKey: String)? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let colon = trimmed.firstIndex(of: ":") {
+            let mean = String(trimmed[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = String(trimmed[trimmed.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return nil }
+            let resolvedMean = mean.isEmpty ? "com.apple.iTunes" : mean
+            return (resolvedMean, name, "\(resolvedMean):\(name)")
+        }
+        return ("com.apple.iTunes", trimmed, "com.apple.iTunes:\(trimmed)")
+    }
 
     private static func inspectMP4(data: Data) -> ParsedContainerInspection {
         let topAtoms = MP4TagCodec.parseChildAtoms(in: data, range: 0..<data.count)
         guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
-            return ParsedContainerInspection(kind: .mp4, summary: "MP4 / M4A (No moov Atom)", frames: [], unsupportedWriteReason: nil)
+            return ParsedContainerInspection(
+                kind: .mp4,
+                summary: "MP4 / M4A (No moov Atom)",
+                frames: [],
+                unsupportedWriteReason: "MP4 file is missing a moov atom; raw editing is disabled."
+            )
         }
+        let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
+        var writeBlockReason: String? = nil
+        if mdatAtoms.count != 1 {
+            writeBlockReason = "MP4 container has \(mdatAtoms.count) mdat atoms; raw editing requires a single mdat atom."
+        }
+
         let moovChildren = MP4TagCodec.parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
         guard let udta = moovChildren.first(where: { $0.type == "udta" }) else {
-            return ParsedContainerInspection(kind: .mp4, summary: "MP4 / M4A (No udta/ilst Atoms)", frames: [], unsupportedWriteReason: nil)
+            return ParsedContainerInspection(
+                kind: .mp4,
+                summary: "MP4 / M4A (No udta/ilst Atoms)",
+                frames: [],
+                unsupportedWriteReason: writeBlockReason
+            )
         }
         let udtaChildren = MP4TagCodec.parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
         guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else {
-            return ParsedContainerInspection(kind: .mp4, summary: "MP4 / M4A (No meta Atom)", frames: [], unsupportedWriteReason: nil)
+            return ParsedContainerInspection(
+                kind: .mp4,
+                summary: "MP4 / M4A (No meta Atom)",
+                frames: [],
+                unsupportedWriteReason: writeBlockReason
+            )
         }
-        let metaChildren = MP4TagCodec.parseChildAtoms(in: data, range: (meta.payloadStart + 4)..<meta.end)
+
+        let metaContentStart: Int
+        if meta.payloadSize >= 12 {
+            let probeType = MP4TagCodec.readFourCC(data, at: meta.payloadStart + 8)
+            if probeType == "hdlr" || probeType == "ilst" {
+                metaContentStart = meta.payloadStart + 4
+            } else {
+                metaContentStart = meta.payloadStart
+                if writeBlockReason == nil {
+                    writeBlockReason = "MP4 meta atom uses a non-standard header layout; raw editing is disabled for safety."
+                }
+            }
+        } else {
+            metaContentStart = meta.payloadStart + 4
+        }
+
+        let metaChildren = MP4TagCodec.parseChildAtoms(in: data, range: metaContentStart..<meta.end)
         guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else {
-            return ParsedContainerInspection(kind: .mp4, summary: "MP4 / M4A (No ilst Atom)", frames: [], unsupportedWriteReason: nil)
+            return ParsedContainerInspection(
+                kind: .mp4,
+                summary: "MP4 / M4A (No ilst Atom)",
+                frames: [],
+                unsupportedWriteReason: writeBlockReason
+            )
         }
+
         let ilstItems = MP4TagCodec.parseChildAtoms(in: data, range: ilst.payloadStart..<ilst.end)
         let totals = Dictionary(grouping: ilstItems, by: { $0.type }).mapValues(\.count)
         var seen: [String: Int] = [:]
@@ -1282,30 +1414,63 @@ public enum RawTagInspectorCodec {
         for atom in ilstItems {
             let occ = (seen[atom.type] ?? 0) + 1
             seen[atom.type] = occ
+            let rawAtomBytes = Data(data[atom.offset..<atom.end])
             let subAtoms = MP4TagCodec.parseChildAtoms(in: data, range: atom.payloadStart..<atom.end)
+            let dataAtoms = subAtoms.filter { $0.type == "data" && $0.payloadSize >= 8 }
+
             var descKey: String? = nil
             var valueText = ""
             var encodingLabel = "MP4 Atom"
             var isBinary = false
+            var isEditableTextAtom = false
 
             if atom.type == "----" {
-                let mean = subAtoms.first(where: { $0.type == "mean" }).flatMap { s -> String? in
-                    guard s.payloadSize >= 4 else { return nil }
-                    return String(decoding: data[(s.payloadStart + 4)..<s.end], as: UTF8.self)
-                }
-                let name = subAtoms.first(where: { $0.type == "name" }).flatMap { s -> String? in
-                    guard s.payloadSize >= 4 else { return nil }
-                    return String(decoding: data[(s.payloadStart + 4)..<s.end], as: UTF8.self)
-                }
-                descKey = [mean, name].compactMap { $0 }.joined(separator: ":")
-            }
+                let meanAtom = subAtoms.first(where: { $0.type == "mean" && $0.payloadSize >= 4 })
+                let nameAtom = subAtoms.first(where: { $0.type == "name" && $0.payloadSize >= 4 })
+                let meanStr = meanAtom.flatMap { String(bytes: data[($0.payloadStart + 4)..<$0.end], encoding: .utf8) }
+                let nameStr = nameAtom.flatMap { String(bytes: data[($0.payloadStart + 4)..<$0.end], encoding: .utf8) }
+                let meanDisplay = meanAtom.map { String(decoding: data[($0.payloadStart + 4)..<$0.end], as: UTF8.self) }
+                let nameDisplay = nameAtom.map { String(decoding: data[($0.payloadStart + 4)..<$0.end], as: UTF8.self) }
+                descKey = [meanDisplay, nameDisplay].compactMap { $0 }.joined(separator: ":")
 
-            if let dataAtom = subAtoms.first(where: { $0.type == "data" }), dataAtom.payloadSize >= 8 {
+                if dataAtoms.count == 1,
+                   let dataAtom = dataAtoms.first,
+                   readUInt32BE(data, at: dataAtom.payloadStart) == 1,
+                   let validText = String(bytes: data[(dataAtom.payloadStart + 8)..<dataAtom.end], encoding: .utf8),
+                   let validName = nameStr, !validName.isEmpty,
+                   meanStr != nil {
+                    valueText = validText
+                    encodingLabel = "UTF-8"
+                    isBinary = false
+                    isEditableTextAtom = (writeBlockReason == nil)
+                } else {
+                    isBinary = true
+                    if let dataAtom = dataAtoms.first {
+                        let dataType = readUInt32BE(data, at: dataAtom.payloadStart)
+                        let raw = Data(data[(dataAtom.payloadStart + 8)..<dataAtom.end])
+                        if dataType == 1 {
+                            valueText = String(decoding: raw, as: UTF8.self)
+                            encodingLabel = dataAtoms.count > 1 ? "UTF-8 (Multi-Value)" : "UTF-8"
+                        } else {
+                            valueText = raw.prefix(16).map { String(format: "%02X", $0) }.joined(separator: " ")
+                            encodingLabel = "MP4 Type \(dataType)"
+                        }
+                    } else {
+                        valueText = "Opaque Freeform Atom (\(atom.payloadSize) B)"
+                        encodingLabel = "Binary"
+                    }
+                }
+            } else if dataAtoms.count == 1,
+                      subAtoms.count == 1,
+                      let dataAtom = dataAtoms.first {
                 let dataType = readUInt32BE(data, at: dataAtom.payloadStart)
                 let raw = Data(data[(dataAtom.payloadStart + 8)..<dataAtom.end])
-                if dataType == 1 {
-                    valueText = String(decoding: raw, as: UTF8.self)
+                if dataType == 1 && !mp4NonTextAtomTypes.contains(atom.type),
+                   let validText = String(bytes: raw, encoding: .utf8) {
+                    valueText = validText
                     encodingLabel = "UTF-8"
+                    isBinary = false
+                    isEditableTextAtom = (writeBlockReason == nil)
                 } else if dataType == 13 || dataType == 14 {
                     valueText = dataType == 13 ? "JPEG Artwork (\(raw.count) B)" : "PNG Artwork (\(raw.count) B)"
                     encodingLabel = "Binary"
@@ -1315,7 +1480,26 @@ public enum RawTagInspectorCodec {
                     encodingLabel = "MP4 Type \(dataType)"
                     isBinary = true
                 }
+            } else if let dataAtom = dataAtoms.first {
+                let dataType = readUInt32BE(data, at: dataAtom.payloadStart)
+                let raw = Data(data[(dataAtom.payloadStart + 8)..<dataAtom.end])
+                if dataType == 13 || dataType == 14 {
+                    valueText = dataType == 13 ? "JPEG Artwork (\(raw.count) B)" : "PNG Artwork (\(raw.count) B)"
+                    encodingLabel = "Binary"
+                } else {
+                    valueText = raw.prefix(16).map { String(format: "%02X", $0) }.joined(separator: " ")
+                    encodingLabel = "MP4 Type \(dataType)"
+                }
+                isBinary = true
+            } else {
+                valueText = "Opaque Atom (\(atom.payloadSize) B)"
+                encodingLabel = "Binary"
+                isBinary = true
             }
+
+            let opaqueSHA: String? = isBinary
+                ? SHA256.hash(data: rawAtomBytes).map { String(format: "%02x", $0) }.joined()
+                : nil
 
             frames.append(
                 RawTagInspectorFrame(
@@ -1329,93 +1513,667 @@ public enum RawTagInspectorCodec {
                     descriptionKey: descKey,
                     encodingLabel: encodingLabel,
                     binaryPayloadByteCount: atom.payloadSize,
+                    binarySHA256: opaqueSHA,
                     isBinaryOpaque: isBinary,
-                    isEditable: false,
-                    editRestrictionReason: "MP4 atoms are read-only in Raw Tag Inspector."
+                    isEditable: isEditableTextAtom,
+                    editRestrictionReason: isEditableTextAtom ? nil : "Binary or structured MP4 atom preserved verbatim on write."
                 )
             )
         }
-        return ParsedContainerInspection(kind: .mp4, summary: "MP4 / M4A ilst (\(frames.count) atoms)", frames: frames, unsupportedWriteReason: nil)
+        return ParsedContainerInspection(
+            kind: .mp4,
+            summary: "MP4 / M4A ilst (\(frames.count) atoms)",
+            frames: frames,
+            unsupportedWriteReason: writeBlockReason
+        )
     }
 
-    private static func inspectOgg(data: Data) -> ParsedContainerInspection {
-        let vorbisMarker = Data([0x03, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73])
-        let opusMarker = Data("OpusTags".utf8)
-        let payload: Data?
-        let summary: String
-        if let range = data.range(of: opusMarker) {
-            payload = Data(data[range.upperBound..<min(data.count, range.upperBound + 512_000)])
-            summary = "Ogg OpusTags"
-        } else if let range = data.range(of: vorbisMarker) {
-            payload = Data(data[range.upperBound..<min(data.count, range.upperBound + 512_000)])
-            summary = "Ogg Vorbis Comment"
-        } else {
-            payload = nil
-            summary = "Ogg (No Comment Header)"
+    private static func buildMP4UTF8Atom(type: String, value: String) -> Data {
+        MP4TagCodec.buildBox(
+            type: type,
+            payload: MP4TagCodec.buildDataSubAtom(typeIndicator: 1, value: Data(value.utf8))
+        )
+    }
+
+    private static func buildMP4FreeformUTF8Atom(mean: String, name: String, value: String) -> Data {
+        var meanPayload = Data([0, 0, 0, 0])
+        meanPayload.append(Data(mean.utf8))
+        var namePayload = Data([0, 0, 0, 0])
+        namePayload.append(Data(name.utf8))
+
+        var payload = MP4TagCodec.buildBox(type: "mean", payload: meanPayload)
+        payload.append(MP4TagCodec.buildBox(type: "name", payload: namePayload))
+        payload.append(MP4TagCodec.buildDataSubAtom(typeIndicator: 1, value: Data(value.utf8)))
+        return MP4TagCodec.buildBox(type: "----", payload: payload)
+    }
+
+    private static func rewriteMP4RawAtoms(originalData: Data, changes: [RawTagStagedChange]) throws -> Data {
+        let topAtoms = MP4TagCodec.parseChildAtoms(in: originalData, range: 0..<originalData.count)
+        guard let oldMoov = topAtoms.first(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.tagWriteFailure("Cannot raw-edit MP4: missing moov atom.")
+        }
+        let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
+        guard mdatAtoms.count == 1 else {
+            throw SonoKeepError.tagWriteFailure("Cannot raw-edit MP4 without a single mdat atom.")
         }
 
-        guard let payload, let vc = parseVorbisCommentEntries(payload: payload) else {
-            return ParsedContainerInspection(kind: .vorbisOgg, summary: summary, frames: [], unsupportedWriteReason: nil)
+        let moovChildren = MP4TagCodec.parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        let oldUdta = moovChildren.first(where: { $0.type == "udta" })
+        let udtaChildren = oldUdta.map { MP4TagCodec.parseChildAtoms(in: originalData, range: $0.payloadStart..<$0.end) } ?? []
+        let oldMeta = udtaChildren.first(where: { $0.type == "meta" && $0.payloadSize >= 4 })
+
+        var existingMetaOtherChildren: [Data] = []
+        var hasHdlr = false
+        var ilstItems: [MP4TagCodec.AtomSpan] = []
+
+        if let meta = oldMeta {
+            if meta.payloadSize >= 12 {
+                let probeType = MP4TagCodec.readFourCC(originalData, at: meta.payloadStart + 8)
+                guard probeType == "hdlr" || probeType == "ilst" else {
+                    throw SonoKeepError.tagWriteFailure("MP4 meta atom lacks standard FullBox header; raw write refused.")
+                }
+            }
+            let metaChildren = MP4TagCodec.parseChildAtoms(in: originalData, range: (meta.payloadStart + 4)..<meta.end)
+            for child in metaChildren {
+                if child.type == "ilst" {
+                    ilstItems = MP4TagCodec.parseChildAtoms(in: originalData, range: child.payloadStart..<child.end)
+                } else {
+                    if child.type == "hdlr" { hasHdlr = true }
+                    existingMetaOtherChildren.append(Data(originalData[child.offset..<child.end]))
+                }
+            }
         }
+
+        struct IndexedMP4Atom {
+            let origType: String
+            let origOccurrence: Int
+            var rawBytes: Data
+            var isEditableText: Bool
+            var freeformMean: String?
+            var freeformName: String?
+            var isDeleted: Bool = false
+        }
+
+        var indexed: [IndexedMP4Atom] = []
+        var seen: [String: Int] = [:]
+        for atom in ilstItems {
+            let occ = (seen[atom.type] ?? 0) + 1
+            seen[atom.type] = occ
+            let raw = Data(originalData[atom.offset..<atom.end])
+            let subAtoms = MP4TagCodec.parseChildAtoms(in: originalData, range: atom.payloadStart..<atom.end)
+            let dataAtoms = subAtoms.filter { $0.type == "data" && $0.payloadSize >= 8 }
+
+            var isEditable = false
+            var ffMean: String? = nil
+            var ffName: String? = nil
+
+            if atom.type == "----" {
+                let meanAtom = subAtoms.first(where: { $0.type == "mean" && $0.payloadSize >= 4 })
+                let nameAtom = subAtoms.first(where: { $0.type == "name" && $0.payloadSize >= 4 })
+                let meanStr = meanAtom.flatMap { String(bytes: originalData[($0.payloadStart + 4)..<$0.end], encoding: .utf8) }
+                let nameStr = nameAtom.flatMap { String(bytes: originalData[($0.payloadStart + 4)..<$0.end], encoding: .utf8) }
+                if dataAtoms.count == 1,
+                   let dAtom = dataAtoms.first,
+                   readUInt32BE(originalData, at: dAtom.payloadStart) == 1,
+                   String(bytes: originalData[(dAtom.payloadStart + 8)..<dAtom.end], encoding: .utf8) != nil,
+                   let m = meanStr,
+                   let n = nameStr, !n.isEmpty {
+                    isEditable = true
+                    ffMean = m
+                    ffName = n
+                }
+            } else if dataAtoms.count == 1,
+                      subAtoms.count == 1,
+                      let dAtom = dataAtoms.first,
+                      readUInt32BE(originalData, at: dAtom.payloadStart) == 1,
+                      !mp4NonTextAtomTypes.contains(atom.type),
+                      String(bytes: originalData[(dAtom.payloadStart + 8)..<dAtom.end], encoding: .utf8) != nil {
+                isEditable = true
+            }
+
+            indexed.append(IndexedMP4Atom(
+                origType: atom.type,
+                origOccurrence: occ,
+                rawBytes: raw,
+                isEditableText: isEditable,
+                freeformMean: ffMean,
+                freeformName: ffName
+            ))
+        }
+
+        var addedAtoms: [Data] = []
+        for change in changes {
+            let atomID = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let fourCC = atomID.data(using: .isoLatin1), fourCC.count == 4 else {
+                throw SonoKeepError.tagWriteFailure("MP4 atom identifier must be 4 ISO-8859-1 bytes (got '\(change.frameIdentifier)').")
+            }
+
+            switch change.kind {
+            case .modify:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origType == atomID && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate MP4 atom '\(atomID)' (#\(change.occurrenceIndex)) to modify.")
+                }
+                guard indexed[idx].isEditableText else {
+                    throw SonoKeepError.tagWriteFailure("MP4 atom '\(atomID)' is binary/structured and cannot be text-edited.")
+                }
+                if atomID == "----" {
+                    let parsed = parseMP4FreeformDescriptor(change.descriptionKey)
+                    let mean = parsed?.mean ?? indexed[idx].freeformMean ?? "com.apple.iTunes"
+                    let name = parsed?.name ?? indexed[idx].freeformName ?? ""
+                    guard !name.isEmpty else {
+                        throw SonoKeepError.tagWriteFailure("MP4 freeform atom requires a non-empty name.")
+                    }
+                    indexed[idx].rawBytes = buildMP4FreeformUTF8Atom(mean: mean, name: name, value: change.afterValue ?? "")
+                } else {
+                    indexed[idx].rawBytes = buildMP4UTF8Atom(type: atomID, value: change.afterValue ?? "")
+                }
+
+            case .delete:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origType == atomID && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate MP4 atom '\(atomID)' (#\(change.occurrenceIndex)) to delete.")
+                }
+                guard indexed[idx].isEditableText else {
+                    throw SonoKeepError.tagWriteFailure("MP4 atom '\(atomID)' is binary/structured and protected from raw deletion.")
+                }
+                indexed[idx].isDeleted = true
+
+            case .add:
+                if atomID == "----" {
+                    guard let parsed = parseMP4FreeformDescriptor(change.descriptionKey) else {
+                        throw SonoKeepError.tagWriteFailure("Adding an MP4 '----' atom requires a descriptionKey such as 'com.apple.iTunes:KEY'.")
+                    }
+                    addedAtoms.append(buildMP4FreeformUTF8Atom(mean: parsed.mean, name: parsed.name, value: change.afterValue ?? ""))
+                } else {
+                    guard !mp4NonTextAtomTypes.contains(atomID) else {
+                        throw SonoKeepError.tagWriteFailure("Adding structured/binary MP4 atom '\(atomID)' is not supported via raw text editing.")
+                    }
+                    addedAtoms.append(buildMP4UTF8Atom(type: atomID, value: change.afterValue ?? ""))
+                }
+            }
+        }
+
+        var ilstPayload = Data()
+        for item in indexed where !item.isDeleted {
+            ilstPayload.append(item.rawBytes)
+        }
+        for added in addedAtoms {
+            ilstPayload.append(added)
+        }
+        let newIlstBox = MP4TagCodec.buildBox(type: "ilst", payload: ilstPayload)
+
+        var metaPayload = Data([0, 0, 0, 0]) // FullBox version=0 flags=0
+        if !hasHdlr {
+            var hdlrPayload = Data(repeating: 0x00, count: 8)
+            hdlrPayload.append(Data("mdirappl".utf8))
+            hdlrPayload.append(Data(repeating: 0x00, count: 9))
+            metaPayload.append(MP4TagCodec.buildBox(type: "hdlr", payload: hdlrPayload))
+        }
+        for otherChild in existingMetaOtherChildren {
+            metaPayload.append(otherChild)
+        }
+        metaPayload.append(newIlstBox)
+        let newMetaBox = MP4TagCodec.buildBox(type: "meta", payload: metaPayload)
+
+        var newUdtaPayload = Data()
+        for child in udtaChildren where child.type != "meta" && child.type != "free" {
+            newUdtaPayload.append(originalData[child.offset..<child.end])
+        }
+        newUdtaPayload.append(newMetaBox)
+        let newUdtaBox = MP4TagCodec.buildBox(type: "udta", payload: newUdtaPayload)
+
+        return try MP4TagCodec.replaceUdtaInMP4(originalData: originalData, newUdtaBox: newUdtaBox)
+    }
+
+    // MARK: - Ogg Vorbis / Ogg Opus Raw Inspection & Byte-Preserving Rewrite
+
+    private static func inspectOgg(data: Data) -> ParsedContainerInspection {
+        guard let stream = OggOpusCodec.parseOggCommentStream(from: data) else {
+            return ParsedContainerInspection(
+                kind: .vorbisOgg,
+                summary: "Ogg (Unreadable or Missing Comment Header)",
+                frames: [],
+                unsupportedWriteReason: "Ogg/Opus header structure could not be parsed cleanly; raw editing is disabled."
+            )
+        }
+
+        let summaryBase = stream.isOpus ? "Ogg OpusTags" : "Ogg Vorbis Comment"
+        var writeBlockReason: String? = nil
+        if !stream.isSingleStream {
+            writeBlockReason = "Chained or multiplexed Ogg streams are read-only in Raw Tag Inspector."
+        } else if !stream.hasValidFramingBit {
+            writeBlockReason = "Ogg Vorbis comment packet has an invalid framing bit; raw editing is disabled for safety."
+        } else if !stream.hasValidPageCRCs {
+            writeBlockReason = "Ogg container has invalid page CRC32 checksums; raw editing is disabled for safety."
+        }
+
+        guard let vc = parseVorbisCommentEntries(payload: stream.commentPayload) else {
+            return ParsedContainerInspection(
+                kind: .vorbisOgg,
+                summary: summaryBase,
+                frames: [],
+                unsupportedWriteReason: "Ogg Vorbis Comment block could not be parsed cleanly; raw editing is disabled."
+            )
+        }
+        if !vc.isStrictlyWellFormed && writeBlockReason == nil {
+            writeBlockReason = "Ogg Vorbis Comment block contains malformed or non-UTF-8 entries; raw editing is disabled for safety."
+        }
+
+        let summary = vc.vendor.isEmpty ? summaryBase : "\(summaryBase) (\(vc.vendor))"
         let totals = Dictionary(grouping: vc.entries, by: { $0.normalizedKey }).mapValues(\.count)
         var seen: [String: Int] = [:]
         let frames = vc.entries.map { entry -> RawTagInspectorFrame in
             let occ = (seen[entry.normalizedKey] ?? 0) + 1
             seen[entry.normalizedKey] = occ
+            let isOpaquePicture = (entry.normalizedKey == "METADATA_BLOCK_PICTURE")
+            let displayVal = isOpaquePicture
+                ? "Embedded Picture Block (\(entry.rawByteCount) B base64)"
+                : entry.value
+            let opaqueSHA: String? = isOpaquePicture
+                ? SHA256.hash(data: Data(entry.value.utf8)).map { String(format: "%02x", $0) }.joined()
+                : nil
+            let editable = !isOpaquePicture && (writeBlockReason == nil)
             return RawTagInspectorFrame(
                 container: .vorbisOgg,
-                containerVersionLabel: summary,
+                containerVersionLabel: summaryBase,
                 frameIdentifier: entry.rawKey,
-                meaning: vorbisMeaning(for: entry.normalizedKey),
+                meaning: isOpaquePicture ? "Embedded Cover Artwork" : vorbisMeaning(for: entry.normalizedKey),
                 occurrenceIndex: occ,
                 duplicateCount: totals[entry.normalizedKey] ?? 1,
-                rawValue: entry.value,
-                encodingLabel: "UTF-8",
+                rawValue: displayVal,
+                encodingLabel: isOpaquePicture ? "Base64 Binary" : "UTF-8",
                 binaryPayloadByteCount: entry.rawByteCount,
-                isBinaryOpaque: false,
-                isEditable: false,
-                editRestrictionReason: "Ogg/Opus containers are read-only in Raw Tag Inspector."
+                binarySHA256: opaqueSHA,
+                isBinaryOpaque: isOpaquePicture,
+                isEditable: editable,
+                editRestrictionReason: editable ? nil : (isOpaquePicture
+                    ? "Embedded Ogg picture comments are preserved verbatim; edit artwork from the Artwork tab."
+                    : writeBlockReason)
             )
         }
-        return ParsedContainerInspection(kind: .vorbisOgg, summary: summary, frames: frames, unsupportedWriteReason: nil)
+        return ParsedContainerInspection(
+            kind: .vorbisOgg,
+            summary: summary,
+            frames: frames,
+            unsupportedWriteReason: writeBlockReason
+        )
+    }
+
+    private static func rewriteOggRawComments(originalData: Data, changes: [RawTagStagedChange]) throws -> Data {
+        guard let stream = OggOpusCodec.parseOggCommentStream(from: originalData) else {
+            throw SonoKeepError.tagWriteFailure("Invalid Ogg/Opus header structure.")
+        }
+        guard stream.isSingleStream, stream.hasValidFramingBit, stream.hasValidPageCRCs else {
+            throw SonoKeepError.tagWriteFailure("Ogg/Opus stream failed structural safety checks; raw write refused.")
+        }
+        guard let vc = parseVorbisCommentEntries(payload: stream.commentPayload), vc.isStrictlyWellFormed else {
+            throw SonoKeepError.tagWriteFailure("Ogg Vorbis Comment block is malformed; raw write refused.")
+        }
+
+        let vendor = vc.vendor.isEmpty ? VorbisCommentCodec.defaultVendor : vc.vendor
+        struct IndexedOggEntry {
+            let origNormalizedKey: String
+            let origOccurrence: Int
+            var rawKey: String
+            var value: String
+            var isOpaque: Bool
+            var isDeleted: Bool = false
+        }
+        var indexed: [IndexedOggEntry] = []
+        var seen: [String: Int] = [:]
+        for entry in vc.entries {
+            let occ = (seen[entry.normalizedKey] ?? 0) + 1
+            seen[entry.normalizedKey] = occ
+            indexed.append(IndexedOggEntry(
+                origNormalizedKey: entry.normalizedKey,
+                origOccurrence: occ,
+                rawKey: entry.rawKey,
+                value: entry.value,
+                isOpaque: entry.normalizedKey == "METADATA_BLOCK_PICTURE"
+            ))
+        }
+
+        var addedEntries: [(rawKey: String, value: String)] = []
+        for change in changes {
+            let rawInputKey = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normKey = rawInputKey.uppercased()
+            guard !rawInputKey.isEmpty, !rawInputKey.contains("="), normKey != "METADATA_BLOCK_PICTURE" else {
+                throw SonoKeepError.tagWriteFailure("Invalid Ogg Vorbis Comment field name '\(change.frameIdentifier)'.")
+            }
+            switch change.kind {
+            case .modify:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origNormalizedKey == normKey && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate Ogg comment '\(rawInputKey)' (#\(change.occurrenceIndex)) to modify.")
+                }
+                guard !indexed[idx].isOpaque else {
+                    throw SonoKeepError.tagWriteFailure("Ogg comment '\(rawInputKey)' is binary/opaque and cannot be text-edited.")
+                }
+                indexed[idx].value = change.afterValue ?? ""
+            case .delete:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origNormalizedKey == normKey && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate Ogg comment '\(rawInputKey)' (#\(change.occurrenceIndex)) to delete.")
+                }
+                guard !indexed[idx].isOpaque else {
+                    throw SonoKeepError.tagWriteFailure("Ogg comment '\(rawInputKey)' is binary/opaque and protected from deletion.")
+                }
+                indexed[idx].isDeleted = true
+            case .add:
+                addedEntries.append((rawInputKey, change.afterValue ?? ""))
+            }
+        }
+
+        let finalEntries: [(rawKey: String, value: String)] =
+            indexed.filter { !$0.isDeleted }.map { ($0.rawKey, $0.value) } + addedEntries
+
+        var vcPayload = Data()
+        let vendorBytes = Data(vendor.utf8)
+        vcPayload.append(BinaryEncode.uint32LE(UInt32(vendorBytes.count)))
+        vcPayload.append(vendorBytes)
+        vcPayload.append(BinaryEncode.uint32LE(UInt32(finalEntries.count)))
+        for entry in finalEntries {
+            let lineBytes = Data("\(entry.rawKey)=\(entry.value)".utf8)
+            vcPayload.append(BinaryEncode.uint32LE(UInt32(lineBytes.count)))
+            vcPayload.append(lineBytes)
+        }
+
+        return try OggOpusCodec.rewriteOggCommentPayload(originalData: originalData, newVorbisCommentPayload: vcPayload)
+    }
+
+    // MARK: - APEv2 Raw Inspection & Byte-Preserving Rewrite
+
+    private struct RawAPEItem {
+        let key: String
+        let flags: UInt32
+        let isBinary: Bool
+        let rawValue: Data
+    }
+
+    private struct ParsedRawAPEv2Tag {
+        let version: UInt32
+        let range: Range<Int>
+        let items: [RawAPEItem]
+        let isStrictlyWellFormed: Bool
+    }
+
+    private static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+        let i = data.startIndex + offset
+        return UInt32(data[i])
+            | (UInt32(data[i + 1]) << 8)
+            | (UInt32(data[i + 2]) << 16)
+            | (UInt32(data[i + 3]) << 24)
+    }
+
+    private static func locateAPEv2SearchEnd(in data: Data) -> Int {
+        var searchEnd = data.count
+        if searchEnd >= 128 && data[searchEnd - 128] == 0x54 && data[searchEnd - 127] == 0x41 && data[searchEnd - 126] == 0x47 {
+            searchEnd -= 128
+        }
+        return searchEnd
+    }
+
+    private static func parseAPEv2RawTag(in data: Data, range: Range<Int>) -> ParsedRawAPEv2Tag? {
+        guard range.count >= 32 else { return nil }
+        let footerStart = range.upperBound - 32
+        let preamble = Data("APETAGEX".utf8)
+        guard data[footerStart..<(footerStart + 8)] == preamble else { return nil }
+
+        let version = readUInt32LE(data, at: footerStart + 8)
+        let itemCount = Int(readUInt32LE(data, at: footerStart + 16))
+        let flags = readUInt32LE(data, at: footerStart + 20)
+        let hasHeader = (flags & 0x80000000) != 0
+            && range.lowerBound + 32 <= footerStart
+            && data[range.lowerBound..<(range.lowerBound + 8)] == preamble
+
+        var strict = (version == 2000)
+        var offset = hasHeader ? (range.lowerBound + 32) : range.lowerBound
+        var items: [RawAPEItem] = []
+
+        for _ in 0..<min(itemCount, 10_000) {
+            guard offset + 8 <= footerStart else {
+                strict = false
+                break
+            }
+            let valueLen = Int(readUInt32LE(data, at: offset))
+            let itemFlags = readUInt32LE(data, at: offset + 4)
+            offset += 8
+
+            guard let nulIdx = data[offset..<footerStart].firstIndex(of: 0x00) else {
+                strict = false
+                break
+            }
+            let keyData = data[offset..<nulIdx]
+            let key: String
+            if let validKey = String(bytes: keyData, encoding: .utf8) {
+                key = validKey
+            } else {
+                strict = false
+                key = String(decoding: keyData, as: UTF8.self)
+            }
+            offset = nulIdx + 1
+
+            guard offset + valueLen <= footerStart else {
+                strict = false
+                break
+            }
+            let valData = Data(data[offset..<(offset + valueLen)])
+            offset += valueLen
+
+            let isBinary = ((itemFlags >> 1) & 0x03) == 1 || key.uppercased().hasPrefix("COVER ART")
+            if !isBinary && String(bytes: valData, encoding: .utf8) == nil {
+                strict = false
+            }
+            items.append(RawAPEItem(key: key, flags: itemFlags, isBinary: isBinary, rawValue: valData))
+        }
+
+        if items.count != itemCount || offset != footerStart {
+            strict = false
+        }
+
+        return ParsedRawAPEv2Tag(version: version, range: range, items: items, isStrictlyWellFormed: strict)
     }
 
     private static func inspectAPEv2(data: Data) -> ParsedContainerInspection {
-        guard let range = APEv2Codec.findTagRange(in: data),
-              let parsed = try? APEv2Codec.readTagBytes(in: data, range: range) else {
-            return ParsedContainerInspection(kind: .apev2, summary: "APEv2 (No Tag Found)", frames: [], unsupportedWriteReason: nil)
+        let searchEnd = locateAPEv2SearchEnd(in: data)
+        guard let range = APEv2Codec.findTagRange(in: data, searchEnd: searchEnd) else {
+            return ParsedContainerInspection(
+                kind: .apev2,
+                summary: "APEv2 (No Existing Tag)",
+                frames: [],
+                unsupportedWriteReason: nil
+            )
         }
-        return buildAPEv2Report(items: parsed.items)
+        return inspectAPEv2Range(data: data, range: range)
     }
 
-    private static func buildAPEv2Report(items: [APEv2Codec.APEItem]) -> ParsedContainerInspection {
-        let totals = Dictionary(grouping: items, by: { $0.key.uppercased() }).mapValues(\.count)
+    private static func inspectAPEv2Range(data: Data, range: Range<Int>) -> ParsedContainerInspection {
+        guard let parsed = parseAPEv2RawTag(in: data, range: range) else {
+            return ParsedContainerInspection(
+                kind: .apev2,
+                summary: "APEv2 (Unreadable Tag)",
+                frames: [],
+                unsupportedWriteReason: "APEv2 tag block is malformed or truncated; raw editing is disabled."
+            )
+        }
+
+        let writeBlockReason: String? = parsed.isStrictlyWellFormed
+            ? nil
+            : (parsed.version != 2000
+                ? "Legacy APEv1 tags are read-only in Raw Tag Inspector."
+                : "APEv2 tag contains malformed or non-UTF-8 entries; raw editing is disabled for safety.")
+
+        let totals = Dictionary(grouping: parsed.items, by: { $0.key.uppercased() }).mapValues(\.count)
         var seen: [String: Int] = [:]
-        let frames = items.map { item -> RawTagInspectorFrame in
-            let key = item.key
-            let norm = key.uppercased()
+        let frames = parsed.items.map { item -> RawTagInspectorFrame in
+            let norm = item.key.uppercased()
             let occ = (seen[norm] ?? 0) + 1
             seen[norm] = occ
-            let val = item.isBinary
-                ? "Binary (\(item.rawValue.count) B)"
-                : item.textValues.joined(separator: " ; ")
+
+            let displayVal: String
+            let hasMultiNull: Bool
+            if item.isBinary {
+                displayVal = "Binary (\(item.rawValue.count) B)"
+                hasMultiNull = false
+            } else {
+                let rawStr = String(decoding: item.rawValue, as: UTF8.self)
+                hasMultiNull = rawStr.contains("\0")
+                displayVal = hasMultiNull
+                    ? rawStr.split(separator: "\0").map(String.init).joined(separator: " ; ")
+                    : rawStr
+            }
+
+            let isOpaque = item.isBinary || hasMultiNull
+            let opaqueSHA: String? = isOpaque
+                ? SHA256.hash(data: item.rawValue).map { String(format: "%02x", $0) }.joined()
+                : nil
+            let isEditable = !isOpaque && (writeBlockReason == nil)
+
             return RawTagInspectorFrame(
                 container: .apev2,
                 containerVersionLabel: "APEv2",
-                frameIdentifier: key,
+                frameIdentifier: item.key,
                 meaning: vorbisMeaning(for: norm),
                 occurrenceIndex: occ,
                 duplicateCount: totals[norm] ?? 1,
-                rawValue: val,
-                encodingLabel: item.isBinary ? "Binary" : "UTF-8",
+                rawValue: displayVal,
+                encodingLabel: item.isBinary ? "Binary" : (hasMultiNull ? "UTF-8 (Multi-Value)" : "UTF-8"),
                 binaryPayloadByteCount: item.rawValue.count,
-                isBinaryOpaque: item.isBinary,
-                isEditable: false,
-                editRestrictionReason: "APEv2 tags are read-only in Raw Tag Inspector."
+                binarySHA256: opaqueSHA,
+                isBinaryOpaque: isOpaque,
+                isEditable: isEditable,
+                editRestrictionReason: isEditable ? nil : (isOpaque
+                    ? "Binary or multi-value APEv2 item preserved verbatim on write."
+                    : writeBlockReason)
             )
         }
-        return ParsedContainerInspection(kind: .apev2, summary: "APEv2 (\(frames.count) items)", frames: frames, unsupportedWriteReason: nil)
+        return ParsedContainerInspection(
+            kind: .apev2,
+            summary: "APEv2 (\(frames.count) items)",
+            frames: frames,
+            unsupportedWriteReason: writeBlockReason
+        )
     }
+
+    private static func rewriteAPEv2RawItems(originalData: Data, changes: [RawTagStagedChange]) throws -> Data {
+        let searchEnd = locateAPEv2SearchEnd(in: originalData)
+        let trailingID3v1 = searchEnd < originalData.count ? Data(originalData[searchEnd..<originalData.count]) : Data()
+        let existingRange = APEv2Codec.findTagRange(in: originalData, searchEnd: searchEnd)
+        let audioEnd: Int
+        var existingItems: [RawAPEItem] = []
+
+        if let range = existingRange {
+            guard let parsed = parseAPEv2RawTag(in: originalData, range: range), parsed.isStrictlyWellFormed else {
+                throw SonoKeepError.tagWriteFailure("APEv2 tag is malformed or legacy APEv1; raw write refused.")
+            }
+            audioEnd = range.lowerBound
+            existingItems = parsed.items
+        } else {
+            audioEnd = searchEnd
+        }
+
+        struct IndexedAPEItem {
+            let origNormalizedKey: String
+            let origOccurrence: Int
+            var item: RawAPEItem
+            var isOpaque: Bool
+            var isDeleted: Bool = false
+        }
+
+        var indexed: [IndexedAPEItem] = []
+        var seen: [String: Int] = [:]
+        for item in existingItems {
+            let norm = item.key.uppercased()
+            let occ = (seen[norm] ?? 0) + 1
+            seen[norm] = occ
+            let hasNull = !item.isBinary && item.rawValue.contains(0x00)
+            indexed.append(IndexedAPEItem(
+                origNormalizedKey: norm,
+                origOccurrence: occ,
+                item: item,
+                isOpaque: item.isBinary || hasNull
+            ))
+        }
+
+        var addedItems: [RawAPEItem] = []
+        for change in changes {
+            let rawKey = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normKey = rawKey.uppercased()
+            let validKeyBytes = rawKey.utf8.count >= 2 && rawKey.utf8.count <= 255
+                && rawKey.utf8.allSatisfy { $0 >= 0x20 && $0 <= 0x7E }
+            guard validKeyBytes, !normKey.hasPrefix("COVER ART") else {
+                throw SonoKeepError.tagWriteFailure("Invalid APEv2 key '\(change.frameIdentifier)' (must be 2-255 printable ASCII characters).")
+            }
+
+            switch change.kind {
+            case .modify:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origNormalizedKey == normKey && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate APEv2 item '\(rawKey)' (#\(change.occurrenceIndex)) to modify.")
+                }
+                guard !indexed[idx].isOpaque else {
+                    throw SonoKeepError.tagWriteFailure("APEv2 item '\(rawKey)' is binary/multi-value and cannot be text-edited.")
+                }
+                let updatedVal = Data((change.afterValue ?? "").utf8)
+                indexed[idx].item = RawAPEItem(
+                    key: indexed[idx].item.key,
+                    flags: indexed[idx].item.flags,
+                    isBinary: false,
+                    rawValue: updatedVal
+                )
+
+            case .delete:
+                guard let idx = indexed.firstIndex(where: { !$0.isDeleted && $0.origNormalizedKey == normKey && $0.origOccurrence == change.occurrenceIndex }) else {
+                    throw SonoKeepError.tagWriteFailure("Could not locate APEv2 item '\(rawKey)' (#\(change.occurrenceIndex)) to delete.")
+                }
+                guard !indexed[idx].isOpaque else {
+                    throw SonoKeepError.tagWriteFailure("APEv2 item '\(rawKey)' is binary/multi-value and protected from deletion.")
+                }
+                indexed[idx].isDeleted = true
+
+            case .add:
+                addedItems.append(RawAPEItem(
+                    key: rawKey,
+                    flags: 0,
+                    isBinary: false,
+                    rawValue: Data((change.afterValue ?? "").utf8)
+                ))
+            }
+        }
+
+        let finalItems: [RawAPEItem] = indexed.filter { !$0.isDeleted }.map(\.item) + addedItems
+
+        var itemsBlob = Data()
+        for item in finalItems {
+            itemsBlob.append(BinaryEncode.uint32LE(UInt32(item.rawValue.count)))
+            itemsBlob.append(BinaryEncode.uint32LE(item.flags))
+            itemsBlob.append(Data(item.key.utf8))
+            itemsBlob.append(0x00)
+            itemsBlob.append(item.rawValue)
+        }
+
+        let preamble = Data("APETAGEX".utf8)
+        let itemCount = UInt32(finalItems.count)
+        let tagSize = UInt32(itemsBlob.count + 32)
+
+        func buildHeaderOrFooter(isHeader: Bool) -> Data {
+            var block = Data(capacity: 32)
+            block.append(preamble)
+            block.append(BinaryEncode.uint32LE(2000))
+            block.append(BinaryEncode.uint32LE(tagSize))
+            block.append(BinaryEncode.uint32LE(itemCount))
+            let flags: UInt32 = 0x80000000 | (isHeader ? 0x20000000 : 0x00000000)
+            block.append(BinaryEncode.uint32LE(flags))
+            block.append(Data(repeating: 0x00, count: 8))
+            return block
+        }
+
+        var out = Data(capacity: audioEnd + 64 + itemsBlob.count + trailingID3v1.count)
+        out.append(originalData[0..<audioEnd])
+        out.append(buildHeaderOrFooter(isHeader: true))
+        out.append(itemsBlob)
+        out.append(buildHeaderOrFooter(isHeader: false))
+        out.append(trailingID3v1)
+        return out
+    }
+
+    // MARK: - Read-Only Container Inspectors (RIFF/DSF, ID3v1)
 
     private static func inspectRIFFOrDSF(data: Data, format: AudioFormat) -> ParsedContainerInspection {
         if format == .dsf, let id3Data = try? RIFFAndDSDCodec.extractDSFTrailingID3(from: data), !id3Data.isEmpty,
@@ -1506,7 +2264,7 @@ public enum RawTagInspectorCodec {
 
         var tracked: [TrackedFrame] = before.frames.map { f in
             TrackedFrame(
-                origNormalizedID: f.frameIdentifier.uppercased(),
+                origNormalizedID: canonicalFrameIdentifier(f.frameIdentifier, container: before.containerKind),
                 origOccurrence: f.occurrenceIndex,
                 id: f.frameIdentifier,
                 descriptionKey: f.descriptionKey,
@@ -1520,7 +2278,7 @@ public enum RawTagInspectorCodec {
 
         for change in changes {
             let rawID = change.frameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-            let normID = rawID.uppercased()
+            let normID = canonicalFrameIdentifier(rawID, container: before.containerKind)
             switch change.kind {
             case .modify:
                 guard let idx = tracked.firstIndex(where: { !$0.isDeleted && $0.origNormalizedID == normID && $0.origOccurrence == change.occurrenceIndex }) else {
@@ -1528,7 +2286,12 @@ public enum RawTagInspectorCodec {
                 }
                 tracked[idx].rawValue = change.afterValue ?? ""
                 if let desc = change.descriptionKey {
-                    tracked[idx].descriptionKey = desc
+                    if before.containerKind == .mp4 && rawID == "----",
+                       let parsed = parseMP4FreeformDescriptor(desc) {
+                        tracked[idx].descriptionKey = parsed.descriptionKey
+                    } else {
+                        tracked[idx].descriptionKey = desc
+                    }
                 }
             case .delete:
                 guard let idx = tracked.firstIndex(where: { !$0.isDeleted && $0.origNormalizedID == normID && $0.origOccurrence == change.occurrenceIndex }) else {
@@ -1536,11 +2299,24 @@ public enum RawTagInspectorCodec {
                 }
                 tracked[idx].isDeleted = true
             case .add:
-                let addedID = (before.containerKind == .vorbisFLAC) ? rawID : normID
+                let preservesRawCasing = (
+                    before.containerKind == .vorbisFLAC
+                    || before.containerKind == .vorbisOgg
+                    || before.containerKind == .apev2
+                    || before.containerKind == .mp4
+                )
+                let addedID = preservesRawCasing ? rawID : normID
+                let resolvedDesc: String?
+                if before.containerKind == .mp4 && rawID == "----",
+                   let parsed = parseMP4FreeformDescriptor(change.descriptionKey) {
+                    resolvedDesc = parsed.descriptionKey
+                } else {
+                    resolvedDesc = change.descriptionKey
+                }
                 addedExpected.append(
                     ExpectedFrame(
                         id: addedID,
-                        descriptionKey: change.descriptionKey,
+                        descriptionKey: resolvedDesc,
                         rawValue: change.afterValue ?? "",
                         isBinaryOpaque: false,
                         binaryBytesIfOpaque: nil,

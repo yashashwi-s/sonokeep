@@ -34,8 +34,19 @@ public struct SmartPlaylistEvaluator: Sendable {
         precomputedVirtualTags: [UUID: [String: String]]? = nil,
         sourceNames: [UUID: String] = [:],
         referenceDate: Date = Date(),
-        randomSeed: UInt64? = nil
+        randomSeed: UInt64? = nil,
+        manualPlaylists: [ManualPlaylist] = [],
+        smartPlaylists: [SmartPlaylist] = [],
+        visitedPlaylistIDs: Set<UUID> = []
     ) -> [Track] {
+        // Strict cycle guard for self-referencing or mutually recursive smart playlists.
+        guard !visitedPlaylistIDs.contains(playlist.id) else {
+            return []
+        }
+
+        var nextVisited = visitedPlaylistIDs
+        nextVisited.insert(playlist.id)
+
         let candidatePool = playlist.excludeOffline ? tracks.filter { !$0.isOffline } : tracks
         let definitionsByKey = buildDefinitionMap(virtualTagDefinitions)
 
@@ -43,10 +54,22 @@ public struct SmartPlaylistEvaluator: Sendable {
         if playlist.rootGroup.children.isEmpty {
             matchedTracks = candidatePool
         } else {
+            var playlistContext = PlaylistEvaluationContext(
+                allTracks: tracks,
+                virtualTagDefinitions: virtualTagDefinitions,
+                precomputedVirtualTags: precomputedVirtualTags,
+                sourceNames: sourceNames,
+                referenceDate: referenceDate,
+                randomSeed: randomSeed,
+                manualPlaylists: manualPlaylists,
+                smartPlaylists: smartPlaylists,
+                visitedPlaylistIDs: nextVisited
+            )
             let compiledRoot = compileGroup(
                 playlist.rootGroup,
                 definitionsByKey: definitionsByKey,
-                referenceDate: referenceDate
+                referenceDate: referenceDate,
+                playlistContext: &playlistContext
             )
             matchedTracks = candidatePool.filter { track in
                 let vtags = precomputedVirtualTags?[track.id] ?? [:]
@@ -87,10 +110,29 @@ public struct SmartPlaylistEvaluator: Sendable {
         virtualTags: [String: String] = [:],
         virtualTagDefinitions: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
         sourceNames: [UUID: String] = [:],
-        referenceDate: Date = Date()
+        referenceDate: Date = Date(),
+        manualPlaylists: [ManualPlaylist] = [],
+        smartPlaylists: [SmartPlaylist] = [],
+        visitedPlaylistIDs: Set<UUID> = []
     ) -> Bool {
         let definitionsByKey = buildDefinitionMap(virtualTagDefinitions)
-        let compiled = compileGroup(group, definitionsByKey: definitionsByKey, referenceDate: referenceDate)
+        var playlistContext = PlaylistEvaluationContext(
+            allTracks: [track],
+            virtualTagDefinitions: virtualTagDefinitions,
+            precomputedVirtualTags: virtualTags.isEmpty ? nil : [track.id: virtualTags],
+            sourceNames: sourceNames,
+            referenceDate: referenceDate,
+            randomSeed: nil,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists,
+            visitedPlaylistIDs: visitedPlaylistIDs
+        )
+        let compiled = compileGroup(
+            group,
+            definitionsByKey: definitionsByKey,
+            referenceDate: referenceDate,
+            playlistContext: &playlistContext
+        )
         return evaluateCompiledGroup(
             compiled,
             track: track,
@@ -105,10 +147,30 @@ public struct SmartPlaylistEvaluator: Sendable {
         virtualTags: [String: String] = [:],
         virtualTagDefinitions: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
         sourceNames: [UUID: String] = [:],
-        referenceDate: Date = Date()
+        referenceDate: Date = Date(),
+        manualPlaylists: [ManualPlaylist] = [],
+        smartPlaylists: [SmartPlaylist] = [],
+        visitedPlaylistIDs: Set<UUID> = []
     ) -> Bool {
         let definitionsByKey = buildDefinitionMap(virtualTagDefinitions)
-        let compiled = compilePredicate(predicate, definitionsByKey: definitionsByKey, referenceDate: referenceDate, calendar: Calendar.current)
+        var playlistContext = PlaylistEvaluationContext(
+            allTracks: [track],
+            virtualTagDefinitions: virtualTagDefinitions,
+            precomputedVirtualTags: virtualTags.isEmpty ? nil : [track.id: virtualTags],
+            sourceNames: sourceNames,
+            referenceDate: referenceDate,
+            randomSeed: nil,
+            manualPlaylists: manualPlaylists,
+            smartPlaylists: smartPlaylists,
+            visitedPlaylistIDs: visitedPlaylistIDs
+        )
+        let compiled = compilePredicate(
+            predicate,
+            definitionsByKey: definitionsByKey,
+            referenceDate: referenceDate,
+            calendar: Calendar.current,
+            playlistContext: &playlistContext
+        )
         return evaluateCompiledPredicate(
             compiled,
             track: track,
@@ -118,6 +180,20 @@ public struct SmartPlaylistEvaluator: Sendable {
     }
 
     // MARK: - Compiled Rule Representation (Pre-parsed once outside track loops)
+
+    private struct PlaylistEvaluationContext {
+        let allTracks: [Track]
+        let virtualTagDefinitions: [VirtualTagDefinition]
+        let precomputedVirtualTags: [UUID: [String: String]]?
+        let sourceNames: [UUID: String]
+        let referenceDate: Date
+        let randomSeed: UInt64?
+        let manualPlaylists: [ManualPlaylist]
+        let smartPlaylists: [SmartPlaylist]
+        let visitedPlaylistIDs: Set<UUID>
+        var manualTrackIDSets: [UUID: Set<UUID>] = [:]
+        var smartTrackIDSets: [UUID: Set<UUID>] = [:]
+    }
 
     private struct CompiledRuleGroup {
         let matchMode: RuleMatchMode
@@ -148,29 +224,52 @@ public struct SmartPlaylistEvaluator: Sendable {
         let calendar: Calendar
         let compiledRegex: NSRegularExpression?
         let compiledVirtualTag: CompiledVirtualTag?
+        let playlistMemberTrackIDs: Set<UUID>?
+        let playlistMatchNegated: Bool
+        let playlistConstantResult: Bool?
     }
 
     private func compileGroup(
         _ group: SmartRuleGroup,
         definitionsByKey: [String: VirtualTagDefinition],
-        referenceDate: Date
+        referenceDate: Date,
+        playlistContext: inout PlaylistEvaluationContext
     ) -> CompiledRuleGroup {
         let calendar = Calendar.current
-        return compileGroupImpl(group, definitionsByKey: definitionsByKey, referenceDate: referenceDate, calendar: calendar)
+        return compileGroupImpl(
+            group,
+            definitionsByKey: definitionsByKey,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            playlistContext: &playlistContext
+        )
     }
 
     private func compileGroupImpl(
         _ group: SmartRuleGroup,
         definitionsByKey: [String: VirtualTagDefinition],
         referenceDate: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        playlistContext: inout PlaylistEvaluationContext
     ) -> CompiledRuleGroup {
         let children: [CompiledRuleNode] = group.children.map { child in
             switch child {
             case .predicate(let p):
-                return .predicate(compilePredicate(p, definitionsByKey: definitionsByKey, referenceDate: referenceDate, calendar: calendar))
+                return .predicate(compilePredicate(
+                    p,
+                    definitionsByKey: definitionsByKey,
+                    referenceDate: referenceDate,
+                    calendar: calendar,
+                    playlistContext: &playlistContext
+                ))
             case .group(let g):
-                return .group(compileGroupImpl(g, definitionsByKey: definitionsByKey, referenceDate: referenceDate, calendar: calendar))
+                return .group(compileGroupImpl(
+                    g,
+                    definitionsByKey: definitionsByKey,
+                    referenceDate: referenceDate,
+                    calendar: calendar,
+                    playlistContext: &playlistContext
+                ))
             }
         }
         return CompiledRuleGroup(matchMode: group.matchMode, children: children)
@@ -180,7 +279,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         _ predicate: SmartRulePredicate,
         definitionsByKey: [String: VirtualTagDefinition],
         referenceDate: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        playlistContext: inout PlaylistEvaluationContext
     ) -> CompiledPredicate {
         let trimmedValue = predicate.value.trimmingCharacters(in: .whitespaces)
         let trimmedSecondary = predicate.secondaryValue?.trimmingCharacters(in: .whitespaces)
@@ -240,6 +340,22 @@ public struct SmartPlaylistEvaluator: Sendable {
             compiledVirtualTag = nil
         }
 
+        var playlistMemberTrackIDs: Set<UUID>? = nil
+        var playlistMatchNegated = false
+        var playlistConstantResult: Bool? = nil
+        if predicate.field == .playlist {
+            let resolved = resolvePlaylistMembership(
+                op: predicate.op,
+                rawValue: predicate.value,
+                trimmedValue: trimmedValue,
+                compiledRegex: compiledRegex,
+                context: &playlistContext
+            )
+            playlistMemberTrackIDs = resolved.memberTrackIDs
+            playlistMatchNegated = resolved.negated
+            playlistConstantResult = resolved.constantResult
+        }
+
         return CompiledPredicate(
             field: predicate.field,
             fieldKey: fieldKey,
@@ -258,8 +374,109 @@ public struct SmartPlaylistEvaluator: Sendable {
             inLastDaysUpper: inLastDaysUpper,
             calendar: calendar,
             compiledRegex: compiledRegex,
-            compiledVirtualTag: compiledVirtualTag
+            compiledVirtualTag: compiledVirtualTag,
+            playlistMemberTrackIDs: playlistMemberTrackIDs,
+            playlistMatchNegated: playlistMatchNegated,
+            playlistConstantResult: playlistConstantResult
         )
+    }
+
+    private func resolvePlaylistMembership(
+        op: SmartRuleOperator,
+        rawValue: String,
+        trimmedValue: String,
+        compiledRegex: NSRegularExpression?,
+        context: inout PlaylistEvaluationContext
+    ) -> (memberTrackIDs: Set<UUID>, negated: Bool, constantResult: Bool?) {
+        func manualMembers(_ playlist: ManualPlaylist) -> Set<UUID> {
+            if let cached = context.manualTrackIDSets[playlist.id] {
+                return cached
+            }
+            let set = Set(playlist.trackIDs)
+            context.manualTrackIDSets[playlist.id] = set
+            return set
+        }
+
+        func smartMembers(_ playlist: SmartPlaylist) -> Set<UUID> {
+            if context.visitedPlaylistIDs.contains(playlist.id) {
+                return []
+            }
+            if let cached = context.smartTrackIDSets[playlist.id] {
+                return cached
+            }
+            let evaluated = evaluate(
+                playlist,
+                tracks: context.allTracks,
+                virtualTagDefinitions: context.virtualTagDefinitions,
+                precomputedVirtualTags: context.precomputedVirtualTags,
+                sourceNames: context.sourceNames,
+                referenceDate: context.referenceDate,
+                randomSeed: context.randomSeed,
+                manualPlaylists: context.manualPlaylists,
+                smartPlaylists: context.smartPlaylists,
+                visitedPlaylistIDs: context.visitedPlaylistIDs
+            )
+            let set = Set(evaluated.map(\.id))
+            context.smartTrackIDSets[playlist.id] = set
+            return set
+        }
+
+        let targetUUID = UUID(uuidString: trimmedValue)
+
+        func playlistMatchesTarget(id: UUID, name: String) -> Bool {
+            if let targetUUID, id == targetUUID {
+                return true
+            }
+            switch op {
+            case .equals, .notEquals:
+                guard !trimmedValue.isEmpty else { return false }
+                return stringsEqualCI(id.uuidString, trimmedValue) || stringsEqualCI(name, rawValue)
+            case .contains, .notContains:
+                guard !rawValue.isEmpty else { return true }
+                return stringsEqualCI(id.uuidString, trimmedValue)
+                    || name.range(of: rawValue, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            case .startsWith:
+                return rawValue.isEmpty || hasPrefixCIDiacritic(name, prefix: rawValue)
+            case .endsWith:
+                return rawValue.isEmpty || hasSuffixCIDiacritic(name, suffix: rawValue)
+            case .regexMatches, .regexNotMatches:
+                guard let compiledRegex else { return false }
+                return matchesRegex(compiledRegex, text: name) || matchesRegex(compiledRegex, text: id.uuidString)
+            case .isEmpty, .isNotEmpty, .isTrue, .isFalse:
+                return true
+            default:
+                return false
+            }
+        }
+
+        switch op {
+        case .contains where rawValue.isEmpty:
+            return ([], false, true)
+        case .notContains where rawValue.isEmpty:
+            return ([], false, false)
+        case .regexMatches where compiledRegex == nil,
+             .regexNotMatches where compiledRegex == nil:
+            return ([], false, false)
+        default:
+            break
+        }
+
+        var members = Set<UUID>()
+        for mp in context.manualPlaylists where playlistMatchesTarget(id: mp.id, name: mp.name) {
+            members.formUnion(manualMembers(mp))
+        }
+        for sp in context.smartPlaylists where playlistMatchesTarget(id: sp.id, name: sp.name) {
+            members.formUnion(smartMembers(sp))
+        }
+
+        switch op {
+        case .equals, .contains, .startsWith, .endsWith, .regexMatches, .isNotEmpty, .isTrue:
+            return (members, false, nil)
+        case .notEquals, .notContains, .regexNotMatches, .isEmpty, .isFalse:
+            return (members, true, nil)
+        default:
+            return ([], false, false)
+        }
     }
 
     // MARK: - Rule Evaluation
@@ -414,6 +631,14 @@ public struct SmartPlaylistEvaluator: Sendable {
                 resolved = ""
             }
             return evalDynamicStrings(resolved.isEmpty ? [] : [resolved], predicate: predicate)
+
+        // Playlist membership (manual & smart playlists with cycle guard)
+        case .playlist:
+            if let constant = predicate.playlistConstantResult {
+                return constant
+            }
+            let isMember = predicate.playlistMemberTrackIDs?.contains(track.id) ?? false
+            return predicate.playlistMatchNegated ? !isMember : isMember
 
         // Custom field
         case .customField:

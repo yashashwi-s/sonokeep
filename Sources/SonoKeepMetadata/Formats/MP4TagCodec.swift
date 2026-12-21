@@ -16,12 +16,12 @@ public enum MP4TagCodec {
         var payloadSize: Int { max(0, totalSize - headerSize) }
     }
 
-    private static func readFourCC(_ data: Data, at offset: Int) -> String {
+    internal static func readFourCC(_ data: Data, at offset: Int) -> String {
         let slice = data[(data.startIndex + offset)..<(data.startIndex + offset + 4)]
         return String(bytes: slice, encoding: .isoLatin1) ?? ""
     }
 
-    private static func fourCCBytes(_ code: String) -> Data {
+    internal static func fourCCBytes(_ code: String) -> Data {
         if let d = code.data(using: .isoLatin1), d.count == 4 {
             return d
         }
@@ -77,7 +77,7 @@ public enum MP4TagCodec {
         return atoms
     }
 
-    private static func buildBox(type: String, payload: Data) -> Data {
+    internal static func buildBox(type: String, payload: Data) -> Data {
         let total = 8 + payload.count
         var out = Data(capacity: total)
         out.append(BinaryEncode.uint32BE(UInt32(total)))
@@ -688,7 +688,7 @@ public enum MP4TagCodec {
         return try replaceUdtaInMP4(originalData: originalData, newUdtaBox: newUdtaBox)
     }
 
-    private static func replaceUdtaInMP4(originalData: Data, newUdtaBox: Data?) throws -> Data {
+    internal static func replaceUdtaInMP4(originalData: Data, newUdtaBox: Data?) throws -> Data {
         let topAtoms = parseChildAtoms(in: originalData, range: 0..<originalData.count)
         guard let moovIndex = topAtoms.firstIndex(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
@@ -870,7 +870,7 @@ public enum MP4TagCodec {
         return buildBox(type: "meta", payload: metaPayload)
     }
 
-    private static func buildDataSubAtom(typeIndicator: UInt32, value: Data) -> Data {
+    internal static func buildDataSubAtom(typeIndicator: UInt32, value: Data) -> Data {
         var payload = Data(capacity: 8 + value.count)
         payload.append(BinaryEncode.uint32BE(typeIndicator))
         payload.append(BinaryEncode.uint32BE(0)) // locale

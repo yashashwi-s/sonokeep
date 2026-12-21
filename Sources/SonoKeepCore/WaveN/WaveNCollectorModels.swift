@@ -1,0 +1,518 @@
+import Foundation
+
+// MARK: - Timestamped Track Marginalia
+
+/// Editorial category for timestamped listening notes attached to a track.
+public enum MarginaliaCategory: String, Codable, CaseIterable, Sendable, Hashable {
+    case listening
+    case mastering
+    case scoreCue
+    case bookletAnchor
+}
+
+/// A timestamped listening/mastering/score note anchored to a specific moment in a track (and optional PDF booklet page).
+public struct TrackMarginalia: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var trackID: UUID
+    public var timestampSeconds: Double
+    public var note: String
+    public var category: MarginaliaCategory
+    public var bookletPageIndex: Int?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        trackID: UUID,
+        timestampSeconds: Double,
+        note: String,
+        category: MarginaliaCategory = .listening,
+        bookletPageIndex: Int? = nil,
+        createdAt: Date = Date(),
+        updatedAt: Date? = nil
+    ) {
+        self.id = id
+        self.trackID = trackID
+        self.timestampSeconds = max(0.0, timestampSeconds.isFinite ? timestampSeconds : 0.0)
+        self.note = note
+        self.category = category
+        self.bookletPageIndex = bookletPageIndex.map { max(0, $0) }
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
+    }
+}
+
+/// Zero-lock-in Markdown and JSON exporters for track marginalia.
+public enum MarginaliaExporter: Sendable {
+    private struct ExportDocument: Codable {
+        let trackID: UUID
+        let title: String
+        let artist: String
+        let album: String
+        let exportedAt: Date
+        let items: [TrackMarginalia]
+    }
+
+    public static func markdown(track: Track, items: [TrackMarginalia]) -> String {
+        let sorted = sortItems(items)
+        var lines: [String] = []
+        let title = track.displayTitle
+        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        lines.append("# \(title) — \(artist)")
+        if !track.album.isEmpty {
+            lines.append("*\(track.album)*")
+        }
+        lines.append("")
+
+        if sorted.isEmpty {
+            lines.append("_No marginalia notes recorded._")
+            return lines.joined(separator: "\n")
+        }
+
+        for item in sorted {
+            let ts = formatTimestamp(item.timestampSeconds)
+            let badge = categoryLabel(item.category)
+            let pageSuffix: String
+            if let page = item.bookletPageIndex {
+                pageSuffix = " (Booklet p. \(page + 1))"
+            } else {
+                pageSuffix = ""
+            }
+            lines.append("- **[\(ts)]** `\(badge)`\(pageSuffix) — \(item.note)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    public static func jsonData(track: Track, items: [TrackMarginalia]) throws -> Data {
+        let sorted = sortItems(items)
+        let doc = ExportDocument(
+            trackID: track.id,
+            title: track.displayTitle,
+            artist: track.artistDisplay,
+            album: track.album,
+            exportedAt: Date(),
+            items: sorted
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(doc)
+    }
+
+    private static func sortItems(_ items: [TrackMarginalia]) -> [TrackMarginalia] {
+        items.sorted { lhs, rhs in
+            if lhs.timestampSeconds != rhs.timestampSeconds {
+                return lhs.timestampSeconds < rhs.timestampSeconds
+            }
+            if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt < rhs.createdAt
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+
+    private static func formatTimestamp(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        let h = total / 3_600
+        let m = (total % 3_600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
+    }
+
+    private static func categoryLabel(_ category: MarginaliaCategory) -> String {
+        switch category {
+        case .listening: return "Listening"
+        case .mastering: return "Mastering"
+        case .scoreCue: return "Score Cue"
+        case .bookletAnchor: return "Booklet Anchor"
+        }
+    }
+}
+
+// MARK: - Vault Integrity Ledger
+
+/// Outcome recorded for an archival integrity check of a track on disk.
+public enum VaultVerificationStatus: String, Codable, CaseIterable, Sendable, Hashable {
+    case verified
+    case mismatch
+    case missing
+    case unverified
+}
+
+/// Immutable audit row stored in `vault_integrity_ledger` tracking FLAC MD5, file SHA-256, and decoded PCM SHA-256.
+public struct VaultLedgerEntry: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var trackID: UUID
+    public var filePath: String
+    public var verifiedAt: Date
+    public var flacMD5Valid: Bool?
+    public var sha256Hex: String?
+    public var decodedPCMSHA256: String?
+    public var status: VaultVerificationStatus
+    public var detail: String?
+
+    public init(
+        id: UUID = UUID(),
+        trackID: UUID,
+        filePath: String,
+        verifiedAt: Date = Date(),
+        flacMD5Valid: Bool? = nil,
+        sha256Hex: String? = nil,
+        decodedPCMSHA256: String? = nil,
+        status: VaultVerificationStatus = .unverified,
+        detail: String? = nil
+    ) {
+        self.id = id
+        self.trackID = trackID
+        self.filePath = filePath
+        self.verifiedAt = verifiedAt
+        self.flacMD5Valid = flacMD5Valid
+        self.sha256Hex = sha256Hex
+        self.decodedPCMSHA256 = decodedPCMSHA256
+        self.status = status
+        self.detail = detail
+    }
+}
+
+// MARK: - Travel Vault Budget Planner
+
+/// Storage budget policy prioritizing pinned lossless favorites first, then fitting remaining library tracks
+/// via transcoded tail bitrate within `targetBudgetBytes`.
+public struct TravelVaultBudgetPolicy: Codable, Sendable, Hashable {
+    public var isEnabled: Bool
+    public var targetBudgetBytes: Int64
+    public var pinnedTrackIDs: Set<UUID>
+    public var pinnedAlbumKeys: Set<String>
+    public var tailTranscodeBitrateKbps: Int
+
+    public init(
+        isEnabled: Bool = false,
+        targetBudgetBytes: Int64 = 32 * 1_073_741_824,
+        pinnedTrackIDs: Set<UUID> = [],
+        pinnedAlbumKeys: Set<String> = [],
+        tailTranscodeBitrateKbps: Int = 192
+    ) {
+        self.isEnabled = isEnabled
+        self.targetBudgetBytes = max(0, targetBudgetBytes)
+        self.pinnedTrackIDs = pinnedTrackIDs
+        self.pinnedAlbumKeys = pinnedAlbumKeys
+        self.tailTranscodeBitrateKbps = max(64, min(512, tailTranscodeBitrateKbps))
+    }
+}
+
+/// Deterministic output of `TravelVaultPlanner.plan(tracks:policy:)`.
+public struct TravelVaultPlan: Sendable, Hashable {
+    public var pinnedLosslessTrackIDs: [UUID]
+    public var tailTranscodeTrackIDs: [UUID]
+    public var excludedTrackIDs: [UUID]
+    public var pinnedBytes: Int64
+    public var estimatedTailBytes: Int64
+    public var totalEstimatedBytes: Int64
+    public var fitsBudget: Bool
+    public var shortfallBytes: Int64
+
+    public init(
+        pinnedLosslessTrackIDs: [UUID],
+        tailTranscodeTrackIDs: [UUID],
+        excludedTrackIDs: [UUID],
+        pinnedBytes: Int64,
+        estimatedTailBytes: Int64,
+        totalEstimatedBytes: Int64,
+        fitsBudget: Bool,
+        shortfallBytes: Int64
+    ) {
+        self.pinnedLosslessTrackIDs = pinnedLosslessTrackIDs
+        self.tailTranscodeTrackIDs = tailTranscodeTrackIDs
+        self.excludedTrackIDs = excludedTrackIDs
+        self.pinnedBytes = pinnedBytes
+        self.estimatedTailBytes = estimatedTailBytes
+        self.totalEstimatedBytes = totalEstimatedBytes
+        self.fitsBudget = fitsBudget
+        self.shortfallBytes = shortfallBytes
+    }
+}
+
+/// Pure, deterministic planner allocating storage across pinned lossless tracks and transcoded tail tracks.
+public enum TravelVaultPlanner: Sendable {
+    /// Canonical album key matching `AlbumGrouper` normalization (`"<artist>|<album>"`).
+    public static func canonicalAlbumKey(for track: Track) -> String {
+        let baseAlbum = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+        let albumNorm = AlbumGrouper.normalizeGroupingToken(baseAlbum.isEmpty ? "Unknown Album" : baseAlbum)
+        let artistRaw = track.isCompilation ? "Various Artists" : track.albumArtistDisplay
+        let artistNorm = AlbumGrouper.normalizeGroupingToken(artistRaw.isEmpty ? "Unknown Artist" : artistRaw)
+        return "\(artistNorm)|\(albumNorm)"
+    }
+
+    public static func plan(tracks: [Track], policy: TravelVaultBudgetPolicy) -> TravelVaultPlan {
+        let budget = max(Int64(0), policy.targetBudgetBytes)
+        let bitrateBps = Double(max(64, min(512, policy.tailTranscodeBitrateKbps))) * 1_000.0
+
+        let normalizedPinnedAlbums: Set<String> = Set(
+            policy.pinnedAlbumKeys.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+
+        var pinnedIDs: [UUID] = []
+        var unpinnedTracks: [Track] = []
+        var pinnedBytes: Int64 = 0
+
+        for track in tracks {
+            let isPinnedTrack = policy.pinnedTrackIDs.contains(track.id)
+            let isPinnedAlbum: Bool
+            if normalizedPinnedAlbums.isEmpty {
+                isPinnedAlbum = false
+            } else {
+                let canonKey = canonicalAlbumKey(for: track).lowercased()
+                let rawKey = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
+                let albumOnly = track.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                isPinnedAlbum = normalizedPinnedAlbums.contains(canonKey)
+                    || normalizedPinnedAlbums.contains(rawKey)
+                    || (!albumOnly.isEmpty && normalizedPinnedAlbums.contains(albumOnly))
+            }
+
+            if isPinnedTrack || isPinnedAlbum {
+                pinnedIDs.append(track.id)
+                pinnedBytes += max(Int64(0), track.fileSize)
+            } else {
+                unpinnedTracks.append(track)
+            }
+        }
+
+        let remainingBudget = max(Int64(0), budget - pinnedBytes)
+        var tailIDs: [UUID] = []
+        var excludedIDs: [UUID] = []
+        var estimatedTailBytes: Int64 = 0
+
+        for track in unpinnedTracks {
+            let duration = max(0.0, track.effectiveDurationSeconds)
+            let estimatedBytes: Int64
+            if duration > 0 {
+                estimatedBytes = Int64((duration * bitrateBps / 8.0).rounded())
+            } else {
+                estimatedBytes = max(Int64(0), track.fileSize)
+            }
+
+            if pinnedBytes <= budget && estimatedTailBytes + estimatedBytes <= remainingBudget {
+                tailIDs.append(track.id)
+                estimatedTailBytes += estimatedBytes
+            } else {
+                excludedIDs.append(track.id)
+            }
+        }
+
+        let totalEstimatedBytes = pinnedBytes + estimatedTailBytes
+        let fitsBudget = totalEstimatedBytes <= budget
+        let shortfallBytes = max(Int64(0), totalEstimatedBytes - budget)
+
+        return TravelVaultPlan(
+            pinnedLosslessTrackIDs: pinnedIDs,
+            tailTranscodeTrackIDs: tailIDs,
+            excludedTrackIDs: excludedIDs,
+            pinnedBytes: pinnedBytes,
+            estimatedTailBytes: estimatedTailBytes,
+            totalEstimatedBytes: totalEstimatedBytes,
+            fitsBudget: fitsBudget,
+            shortfallBytes: shortfallBytes
+        )
+    }
+}
+
+// MARK: - StudioLink Remote Control, Metering & Handoff
+
+/// Live audio telemetry and now-playing snapshot streamed from Mac host to paired StudioLink companion.
+public struct StudioLinkMeterPayload: Codable, Sendable, Hashable {
+    public var leftRMSdBFS: Double
+    public var rightRMSdBFS: Double
+    public var leftPeakdBFS: Double
+    public var rightPeakdBFS: Double
+    public var momentaryLUFS: Double
+    public var shortTermLUFS: Double
+    public var integratedLUFS: Double
+    public var correlation: Double
+    public var clippedSampleCount: Int
+    public var sampleRateHz: Double
+    public var bitDepth: Int
+    public var outputDeviceName: String
+    public var isBitPerfect: Bool
+    public var trackTitle: String
+    public var artistName: String
+    public var albumName: String
+    public var currentTimeSeconds: Double
+    public var durationSeconds: Double
+    public var isPlaying: Bool
+    public var updatedAt: Date
+
+    public init(
+        leftRMSdBFS: Double = -120.0,
+        rightRMSdBFS: Double = -120.0,
+        leftPeakdBFS: Double = -120.0,
+        rightPeakdBFS: Double = -120.0,
+        momentaryLUFS: Double = -70.0,
+        shortTermLUFS: Double = -70.0,
+        integratedLUFS: Double = -70.0,
+        correlation: Double = 1.0,
+        clippedSampleCount: Int = 0,
+        sampleRateHz: Double = 44_100.0,
+        bitDepth: Int = 16,
+        outputDeviceName: String = "",
+        isBitPerfect: Bool = false,
+        trackTitle: String = "",
+        artistName: String = "",
+        albumName: String = "",
+        currentTimeSeconds: Double = 0.0,
+        durationSeconds: Double = 0.0,
+        isPlaying: Bool = false,
+        updatedAt: Date = Date()
+    ) {
+        self.leftRMSdBFS = leftRMSdBFS
+        self.rightRMSdBFS = rightRMSdBFS
+        self.leftPeakdBFS = leftPeakdBFS
+        self.rightPeakdBFS = rightPeakdBFS
+        self.momentaryLUFS = momentaryLUFS
+        self.shortTermLUFS = shortTermLUFS
+        self.integratedLUFS = integratedLUFS
+        self.correlation = correlation
+        self.clippedSampleCount = max(0, clippedSampleCount)
+        self.sampleRateHz = sampleRateHz
+        self.bitDepth = bitDepth
+        self.outputDeviceName = outputDeviceName
+        self.isBitPerfect = isBitPerfect
+        self.trackTitle = trackTitle
+        self.artistName = artistName
+        self.albumName = albumName
+        self.currentTimeSeconds = currentTimeSeconds
+        self.durationSeconds = durationSeconds
+        self.isPlaying = isPlaying
+        self.updatedAt = updatedAt
+    }
+}
+
+/// Remote transport, volume, output device, EQ bypass, and handoff command sent over StudioLink.
+public struct StudioLinkControlCommand: Codable, Sendable, Hashable {
+    public enum Action: String, Codable, CaseIterable, Sendable, Hashable {
+        case play
+        case pause
+        case togglePlayPause
+        case next
+        case previous
+        case stop
+        case seek
+        case setVolume
+        case selectOutputDevice
+        case toggleEQBypass
+        case requestHandoff
+    }
+
+    public var action: Action
+    public var doubleValue: Double?
+    public var stringValue: String?
+
+    public init(
+        action: Action,
+        doubleValue: Double? = nil,
+        stringValue: String? = nil
+    ) {
+        self.action = action
+        self.doubleValue = doubleValue
+        self.stringValue = stringValue
+    }
+}
+
+/// Cross-device playback handoff state (queue order, index, playhead, and optional active album session).
+public struct StudioLinkHandoffPayload: Codable, Sendable, Hashable {
+    public var originDeviceName: String
+    public var queueTrackIDs: [UUID]
+    public var currentIndex: Int
+    public var positionSeconds: Double
+    public var isPlaying: Bool
+    public var albumSessionAlbumKey: String?
+    public var capturedAt: Date
+
+    public init(
+        originDeviceName: String = "",
+        queueTrackIDs: [UUID] = [],
+        currentIndex: Int = 0,
+        positionSeconds: Double = 0.0,
+        isPlaying: Bool = false,
+        albumSessionAlbumKey: String? = nil,
+        capturedAt: Date = Date()
+    ) {
+        self.originDeviceName = originDeviceName
+        self.queueTrackIDs = queueTrackIDs
+        self.currentIndex = max(0, currentIndex)
+        self.positionSeconds = max(0.0, positionSeconds.isFinite ? positionSeconds : 0.0)
+        self.isPlaying = isPlaying
+        self.albumSessionAlbumKey = albumSessionAlbumKey
+        self.capturedAt = capturedAt
+    }
+}
+
+// MARK: - SKS3 Collector Sidecar Sync Bundle
+
+/// Backward-compatible collector sidecar synchronization envelope exchanged via `SyncMessageType.sidecarSync`.
+/// Every collection defaults to empty on decode so older or partial peers interoperate seamlessly.
+public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
+    public var originDeviceID: String
+    public var playEvents: [PlayEventRecord]
+    public var albumNotes: [AlbumNoteRecord]
+    public var physicalEditions: [PhysicalEdition]
+    public var physicalEditionLinks: [PhysicalEditionLink]
+    public var bookmarks: [TrackBookmark]
+    public var practiceLoops: [TrackPracticeLoop]
+    public var marginalia: [TrackMarginalia]
+    public var savedQueues: [SavedQueue]
+    public var hearingDoseRecords: [HearingDoseDailyRecord]
+
+    public init(
+        originDeviceID: String = "",
+        playEvents: [PlayEventRecord] = [],
+        albumNotes: [AlbumNoteRecord] = [],
+        physicalEditions: [PhysicalEdition] = [],
+        physicalEditionLinks: [PhysicalEditionLink] = [],
+        bookmarks: [TrackBookmark] = [],
+        practiceLoops: [TrackPracticeLoop] = [],
+        marginalia: [TrackMarginalia] = [],
+        savedQueues: [SavedQueue] = [],
+        hearingDoseRecords: [HearingDoseDailyRecord] = []
+    ) {
+        self.originDeviceID = originDeviceID
+        self.playEvents = playEvents
+        self.albumNotes = albumNotes
+        self.physicalEditions = physicalEditions
+        self.physicalEditionLinks = physicalEditionLinks
+        self.bookmarks = bookmarks
+        self.practiceLoops = practiceLoops
+        self.marginalia = marginalia
+        self.savedQueues = savedQueues
+        self.hearingDoseRecords = hearingDoseRecords
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case originDeviceID
+        case playEvents
+        case albumNotes
+        case physicalEditions
+        case physicalEditionLinks
+        case bookmarks
+        case practiceLoops
+        case marginalia
+        case savedQueues
+        case hearingDoseRecords
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.originDeviceID = try c.decodeIfPresent(String.self, forKey: .originDeviceID) ?? ""
+        self.playEvents = try c.decodeIfPresent([PlayEventRecord].self, forKey: .playEvents) ?? []
+        self.albumNotes = try c.decodeIfPresent([AlbumNoteRecord].self, forKey: .albumNotes) ?? []
+        self.physicalEditions = try c.decodeIfPresent([PhysicalEdition].self, forKey: .physicalEditions) ?? []
+        self.physicalEditionLinks = try c.decodeIfPresent([PhysicalEditionLink].self, forKey: .physicalEditionLinks) ?? []
+        self.bookmarks = try c.decodeIfPresent([TrackBookmark].self, forKey: .bookmarks) ?? []
+        self.practiceLoops = try c.decodeIfPresent([TrackPracticeLoop].self, forKey: .practiceLoops) ?? []
+        self.marginalia = try c.decodeIfPresent([TrackMarginalia].self, forKey: .marginalia) ?? []
+        self.savedQueues = try c.decodeIfPresent([SavedQueue].self, forKey: .savedQueues) ?? []
+        self.hearingDoseRecords = try c.decodeIfPresent([HearingDoseDailyRecord].self, forKey: .hearingDoseRecords) ?? []
+    }
+}

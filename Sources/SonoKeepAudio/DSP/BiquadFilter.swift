@@ -106,6 +106,31 @@ public struct BiquadCoefficients: Sendable, Equatable {
             a0 = 1.0 + alpha
             a1 = -2.0 * cosW0
             a2 = 1.0 - alpha
+
+        case .notch:
+            b0 = 1.0
+            b1 = -2.0 * cosW0
+            b2 = 1.0
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .bandPass:
+            // Constant 0 dB peak gain bandpass (Robert Bristow-Johnson Audio EQ Cookbook)
+            b0 = alpha
+            b1 = 0.0
+            b2 = -alpha
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
+
+        case .allPass:
+            b0 = 1.0 - alpha
+            b1 = -2.0 * cosW0
+            b2 = 1.0 + alpha
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cosW0
+            a2 = 1.0 - alpha
         }
 
         guard abs(a0) > 1e-18 else { return .identity }

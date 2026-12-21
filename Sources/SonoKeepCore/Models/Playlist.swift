@@ -103,7 +103,18 @@ public enum SmartRuleField: String, Codable, CaseIterable, Sendable, Hashable {
     case sourceName
     case virtualTag
     case customField
+    case playlist
     case anyText
+
+    /// Fields that cannot be evaluated purely via SQL column predicates and must run through `SmartPlaylistEvaluator`.
+    public var requiresInMemoryEvaluation: Bool {
+        switch self {
+        case .playlist, .virtualTag, .customField:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 public enum SmartRuleOperator: String, Codable, CaseIterable, Sendable, Hashable {

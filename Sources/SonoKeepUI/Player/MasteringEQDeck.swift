@@ -389,7 +389,8 @@ struct MasteringEQDeck: View {
         guard let id = hit(point, rect, cycle: false), let band = displayed.first(where: { $0.id == id }) else { return [] }
         selected = id
         let filters: [(String, EQFilterType)] = [("Peaking", .peaking), ("Low Shelf", .lowShelf),
-                                                 ("High Shelf", .highShelf), ("High Pass", .highPass), ("Low Pass", .lowPass)]
+                                                 ("High Shelf", .highShelf), ("High Pass", .highPass), ("Low Pass", .lowPass),
+                                                 ("Notch", .notch), ("Band Pass", .bandPass), ("All Pass", .allPass)]
         var items = filters.map { name, type in
             EQMenuCommand(name, checked: type == band.filterType) { edit(id) { $0.filterType = type } }
         }

@@ -32,6 +32,9 @@ public struct SignalPathContext: Sendable {
     public var appliedPitchCents: Double
     public var practiceMode: PracticeDriveMode?
     public var practiceSpeedBypassReason: String?
+    public var nightContourSummary: String?
+    public var fineDigitalTrimDb: Double
+    public var clippingMetrics: ClippingMetrics
 
     public init(
         track: Track,
@@ -62,7 +65,10 @@ public struct SignalPathContext: Sendable {
         playbackRate: Double = 1.0,
         appliedPitchCents: Double = 0.0,
         practiceMode: PracticeDriveMode? = nil,
-        practiceSpeedBypassReason: String? = nil
+        practiceSpeedBypassReason: String? = nil,
+        nightContourSummary: String? = nil,
+        fineDigitalTrimDb: Double = 0.0,
+        clippingMetrics: ClippingMetrics = .zero
     ) {
         self.track = track
         self.decoderFormat = decoderFormat
@@ -93,6 +99,9 @@ public struct SignalPathContext: Sendable {
         self.appliedPitchCents = appliedPitchCents
         self.practiceMode = practiceMode
         self.practiceSpeedBypassReason = practiceSpeedBypassReason
+        self.nightContourSummary = nightContourSummary
+        self.fineDigitalTrimDb = fineDigitalTrimDb
+        self.clippingMetrics = clippingMetrics
     }
 }
 
@@ -246,6 +255,17 @@ public enum SignalPathBuilder {
                     )
                 )
             }
+            if let nightSummary = context.nightContourSummary, !nightSummary.isEmpty {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: "Night Contour",
+                        detail: nightSummary,
+                        isLosslessStep: false
+                    )
+                )
+            }
             if context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil {
                 anyDSPActive = true
                 let countLabel = context.audioUnitsActiveCount == 1 ? "1 active effect" : "\(context.audioUnitsActiveCount) active effects"
@@ -348,15 +368,46 @@ public enum SignalPathBuilder {
             )
         }
 
-        // 5. Volume stage
-        let isUnityVolume = context.volumeLinear >= 0.9999
+        // 4b. Post-DSP Headroom Clipping Warning stage
+        if context.clippingMetrics.isClipped {
+            let count = context.clippingMetrics.clippedSampleCount
+            let sampleWord = count == 1 ? "sample" : "samples"
+            let detail: String
+            if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
+                detail = String(
+                    format: "Clipping detected (%llu %@) · Recommend %.1f dB headroom",
+                    count,
+                    sampleWord,
+                    context.clippingMetrics.suggestedAttenuationDb
+                )
+            } else {
+                detail = String(format: "Clipping detected (%llu %@ at 0.0 dBFS)", count, sampleWord)
+            }
+            nodes.append(
+                SignalPathNode(
+                    stage: "Warning",
+                    title: "Headroom Clipping",
+                    detail: detail,
+                    isLosslessStep: false
+                )
+            )
+        }
+
+        // 5. Volume & Fine Digital Trim stage
+        let hasFineTrim = !context.isDoPActive && context.fineDigitalTrimDb < -0.005
+        let isUnityVolume = context.volumeLinear >= 0.9999 && !hasFineTrim
         if !isUnityVolume && !context.isDoPActive {
-            let db = 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
+            let volDb = context.volumeLinear >= 0.9999 ? 0.0 : 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
+            let totalDb = volDb + (hasFineTrim ? context.fineDigitalTrimDb : 0.0)
+            let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? "Fine Digital Trim" : "Software Volume"
+            let detail = (hasFineTrim && context.volumeLinear < 0.9999)
+                ? String(format: "%.1f dB (Vol %.1f dB + Trim %.1f dB)", totalDb, volDb, context.fineDigitalTrimDb)
+                : String(format: "%.1f dB (32-bit Float)", totalDb)
             nodes.append(
                 SignalPathNode(
                     stage: "Volume",
-                    title: "Software Volume",
-                    detail: String(format: "%.1f dB (32-bit Float)", db),
+                    title: title,
+                    detail: detail,
                     isLosslessStep: false
                 )
             )
@@ -402,6 +453,19 @@ public enum SignalPathBuilder {
         }
         if context.isExclusiveModeActive { outputTags.append("Exclusive / Hog Mode") }
         if context.isDoPActive { outputTags.append("DoP") }
+        if context.clippingMetrics.isClipped {
+            if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
+                outputTags.append(
+                    String(
+                        format: "Clipping Warning (%llu · %.1f dB)",
+                        context.clippingMetrics.clippedSampleCount,
+                        context.clippingMetrics.suggestedAttenuationDb
+                    )
+                )
+            } else {
+                outputTags.append("Clipping Warning (\(context.clippingMetrics.clippedSampleCount))")
+            }
+        }
         let outputSummary = "\(deviceName) • \(outputTags.joined(separator: " • "))"
 
         nodes.append(
@@ -417,7 +481,7 @@ public enum SignalPathBuilder {
         // .bitPerfect requires Direct HAL + Hog Mode + verified signed-integer physical format
         // + verified hardware rate match + <= 24-bit source + stereo + clean DSP.
         let bitPerfectEnabled = context.deviceSettings?.bitPerfectEnabled ?? false
-        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && (!isSourceDSD || context.isDoPActive)
+        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !context.clippingMetrics.isClipped && (!isSourceDSD || context.isDoPActive)
         let isStereo = (channels == 2)
         let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24)
         let isVerifiedRateMatch: Bool = {

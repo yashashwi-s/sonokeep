@@ -887,7 +887,7 @@ public struct EQAndDSPView: View {
     }
 
     private func parametricBandRow(index: Int, band: EQBand, compact: Bool) -> some View {
-        let usesGain = (band.filterType != .lowPass && band.filterType != .highPass)
+        let usesGain = EQPlotGeometry.supportsGainAdjustment(band.filterType)
 
         return HStack(spacing: 6) {
             Button {
@@ -921,6 +921,9 @@ public struct EQAndDSPView: View {
                 Text("High Shelf").tag(EQFilterType.highShelf)
                 Text("Low Pass").tag(EQFilterType.lowPass)
                 Text("High Pass").tag(EQFilterType.highPass)
+                Text("Notch").tag(EQFilterType.notch)
+                Text("Band Pass").tag(EQFilterType.bandPass)
+                Text("All Pass").tag(EQFilterType.allPass)
             }
             .labelsHidden()
             .controlSize(.small)

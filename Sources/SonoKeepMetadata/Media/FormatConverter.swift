@@ -779,40 +779,69 @@ public enum FormatConverter {
         #endif
     }
 
-    /// Batch-converts tracks into `outputDirectory` naming files via `filenamePattern`.
+    /// Batch-converts tracks into `outputDirectory` naming files via `filenamePattern` using bounded
+    /// parallel `TaskGroup` execution while preserving deterministic output naming and result ordering.
     public static func convertBatch(
         tracks: [Track],
         outputDirectory: URL,
         preset: ConversionPreset,
-        filenamePattern: String = "%track:02d% %title%"
+        filenamePattern: String = "%track:02d% %title%",
+        maxConcurrent: Int = 2
     ) async throws -> [ConversionResult] {
+        guard !tracks.isEmpty else { return [] }
         let fm = FileManager.default
         let standardizedDir = outputDirectory.standardizedFileURL
         try fm.createDirectory(at: standardizedDir, withIntermediateDirectories: true)
-        var results: [ConversionResult] = []
-        results.reserveCapacity(tracks.count)
 
         var usedPaths: Set<String> = []
         let ext = preset.targetFormat.defaultFileExtension
 
-        for track in tracks {
+        // Pre-compute non-colliding destination URLs sequentially so naming is 100% deterministic and race-free.
+        var jobs: [(index: Int, track: Track, outputURL: URL)] = []
+        jobs.reserveCapacity(tracks.count)
+        for (idx, track) in tracks.enumerated() {
             let sourceURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
             let formatted = TagWorkbench.formatTemplate(filenamePattern, for: track)
             let stem = FileOrganizer.sanitizePathComponent(formatted.isEmpty ? track.displayTitle : formatted)
             var dest = standardizedDir.appendingPathComponent("\(stem).\(ext)")
-            var idx = 2
+            var suffix = 2
             while usedPaths.contains(dest.path.lowercased())
                 || fm.fileExists(atPath: dest.path)
                 || Self.refersToSamePathOrFile(sourceURL, dest) {
-                dest = standardizedDir.appendingPathComponent("\(stem) (\(idx)).\(ext)")
-                idx += 1
+                dest = standardizedDir.appendingPathComponent("\(stem) (\(suffix)).\(ext)")
+                suffix += 1
             }
             usedPaths.insert(dest.path.lowercased())
-
-            let conv = try await convert(track: track, outputURL: dest, preset: preset)
-            results.append(conv)
+            jobs.append((index: idx, track: track, outputURL: dest))
         }
-        return results
+
+        let workerLimit = max(1, min(maxConcurrent, jobs.count))
+        var orderedResults = Array<ConversionResult?>(repeating: nil, count: jobs.count)
+
+        try await withThrowingTaskGroup(of: (Int, ConversionResult).self) { group in
+            var nextJobIdx = 0
+
+            func enqueueNext() {
+                guard nextJobIdx < jobs.count else { return }
+                let job = jobs[nextJobIdx]
+                nextJobIdx += 1
+                group.addTask {
+                    let converted = try await convert(track: job.track, outputURL: job.outputURL, preset: preset)
+                    return (job.index, converted)
+                }
+            }
+
+            for _ in 0..<workerLimit {
+                enqueueNext()
+            }
+
+            while let (idx, converted) = try await group.next() {
+                orderedResults[idx] = converted
+                enqueueNext()
+            }
+        }
+
+        return orderedResults.compactMap { $0 }
     }
 
     private static func refersToSamePathOrFile(_ lhs: URL, _ rhs: URL) -> Bool {

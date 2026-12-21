@@ -178,11 +178,33 @@ public protocol SyncServerHandler: Sendable {
     func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage
     func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async
     func didPairPeer(_ result: SyncPairingResult) async
+
+    // Wave N: StudioLink remote control/metering/handoff & SKS3 collector sidecar sync (defaulted for backward compatibility)
+    func handleStudioLinkControl(_ command: StudioLinkControlCommand, fromPeerID: String) async throws -> StudioLinkMeterPayload?
+    func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload
+    func handleStudioLinkHandoff(_ payload: StudioLinkHandoffPayload, fromPeerID: String) async throws -> StudioLinkHandoffPayload
+    func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle
 }
 
 public extension SyncServerHandler {
     func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {}
     func didPairPeer(_ result: SyncPairingResult) async {}
+
+    func handleStudioLinkControl(_ command: StudioLinkControlCommand, fromPeerID: String) async throws -> StudioLinkMeterPayload? {
+        nil
+    }
+
+    func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
+        StudioLinkMeterPayload()
+    }
+
+    func handleStudioLinkHandoff(_ payload: StudioLinkHandoffPayload, fromPeerID: String) async throws -> StudioLinkHandoffPayload {
+        payload
+    }
+
+    func handleSidecarSync(_ bundle: SKS3SidecarBundle, fromPeerID: String) async throws -> SKS3SidecarBundle {
+        SKS3SidecarBundle(originDeviceID: serverPeerID)
+    }
 }
 
 // MARK: - Mac Server Listener (`SyncServerListener`)
@@ -483,6 +505,26 @@ public actor SyncServerListener {
                         let msg = try frame.decodeJSON(SyncStorageFullMessage.self)
                         await handler.handleStorageFull(msg, fromPeerID: remotePeerID)
 
+                    case .studioLinkControl:
+                        let cmd = try frame.decodeJSON(StudioLinkControlCommand.self)
+                        let meters = try await handler.handleStudioLinkControl(cmd, fromPeerID: remotePeerID) ?? StudioLinkMeterPayload()
+                        try await framed.send(try SyncFrame.json(msgType: .studioLinkMeters, streamID: streamID, body: meters))
+
+                    case .studioLinkMeters:
+                        let meters = try await handler.handleStudioLinkMetersRequest(fromPeerID: remotePeerID)
+                        try await framed.send(try SyncFrame.json(msgType: .studioLinkMeters, streamID: streamID, body: meters))
+
+                    case .studioLinkHandoff:
+                        let payload = try frame.decodeJSON(StudioLinkHandoffPayload.self)
+                        let resp = try await handler.handleStudioLinkHandoff(payload, fromPeerID: remotePeerID)
+                        try await framed.send(try SyncFrame.json(msgType: .studioLinkHandoff, streamID: streamID, body: resp))
+
+                    case .sidecarSync:
+                        let bundle = try frame.decodeJSON(SKS3SidecarBundle.self)
+                        if !bundle.originDeviceID.isEmpty { remotePeerID = bundle.originDeviceID }
+                        let resp = try await handler.handleSidecarSync(bundle, fromPeerID: remotePeerID)
+                        try await framed.send(try SyncFrame.json(msgType: .sidecarSync, streamID: streamID, body: resp))
+
                     default:
                         let err = SyncErrorMessage(code: .protocolViolation, message: "Unsupported message type \(frame.header.msgType).")
                         try await framed.send(try SyncFrame.json(msgType: .error, streamID: streamID, body: err))
@@ -686,6 +728,42 @@ public actor SyncClientSession {
     public func sendStorageFull(_ notice: SyncStorageFullMessage) async throws {
         let conn = try requireControlConnection()
         try await conn.send(try SyncFrame.json(msgType: .storageFull, body: notice))
+    }
+
+    public func sendStudioLinkControl(_ command: StudioLinkControlCommand) async throws -> StudioLinkMeterPayload {
+        let conn = try requireControlConnection()
+        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkControl, body: command))
+        guard resp.header.msgType == .studioLinkMeters else {
+            throw SyncTransferError.unexpectedResponse(resp.header.msgType)
+        }
+        return try resp.decodeJSON(StudioLinkMeterPayload.self)
+    }
+
+    public func requestStudioLinkMeters() async throws -> StudioLinkMeterPayload {
+        let conn = try requireControlConnection()
+        let resp = try await conn.request(try SyncFrame(msgType: .studioLinkMeters, payload: Data()))
+        guard resp.header.msgType == .studioLinkMeters else {
+            throw SyncTransferError.unexpectedResponse(resp.header.msgType)
+        }
+        return try resp.decodeJSON(StudioLinkMeterPayload.self)
+    }
+
+    public func sendStudioLinkHandoff(_ payload: StudioLinkHandoffPayload) async throws -> StudioLinkHandoffPayload {
+        let conn = try requireControlConnection()
+        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkHandoff, body: payload))
+        guard resp.header.msgType == .studioLinkHandoff else {
+            throw SyncTransferError.unexpectedResponse(resp.header.msgType)
+        }
+        return try resp.decodeJSON(StudioLinkHandoffPayload.self)
+    }
+
+    public func syncSidecarBundle(_ bundle: SKS3SidecarBundle) async throws -> SKS3SidecarBundle {
+        let conn = try requireControlConnection()
+        let resp = try await conn.request(try SyncFrame.json(msgType: .sidecarSync, body: bundle))
+        guard resp.header.msgType == .sidecarSync else {
+            throw SyncTransferError.unexpectedResponse(resp.header.msgType)
+        }
+        return try resp.decodeJSON(SKS3SidecarBundle.self)
     }
 
     /// Downloads a track audio file over `1...8` parallel TLS 1.2 PSK TCP lanes with `.skpart` resume,

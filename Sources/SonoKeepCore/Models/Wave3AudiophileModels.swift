@@ -462,9 +462,9 @@ public enum RawTagContainerKind: String, Codable, Sendable, Hashable {
     /// Formats with verified byte-preserving raw-frame round-trip write support.
     public var supportsSafeRawRoundTrip: Bool {
         switch self {
-        case .vorbisFLAC, .id3v24, .id3v23:
+        case .vorbisFLAC, .vorbisOgg, .id3v24, .id3v23, .mp4, .apev2:
             return true
-        case .id3v22, .vorbisOgg, .mp4, .apev2, .riffInfo, .id3v1, .unsupported:
+        case .id3v22, .riffInfo, .id3v1, .unsupported:
             return false
         }
     }

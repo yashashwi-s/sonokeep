@@ -175,15 +175,24 @@ public enum FileOrganizer {
             .map(\.moveRecord)
     }
 
+    /// Sibling album sidecar extensions carried along when the last track leaves an album directory.
+    public static let albumSidecarExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "webp", "pdf", "cue", "log", "lrc"
+    ]
+
     /// Executes planned file moves, returning the actually completed `FileMoveRecord` list.
     /// Automatically handles case-only renames on case-insensitive macOS APFS volumes!
+    /// When `preserveAlbumSidecars` is `true`, moving the last audio track out of a source directory
+    /// carries sibling artwork/booklet/cue/log/lrc sidecars to the destination directory without
+    /// ever overwriting existing destination files.
     /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
     @discardableResult
     public static func executeMoves(
         _ moves: [FileMoveRecord],
         createDirectories: Bool = true,
         removeEmptySourceDirs: Bool = false,
-        policy: TagWritePolicy = .canWriteTags
+        policy: TagWritePolicy = .canWriteTags,
+        preserveAlbumSidecars: Bool = true
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation("Refused to move or organize \(moves.count) file(s) while in read-only mode")
@@ -191,6 +200,9 @@ public enum FileOrganizer {
 
         let fm = FileManager.default
         var completed: [FileMoveRecord] = []
+        var movedSidecars: [(source: URL, destination: URL)] = []
+        var sourceDirToDestDir: [URL: URL] = [:]
+        var sourceDirOrder: [URL] = []
 
         do {
             for move in moves {
@@ -223,12 +235,55 @@ public enum FileOrganizer {
 
                 completed.append(move)
 
-                if removeEmptySourceDirs {
-                    pruneEmptyDirectory(srcURL.deletingLastPathComponent())
+                let srcDir = srcURL.deletingLastPathComponent().standardizedFileURL
+                let dstDir = dstURL.deletingLastPathComponent().standardizedFileURL
+                if srcDir.path.lowercased() != dstDir.path.lowercased() {
+                    if sourceDirToDestDir[srcDir] == nil {
+                        sourceDirOrder.append(srcDir)
+                    }
+                    sourceDirToDestDir[srcDir] = dstDir
+                }
+            }
+
+            if preserveAlbumSidecars {
+                for srcDir in sourceDirOrder {
+                    guard let dstDir = sourceDirToDestDir[srcDir] else { continue }
+                    guard !directoryContainsRemainingAudioFiles(srcDir, fileManager: fm) else { continue }
+                    if createDirectories {
+                        try fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
+                    }
+                    let entries = (try? fm.contentsOfDirectory(
+                        at: srcDir,
+                        includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                        options: [.skipsHiddenFiles]
+                    )) ?? []
+                    for sidecarURL in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                        let vals = try? sidecarURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                        guard vals?.isRegularFile == true, vals?.isSymbolicLink != true else { continue }
+                        let ext = sidecarURL.pathExtension.lowercased()
+                        guard albumSidecarExtensions.contains(ext) else { continue }
+                        let targetURL = dstDir.appendingPathComponent(sidecarURL.lastPathComponent, isDirectory: false)
+                        // Never overwrite existing destination sidecars
+                        guard !fm.fileExists(atPath: targetURL.path) else { continue }
+                        try Self.moveItemSafely(from: sidecarURL, to: targetURL, fileManager: fm)
+                        movedSidecars.append((source: sidecarURL, destination: targetURL))
+                    }
+                }
+            }
+
+            if removeEmptySourceDirs {
+                for srcDir in sourceDirOrder {
+                    pruneEmptyDirectory(srcDir)
                 }
             }
         } catch {
-            // Rollback already-completed moves on failure so we never leave half-moved state
+            // Rollback any moved sidecars first, then already-completed track moves
+            for sidecar in movedSidecars.reversed() {
+                if fm.fileExists(atPath: sidecar.destination.path) && !fm.fileExists(atPath: sidecar.source.path) {
+                    try? fm.createDirectory(at: sidecar.source.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? Self.moveItemSafely(from: sidecar.destination, to: sidecar.source, fileManager: fm)
+                }
+            }
             _ = try? undoMoves(completed, policy: policy)
             throw error
         }
@@ -242,14 +297,35 @@ public enum FileOrganizer {
         _ moves: [FileMoveRecord],
         policy: TagWritePolicy,
         createDirectories: Bool,
-        removeEmptySourceDirs: Bool = false
+        removeEmptySourceDirs: Bool = false,
+        preserveAlbumSidecars: Bool = true
     ) throws -> [FileMoveRecord] {
         try executeMoves(
             moves,
             createDirectories: createDirectories,
             removeEmptySourceDirs: removeEmptySourceDirs,
-            policy: policy
+            policy: policy,
+            preserveAlbumSidecars: preserveAlbumSidecars
         )
+    }
+
+    private static func directoryContainsRemainingAudioFiles(_ dir: URL, fileManager fm: FileManager) -> Bool {
+        guard let entries = try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return false
+        }
+        for entry in entries {
+            let vals = try? entry.resourceValues(forKeys: [.isRegularFileKey])
+            guard vals?.isRegularFile == true else { continue }
+            let ext = entry.pathExtension.lowercased()
+            if AudioFormat.directDistributionSupportedExtensions.contains(ext) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Undoes a list of `FileMoveRecord` entries in reverse order.

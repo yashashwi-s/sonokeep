@@ -260,7 +260,7 @@ public actor LibraryDatabase {
         return columnInt(vs, 0)
     }
 
-    private static func tableExists(_ handle: OpaquePointer, name: String) -> Bool {
+    internal static func tableExists(_ handle: OpaquePointer, name: String) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
               let prepared = stmt else {
@@ -389,7 +389,7 @@ public actor LibraryDatabase {
         return (existingVersion, hadTracksTable)
     }
 
-    private static func indexExists(_ handle: OpaquePointer, name: String) -> Bool {
+    internal static func indexExists(_ handle: OpaquePointer, name: String) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ? LIMIT 1;", -1, &stmt, nil) == SQLITE_OK,
               let prepared = stmt else {
@@ -466,6 +466,8 @@ public actor LibraryDatabase {
                 || !indexExists(handle, name: "idx_listening_flight_receipts_source") {
                 try executeRaw(handle, sql: listeningFlightSchema)
             }
+            // Wave N side tables & indexes: idempotently ensured on reopened v7 databases.
+            try ensureWaveNSchemaLocked(handle)
             if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
                 || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
@@ -929,6 +931,8 @@ public actor LibraryDatabase {
         \(waveMSchema)
 
         \(listeningFlightSchema)
+
+        \(waveNSchema)
 
         CREATE VIRTUAL TABLE IF NOT EXISTS tracks_lyrics_fts USING fts5(
             track_id UNINDEXED,

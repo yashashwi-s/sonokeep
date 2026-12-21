@@ -1398,10 +1398,12 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     private(set) var ringBuffer: StereoPCMRingBuffer
     let equalizer: EqualizerDSP
+    let nightContour: NightContourDSP
     let convolution: ConvolutionEngine
     let stereoMatrix: StereoMatrixDSP
     let crossfeed: CrossfeedDSP
     let replayGainProcessor: ReplayGainProcessor
+    let clippingDetector: ClippingDetector
 
     // Wait-free SPSC rings bridging reader/RT and RT/@MainActor with zero heap/ARC on RT thread
     private let markerRing = LockFreePODRing<RTSegmentMarker>(capacityPowerOfTwo: 64, defaultValue: .empty)
@@ -1431,6 +1433,7 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicFadeGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicABXGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicFineTrimGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicIsDoP = CompatAtomicBool(false)
     private let atomicBitPerfect = CompatAtomicBool(false)
     private let atomicAudioUnitsActive = CompatAtomicBool(false)
@@ -1476,17 +1479,21 @@ internal final class AudioRenderState: @unchecked Sendable {
     init(
         ringBuffer: StereoPCMRingBuffer,
         equalizer: EqualizerDSP,
+        nightContour: NightContourDSP = NightContourDSP(),
         convolution: ConvolutionEngine = ConvolutionEngine(),
         stereoMatrix: StereoMatrixDSP = StereoMatrixDSP(),
         crossfeed: CrossfeedDSP,
-        replayGainProcessor: ReplayGainProcessor
+        replayGainProcessor: ReplayGainProcessor,
+        clippingDetector: ClippingDetector = ClippingDetector()
     ) {
         self.ringBuffer = ringBuffer
         self.equalizer = equalizer
+        self.nightContour = nightContour
         self.convolution = convolution
         self.stereoMatrix = stereoMatrix
         self.crossfeed = crossfeed
         self.replayGainProcessor = replayGainProcessor
+        self.clippingDetector = clippingDetector
     }
 
     func setAudioUnitsActive(_ active: Bool) {
@@ -1541,6 +1548,18 @@ internal final class AudioRenderState: @unchecked Sendable {
         let clamped = max(-24.0, min(12.0, db))
         let linear: Float = abs(clamped) < 0.005 ? 1.0 : Float(pow(10.0, clamped / 20.0))
         atomicABXGainBits.store(linear.bitPattern, ordering: .releasing)
+    }
+
+    /// Wait-free linear gain applied for fine digital trim (`-24...0 dB`, `1.0` when inactive or bypassed).
+    internal var currentFineDigitalTrimLinearGain: Float {
+        let gain = Float(bitPattern: atomicFineTrimGainBits.load(ordering: .acquiring))
+        return (gain.isFinite && gain >= 0.0) ? gain : 1.0
+    }
+
+    func setFineDigitalTrimDb(_ db: Double) {
+        let clamped = db.isFinite ? max(-24.0, min(0.0, db)) : 0.0
+        let linear: Float = abs(clamped) < 0.005 ? 1.0 : Float(pow(10.0, clamped / 20.0))
+        atomicFineTrimGainBits.store(linear.bitPattern, ordering: .releasing)
     }
 
     func resetForNewStream(
@@ -1823,10 +1842,11 @@ internal final class AudioRenderState: @unchecked Sendable {
         let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
         let sleep = Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
         let abx = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
+        let fineTrim = currentFineDigitalTrimLinearGain
         let bp = atomicBitPerfect.load(ordering: .acquiring)
-        let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx)
+        let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx * fineTrim)
 
-        if bp && !muted && abs(abx - 1.0) < 0.0001 && totalGain >= 0.9999 {
+        if bp && !muted && !nightContour.isAudioThreadActive && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return
         }
 
@@ -1837,11 +1857,13 @@ internal final class AudioRenderState: @unchecked Sendable {
 
                 replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                 equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 stereoMatrix.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                 let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                let dspActive = equalizer.isAudioThreadActive || nightContour.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                 for i in 0..<count {
@@ -1860,7 +1882,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         if !atomicIsDoP.load(ordering: .acquiring) && privatePCMSource.isActive {
             let muted = atomicMuted.load(ordering: .acquiring)
             let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
-            let gain: Float = muted ? 0.0 : vol
+            let fineTrim = currentFineDigitalTrimLinearGain
+            let gain: Float = muted ? 0.0 : (vol * fineTrim)
             let renderedPrivate = tempLeft.withUnsafeMutableBufferPointer { lBuf in
                 tempRight.withUnsafeMutableBufferPointer { rBuf in
                     privatePCMSource.render(
@@ -2078,10 +2101,13 @@ internal final class AudioRenderState: @unchecked Sendable {
             } else {
                 let effectiveTargetVol: Float = localMuted ? 0.0 : localTargetVol
                 let abxGain = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
+                let fineTrimGain = currentFineDigitalTrimLinearGain
                 let isUnitySteady = (
                     localBitPerfect &&
                     !localMuted &&
+                    !nightContour.isAudioThreadActive &&
                     abs(abxGain - 1.0) < 0.0001 &&
+                    abs(fineTrimGain - 1.0) < 0.0001 &&
                     effectiveTargetVol >= 0.9999 &&
                     currentVolume >= 0.9999 &&
                     currentFadeGain >= 0.9999 &&
@@ -2130,6 +2156,8 @@ internal final class AudioRenderState: @unchecked Sendable {
                             replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 2. 64-bit Double-Precision Graphic + Parametric + Headphone EQ
                             equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 2b. ISO 226:2023 Night Contour dynamic equal-loudness shelving
+                            nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 3. Partitioned FFT Room/Headphone Impulse Response Convolution
                             convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 4. Stereo Channel Matrix, Polarity, M/S Width & Headroom Management
@@ -2140,12 +2168,14 @@ internal final class AudioRenderState: @unchecked Sendable {
                             }
                             // 5. BS2B Binaural Crossfeed
                             crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
+                            // 5b. Wait-free Post-DSP Headroom Clipping Counter (observes DSP overshoot before limiter)
+                            clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
                             let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                            let dspActive = equalizer.isAudioThreadActive || nightContour.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
-                            // 5. Smooth click-free Volume + Play/Pause/Seek Fade + Sleep Timer Fade
+                            // 7. Smooth click-free Volume + Fine Digital Trim + Play/Pause/Seek Fade + Sleep Timer Fade
                             for i in 0..<count {
                                 if abs(effectiveTargetVol - cVol) > 1e-5 {
                                     cVol = volCoeff * cVol + oneMinusVolCoeff * effectiveTargetVol
@@ -2173,7 +2203,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                                     cSleep = tSleep
                                 }
 
-                                let totalGain = cVol * cFade * cSleep * abxGain
+                                let totalGain = cVol * cFade * cSleep * abxGain * fineTrimGain
                                 lPtr[i] *= totalGain
                                 rPtr[i] *= totalGain
                             }
@@ -2434,6 +2464,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     @Published public private(set) var armedPracticeLoop: TrackPracticeLoop? = nil
     @Published public private(set) var armedTrainingPlan: TrainingPlan? = nil
     @Published public private(set) var practicePassIndex: Int = 0
+    @Published public private(set) var clippingMetrics: ClippingMetrics = .zero
 
     private final class ReaderSession: @unchecked Sendable {
         let generation: UInt64
@@ -2464,7 +2495,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         didSet {
             let clamped = max(0.0, min(1.0, volume))
             if clamped != volume { volume = clamped }
-            renderState.setVolume(Self.perceptualVolumeToLinear(clamped), muted: isMuted)
+            let linearVol = Self.perceptualVolumeToLinear(clamped)
+            renderState.setVolume(linearVol, muted: isMuted)
+            if nightContourSettings.isEnabled {
+                let linearDouble = Double(linearVol)
+                if abs(nightContourSettings.listeningVolumeLinear - linearDouble) > 1e-4 {
+                    nightContourSettings.listeningVolumeLinear = linearDouble
+                }
+            }
             refreshBitPerfectAndSignalPath()
         }
     }
@@ -2537,6 +2575,56 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Wave 4: Plexamp-inspired Sweet Fades & Silence Trimmer settings wired directly into `GaplessStreamFeeder`.
     @Published public var transitionIntelligence: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
+
+    /// Wave N: ISO 226:2023 dynamic equal-loudness compensation settings ("Night Contour").
+    @Published public var nightContourSettings: NightContourSettings = NightContourSettings() {
+        didSet {
+            nightContourDSP.configure(nightContourSettings)
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Wave N: Precision digital output trim (`-24.0...0.0 dB`, default `0.0`), applied wait-free
+    /// in render state when not bypassed by protected output / DoP.
+    @Published public var fineDigitalTrimDb: Double = 0.0 {
+        didSet {
+            let clamped = fineDigitalTrimDb.isFinite ? max(-24.0, min(0.0, fineDigitalTrimDb)) : 0.0
+            if clamped != fineDigitalTrimDb {
+                fineDigitalTrimDb = clamped
+                return
+            }
+            renderState.setFineDigitalTrimDb(isProtectedOutputBypassingDSP ? 0.0 : clamped)
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Clears the latching post-DSP headroom clipping counter and peak overshoot readout.
+    public func resetClippingCounter() {
+        clippingDetector.reset()
+        clippingMetrics = .zero
+        refreshBitPerfectAndSignalPath()
+    }
+
+    /// Synchronizes `@Published clippingMetrics` immediately from the wait-free audio-thread detector.
+    public func refreshClippingMetrics() {
+        let latest = clippingDetector.snapshot()
+        guard latest != clippingMetrics else { return }
+        let clippedStateChanged = latest.isClipped != clippingMetrics.isClipped
+        clippingMetrics = latest
+        if clippedStateChanged || latest.isClipped {
+            refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Plays a safety-capped (`<= -24 dBFS`) EarMatch psychoacoustic probe via isolated `PrivatePCMSource` replay.
+    public func previewEarMatch(_ config: EarMatchProbeConfig) async throws {
+        try await benchProbe.previewEarMatch(config)
+    }
+
+    /// Stops any active EarMatch psychoacoustic probe preview cleanly.
+    public func stopEarMatchPreview() {
+        benchProbe.stopPreview()
+    }
 
     /// Wave 5 (H1): Real-time loudness-matching gain trim (in dB) applied during Double-Blind ABX auditions.
     @Published public private(set) var abxGainTrimDb: Double = 0.0
@@ -2804,8 +2892,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             effectivePracticeRatios = ratios
         }
         audioUnitHost.setProtectedOutputBypass(bypassed)
+        nightContourDSP.setProtectedOutputBypass(bypassed)
         convolutionEngine.setProtectedOutputBypass(bypassed)
         stereoMatrixDSP.setProtectedOutputBypass(bypassed)
+        renderState.setFineDigitalTrimDb(bypassed ? 0.0 : fineDigitalTrimDb)
         feederLock.lock()
         activeFeeder?.setProtectedOutputBypass(bypassed)
         feederLock.unlock()
@@ -2832,10 +2922,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     // MARK: - Public DSP & Device Subsystems
     public let equalizer: EqualizerDSP
+    public let nightContourDSP: NightContourDSP
     public let convolutionEngine: ConvolutionEngine
     public let stereoMatrixDSP: StereoMatrixDSP
     public let crossfeed: CrossfeedDSP
     public let replayGainProcessor: ReplayGainProcessor
+    public let clippingDetector: ClippingDetector
     public let audioUnitHost: AudioUnitChainHost
     public let deviceManager: CoreAudioDeviceManager
 
@@ -2910,10 +3002,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public init(deviceManager: CoreAudioDeviceManager = CoreAudioDeviceManager()) {
         self.deviceManager = deviceManager
         self.equalizer = EqualizerDSP(sampleRate: 44_100.0)
+        self.nightContourDSP = NightContourDSP(sampleRate: 44_100.0)
         self.convolutionEngine = ConvolutionEngine(sampleRate: 44_100.0)
         self.stereoMatrixDSP = StereoMatrixDSP()
         self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
         self.replayGainProcessor = ReplayGainProcessor(sampleRate: 44_100.0)
+        self.clippingDetector = ClippingDetector()
         self.audioUnitHost = AudioUnitChainHost()
         let defaultDev = deviceManager.defaultOutputDevice()
         let initialRate = defaultDev?.nominalSampleRate ?? 44_100.0
@@ -2923,10 +3017,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         self.renderState = AudioRenderState(
             ringBuffer: ringBuffer,
             equalizer: equalizer,
+            nightContour: nightContourDSP,
             convolution: convolutionEngine,
             stereoMatrix: stereoMatrixDSP,
             crossfeed: crossfeed,
-            replayGainProcessor: replayGainProcessor
+            replayGainProcessor: replayGainProcessor,
+            clippingDetector: clippingDetector
         )
         self.benchProbe = BenchProbeEngine(
             slabs: renderState.probeSlabs,
@@ -3492,6 +3588,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         isApplyingInternalEQUpdate = true
         equalizer.sampleRate = currentOutputSampleRate
         isApplyingInternalEQUpdate = false
+        nightContourDSP.setSampleRate(currentOutputSampleRate)
+        nightContourDSP.configure(nightContourSettings)
         convolutionEngine.updateSampleRate(currentOutputSampleRate)
         crossfeed.sampleRate = currentOutputSampleRate
 
@@ -3857,6 +3955,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let newStartRingFrame = ringBuffer.flush(consumerIsStopped: !isOutputRunning)
 
         equalizer.reset()
+        nightContourDSP.reset()
         convolutionEngine.reset()
         crossfeed.reset()
 
@@ -5184,6 +5283,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
         let eqActive = equalizer.isEffectivelyActive
+        let nightActive = nightContourDSP.isAudioThreadActive
         let convActive = convolutionEngine.isAudioThreadActive
         let matrixActive = stereoMatrixDSP.isAudioThreadActive
         let auActive = audioUnitHost.isEffectivelyActive
@@ -5194,6 +5294,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let linearVol = isMuted ? 0.0 : Self.perceptualVolumeToLinear(volume)
 
         let protectedStatus = protectedOutputDSPStatus
+        let effectiveFineTrimDb = protectedStatus.isBypassed ? 0.0 : fineDigitalTrimDb
+        let fineTrimActive = effectiveFineTrimDb < -0.005
         let practiceActive = practiceController.session.active
         let effectiveRateForPath: Double
         let effectivePitchCentsForPath: Double
@@ -5220,9 +5322,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             isLosslessSource &&
             rateMatches &&
             !eqActive &&
+            !nightActive &&
             !convActive &&
             !matrixActive &&
             !auActive &&
+            !fineTrimActive &&
             crossfeedPreset == .off &&
             !rgActive &&
             !isMuted &&
@@ -5267,6 +5371,15 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let activeAUCount = auActive ? auSlots.filter { !$0.isBypassed && !$0.status.isFailed }.count : 0
         let auBypassedReason = (!auSlots.isEmpty && protectedStatus.isBypassed) ? protectedStatus.audioUnitsBypassReason : nil
 
+        let nightSummary: String? = nightActive
+            ? String(
+                format: "ISO 226 · Bass %+.1f dB · Treble %+.1f dB (≈%.0f dB SPL)",
+                nightContourSettings.computedBassBoostDb,
+                nightContourSettings.computedTrebleBoostDb,
+                nightContourSettings.estimatedSPLdB
+            )
+            : nil
+
         let ctx = SignalPathContext(
             track: track,
             decoderFormat: activeDecoderFormat,
@@ -5296,7 +5409,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             playbackRate: effectiveRateForPath,
             appliedPitchCents: effectivePitchCentsForPath,
             practiceMode: practiceModeForPath,
-            practiceSpeedBypassReason: practiceBypassReasonForPath
+            practiceSpeedBypassReason: practiceBypassReasonForPath,
+            nightContourSummary: nightSummary,
+            fineDigitalTrimDb: effectiveFineTrimDb,
+            clippingMetrics: clippingMetrics
         )
         let built = SignalPathBuilder.build(context: ctx)
         if built != signalPath {
@@ -5371,6 +5487,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     self.isCurrentlyCrossfading = xfade
                     self.refreshBitPerfectAndSignalPath()
                 }
+                self.refreshClippingMetrics()
             }
         }
         timer.tolerance = 0.05
