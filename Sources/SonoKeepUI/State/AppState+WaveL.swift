@@ -109,6 +109,7 @@ public extension AppState {
     func resetWaveLStateForLibrarySwitch() {
         waveLLibraryGeneration &+= 1
 
+        masteringAtlasRunToken &+= 1
         masteringAtlasMeasureTask?.cancel()
         masteringAtlasMeasureTask = nil
         isMeasuringMasteringAtlas = false
@@ -119,6 +120,8 @@ public extension AppState {
         isAnalyzingHarmonicLibrary = false
         harmonicAnalysisProgress = nil
 
+        editionCompareAnalysisToken &+= 1
+        editionCompareAuditionToken &+= 1
         editionCompareTask?.cancel()
         editionCompareTask = nil
 
@@ -131,13 +134,15 @@ public extension AppState {
                 isEditionComparePresented = false
                 EditionCompareWindowController.shared.close()
             }
-            if activeAlbumSessionTracker != nil {
+            if (liveAlbumSessionTracker ?? activeAlbumSessionTracker) != nil {
                 _ = finalizeAndRestoreActiveAlbumSession()
             }
         } else {
             isEditionComparePresented = false
+            liveAlbumSessionTracker = nil
             activeAlbumSessionTracker = nil
             activeAlbumSessionPauseAtSideBreak = false
+            playbackProgress.albumSessionSideRemainingSeconds = nil
         }
 
         editionCompareState = WaveLEditionCompareState()
@@ -178,17 +183,29 @@ public extension AppState {
         EditionCompareWindowController.shared.present(appState: self)
 
         if let resolvedB {
-            let expectedGeneration = waveLLibraryGeneration
-            let expectedDBID = ObjectIdentifier(database)
-            editionCompareTask?.cancel()
-            editionCompareTask = Task { @MainActor [weak self] in
-                guard let self,
-                      !Task.isCancelled,
-                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
-                    return
-                }
-                await self.analyzeEditionPair(trackA: trackA, trackB: resolvedB)
+            startEditionCompareAnalysis(trackA: trackA, trackB: resolvedB)
+        }
+    }
+
+    /// Cancels any prior Edition Compare analysis and schedules a fresh race-guarded analysis task.
+    func startEditionCompareAnalysis(trackA: Track, trackB: Track) {
+        if let primary = primaryState {
+            primary.startEditionCompareAnalysis(trackA: trackA, trackB: trackB)
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let expectedDBID = ObjectIdentifier(database)
+        editionCompareTask?.cancel()
+        editionCompareAnalysisToken &+= 1
+        let scheduledToken = editionCompareAnalysisToken
+        editionCompareTask = Task { @MainActor [weak self] in
+            guard let self,
+                  !Task.isCancelled,
+                  self.editionCompareAnalysisToken == scheduledToken,
+                  self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
             }
+            await self.analyzeEditionPair(trackA: trackA, trackB: trackB)
         }
     }
 
@@ -225,6 +242,9 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
+        editionCompareAnalysisToken &+= 1
+        let analysisToken = editionCompareAnalysisToken
+
         if editionCompareState.isAuditioning,
            editionCompareState.trackA?.id != trackA.id || editionCompareState.trackB?.id != trackB.id {
             stopEditionCompareAudition()
@@ -236,7 +256,9 @@ public extension AppState {
             targetDB: targetDB,
             expectedDBID: expectedDBID
         )
-        guard !Task.isCancelled, isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+        guard !Task.isCancelled,
+              editionCompareAnalysisToken == analysisToken,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
         let labelB = await resolvePhysicalCatalogueLabel(
@@ -245,7 +267,9 @@ public extension AppState {
             targetDB: targetDB,
             expectedDBID: expectedDBID
         )
-        guard !Task.isCancelled, isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+        guard !Task.isCancelled,
+              editionCompareAnalysisToken == analysisToken,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
 
@@ -273,14 +297,16 @@ public extension AppState {
             let wfA = await wfATask
             let wfB = await wfBTask
             try Task.checkCancellation()
-            guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            guard editionCompareAnalysisToken == analysisToken,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return
             }
 
             let alignment = EditionAligner.align(fingerprintA: fpA, fingerprintB: fpB)
             let diff = EditionDiff.compute(editionA: fpA, editionB: fpB, alignment: alignment)
 
-            guard editionCompareState.trackA?.id == trackA.id,
+            guard editionCompareAnalysisToken == analysisToken,
+                  editionCompareState.trackA?.id == trackA.id,
                   editionCompareState.trackB?.id == trackB.id else {
                 return
             }
@@ -294,11 +320,13 @@ public extension AppState {
             editionCompareState.isAnalyzing = false
             editionCompareState.errorMessage = nil
         } catch is CancellationError {
-            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+            if editionCompareAnalysisToken == analysisToken,
+               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 editionCompareState.isAnalyzing = false
             }
         } catch {
-            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+            if editionCompareAnalysisToken == analysisToken,
+               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 editionCompareState.isAnalyzing = false
                 editionCompareState.errorMessage = error.localizedDescription
             }
@@ -323,6 +351,8 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
+        editionCompareAuditionToken &+= 1
+        let auditionToken = editionCompareAuditionToken
 
         let previousPosition = editionCompareState.activePosition
         let effAlignment = editionCompareState.effectiveAlignment
@@ -343,7 +373,8 @@ public extension AppState {
         editionCompareState.isSwitching = true
         editionCompareState.isAuditioning = true
         defer {
-            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+            if editionCompareAuditionToken == auditionToken,
+               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 editionCompareState.isSwitching = false
             }
         }
@@ -363,6 +394,12 @@ public extension AppState {
             await auditionABXTrack(trackB, startAt: clampedB, gainTrimDb: gainTrim)
         }
 
+        if editionCompareAuditionToken != auditionToken {
+            if !editionCompareState.isAuditioning {
+                endABXBlindSession()
+            }
+            return
+        }
         if !isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID)
             || !editionCompareState.isAuditioning {
             endABXBlindSession()
@@ -378,6 +415,7 @@ public extension AppState {
             primary.stopEditionCompareAudition()
             return
         }
+        editionCompareAuditionToken &+= 1
         let wasPrivateEngineAudition = playbackEngine.isPrivateABXAuditionActive
         let wasAuditioning = editionCompareState.isAuditioning
             || isABXBlindSessionActive
@@ -463,6 +501,8 @@ public extension AppState {
             primary.measureMissingMasteringAtlasTracks()
             return
         }
+        masteringAtlasRunToken &+= 1
+        let runToken = masteringAtlasRunToken
         masteringAtlasMeasureTask?.cancel()
         let expectedGeneration = waveLLibraryGeneration
         let targetDB = database
@@ -470,8 +510,11 @@ public extension AppState {
 
         let missing = allTracks.filter { !$0.isOffline && !$0.isCorrupt && ($0.dynamicRangeDR == nil || ($0.dynamicRangeDR ?? 0) <= 0) }
         guard !missing.isEmpty else {
+            isMeasuringMasteringAtlas = false
+            masteringAtlasMeasureProgress = nil
             Task { @MainActor [weak self] in
                 guard let self,
+                      self.masteringAtlasRunToken == runToken,
                       self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                     return
                 }
@@ -488,18 +531,23 @@ public extension AppState {
         masteringAtlasMeasureTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
-                if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                if self.masteringAtlasRunToken == runToken,
+                   self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     self.isMeasuringMasteringAtlas = false
                     self.masteringAtlasMeasureProgress = nil
+                    self.masteringAtlasMeasureTask = nil
                 }
             }
             var updatedBatch: [Track] = []
             for (idx, track) in missing.enumerated() {
-                if Task.isCancelled || !self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                if Task.isCancelled
+                    || self.masteringAtlasRunToken != runToken
+                    || !self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     break
                 }
                 let fp = try? await analyzer.analyze(track: track, cache: cache)
                 guard !Task.isCancelled,
+                      self.masteringAtlasRunToken == runToken,
                       self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                     break
                 }
@@ -515,11 +563,13 @@ public extension AppState {
                 self.masteringAtlasMeasureProgress = (idx + 1, missing.count)
                 if updatedBatch.count >= 16 {
                     guard !Task.isCancelled,
+                          self.masteringAtlasRunToken == runToken,
                           self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                         break
                     }
                     try? await targetDB.upsertTracks(updatedBatch)
                     guard !Task.isCancelled,
+                          self.masteringAtlasRunToken == runToken,
                           self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                         break
                     }
@@ -530,15 +580,18 @@ public extension AppState {
             }
             if !updatedBatch.isEmpty,
                !Task.isCancelled,
+               self.masteringAtlasRunToken == runToken,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 try? await targetDB.upsertTracks(updatedBatch)
                 guard !Task.isCancelled,
+                      self.masteringAtlasRunToken == runToken,
                       self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                     return
                 }
                 self.mergeUpdatedTracksInMemory(updatedBatch)
             }
             if !Task.isCancelled,
+               self.masteringAtlasRunToken == runToken,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 await self.refreshMasteringAtlas()
             }
@@ -550,6 +603,7 @@ public extension AppState {
             primary.cancelMasteringAtlasMeasurement()
             return
         }
+        masteringAtlasRunToken &+= 1
         masteringAtlasMeasureTask?.cancel()
         masteringAtlasMeasureTask = nil
         isMeasuringMasteringAtlas = false
@@ -1230,8 +1284,14 @@ public extension AppState {
         )
         if let firstID = plan.orderedTrackIDs.first {
             tracker.trackStarted(firstID, at: Date())
+            playbackProgress.albumSessionSideRemainingSeconds = tracker.plan.remainingSecondsOnSide(
+                forTrackID: firstID,
+                elapsedInTrack: 0
+            )
+        } else {
+            playbackProgress.albumSessionSideRemainingSeconds = nil
         }
-        activeAlbumSessionTracker = tracker
+        publishAlbumSessionTracker(tracker)
 
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
@@ -1265,7 +1325,10 @@ public extension AppState {
     /// Remaining duration in seconds on the current side during an active Album Session.
     var activeAlbumSessionSideRemainingSeconds: Double? {
         if let primary = primaryState { return primary.activeAlbumSessionSideRemainingSeconds }
-        guard let tracker = activeAlbumSessionTracker, tracker.isActive else { return nil }
+        if let live = playbackProgress.albumSessionSideRemainingSeconds {
+            return live
+        }
+        guard let tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive else { return nil }
         guard let trackID = currentTrack?.id else { return nil }
         return tracker.plan.remainingSecondsOnSide(
             forTrackID: trackID,
@@ -1276,11 +1339,20 @@ public extension AppState {
     /// Active `AlbumSide` containing `currentTrack` (or `nil` outside an Album Session).
     var activeAlbumSessionCurrentSide: AlbumSide? {
         if let primary = primaryState { return primary.activeAlbumSessionCurrentSide }
-        guard let tracker = activeAlbumSessionTracker, tracker.isActive, let trackID = currentTrack?.id else { return nil }
+        guard let tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive, let trackID = currentTrack?.id else { return nil }
         return tracker.plan.side(containingTrackID: trackID)
     }
 
+    private func publishAlbumSessionTracker(_ tracker: AlbumSessionTracker?) {
+        liveAlbumSessionTracker = tracker
+        isPublishingAlbumSessionTracker = true
+        activeAlbumSessionTracker = tracker
+        isPublishingAlbumSessionTracker = false
+    }
+
     /// Feeds track playback progress into the active `AlbumSessionTracker`.
+    /// Updates `playbackProgress.albumSessionSideRemainingSeconds` on every sub-second tick and only
+    /// mutates `@Published activeAlbumSessionTracker` when track/side/completion/skip/order state changes.
     func recordAlbumSessionProgress(
         trackID: UUID,
         positionSeconds: Double,
@@ -1291,7 +1363,15 @@ public extension AppState {
             primary.recordAlbumSessionProgress(trackID: trackID, positionSeconds: positionSeconds, durationSeconds: durationSeconds, at: date)
             return
         }
-        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive else { return }
+        let previousCurrentIndex = tracker.currentIndex
+        let previousTracksHeard = tracker.tracksHeard
+        let previousIsHeardInFull = tracker.isHeardInFull
+        let previousSkippedCount = tracker.skippedCount
+        let previousOutOfOrder = tracker.outOfOrder
+        let previousSideBreaks = tracker.sideBreaks
+        let previousPausedAt = tracker.pausedAt
+        let previousEndedAt = tracker.endedAt
         let previousSideIndex: Int? = tracker.currentIndex.flatMap { idx in
             guard tracker.plan.entries.indices.contains(idx) else { return nil }
             return tracker.plan.side(containingTrackID: tracker.plan.entries[idx].trackID)?.index
@@ -1306,7 +1386,28 @@ public extension AppState {
             tracker.trackStarted(trackID, at: date)
         }
         tracker.progress(trackID, positionSeconds: positionSeconds, durationSeconds: durationSeconds, at: date)
-        activeAlbumSessionTracker = tracker
+        liveAlbumSessionTracker = tracker
+
+        let remaining = tracker.plan.remainingSecondsOnSide(
+            forTrackID: trackID,
+            elapsedInTrack: positionSeconds
+        )
+        if playbackProgress.albumSessionSideRemainingSeconds != remaining {
+            playbackProgress.albumSessionSideRemainingSeconds = remaining
+        }
+
+        let structuralStateChanged = tracker.currentIndex != previousCurrentIndex
+            || targetSideIndex != previousSideIndex
+            || tracker.tracksHeard != previousTracksHeard
+            || tracker.isHeardInFull != previousIsHeardInFull
+            || tracker.skippedCount != previousSkippedCount
+            || tracker.outOfOrder != previousOutOfOrder
+            || tracker.sideBreaks != previousSideBreaks
+            || tracker.pausedAt != previousPausedAt
+            || tracker.endedAt != previousEndedAt
+        if structuralStateChanged {
+            publishAlbumSessionTracker(tracker)
+        }
 
         if activeAlbumSessionPauseAtSideBreak,
            let prevSide = previousSideIndex,
@@ -1323,20 +1424,24 @@ public extension AppState {
             primary.recordAlbumSessionSkip(trackID: trackID, at: date)
             return
         }
-        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive else { return }
         tracker.skipped(trackID, at: date)
-        activeAlbumSessionTracker = tracker
+        publishAlbumSessionTracker(tracker)
     }
 
     internal func handleAlbumSessionCurrentTrackChanged(_ track: Track?) {
-        guard var tracker = activeAlbumSessionTracker, tracker.isActive, let track else { return }
+        guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive, let track else { return }
         let prevSide = tracker.currentIndex.flatMap { idx -> Int? in
             guard tracker.plan.entries.indices.contains(idx) else { return nil }
             return tracker.plan.side(containingTrackID: tracker.plan.entries[idx].trackID)?.index
         }
         let nextSide = tracker.plan.side(containingTrackID: track.id)?.index
         tracker.trackStarted(track.id, at: Date())
-        activeAlbumSessionTracker = tracker
+        publishAlbumSessionTracker(tracker)
+        playbackProgress.albumSessionSideRemainingSeconds = tracker.plan.remainingSecondsOnSide(
+            forTrackID: track.id,
+            elapsedInTrack: playbackProgress.currentTimeSeconds
+        )
         if activeAlbumSessionPauseAtSideBreak,
            let prevSide,
            let nextSide,
@@ -1347,14 +1452,14 @@ public extension AppState {
     }
 
     internal func handleAlbumSessionPlaybackStatusChanged(_ status: PlaybackStatus) {
-        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive else { return }
         switch status {
         case .paused:
             tracker.paused(at: Date())
-            activeAlbumSessionTracker = tracker
+            publishAlbumSessionTracker(tracker)
         case .playing:
             tracker.resumed(at: Date())
-            activeAlbumSessionTracker = tracker
+            publishAlbumSessionTracker(tracker)
         case .stopped:
             // Do NOT end an active Album Session on raw engine `.stopped`: non-gapless natural
             // track advances briefly emit `.stopped` from `handleStreamCompleted` before
@@ -1371,11 +1476,12 @@ public extension AppState {
     /// prior playback controls (`shuffleMode`, `repeatMode`, `crossfadeSeconds`, `skipSilenceEnabled`).
     @discardableResult
     internal func finalizeAndRestoreActiveAlbumSession(at date: Date = Date()) -> AlbumSessionRecord? {
-        guard var tracker = activeAlbumSessionTracker else { return nil }
+        guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker else { return nil }
         let record = tracker.finish(at: date)
         let restored = tracker.restoredPlaybackState
 
-        activeAlbumSessionTracker = nil
+        publishAlbumSessionTracker(nil)
+        playbackProgress.albumSessionSideRemainingSeconds = nil
         activeAlbumSessionPauseAtSideBreak = false
 
         // Restore exact prior playback settings

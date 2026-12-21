@@ -40,11 +40,11 @@ public struct ArtistsView: View {
     @State private var selectedReleaseFilter: ReleaseFilter = .all
     @State private var activeArtistTopSongs: [Track] = []
     @State private var activeArtistCollaborators: [String] = []
-    @State private var activeArtistAlphabetLetter: String?
-    @State private var cachedArtistAlphabetAnchors: [AlphabetIndexAnchor] = []
     @State private var artistAnchorsTask: Task<Void, Never>?
-    @State private var visibleArtistIndices: Set<Int> = []
+    @State private var alphabetState = ArtistAlphabetRailState()
+    @State private var visibilityTracker = ArtistScrollVisibilityTracker()
 
+    @State private var hasLoadedOnce: Bool = false
     @State private var allEntries: [ArtistEntry] = []
     @State private var filteredEntries: [ArtistEntry] = []
     @State private var tracksByArtist: [String: [Track]] = [:]
@@ -55,6 +55,7 @@ public struct ArtistsView: View {
     @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
     @State private var albumsTask: Task<Void, Never>?
+    @State private var actionTask: Task<Void, Never>?
     @State private var pendingFallbackArtistLookup: String?
 
     public init() {}
@@ -78,46 +79,25 @@ public struct ArtistsView: View {
         return result
     }
 
-    private func updateScrollActiveArtistLetter() {
-        guard !cachedArtistAlphabetAnchors.isEmpty,
-              let minIdx = visibleArtistIndices.min(),
-              filteredEntries.indices.contains(minIdx) else { return }
-        let letter = LibraryDatabase.alphabetBucket(for: filteredEntries[minIdx].name)
-        if activeArtistAlphabetLetter != letter {
-            activeArtistAlphabetLetter = letter
-        }
-    }
-
     private func rebuildArtistAlphabetAnchors() {
         artistAnchorsTask?.cancel()
         artistAnchorsTask = nil
-        visibleArtistIndices.removeAll()
+        visibilityTracker.reset()
         guard appState.studioWorkspace.showAlphabetIndex, !filteredEntries.isEmpty else {
-            cachedArtistAlphabetAnchors = []
-            activeArtistAlphabetLetter = nil
+            alphabetState.setAnchors([])
             return
         }
         let names = filteredEntries.map(\.name)
         if names.count <= 400 {
             let result = Self.computeArtistAlphabetAnchors(names: names)
-            cachedArtistAlphabetAnchors = result
-            if let cur = activeArtistAlphabetLetter, !result.contains(where: { $0.letter == cur }) {
-                activeArtistAlphabetLetter = result.first?.letter
-            } else if activeArtistAlphabetLetter == nil {
-                activeArtistAlphabetLetter = result.first?.letter
-            }
+            alphabetState.setAnchors(result)
             return
         }
         artistAnchorsTask = Task.detached(priority: .userInitiated) { [names] in
             let result = Self.computeArtistAlphabetAnchors(names: names)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                cachedArtistAlphabetAnchors = result
-                if let cur = activeArtistAlphabetLetter, !result.contains(where: { $0.letter == cur }) {
-                    activeArtistAlphabetLetter = result.first?.letter
-                } else if activeArtistAlphabetLetter == nil {
-                    activeArtistAlphabetLetter = result.first?.letter
-                }
+                alphabetState.setAnchors(result)
             }
         }
     }
@@ -131,6 +111,7 @@ public struct ArtistsView: View {
                         Text("Album Artists").tag(true)
                         Text("All Artists").tag(false)
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .controlSize(.small)
 
@@ -232,27 +213,29 @@ public struct ArtistsView: View {
                                 .id(entry.name)
                                 .tag(entry.name)
                                 .onAppear {
-                                    visibleArtistIndices.insert(rowIdx)
-                                    updateScrollActiveArtistLetter()
+                                    visibilityTracker.noteAppear(
+                                        index: rowIdx,
+                                        namesCount: filteredEntries.count,
+                                        nameAt: { filteredEntries[$0].name },
+                                        alphabetState: alphabetState
+                                    )
                                 }
                                 .onDisappear {
-                                    visibleArtistIndices.remove(rowIdx)
-                                    updateScrollActiveArtistLetter()
+                                    visibilityTracker.noteDisappear(
+                                        index: rowIdx,
+                                        namesCount: filteredEntries.count,
+                                        nameAt: { filteredEntries[$0].name },
+                                        alphabetState: alphabetState
+                                    )
                                 }
                             }
                             .listStyle(.inset)
                             .scrollContentBackground(.hidden)
                             .background(palette.surface)
 
-                            if !cachedArtistAlphabetAnchors.isEmpty {
-                                AlphabetIndexRail(
-                                    anchors: cachedArtistAlphabetAnchors,
-                                    activeLetter: activeArtistAlphabetLetter
-                                ) { anchor in
-                                    activeArtistAlphabetLetter = anchor.letter
-                                    guard filteredEntries.indices.contains(anchor.firstRowIndex) else { return }
-                                    artistProxy.scrollTo(filteredEntries[anchor.firstRowIndex].name, anchor: .top)
-                                }
+                            ArtistAlphabetRailHost(state: alphabetState) { anchor in
+                                guard filteredEntries.indices.contains(anchor.firstRowIndex) else { return }
+                                artistProxy.scrollTo(filteredEntries[anchor.firstRowIndex].name, anchor: .top)
                             }
                         }
                     }
@@ -283,6 +266,16 @@ public struct ArtistsView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+            } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.regular)
+                    Text("Loading artists…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -342,6 +335,9 @@ public struct ArtistsView: View {
         .onChange(of: selectedAlbumFilterID) { _, _ in
             refreshActiveTableTracks()
         }
+        .onChange(of: selectedReleaseFilter) { _, _ in
+            refreshActiveTableTracks()
+        }
         .onDisappear {
             indexTask?.cancel()
             indexTask = nil
@@ -349,24 +345,27 @@ public struct ArtistsView: View {
             albumsTask = nil
             artistAnchorsTask?.cancel()
             artistAnchorsTask = nil
+            actionTask?.cancel()
+            actionTask = nil
         }
     }
 
     private func playMiniStripAlbum(_ album: AlbumSummary) {
-        Task {
+        actionTask?.cancel()
+        actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
             let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
-            if !tracks.isEmpty {
-                await appState.playTracks(tracks)
-            }
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
+            await appState.playTracks(tracks)
         }
     }
 
     private func queueMiniStripAlbum(_ album: AlbumSummary, playNext: Bool) {
-        Task {
+        actionTask?.cancel()
+        actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
             let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
-            guard !tracks.isEmpty else { return }
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
             if playNext {
                 appState.playNext(tracks)
             } else {
@@ -376,6 +375,24 @@ public struct ArtistsView: View {
     }
 
     private func artistDetailHeader(entry: ArtistEntry, tracks: [Track]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                artistIdentityHeader(entry: entry)
+                Spacer(minLength: 8)
+                artistActionButtons(entry: entry, tracks: tracks)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                artistIdentityHeader(entry: entry)
+                artistActionButtons(entry: entry, tracks: tracks)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(palette.background)
+    }
+
+    private func artistIdentityHeader(entry: ArtistEntry) -> some View {
         HStack(spacing: 12) {
             CachedArtworkView(
                 hash: entry.artworkHash,
@@ -402,52 +419,54 @@ public struct ArtistsView: View {
                 }
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
-            }
-
-            Spacer()
-
-            HStack(spacing: 6) {
-                Button {
-                    Task { await appState.playTracks(tracks) }
-                } label: {
-                    Label("Play All", systemImage: "play.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .controlSize(.small)
-
-                Button {
-                    Task { await appState.playTracks(tracks.shuffled()) }
-                } label: {
-                    Label("Shuffle", systemImage: "shuffle")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button {
-                    if let seed = tracks.first {
-                        appState.startRadio(from: seed)
-                    } else {
-                        Task { await appState.startAutoDJ(seed: .artist(entry.name)) }
-                    }
-                } label: {
-                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button {
-                    appState.appendToQueue(tracks)
-                } label: {
-                    Label("Queue", systemImage: "text.badge.plus")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .lineLimit(1)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(palette.background)
+    }
+
+    private func artistActionButtons(entry: ArtistEntry, tracks: [Track]) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                actionTask?.cancel()
+                actionTask = Task { await appState.playTracks(tracks) }
+            } label: {
+                Label("Play All", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+
+            Button {
+                actionTask?.cancel()
+                actionTask = Task { await appState.playTracks(tracks.shuffled()) }
+            } label: {
+                Label("Shuffle", systemImage: "shuffle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                if let seed = tracks.first {
+                    appState.startRadio(from: seed)
+                } else {
+                    actionTask?.cancel()
+                    actionTask = Task { await appState.startAutoDJ(seed: .artist(entry.name)) }
+                }
+            } label: {
+                Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                appState.appendToQueue(tracks)
+            } label: {
+                Label("Queue", systemImage: "text.badge.plus")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var filteredArtistAlbums: [AlbumSummary] {
@@ -531,10 +550,7 @@ public struct ArtistsView: View {
                 HStack(spacing: 6) {
                     ForEach(activeArtistCollaborators, id: \.self) { person in
                         Button {
-                            selectedArtist = person
-                            pendingFallbackArtistLookup = person
-                            selectedAlbumFilterID = nil
-                            refreshSelection()
+                            jumpToCollaborator(person)
                         } label: {
                             Text(person)
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
@@ -553,6 +569,31 @@ public struct ArtistsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .background(palette.background)
+    }
+
+    private func artistExistsInAllArtistsMode(_ name: String) -> Bool {
+        appState.displayedTracks.contains { t in
+            t.artists.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+                || t.albumArtists.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+        }
+    }
+
+    private func jumpToCollaborator(_ person: String) {
+        if let match = allEntries.first(where: { $0.name.caseInsensitiveCompare(person) == .orderedSame }) {
+            selectedArtist = match.name
+            selectedAlbumFilterID = nil
+            pendingFallbackArtistLookup = nil
+            refreshSelection()
+            return
+        }
+        if useAlbumArtistsOnly && artistExistsInAllArtistsMode(person) {
+            selectedArtist = person
+            pendingFallbackArtistLookup = person
+            selectedAlbumFilterID = nil
+            useAlbumArtistsOnly = false
+            return
+        }
+        appState.showToast("No Artist Page for “\(person)”", detail: "Only listed in composer, conductor, or performer credits.")
     }
 
     private var discographySection: some View {
@@ -586,19 +627,36 @@ public struct ArtistsView: View {
                 .background(palette.background)
             }
 
-            MiniAlbumStripView(
-                albums: albums.isEmpty ? activeArtistAlbums : albums,
-                selectedAlbumID: $selectedAlbumFilterID,
-                onPlayAlbum: { album in
-                    playMiniStripAlbum(album)
-                },
-                onPlayNextAlbum: { album in
-                    queueMiniStripAlbum(album, playNext: true)
-                },
-                onQueueAlbum: { album in
-                    queueMiniStripAlbum(album, playNext: false)
+            if albums.isEmpty && selectedReleaseFilter != .all {
+                HStack(spacing: 8) {
+                    Text("No \(selectedReleaseFilter.rawValue) for this artist.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Button("Show All") {
+                        selectedReleaseFilter = .all
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    Spacer()
                 }
-            )
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(palette.background)
+            } else {
+                MiniAlbumStripView(
+                    albums: albums,
+                    selectedAlbumID: $selectedAlbumFilterID,
+                    onPlayAlbum: { album in
+                        playMiniStripAlbum(album)
+                    },
+                    onPlayNextAlbum: { album in
+                        queueMiniStripAlbum(album, playNext: true)
+                    },
+                    onQueueAlbum: { album in
+                        queueMiniStripAlbum(album, playNext: false)
+                    }
+                )
+            }
         }
     }
 
@@ -615,6 +673,7 @@ public struct ArtistsView: View {
             let (entries, map) = Self.buildArtistIndex(tracks: tracks, useAlbumArtistsOnly: albumArtistsOnly)
             self.allEntries = entries
             self.tracksByArtist = map
+            self.hasLoadedOnce = true
             applyArtistSearch()
             return
         }
@@ -625,6 +684,7 @@ public struct ArtistsView: View {
             await MainActor.run {
                 self.allEntries = entries
                 self.tracksByArtist = map
+                self.hasLoadedOnce = true
                 self.applyArtistSearch()
             }
         }
@@ -721,7 +781,7 @@ public struct ArtistsView: View {
             if let match = allEntries.first(where: { $0.name.caseInsensitiveCompare(pending) == .orderedSame }) {
                 selectedArtist = match.name
                 pendingFallbackArtistLookup = nil
-            } else if useAlbumArtistsOnly && !allEntries.isEmpty {
+            } else if useAlbumArtistsOnly && !allEntries.isEmpty && artistExistsInAllArtistsMode(pending) {
                 useAlbumArtistsOnly = false
                 return
             } else if !allEntries.isEmpty {
@@ -795,10 +855,80 @@ public struct ArtistsView: View {
            let alb = activeArtistAlbums.first(where: { $0.id == albID }) {
             let idSet = Set(alb.trackIDs)
             activeTableTracks = activeArtistTracks.filter { idSet.contains($0.id) }
+        } else if selectedReleaseFilter != .all {
+            let allowedIDs = Set(filteredArtistAlbums.flatMap(\.trackIDs))
+            activeTableTracks = activeArtistTracks.filter { allowedIDs.contains($0.id) }
         } else {
             activeTableTracks = activeArtistTracks
         }
         activeTableTracksRevision &+= 1
+    }
+}
+
+@MainActor
+private final class ArtistAlphabetRailState: ObservableObject {
+    @Published var anchors: [AlphabetIndexAnchor] = []
+    @Published var activeLetter: String?
+
+    func setAnchors(_ newAnchors: [AlphabetIndexAnchor]) {
+        anchors = newAnchors
+        if newAnchors.isEmpty {
+            activeLetter = nil
+        } else if let cur = activeLetter, !newAnchors.contains(where: { $0.letter == cur }) {
+            activeLetter = newAnchors.first?.letter
+        } else if activeLetter == nil {
+            activeLetter = newAnchors.first?.letter
+        }
+    }
+
+    func updateActiveLetter(_ letter: String) {
+        if activeLetter != letter {
+            activeLetter = letter
+        }
+    }
+}
+
+private struct ArtistAlphabetRailHost: View {
+    @ObservedObject var state: ArtistAlphabetRailState
+    let onSelect: (AlphabetIndexAnchor) -> Void
+
+    var body: some View {
+        if !state.anchors.isEmpty {
+            AlphabetIndexRail(
+                anchors: state.anchors,
+                activeLetter: state.activeLetter
+            ) { anchor in
+                state.updateActiveLetter(anchor.letter)
+                onSelect(anchor)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class ArtistScrollVisibilityTracker {
+    private var visibleIndices: Set<Int> = []
+
+    func reset() {
+        visibleIndices.removeAll(keepingCapacity: true)
+    }
+
+    func noteAppear(index: Int, namesCount: Int, nameAt: (Int) -> String, alphabetState: ArtistAlphabetRailState) {
+        visibleIndices.insert(index)
+        updateLetter(namesCount: namesCount, nameAt: nameAt, alphabetState: alphabetState)
+    }
+
+    func noteDisappear(index: Int, namesCount: Int, nameAt: (Int) -> String, alphabetState: ArtistAlphabetRailState) {
+        visibleIndices.remove(index)
+        updateLetter(namesCount: namesCount, nameAt: nameAt, alphabetState: alphabetState)
+    }
+
+    private func updateLetter(namesCount: Int, nameAt: (Int) -> String, alphabetState: ArtistAlphabetRailState) {
+        guard !alphabetState.anchors.isEmpty,
+              let minIdx = visibleIndices.min(),
+              minIdx >= 0, minIdx < namesCount else { return }
+        let letter = LibraryDatabase.alphabetBucket(for: nameAt(minIdx))
+        alphabetState.updateActiveLetter(letter)
     }
 }
 
@@ -822,6 +952,7 @@ public struct GenresView: View {
     @State private var selectedGenre: String?
     @State private var selectedAlbumFilterID: String?
 
+    @State private var hasLoadedOnce: Bool = false
     @State private var allEntries: [GenreEntry] = []
     @State private var filteredEntries: [GenreEntry] = []
     @State private var tracksByGenre: [String: [Track]] = [:]
@@ -832,6 +963,7 @@ public struct GenresView: View {
     @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
     @State private var albumsTask: Task<Void, Never>?
+    @State private var actionTask: Task<Void, Never>?
 
     public init() {}
 
@@ -965,6 +1097,16 @@ public struct GenresView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+            } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.regular)
+                    Text("Loading genres…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -1011,24 +1153,27 @@ public struct GenresView: View {
             indexTask = nil
             albumsTask?.cancel()
             albumsTask = nil
+            actionTask?.cancel()
+            actionTask = nil
         }
     }
 
     private func playMiniStripAlbum(_ album: AlbumSummary) {
-        Task {
+        actionTask?.cancel()
+        actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
             let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
-            if !tracks.isEmpty {
-                await appState.playTracks(tracks)
-            }
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
+            await appState.playTracks(tracks)
         }
     }
 
     private func queueMiniStripAlbum(_ album: AlbumSummary, playNext: Bool) {
-        Task {
+        actionTask?.cancel()
+        actionTask = Task {
             let cached = album.trackIDs.compactMap { appState.tracksByID[$0] }
             let tracks = cached.isEmpty ? await appState.resolveFullTracks(ids: album.trackIDs) : cached
-            guard !tracks.isEmpty else { return }
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
             if playNext {
                 appState.playNext(tracks)
             } else {
@@ -1038,60 +1183,77 @@ public struct GenresView: View {
     }
 
     private func genreDetailHeader(entry: GenreEntry, tracks: [Track]) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
-                    .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text("\(entry.trackCount) \(entry.trackCount == 1 ? "Track" : "Tracks")").monospacedDigit()
-                    Text("·")
-                    Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
-                    Text("·")
-                    Text("\(entry.artistCount) \(entry.artistCount == 1 ? "Artist" : "Artists")").monospacedDigit()
-                    Text("·")
-                    Text(SonoKeepFormatters.longDuration(entry.totalDuration)).monospacedDigit()
-                }
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                genreIdentityHeader(entry: entry)
+                Spacer(minLength: 8)
+                genreActionButtons(tracks: tracks)
             }
-
-            Spacer()
-
-            HStack(spacing: 6) {
-                Button {
-                    Task { await appState.playTracks(tracks) }
-                } label: {
-                    Label("Play All", systemImage: "play.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .controlSize(.small)
-
-                Button {
-                    if let seed = tracks.lazy.filter({ !$0.isOffline }).max(by: { $0.rating < $1.rating }) {
-                        Task { await appState.startAutoDJ(seed: .track(seed.id)) }
-                    }
-                } label: {
-                    Label("Auto-DJ", systemImage: "waveform.path")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button {
-                    appState.destination = .genreCleanup
-                } label: {
-                    Label("Clean Up", systemImage: "text.badge.checkmark")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Open Genre Cleanup Tool")
+            VStack(alignment: .leading, spacing: 8) {
+                genreIdentityHeader(entry: entry)
+                genreActionButtons(tracks: tracks)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(palette.background)
+    }
+
+    private func genreIdentityHeader(entry: GenreEntry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.name)
+                .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+            HStack(spacing: 6) {
+                Text("\(entry.trackCount) \(entry.trackCount == 1 ? "Track" : "Tracks")").monospacedDigit()
+                Text("·")
+                Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
+                Text("·")
+                Text("\(entry.artistCount) \(entry.artistCount == 1 ? "Artist" : "Artists")").monospacedDigit()
+                Text("·")
+                Text(SonoKeepFormatters.longDuration(entry.totalDuration)).monospacedDigit()
+            }
+            .font(SKTokens.captionFont(textSize))
+            .foregroundStyle(palette.secondaryInk)
+            .lineLimit(1)
+        }
+    }
+
+    private func genreActionButtons(tracks: [Track]) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                actionTask?.cancel()
+                actionTask = Task { await appState.playTracks(tracks) }
+            } label: {
+                Label("Play All", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+
+            Button {
+                if let seed = tracks.lazy.filter({ !$0.isOffline }).max(by: { $0.rating < $1.rating }) {
+                    actionTask?.cancel()
+                    actionTask = Task { await appState.startAutoDJ(seed: .track(seed.id)) }
+                }
+            } label: {
+                Label("Auto-DJ", systemImage: "waveform.path")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                appState.destination = .genreCleanup
+            } label: {
+                Label("Clean Up", systemImage: "text.badge.checkmark")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Open Genre Cleanup Tool")
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Cached Single-Pass Grouping
@@ -1105,6 +1267,7 @@ public struct GenresView: View {
             let (entries, map) = Self.buildGenreIndex(tracks: tracks)
             self.allEntries = entries
             self.tracksByGenre = map
+            self.hasLoadedOnce = true
             applyGenreSearch()
             return
         }
@@ -1115,6 +1278,7 @@ public struct GenresView: View {
             await MainActor.run {
                 self.allEntries = entries
                 self.tracksByGenre = map
+                self.hasLoadedOnce = true
                 self.applyGenreSearch()
             }
         }
@@ -1237,6 +1401,7 @@ private struct MiniAlbumStripView: View {
     let onPlayAlbum: (AlbumSummary) -> Void
     let onPlayNextAlbum: (AlbumSummary) -> Void
     let onQueueAlbum: (AlbumSummary) -> Void
+    @State private var pendingFilterTapTask: Task<Void, Never>?
 
     private var tileWidth: CGFloat {
         switch textSize {
@@ -1281,9 +1446,19 @@ private struct MiniAlbumStripView: View {
                     let fallbackPath = album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
                     Button {
                         if NSApp.currentEvent?.clickCount == 2 {
+                            pendingFilterTapTask?.cancel()
+                            pendingFilterTapTask = nil
                             onPlayAlbum(album)
                         } else {
-                            selectedAlbumID = isSelected ? nil : album.id
+                            let targetID = isSelected ? nil : album.id
+                            pendingFilterTapTask?.cancel()
+                            let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
+                            pendingFilterTapTask = Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: delayNs)
+                                guard !Task.isCancelled else { return }
+                                pendingFilterTapTask = nil
+                                selectedAlbumID = targetID
+                            }
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
@@ -1327,5 +1502,9 @@ private struct MiniAlbumStripView: View {
             .padding(.vertical, 8)
         }
         .background(palette.background)
+        .onDisappear {
+            pendingFilterTapTask?.cancel()
+            pendingFilterTapTask = nil
+        }
     }
 }

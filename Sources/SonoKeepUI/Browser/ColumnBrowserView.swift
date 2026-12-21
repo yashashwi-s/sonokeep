@@ -73,6 +73,7 @@ public struct ColumnBrowserView: View {
     @State private var cachedPaneItems: [[String]] = []
     @State private var cachedPaneArtwork: [[String: PaneArtworkRepresentative]] = []
     @State private var computeTask: Task<Void, Never>?
+    @State private var actionTask: Task<Void, Never>?
 
     public init() {}
 
@@ -90,12 +91,14 @@ public struct ColumnBrowserView: View {
 
     private var keys: [String] { appState.studioWorkspace.browserFacetKeys }
     private var panes: [BrowserPaneField] { keys.compactMap(BrowserPaneField.init(rawValue:)) }
+    private var activeFieldSet: Set<BrowserPaneField> { Set(panes) }
     private var left: Bool { appState.studioWorkspace.browserPlacement == .left }
 
     private struct CacheKey: Equatable {
         let tracksToken: TrackCollectionToken
-        let panes: [BrowserPaneField]
+        let keys: [String]
         let selections: [BrowserPaneField: Set<String>]
+        let extraSelections: [String: Set<String>]
         let destination: SidebarDestination
         let sourceCount: Int
         let virtualTagCount: Int
@@ -104,8 +107,9 @@ public struct ColumnBrowserView: View {
     private var cacheKey: CacheKey {
         CacheKey(
             tracksToken: TrackCollectionToken(tracks: appState.allTracks, revisionHint: appState.tagTransactions.count),
-            panes: panes,
+            keys: keys,
             selections: appState.columnBrowserSelections,
+            extraSelections: appState.extraFacetSelections,
             destination: appState.destination,
             sourceCount: appState.sources.count,
             virtualTagCount: appState.virtualTags.count
@@ -115,11 +119,20 @@ public struct ColumnBrowserView: View {
     public var body: some View {
         let layout = left ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 1))
         layout {
-            ForEach(keys, id: \.self) { key in
+            ForEach(Array(keys.enumerated()), id: \.element) { keyIdx, key in
                 if let field = BrowserPaneField(rawValue: key), let paneIndex = panes.firstIndex(of: field) {
-                    builtInPane(paneIndex, field)
+                    builtInPane(paneIndex, keyIndex: keyIdx, field)
                 } else {
-                    ExtraFacetPane(key: key)
+                    ExtraFacetPane(
+                        key: key,
+                        canRemove: keys.count > 2,
+                        onSelectionMutated: {
+                            clearDownstreamFacets(afterKeyIndex: keyIdx)
+                        },
+                        onRemovePane: {
+                            removeExtraPane(key: key)
+                        }
+                    )
                 }
             }
         }
@@ -137,15 +150,46 @@ public struct ColumnBrowserView: View {
         .onDisappear {
             computeTask?.cancel()
             computeTask = nil
+            actionTask?.cancel()
+            actionTask = nil
         }
     }
 
-    private func builtInPane(_ paneIndex: Int, _ field: BrowserPaneField) -> some View {
+    private func resolveTracksForFacetAction() async -> [Track] {
+        if let pendingFilter = appState.filterTask {
+            await pendingFilter.value
+        }
+        guard !Task.isCancelled else { return [] }
+        if !appState.displayedTracks.isEmpty {
+            return appState.displayedTracks
+        }
+        if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
+            await appState.ensureAllTracksHydratedIfNeeded()
+            if let pendingFilter = appState.filterTask {
+                await pendingFilter.value
+            }
+            guard !Task.isCancelled else { return [] }
+            return appState.displayedTracks
+        }
+        return []
+    }
+
+    private func runFacetAction(_ operation: @escaping @MainActor ([Track]) async -> Void) {
+        actionTask?.cancel()
+        actionTask = Task { @MainActor in
+            let tracks = await resolveTracksForFacetAction()
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
+            await operation(tracks)
+        }
+    }
+
+    private func builtInPane(_ paneIndex: Int, keyIndex: Int, _ field: BrowserPaneField) -> some View {
         let items = cachedPaneItems.indices.contains(paneIndex) ? cachedPaneItems[paneIndex] : []
         let artworkMap = cachedPaneArtwork.indices.contains(paneIndex) ? cachedPaneArtwork[paneIndex] : [:]
         return ColumnBrowserPane(
             paneIndex: paneIndex,
             field: field,
+            activeFields: activeFieldSet,
             canAdd: keys.count < 5,
             canRemove: keys.count > 2,
             items: items,
@@ -157,12 +201,12 @@ public struct ColumnBrowserView: View {
             isFocused: focusedPaneIndex == paneIndex,
             onSelectAll: {
                 focusedPaneIndex = paneIndex
-                clearPaneAndDownstream(from: paneIndex)
+                clearPaneAndDownstream(fromKeyIndex: keyIndex)
             },
             onSelectItem: { value, isAdditive, rangeValues in
                 focusedPaneIndex = paneIndex
                 handleItemSelect(
-                    paneIndex: paneIndex,
+                    keyIndex: keyIndex,
                     field: field,
                     value: value,
                     additive: isAdditive,
@@ -171,32 +215,28 @@ public struct ColumnBrowserView: View {
             },
             onDoubleClickItem: { value in
                 focusedPaneIndex = paneIndex
-                handleItemSelect(paneIndex: paneIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
-                let tracksToPlay = appState.displayedTracks
-                if !tracksToPlay.isEmpty {
-                    Task { await appState.playTracks(tracksToPlay) }
+                handleItemSelect(keyIndex: keyIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
+                runFacetAction { tracks in
+                    await appState.playTracks(tracks)
                 }
             },
             onPlayCurrentSelection: {
-                let tracksToPlay = appState.displayedTracks
-                if !tracksToPlay.isEmpty {
-                    Task { await appState.playTracks(tracksToPlay) }
+                runFacetAction { tracks in
+                    await appState.playTracks(tracks)
                 }
             },
             onPlayNextItem: { value in
                 focusedPaneIndex = paneIndex
-                handleItemSelect(paneIndex: paneIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
-                let tracksToQueue = appState.displayedTracks
-                if !tracksToQueue.isEmpty {
-                    appState.playNext(tracksToQueue)
+                handleItemSelect(keyIndex: keyIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
+                runFacetAction { tracks in
+                    appState.playNext(tracks)
                 }
             },
             onQueueItem: { value in
                 focusedPaneIndex = paneIndex
-                handleItemSelect(paneIndex: paneIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
-                let tracksToQueue = appState.displayedTracks
-                if !tracksToQueue.isEmpty {
-                    appState.appendToQueue(tracksToQueue)
+                handleItemSelect(keyIndex: keyIndex, field: field, value: value, additive: false, rangeValues: nil, toggleOffIfSingle: false)
+                runFacetAction { tracks in
+                    appState.appendToQueue(tracks)
                 }
             },
             onFocusAdjacentPane: { delta in
@@ -228,34 +268,67 @@ public struct ColumnBrowserView: View {
         computeTask?.cancel()
         computeTask = nil
 
+        let currentKeys = keys
         let currentPanes = panes
         let selections = appState.columnBrowserSelections
+        let extraSelections = appState.extraFacetSelections
         let dest = appState.destination
         let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
+        let hasUpstreamSelections = selections.values.contains { !$0.isEmpty }
+            || extraSelections.values.contains { !$0.isEmpty }
 
         // P0-1 & M7: In virtualized large-library mode before full hydration, query distinct facets AND representative artwork directly from SQLite.
+        // When upstream selections are active before hydration finishes, cascade from DB batches so downstream panes match upstream selections.
         if tracksSnapshot.isEmpty && appState.isVirtualizedLibraryMode && appState.libraryStats.totalTracks > 0 {
             let db = appState.database
             let sourceID = appState.virtualizedActiveSourceID
             computeTask = Task.detached(priority: .userInitiated) {
-                let computed = (try? await db.fetchDistinctBrowserFacets(
-                    fields: currentPanes,
-                    sourceID: sourceID,
-                    sourceNames: sourceNames
-                )) ?? Array(repeating: [], count: currentPanes.count)
-                let rawArtwork = (try? await db.fetchFacetRepresentativeArtwork(
-                    fields: currentPanes,
-                    sourceID: sourceID
-                )) ?? Array(repeating: [:], count: currentPanes.count)
-                let mappedArtwork: [[String: PaneArtworkRepresentative]] = rawArtwork.map { paneDict in
-                    paneDict.mapValues { PaneArtworkRepresentative(hash: $0.hash, path: $0.path) }
-                }
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    cachedPaneItems = computed
-                    cachedPaneArtwork = mappedArtwork
+                if !hasUpstreamSelections {
+                    let computed = (try? await db.fetchDistinctBrowserFacets(
+                        fields: currentPanes,
+                        sourceID: sourceID,
+                        sourceNames: sourceNames
+                    )) ?? Array(repeating: [], count: currentPanes.count)
+                    let rawArtwork = (try? await db.fetchFacetRepresentativeArtwork(
+                        fields: currentPanes,
+                        sourceID: sourceID
+                    )) ?? Array(repeating: [:], count: currentPanes.count)
+                    let mappedArtwork: [[String: PaneArtworkRepresentative]] = rawArtwork.map { paneDict in
+                        paneDict.mapValues { PaneArtworkRepresentative(hash: $0.hash, path: $0.path) }
+                    }
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        cachedPaneItems = computed
+                        cachedPaneArtwork = mappedArtwork
+                    }
+                } else {
+                    var loaded: [Track] = []
+                    var offset = 0
+                    while !Task.isCancelled {
+                        let batch = (try? await db.fetchAllTracks(limit: 1024, offset: offset)) ?? []
+                        if batch.isEmpty { break }
+                        loaded.append(contentsOf: batch)
+                        offset += batch.count
+                        if batch.count < 1024 { break }
+                    }
+                    guard !Task.isCancelled else { return }
+                    let computed = Self.computeCascadingPanes(
+                        tracks: loaded,
+                        keys: currentKeys,
+                        panes: currentPanes,
+                        selections: selections,
+                        extraSelections: extraSelections,
+                        destination: dest,
+                        sourceNames: sourceNames,
+                        virtualTags: vTags
+                    )
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        cachedPaneItems = computed.items
+                        cachedPaneArtwork = computed.artwork
+                    }
                 }
             }
             return
@@ -264,8 +337,10 @@ public struct ColumnBrowserView: View {
         if tracksSnapshot.count <= 4_000 {
             let computed = Self.computeCascadingPanes(
                 tracks: tracksSnapshot,
+                keys: currentKeys,
                 panes: currentPanes,
                 selections: selections,
+                extraSelections: extraSelections,
                 destination: dest,
                 sourceNames: sourceNames,
                 virtualTags: vTags
@@ -278,8 +353,10 @@ public struct ColumnBrowserView: View {
         computeTask = Task.detached(priority: .userInitiated) {
             let computed = Self.computeCascadingPanes(
                 tracks: tracksSnapshot,
+                keys: currentKeys,
                 panes: currentPanes,
                 selections: selections,
+                extraSelections: extraSelections,
                 destination: dest,
                 sourceNames: sourceNames,
                 virtualTags: vTags
@@ -294,8 +371,10 @@ public struct ColumnBrowserView: View {
 
     private nonisolated static func computeCascadingPanes(
         tracks: [Track],
+        keys: [String],
         panes: [BrowserPaneField],
         selections: [BrowserPaneField: Set<String>],
+        extraSelections: [String: Set<String>],
         destination: SidebarDestination,
         sourceNames: [UUID: String],
         virtualTags: [VirtualTagDefinition]
@@ -315,8 +394,17 @@ public struct ColumnBrowserView: View {
         result.reserveCapacity(panes.count)
         artworkResult.reserveCapacity(panes.count)
 
-        for field in panes {
+        for key in keys {
             if Task.isCancelled { return ([], []) }
+            guard let field = BrowserPaneField(rawValue: key) else {
+                // ExtraFacetPane cascades its active selection onto all downstream panes.
+                if let extraSelected = extraSelections[key], !extraSelected.isEmpty {
+                    subset = subset.filter { track in
+                        !extraSelected.isDisjoint(with: AppState.extraValues(key, track, virtualTags))
+                    }
+                }
+                continue
+            }
             let selected = selections[field]
             let hasSelection = (selected?.isEmpty == false)
             let captureArt = ColumnBrowserPane.supportsThumbnails(field)
@@ -339,25 +427,25 @@ public struct ColumnBrowserView: View {
                 var matched = false
                 for v in vals {
                     // P2-16: case-fold genre keys so "indie rock" and "Indie Rock" merge cleanly
-                    let key = (field == .genre) ? v.lowercased() : v
-                    if let existing = uniqueByLower[key] {
+                    let lowerKey = (field == .genre) ? v.lowercased() : v
+                    if let existing = uniqueByLower[lowerKey] {
                         // Prefer capitalized display label when merging case variants
                         if field == .genre, existing == existing.lowercased(), v != v.lowercased() {
-                            uniqueByLower[key] = v
+                            uniqueByLower[lowerKey] = v
                         }
                     } else {
-                        uniqueByLower[key] = v
+                        uniqueByLower[lowerKey] = v
                     }
                     if captureArt {
-                        let existingArt = artworkByKey[key]
+                        let existingArt = artworkByKey[lowerKey]
                         if existingArt == nil {
-                            artworkByKey[key] = PaneArtworkRepresentative(hash: track.artworkHash, path: track.filePath)
+                            artworkByKey[lowerKey] = PaneArtworkRepresentative(hash: track.artworkHash, path: track.filePath)
                         } else if existingArt?.hash == nil, let h = track.artworkHash, !h.isEmpty {
-                            artworkByKey[key] = PaneArtworkRepresentative(hash: h, path: track.filePath)
+                            artworkByKey[lowerKey] = PaneArtworkRepresentative(hash: h, path: track.filePath)
                         }
                     }
                     if !matched {
-                        if field == .genre, let selectedLower, selectedLower.contains(key) {
+                        if field == .genre, let selectedLower, selectedLower.contains(lowerKey) {
                             matched = true
                         } else if let selected, selected.contains(v) {
                             matched = true
@@ -373,8 +461,8 @@ public struct ColumnBrowserView: View {
             if captureArt {
                 var byDisplay: [String: PaneArtworkRepresentative] = [:]
                 byDisplay.reserveCapacity(uniqueByLower.count)
-                for (key, display) in uniqueByLower {
-                    if let rep = artworkByKey[key] {
+                for (lowerKey, display) in uniqueByLower {
+                    if let rep = artworkByKey[lowerKey] {
                         byDisplay[display] = rep
                     }
                 }
@@ -421,48 +509,103 @@ public struct ColumnBrowserView: View {
     // MARK: - Cascading Selection & Pane Configuration
 
     private func handleItemSelect(
-        paneIndex: Int,
+        keyIndex: Int,
         field: BrowserPaneField,
         value: String,
         additive: Bool,
         rangeValues: [String]? = nil,
         toggleOffIfSingle: Bool = true
     ) {
+        var nextBuiltIn = appState.columnBrowserSelections
         if let rangeValues, !rangeValues.isEmpty {
-            appState.columnBrowserSelections[field] = Set(rangeValues)
+            nextBuiltIn[field] = Set(rangeValues)
         } else if additive {
-            var current = appState.columnBrowserSelections[field] ?? []
+            var current = nextBuiltIn[field] ?? []
             if current.contains(value) {
                 current.remove(value)
             } else {
                 current.insert(value)
             }
-            appState.columnBrowserSelections[field] = current
-        } else {
-            var set = appState.columnBrowserSelections[field] ?? []
-            if toggleOffIfSingle && set.contains(value) && set.count == 1 {
-                set.removeAll()
+            if current.isEmpty {
+                nextBuiltIn.removeValue(forKey: field)
             } else {
-                set = [value]
+                nextBuiltIn[field] = current
             }
-            appState.columnBrowserSelections[field] = set
+        } else {
+            let current = nextBuiltIn[field] ?? []
+            if toggleOffIfSingle && current.contains(value) && current.count == 1 {
+                nextBuiltIn.removeValue(forKey: field)
+            } else {
+                nextBuiltIn[field] = [value]
+            }
         }
 
-        let currentPanes = panes
-        if paneIndex + 1 < currentPanes.count {
-            for nextIdx in (paneIndex + 1)..<currentPanes.count {
-                appState.columnBrowserSelections.removeValue(forKey: currentPanes[nextIdx])
+        var nextExtras = appState.extraFacetSelections
+        let currentKeys = keys
+        if keyIndex + 1 < currentKeys.count {
+            for nextIdx in (keyIndex + 1)..<currentKeys.count {
+                let downstreamKey = currentKeys[nextIdx]
+                if let downstreamField = BrowserPaneField(rawValue: downstreamKey) {
+                    nextBuiltIn.removeValue(forKey: downstreamField)
+                } else {
+                    nextExtras.removeValue(forKey: downstreamKey)
+                }
             }
         }
-        appState.recomputeDisplayedTracks()
+
+        if appState.extraFacetSelections != nextExtras {
+            appState.extraFacetSelections = nextExtras
+        }
+        if appState.columnBrowserSelections != nextBuiltIn {
+            appState.columnBrowserSelections = nextBuiltIn
+        } else {
+            appState.recomputeDisplayedTracks()
+        }
     }
 
-    private func clearPaneAndDownstream(from paneIndex: Int) {
-        let currentPanes = panes
-        for idx in paneIndex..<currentPanes.count {
-            appState.columnBrowserSelections.removeValue(forKey: currentPanes[idx])
+    private func clearPaneAndDownstream(fromKeyIndex startIndex: Int) {
+        var nextBuiltIn = appState.columnBrowserSelections
+        var nextExtras = appState.extraFacetSelections
+        let currentKeys = keys
+        if startIndex < currentKeys.count {
+            for idx in startIndex..<currentKeys.count {
+                let k = currentKeys[idx]
+                if let f = BrowserPaneField(rawValue: k) {
+                    nextBuiltIn.removeValue(forKey: f)
+                } else {
+                    nextExtras.removeValue(forKey: k)
+                }
+            }
         }
-        appState.recomputeDisplayedTracks()
+        if appState.extraFacetSelections != nextExtras {
+            appState.extraFacetSelections = nextExtras
+        }
+        if appState.columnBrowserSelections != nextBuiltIn {
+            appState.columnBrowserSelections = nextBuiltIn
+        } else {
+            appState.recomputeDisplayedTracks()
+        }
+    }
+
+    private func clearDownstreamFacets(afterKeyIndex keyIndex: Int) {
+        let currentKeys = keys
+        guard keyIndex + 1 < currentKeys.count else { return }
+        var nextBuiltIn = appState.columnBrowserSelections
+        var nextExtras = appState.extraFacetSelections
+        for idx in (keyIndex + 1)..<currentKeys.count {
+            let k = currentKeys[idx]
+            if let f = BrowserPaneField(rawValue: k) {
+                nextBuiltIn.removeValue(forKey: f)
+            } else {
+                nextExtras.removeValue(forKey: k)
+            }
+        }
+        if appState.extraFacetSelections != nextExtras {
+            appState.extraFacetSelections = nextExtras
+        }
+        if appState.columnBrowserSelections != nextBuiltIn {
+            appState.columnBrowserSelections = nextBuiltIn
+        }
     }
 
     private func replacePaneField(at index: Int, with newField: BrowserPaneField) {
@@ -483,6 +626,12 @@ public struct ColumnBrowserView: View {
         appState.columnBrowserSelections.removeValue(forKey: old)
         appState.editWorkspace { $0.browserFacetKeys.removeAll { $0 == old.rawValue } }
     }
+
+    private func removeExtraPane(key: String) {
+        guard keys.count > 2 else { return }
+        appState.extraFacetSelections.removeValue(forKey: key)
+        appState.editWorkspace { $0.browserFacetKeys.removeAll { $0 == key } }
+    }
 }
 
 // MARK: - Single Pane
@@ -490,6 +639,7 @@ public struct ColumnBrowserView: View {
 private struct ColumnBrowserPane: View {
     let paneIndex: Int
     let field: BrowserPaneField
+    let activeFields: Set<BrowserPaneField>
     let canAdd: Bool
     let canRemove: Bool
     let items: [String]
@@ -535,6 +685,7 @@ private struct ColumnBrowserPane: View {
     @State private var filterText: String = ""
     @State private var isFilterVisible: Bool = false
     @State private var cachedFilteredItems: [String] = []
+    @State private var cachedGenreCaseVariantGroupCount: Int = 0
     @FocusState private var isFilterFieldFocused: Bool
 
     private var filteredItems: [String] {
@@ -542,16 +693,18 @@ private struct ColumnBrowserPane: View {
     }
 
     private func recomputeFilteredItems() {
-        cachedFilteredItems = ColumnBrowserFilterEngine.filter(items, query: filterText)
-    }
-
-    private var genreCaseVariantGroupCount: Int {
-        guard field == .genre else { return 0 }
-        var groups: [String: Int] = [:]
-        for item in filteredItems where !item.hasPrefix("(") {
-            groups[item.lowercased(), default: 0] += 1
+        let filtered = ColumnBrowserFilterEngine.filter(items, query: filterText)
+        cachedFilteredItems = filtered
+        if field == .genre {
+            var groups: [String: Int] = [:]
+            groups.reserveCapacity(filtered.count)
+            for item in filtered where !item.hasPrefix("(") {
+                groups[item.lowercased(), default: 0] += 1
+            }
+            cachedGenreCaseVariantGroupCount = groups.values.reduce(0) { $0 + ($1 > 1 ? 1 : 0) }
+        } else {
+            cachedGenreCaseVariantGroupCount = 0
         }
-        return groups.values.filter { $0 > 1 }.count
     }
 
     var body: some View {
@@ -589,6 +742,7 @@ private struct ColumnBrowserPane: View {
             recomputeFilteredItems()
         }
         .onKeyPressIfAvailable(.upArrow) {
+            guard !isFilterFieldFocused else { return .ignored }
             if usesHorizontalThumbnailStrip {
                 onFocusAdjacentPane(-1)
             } else {
@@ -597,6 +751,7 @@ private struct ColumnBrowserPane: View {
             return .handled
         }
         .onKeyPressIfAvailable(.downArrow) {
+            guard !isFilterFieldFocused else { return .ignored }
             if usesHorizontalThumbnailStrip {
                 onFocusAdjacentPane(1)
             } else {
@@ -636,6 +791,7 @@ private struct ColumnBrowserPane: View {
             return .handled
         }
         .modifier(ColumnBrowserTypeToFilterModifier(
+            isFilterFieldFocused: isFilterFieldFocused,
             onCharacterTyped: { ch in
                 isFilterVisible = true
                 filterText.append(ch)
@@ -707,19 +863,18 @@ private struct ColumnBrowserPane: View {
         HStack(spacing: 4) {
             Menu {
                 Section("Change Field") {
-                    Picker(
-                        "Change Field",
-                        selection: Binding<BrowserPaneField>(
-                            get: { field },
-                            set: { onChangeField($0) }
-                        )
-                    ) {
-                        ForEach(BrowserPaneField.allCases, id: \.self) { candidate in
-                            Text(candidate.displayName).tag(candidate)
+                    ForEach(BrowserPaneField.allCases, id: \.self) { candidate in
+                        Button {
+                            onChangeField(candidate)
+                        } label: {
+                            if candidate == field {
+                                Label(candidate.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(candidate.displayName)
+                            }
                         }
+                        .disabled(activeFields.contains(candidate) && candidate != field)
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
                 }
                 if canAdd {
                     Divider()
@@ -728,6 +883,7 @@ private struct ColumnBrowserPane: View {
                             Button(candidate.displayName) {
                                 onAddPane(candidate)
                             }
+                            .disabled(activeFields.contains(candidate))
                         }
                     }
                 }
@@ -775,19 +931,18 @@ private struct ColumnBrowserPane: View {
         .background(palette.background)
         .contextMenu {
             Menu("Change Field") {
-                Picker(
-                    "Change Field",
-                    selection: Binding<BrowserPaneField>(
-                        get: { field },
-                        set: { onChangeField($0) }
-                    )
-                ) {
-                    ForEach(BrowserPaneField.allCases, id: \.self) { candidate in
-                        Text(candidate.displayName).tag(candidate)
+                ForEach(BrowserPaneField.allCases, id: \.self) { candidate in
+                    Button {
+                        onChangeField(candidate)
+                    } label: {
+                        if candidate == field {
+                            Label(candidate.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(candidate.displayName)
+                        }
                     }
+                    .disabled(activeFields.contains(candidate) && candidate != field)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
             if canAdd {
                 Menu("Add Pane") {
@@ -795,6 +950,7 @@ private struct ColumnBrowserPane: View {
                         Button(candidate.displayName) {
                             onAddPane(candidate)
                         }
+                        .disabled(activeFields.contains(candidate))
                     }
                 }
             }
@@ -849,7 +1005,7 @@ private struct ColumnBrowserPane: View {
                                 }
                             }
 
-                            let variantCount = genreCaseVariantGroupCount
+                            let variantCount = cachedGenreCaseVariantGroupCount
                             if variantCount > 0 {
                                 Button {
                                     onOpenGenreCleanup()
@@ -1008,7 +1164,7 @@ private struct ColumnBrowserPane: View {
                 RoundedRectangle(cornerRadius: thumbnailCornerRadius, style: .continuous)
                     .stroke(isSelected ? palette.selectionBorder : palette.hairline.opacity(0.6), lineWidth: isSelected ? 2 : 0.75)
             )
-            Text(highlightedLabel(for: label, isSelected: isSelected))
+            highlightedLabel(for: label, isSelected: isSelected)
                 .font(SKTokens.captionFont(textSize))
                 .fontWeight(isSelected ? .semibold : .regular)
                 .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
@@ -1079,7 +1235,7 @@ private struct ColumnBrowserPane: View {
                 size: railThumb,
                 cornerRadius: min(6, thumbnailCornerRadius)
             )
-            Text(highlightedLabel(for: label, isSelected: isSelected))
+            highlightedLabel(for: label, isSelected: isSelected)
                 .font(SKTokens.bodyFont(textSize, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
                 .lineLimit(1)
@@ -1145,10 +1301,12 @@ private struct ColumnBrowserPane: View {
         .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    private func highlightedLabel(for label: String, isSelected: Bool) -> AttributedString {
+    private func highlightedLabel(for label: String, isSelected: Bool) -> Text {
+        if filterText.isEmpty {
+            return Text(label)
+        }
         var attributed = AttributedString(label)
-        if !filterText.isEmpty,
-           let range = ColumnBrowserFilterEngine.matchedRange(in: label, query: filterText),
+        if let range = ColumnBrowserFilterEngine.matchedRange(in: label, query: filterText),
            let lower = AttributedString.Index(range.lowerBound, within: attributed),
            let upper = AttributedString.Index(range.upperBound, within: attributed) {
             attributed[lower..<upper].font = SKTokens.bodyFont(textSize, weight: .semibold)
@@ -1156,7 +1314,7 @@ private struct ColumnBrowserPane: View {
                 ? Color.white.opacity(0.22)
                 : palette.accentSoftFill
         }
-        return attributed
+        return Text(attributed)
     }
 
     private func paneRow(label: String, isSelected: Bool) -> some View {
@@ -1166,7 +1324,7 @@ private struct ColumnBrowserPane: View {
                     .fill(palette.selectionBorder)
                     .frame(width: 3, height: 14)
             }
-            Text(highlightedLabel(for: label, isSelected: isSelected))
+            highlightedLabel(for: label, isSelected: isSelected)
                 .font(SKTokens.bodyFont(textSize, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(isSelected ? selectedRowForeground : palette.ink)
                 .lineLimit(1)
@@ -1218,12 +1376,16 @@ private struct ColumnBrowserPane: View {
 }
 
 private struct ColumnBrowserTypeToFilterModifier: ViewModifier {
+    let isFilterFieldFocused: Bool
     let onCharacterTyped: (String) -> Void
     let onSelectAllFiltered: () -> Void
 
     func body(content: Content) -> some View {
         if #available(macOS 14.0, *) {
             content.onKeyPress(phases: .down) { press in
+                guard !isFilterFieldFocused else {
+                    return .ignored
+                }
                 if press.modifiers == .command, press.characters.lowercased() == "a" {
                     onSelectAllFiltered()
                     return .handled
@@ -1249,23 +1411,76 @@ private struct ColumnBrowserTypeToFilterModifier: ViewModifier {
 private struct ExtraFacetPane: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @Environment(\.skRowDensity) private var rowDensity
+    @Environment(\.colorSchemeContrast) private var contrast
     let key: String
+    let canRemove: Bool
+    let onSelectionMutated: () -> Void
+    let onRemovePane: () -> Void
     @State private var items: [String] = []
     private var field: String { String(key.split(separator: ":", maxSplits: 1).last ?? "") }
+    private var displayName: String {
+        if key.hasPrefix("virtual:"),
+           let def = state.virtualTags.first(where: { $0.key == field }) {
+            return def.displayName
+        }
+        return field.isEmpty ? key : field
+    }
     private var selection: Set<String> { state.extraFacetSelections[key] ?? [] }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(field).font(.headline).lineLimit(1).padding(.horizontal, 8).padding(.top, 6)
-            Divider()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Menu {
+                    if canRemove {
+                        Button("Remove Pane", role: .destructive) {
+                            onRemovePane()
+                        }
+                    } else {
+                        Text(displayName)
+                    }
+                } label: {
+                    Text(displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .accessibilityLabel("\(displayName) column pane menu")
+
+                Spacer(minLength: 4)
+
+                Text("\(items.count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(palette.background)
+            .contextMenu {
+                if canRemove {
+                    Button("Remove Pane", role: .destructive) {
+                        onRemovePane()
+                    }
+                }
+            }
+
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     row(nil)
                     ForEach(items, id: \.self) { row($0) }
                 }
+                .padding(.vertical, 2)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.surface)
-        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.virtualizedActiveSourceID?.uuidString ?? "")") {
+        .frame(minWidth: 62, maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.surface)
+        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.virtualizedActiveSourceID?.uuidString ?? "")|\(state.virtualTags.count)") {
             let db = state.database
             let source = state.virtualizedActiveSourceID
             let tracks = state.allTracks
@@ -1297,13 +1512,46 @@ private struct ExtraFacetPane: View {
         return Button {
             if let item {
                 if NSEvent.modifierFlags.contains(.command) {
-                    state.extraFacetSelections[key, default: []].formSymmetricDifference([item])
-                } else { state.extraFacetSelections[key] = [item] }
-            } else { state.extraFacetSelections.removeValue(forKey: key) }
+                    var current = state.extraFacetSelections[key] ?? []
+                    current.formSymmetricDifference([item])
+                    if current.isEmpty {
+                        state.extraFacetSelections.removeValue(forKey: key)
+                    } else {
+                        state.extraFacetSelections[key] = current
+                    }
+                } else if selection.contains(item) && selection.count == 1 {
+                    state.extraFacetSelections.removeValue(forKey: key)
+                } else {
+                    state.extraFacetSelections[key] = [item]
+                }
+            } else {
+                state.extraFacetSelections.removeValue(forKey: key)
+            }
+            onSelectionMutated()
         } label: {
-            Text(item ?? "All \(field)").lineLimit(1).padding(.horizontal, 9).frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 23).background(selected ? palette.selectionUnfocusedBackground : Color.clear)
-                .overlay(alignment: .leading) { if selected { Rectangle().fill(palette.selectionBorder).frame(width: 3) } }
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+            HStack(spacing: 6) {
+                if selected {
+                    Capsule()
+                        .fill(palette.selectionBorder)
+                        .frame(width: 3, height: 14)
+                }
+                Text(item ?? "All \(displayName)")
+                    .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 2)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, CGFloat(rowDensity.browserRowVerticalPadding))
+            .background(
+                selected ? palette.selectionUnfocusedBackground : Color.clear,
+                in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+            )
+            .padding(.horizontal, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
     }
 }

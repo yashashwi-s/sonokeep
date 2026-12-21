@@ -385,22 +385,30 @@ public struct StudioFramedArtwork<Content: View>: View {
         let adaptiveRuleColor = neutralInk.opacity(increaseContrast ? 0.34 : (isDark ? 0.20 : 0.16))
         return content()
             .frame(width: CGFloat(m.imageWidth), height: CGFloat(m.imageHeight))
-            .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 if let edgeInk {
-                    Canvas { context, drawSize in
-                        StudioArtworkFrameDrawing.drawAdaptiveEdgeRules(
-                            in: &context,
-                            size: drawSize,
-                            cornerRadius: radius,
-                            edgeInk: edgeInk,
-                            ruleColor: adaptiveRuleColor,
-                            lineWidth: ruleWidth
-                        )
+                    if !edgeInk.anyEdgeNeedsRule {
+                        EmptyView()
+                    } else if edgeInk.topNeedsRule && edgeInk.bottomNeedsRule && edgeInk.leadingNeedsRule && edgeInk.trailingNeedsRule {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(adaptiveRuleColor, lineWidth: ruleWidth)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    } else {
+                        Canvas { context, drawSize in
+                            StudioArtworkFrameDrawing.drawAdaptiveEdgeRules(
+                                in: &context,
+                                size: drawSize,
+                                cornerRadius: radius,
+                                edgeInk: edgeInk,
+                                ruleColor: adaptiveRuleColor,
+                                lineWidth: ruleWidth
+                            )
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
                 } else {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(Color.primary.opacity(increaseContrast ? 0.22 : 0.08), lineWidth: ruleWidth)
@@ -423,21 +431,27 @@ public struct StudioFramedArtwork<Content: View>: View {
         let outerStroke = max(px, 0.5)
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(matColor)
-                .frame(width: CGFloat(m.outerWidth), height: CGFloat(m.outerHeight))
-                .shadow(
-                    color: m.shadowOpacity > 0 ? Color.black.opacity(m.shadowOpacity) : .clear,
-                    radius: CGFloat(m.shadowBlurRadius),
-                    x: 0,
-                    y: CGFloat(m.shadowOffsetY)
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            Group {
+                if m.shadowOpacity > 0 {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(matColor)
+                        .shadow(
+                            color: Color.black.opacity(m.shadowOpacity),
+                            radius: CGFloat(m.shadowBlurRadius),
+                            x: 0,
+                            y: CGFloat(m.shadowOffsetY)
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(matColor)
+                }
+            }
+            .frame(width: CGFloat(m.outerWidth), height: CGFloat(m.outerHeight))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             content()
                 .frame(width: CGFloat(m.imageWidth), height: CGFloat(m.imageHeight))
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: imageRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: imageRadius, style: .continuous)
@@ -488,16 +502,24 @@ public struct StudioFramedArtwork<Content: View>: View {
                 .accessibilityHidden(true)
             }
 
+            if m.shadowOpacity > 0 {
+                RoundedRectangle(cornerRadius: jacketRadius, style: .continuous)
+                    .fill(palette.surface)
+                    .frame(width: jacketW, height: jacketH)
+                    .shadow(
+                        color: Color.black.opacity(m.shadowOpacity),
+                        radius: CGFloat(m.shadowBlurRadius),
+                        x: 0,
+                        y: CGFloat(m.shadowOffsetY)
+                    )
+                    .offset(x: jacketX, y: jacketY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
             content()
                 .frame(width: jacketW, height: jacketH)
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: jacketRadius, style: .continuous))
-                .shadow(
-                    color: m.shadowOpacity > 0 ? Color.black.opacity(m.shadowOpacity) : .clear,
-                    radius: CGFloat(m.shadowBlurRadius),
-                    x: 0,
-                    y: CGFloat(m.shadowOffsetY)
-                )
                 .overlay(
                     Canvas { context, drawSize in
                         StudioArtworkFrameDrawing.drawSleeveJacketCraft(
@@ -532,36 +554,36 @@ public struct StudioFramedArtwork<Content: View>: View {
             : Color(red: 252.0 / 255.0, green: 250.0 / 255.0, blue: 244.0 / 255.0) // #FCFAF4
         let edgeColor = Color(red: 41.0 / 255.0, green: 39.0 / 255.0, blue: 33.0 / 255.0) // #292721
         let hasShadows = m.detailTier != .micro
-        let secondShadowBlur = max(2.0, size * 0.025)
-        let secondShadowOffsetY = max(1.5, size * 0.018)
+        let combinedShadowBlur = max(2.2, size * 0.025)
+        let combinedShadowOffsetY = max(1.5, size * 0.018)
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(paperColor)
-                .frame(width: outerW, height: outerH)
-                .shadow(
-                    color: hasShadows ? Color.black.opacity(0.14) : .clear,
-                    radius: hasShadows ? 1.5 : 0,
-                    x: 0,
-                    y: hasShadows ? 1.0 : 0
-                )
-                .shadow(
-                    color: hasShadows ? Color.black.opacity(0.12) : .clear,
-                    radius: hasShadows ? secondShadowBlur : 0,
-                    x: 0,
-                    y: hasShadows ? secondShadowOffsetY : 0
-                )
-                .overlay(
+            Group {
+                if hasShadows {
                     RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                        .strokeBorder(edgeColor.opacity(increaseContrast ? 0.30 : 0.13), lineWidth: px)
-                )
-                .offset(x: outerX, y: outerY)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                        .fill(paperColor)
+                        .shadow(
+                            color: Color.black.opacity(0.18),
+                            radius: combinedShadowBlur,
+                            x: 0,
+                            y: combinedShadowOffsetY
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(paperColor)
+                }
+            }
+            .frame(width: outerW, height: outerH)
+            .overlay(
+                RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                    .strokeBorder(edgeColor.opacity(increaseContrast ? 0.30 : 0.13), lineWidth: px)
+            )
+            .offset(x: outerX, y: outerY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             content()
                 .frame(width: CGFloat(m.imageWidth), height: CGFloat(m.imageHeight))
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: imageRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: imageRadius, style: .continuous)
@@ -591,18 +613,25 @@ public struct StudioFramedArtwork<Content: View>: View {
 
         return ZStack(alignment: .topLeading) {
             // Polycarbonate case backing + shadow
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(rimColor)
-                .frame(width: outerW, height: outerH)
-                .shadow(
-                    color: m.shadowOpacity > 0 ? Color.black.opacity(m.shadowOpacity) : .clear,
-                    radius: CGFloat(m.shadowBlurRadius),
-                    x: 0,
-                    y: CGFloat(m.shadowOffsetY)
-                )
-                .offset(x: outerX, y: outerY)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            Group {
+                if m.shadowOpacity > 0 {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(rimColor)
+                        .shadow(
+                            color: Color.black.opacity(m.shadowOpacity),
+                            radius: CGFloat(m.shadowBlurRadius),
+                            x: 0,
+                            y: CGFloat(m.shadowOffsetY)
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(rimColor)
+                }
+            }
+            .frame(width: outerW, height: outerH)
+            .offset(x: outerX, y: outerY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             // Smoked tray + vertical ridge pairs in a single Canvas
             Canvas { context, _ in
@@ -640,7 +669,6 @@ public struct StudioFramedArtwork<Content: View>: View {
             // Booklet artwork unobstructed inside remaining aperture
             content()
                 .frame(width: CGFloat(m.imageWidth), height: CGFloat(m.imageHeight))
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: imageRadius, style: .continuous))
                 .offset(x: CGFloat(m.imageX), y: CGFloat(m.imageY))
 

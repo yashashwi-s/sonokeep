@@ -338,9 +338,7 @@ public struct MobileHomeView: View {
         case .bookmarks:
             bookmarkSection(item)
         case .savedQueues:
-            let queues = resolvedGroups(store.savedQueues, rule: item.rule, title: { $0.name }) { queue in
-                queue.trackIDs.compactMap { store.track(by: $0) }
-            }
+            let queues = store.savedQueues(forSection: item)
             if queues.isEmpty {
                 emptySection(item)
             } else {
@@ -421,10 +419,11 @@ public struct MobileHomeView: View {
         switch pinned.source {
         case .manualPlaylist(let playlistID):
             if let playlist = store.manualPlaylist(by: playlistID) {
-                let tracks = Array(store.tracks(for: playlist).prefix(16))
+                let allTracks = store.tracks(for: playlist)
+                let tracks = Array(allTracks.prefix(16))
                 if !tracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(store.tracks(for: playlist).count)) {
+                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(allTracks.count)) {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
@@ -544,12 +543,7 @@ public struct MobileHomeView: View {
 
     @ViewBuilder
     private func artistSection(_ item: HomeSectionItem) -> some View {
-        let rule = item.rule
-        let needsAll = rule.sort != .default || rule.excludePlayedWithinDays != nil
-            || rule.hiResOnly || rule.losslessOnly || rule.lovedOnly
-        let ranked = needsAll ? store.favoriteArtists(limit: store.artists.count)
-                              : store.favoriteArtists(limit: item.rule.limit)
-        let artists = resolvedGroups(ranked, rule: item.rule, title: { $0.name }, tracks: { $0.tracks })
+        let artists = store.favoriteArtists(forSection: item)
         if artists.isEmpty {
             emptySection(item)
         } else {

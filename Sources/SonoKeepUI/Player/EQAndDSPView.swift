@@ -349,6 +349,15 @@ public struct EQAndDSPView: View {
     @State private var newPresetName: String = ""
     @FocusState private var isInlinePresetFieldFocused: Bool
     @State private var showAutoEQCatalogSheet: Bool = false
+    @State private var cachedDeviceAutoEQMatch: AutoEQCatalogEntry? = nil
+    @State private var consoleWidth: CGFloat = 960
+
+    // Local slider buffers for ReplayGain & Transitions (live engine push, persist on release)
+    @State private var activeBufferedSliderID: String? = nil
+    @State private var draftRGPreampDb: Double? = nil
+    @State private var draftNonRGPreampDb: Double? = nil
+    @State private var draftPauseFadeMs: Double? = nil
+    @State private var draftCrossfadeSeconds: Double? = nil
 
     private enum PopoverDSPTab: String, CaseIterable, Identifiable {
         case equalizer = "Equalizer"
@@ -405,8 +414,20 @@ public struct EQAndDSPView: View {
         .onAppear {
             syncLocalStateFromEngine()
         }
+        .task(id: appState.activeOutputDevice?.name) {
+            guard let name = appState.activeOutputDevice?.name, !name.isEmpty else {
+                cachedDeviceAutoEQMatch = nil
+                return
+            }
+            let match = await Task.detached(priority: .utility) {
+                AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedDeviceAutoEQMatch = match
+        }
         .onDisappear {
             flushPendingEQPersist()
+            flushBufferedDynamicsSliders()
             editSession.cancelAllOnDisappear(engine: appState.playbackEngine.equalizer)
             appState.stopEarMatchProbe()
         }
@@ -420,8 +441,13 @@ public struct EQAndDSPView: View {
                 syncLocalStateFromEngine()
             }
         }
+        .onChange(of: popoverTab) { _, _ in
+            deckExpanded = false
+        }
         .onChange(of: appState.eqConsoleTab) { _, newTab in
+            deckExpanded = false
             flushPendingEQPersist()
+            flushBufferedDynamicsSliders()
             syncLocalStateFromEngine()
             if newTab != .equalizer {
                 appState.stopEarMatchProbe()
@@ -454,7 +480,7 @@ public struct EQAndDSPView: View {
                     if let onOpenFullStudio {
                         onOpenFullStudio()
                     } else {
-                        appState.destination = .eqAndDSP
+                        appState.navigate(to: .eqAndDSP)
                     }
                 }
                 .buttonStyle(.link)
@@ -496,7 +522,7 @@ public struct EQAndDSPView: View {
             .frame(maxHeight: 420)
         }
         .padding(12)
-        .frame(width: popoverTab == .parametric ? (deckExpanded ? 752 : 452) : 420)
+        .frame(width: 452)
         .background(palette.background)
     }
 
@@ -565,20 +591,30 @@ public struct EQAndDSPView: View {
 
                         hairline
 
-                        HStack(alignment: .top, spacing: 24) {
+                        if consoleWidth < 760 {
                             VStack(alignment: .leading, spacing: 16) {
                                 headphoneProfileSection(compact: false)
                                 hairline
                                 crossfeedAndTransitionsSection
+                                hairline
+                                replayGainSection
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Rectangle()
-                                .fill(palette.hairline)
-                                .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-
-                            replayGainSection
+                        } else {
+                            HStack(alignment: .top, spacing: 24) {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    headphoneProfileSection(compact: false)
+                                    hairline
+                                    crossfeedAndTransitionsSection
+                                }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Rectangle()
+                                    .fill(palette.hairline)
+                                    .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+
+                                replayGainSection
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
 
                     case .dspLab:
@@ -595,6 +631,9 @@ public struct EQAndDSPView: View {
                     }
                 }
                 .padding(18)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if width > 0 { consoleWidth = width }
             }
         }
         .background(palette.background)
@@ -668,7 +707,11 @@ public struct EQAndDSPView: View {
                         get: { preampDb },
                         set: { newVal in
                             let snapped = (newVal * 2.0).rounded() / 2.0
-                            applyLivePreampOrGraphic(preamp: snapped, gains: graphicGains)
+                            if editSession.preampGraphicDragState == .idle {
+                                applyDiscretePreampOrGraphic(preamp: snapped, gains: graphicGains)
+                            } else {
+                                applyLivePreampOrGraphic(preamp: snapped, gains: graphicGains)
+                            }
                         }
                     ),
                     in: -12.0...12.0,
@@ -720,6 +763,7 @@ public struct EQAndDSPView: View {
                         .frame(width: 54, alignment: .trailing)
                 }
                 .buttonStyle(.plain)
+                .disabled(isProtectedOrBlind)
                 .help("Click to reset preamp to 0.0 dB")
                 .accessibilityLabel("Reset preamp to 0 decibels")
                 .accessibilityValue(String(format: "%+.1f decibels", preampDb))
@@ -781,6 +825,16 @@ public struct EQAndDSPView: View {
 
     private var equalizerToggleControl: some View {
         let protectedStatus = appState.playbackEngine.protectedOutputDSPStatus
+        let isLocked = protectedStatus.isBypassed || appState.isABXBlindSessionActive
+        let helpText: String = {
+            if appState.isABXBlindSessionActive {
+                return "Equalizer is locked during an active Double-Blind ABX session."
+            }
+            if protectedStatus.isBypassed {
+                return "Equalizer is bypassed during \(protectedStatus.protectedShortReason ?? "Protected") output."
+            }
+            return "Toggle Equalizer"
+        }()
         return Toggle("Equalizer", isOn: Binding(
             get: { appState.activeAutoEQRoute.effectiveEQEnabled },
             set: { enabled in
@@ -790,8 +844,8 @@ public struct EQAndDSPView: View {
         ))
         .toggleStyle(.switch)
         .controlSize(.small)
-        .disabled(protectedStatus.isBypassed)
-        .help(protectedStatus.isBypassed ? "Equalizer is bypassed during \(protectedStatus.protectedShortReason ?? "Protected") output." : "Toggle Equalizer")
+        .disabled(isLocked)
+        .help(helpText)
         .font(SKTokens.bodyFont(textSize, weight: .semibold))
         .foregroundStyle(palette.ink)
     }
@@ -800,6 +854,7 @@ public struct EQAndDSPView: View {
         Picker("Preset", selection: Binding<String>(
             get: { appState.activeEQPreset.id },
             set: { presetID in
+                guard !isProtectedOrBlind else { return }
                 if let preset = appState.eqPresets.first(where: { $0.id == presetID }) {
                     applySelectedPreset(preset)
                 }
@@ -812,6 +867,7 @@ public struct EQAndDSPView: View {
         .labelsHidden()
         .controlSize(.small)
         .frame(minWidth: 115, maxWidth: 170)
+        .disabled(isProtectedOrBlind)
         .accessibilityLabel("Equalizer preset")
     }
 
@@ -826,6 +882,7 @@ public struct EQAndDSPView: View {
                     .foregroundStyle(palette.criticalTextColor)
             }
             .buttonStyle(.borderless)
+            .disabled(isProtectedOrBlind)
             .help("Delete custom preset \"\(appState.activeEQPreset.name)\"")
             .accessibilityLabel("Delete custom equalizer preset")
         }
@@ -837,12 +894,14 @@ public struct EQAndDSPView: View {
             resetEqualizerFlat()
         }
         .controlSize(.small)
+        .disabled(isProtectedOrBlind)
 
         if !isPopover {
             Button("Import APO…") {
                 appState.presentImportEqualizerAPOPanel()
             }
             .controlSize(.small)
+            .disabled(isProtectedOrBlind)
             .help("Import EqualizerAPO, Peace, AutoEQ, or Squiglink .txt profile")
 
             Button("Export APO…") {
@@ -862,6 +921,7 @@ public struct EQAndDSPView: View {
             }
         }
         .controlSize(.small)
+        .disabled(isProtectedOrBlind)
     }
 
     private func resetPreampToZero() {
@@ -873,10 +933,10 @@ public struct EQAndDSPView: View {
     private func parametricEQSection(compact: Bool) -> some View {
         let blocked = appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
         return VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: deckExpanded) {
+            ScrollView(.horizontal, showsIndicators: false) {
                 MasteringEQDeck(selected: $selectedFilter, expanded: $deckExpanded,
                                 bands: parametricBands, revision: curveRevision, commit: commitDeckEdit)
-                    .containerRelativeFrame(.horizontal) { width, _ in max(width, deckExpanded ? 720 : 420) }
+                    .containerRelativeFrame(.horizontal) { width, _ in max(width, 420) }
             }
             HStack {
                 Text("Parametric EQ")
@@ -1025,7 +1085,12 @@ public struct EQAndDSPView: View {
                     value: Binding(
                         get: { band.gainDb },
                         set: { val in
-                            updateParametricSliderGain(at: index, gainDb: (val * 10).rounded() / 10)
+                            let snapped = (val * 10).rounded() / 10
+                            if editSession.sliderState == .idle {
+                                updateParametricBand(at: index, immediatePersist: true) { $0.gainDb = snapped }
+                            } else {
+                                updateParametricSliderGain(at: index, gainDb: snapped)
+                            }
                         }
                     ),
                     in: -18.0...18.0,
@@ -1077,38 +1142,38 @@ public struct EQAndDSPView: View {
     // MARK: - Headphone Correction Profiles (AutoEQ)
 
     private func headphoneProfileSection(compact: Bool) -> some View {
+        let isLocked = isProtectedOrBlind
         let activeID = appState.preferences.activeHeadphoneProfileID
         let activeProfile: HeadphoneProfile? = activeID.flatMap { id in
             appState.headphoneProfiles.first(where: { $0.id == id })
                 ?? HeadphoneProfile.resolve(id: id)
         }
-        let connectedName = appState.activeOutputDevice?.name
-        let deviceSuggestion: AutoEQCatalogEntry? = connectedName.flatMap { name in
-            guard let match = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name),
-                  match.id != activeID else {
-                return nil
-            }
+        let deviceSuggestion: AutoEQCatalogEntry? = {
+            guard let match = cachedDeviceAutoEQMatch, match.id != activeID else { return nil }
             return match
-        }
+        }()
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("Headphone Profile")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("Browse 8,850 AutoEQ…") {
+                Button("Browse AutoEQ…") {
                     showAutoEQCatalogSheet = true
                 }
                 .controlSize(.small)
+                .disabled(isLocked)
                 Button("Import .txt…") {
                     importAutoEQFile()
                 }
                 .controlSize(.small)
+                .disabled(isLocked)
             }
 
             Picker("Headphone Profile", selection: Binding<String>(
                 get: { appState.preferences.activeHeadphoneProfileID ?? "" },
                 set: { selectedID in
+                    guard !isLocked else { return }
                     let newID: String? = selectedID.isEmpty ? nil : selectedID
                     appState.preferences.activeHeadphoneProfileID = newID
                     let profile = newID.flatMap { id in
@@ -1131,6 +1196,7 @@ public struct EQAndDSPView: View {
             }
             .labelsHidden()
             .controlSize(.small)
+            .disabled(isLocked)
             .accessibilityLabel("Headphone correction profile")
 
             if let suggestion = deviceSuggestion {
@@ -1144,6 +1210,7 @@ public struct EQAndDSPView: View {
                         .lineLimit(1)
                     Spacer()
                     Button("Apply") {
+                        guard !isLocked else { return }
                         let profile = suggestion.toHeadphoneProfile()
                         appState.preferences.activeHeadphoneProfileID = profile.id
                         appState.playbackEngine.equalizer.headphoneProfile = profile
@@ -1151,6 +1218,7 @@ public struct EQAndDSPView: View {
                         appState.savePreferences()
                     }
                     .controlSize(.mini)
+                    .disabled(isLocked)
                 }
             }
 
@@ -1188,7 +1256,10 @@ public struct EQAndDSPView: View {
     // MARK: - ReplayGain
 
     private var replayGainSection: some View {
+        let isLocked = isProtectedOrBlind
         let isOff = (appState.preferences.replayGain.mode == .off)
+        let rgPreamp = draftRGPreampDb ?? appState.preferences.replayGain.preampDb
+        let nonRGPreamp = draftNonRGPreampDb ?? appState.preferences.replayGain.nonReplayGainPreampDb
         return VStack(alignment: .leading, spacing: 9) {
             Text("ReplayGain")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
@@ -1202,6 +1273,7 @@ public struct EQAndDSPView: View {
                 Picker("ReplayGain Mode", selection: Binding(
                     get: { appState.preferences.replayGain.mode },
                     set: { mode in
+                        guard !isLocked else { return }
                         appState.preferences.replayGain.mode = mode
                         appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
                         appState.savePreferences()
@@ -1216,47 +1288,71 @@ public struct EQAndDSPView: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(maxWidth: 220)
+                .disabled(isLocked)
             }
 
             labeledSliderRow(
                 title: "RG Preamp",
                 value: Binding(
-                    get: { appState.preferences.replayGain.preampDb },
+                    get: { rgPreamp },
                     set: { val in
+                        guard !isLocked else { return }
                         let snapped = (val * 2.0).rounded() / 2.0
-                        appState.preferences.replayGain.preampDb = snapped
-                        appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
-                        appState.savePreferences()
+                        draftRGPreampDb = snapped
+                        applyLiveReplayGainDraft()
+                        if activeBufferedSliderID != "rgPreamp" {
+                            commitReplayGainDraft()
+                        }
                     }
                 ),
                 range: -12.0...12.0,
                 step: 0.5,
-                formatted: String(format: "%+.1f dB", appState.preferences.replayGain.preampDb)
+                formatted: String(format: "%+.1f dB", rgPreamp),
+                onEditingChanged: { editing in
+                    if editing {
+                        activeBufferedSliderID = "rgPreamp"
+                    } else if activeBufferedSliderID == "rgPreamp" {
+                        activeBufferedSliderID = nil
+                        commitReplayGainDraft()
+                    }
+                }
             )
-            .disabled(isOff)
-            .opacity(isOff ? 0.55 : 1.0)
+            .disabled(isOff || isLocked)
+            .opacity((isOff || isLocked) ? 0.55 : 1.0)
 
             labeledSliderRow(
                 title: "Non-RG Preamp",
                 value: Binding(
-                    get: { appState.preferences.replayGain.nonReplayGainPreampDb },
+                    get: { nonRGPreamp },
                     set: { val in
+                        guard !isLocked else { return }
                         let snapped = (val * 2.0).rounded() / 2.0
-                        appState.preferences.replayGain.nonReplayGainPreampDb = snapped
-                        appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
-                        appState.savePreferences()
+                        draftNonRGPreampDb = snapped
+                        applyLiveReplayGainDraft()
+                        if activeBufferedSliderID != "nonRGPreamp" {
+                            commitReplayGainDraft()
+                        }
                     }
                 ),
                 range: -12.0...12.0,
                 step: 0.5,
-                formatted: String(format: "%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb)
+                formatted: String(format: "%+.1f dB", nonRGPreamp),
+                onEditingChanged: { editing in
+                    if editing {
+                        activeBufferedSliderID = "nonRGPreamp"
+                    } else if activeBufferedSliderID == "nonRGPreamp" {
+                        activeBufferedSliderID = nil
+                        commitReplayGainDraft()
+                    }
+                }
             )
-            .disabled(isOff)
-            .opacity(isOff ? 0.55 : 1.0)
+            .disabled(isOff || isLocked)
+            .opacity((isOff || isLocked) ? 0.55 : 1.0)
 
-            Toggle("Prevent Clipping (Peak Limiter)", isOn: Binding(
+            Toggle("Prevent Clipping", isOn: Binding(
                 get: { appState.preferences.replayGain.preventClipping },
                 set: { prevent in
+                    guard !isLocked else { return }
                     appState.preferences.replayGain.preventClipping = prevent
                     appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
                     appState.savePreferences()
@@ -1266,8 +1362,8 @@ public struct EQAndDSPView: View {
             .controlSize(.small)
             .font(SKTokens.captionFont(textSize))
             .foregroundStyle(palette.ink)
-            .disabled(isOff)
-            .opacity(isOff ? 0.55 : 1.0)
+            .disabled(isOff || isLocked)
+            .opacity((isOff || isLocked) ? 0.55 : 1.0)
 
             if let track = appState.currentTrack {
                 let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
@@ -1282,7 +1378,10 @@ public struct EQAndDSPView: View {
     // MARK: - Crossfeed & Playback Transitions
 
     private var crossfeedAndTransitionsSection: some View {
+        let isLocked = isProtectedOrBlind
         let activeCrossfeed = appState.preferences.crossfeedPreset
+        let pauseFadeMs = draftPauseFadeMs ?? appState.preferences.pauseFadeMilliseconds
+        let crossfadeSec = draftCrossfadeSeconds ?? appState.preferences.crossfadeSeconds
         return VStack(alignment: .leading, spacing: 9) {
             Text("Crossfeed & Transitions")
                 .font(.subheadline.weight(.semibold))
@@ -1295,6 +1394,7 @@ public struct EQAndDSPView: View {
                 Picker("Crossfeed Preset", selection: Binding(
                     get: { appState.preferences.crossfeedPreset },
                     set: { preset in
+                        guard !isLocked else { return }
                         appState.preferences.crossfeedPreset = preset
                         appState.playbackEngine.crossfeedPreset = preset
                         appState.savePreferences()
@@ -1309,6 +1409,7 @@ public struct EQAndDSPView: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(maxWidth: 240)
+                .disabled(isLocked)
             }
 
             CrossfeedCurveView(
@@ -1322,44 +1423,72 @@ public struct EQAndDSPView: View {
             labeledSliderRow(
                 title: "Pause Fade",
                 value: Binding(
-                    get: { appState.preferences.pauseFadeMilliseconds },
+                    get: { pauseFadeMs },
                     set: { ms in
+                        guard !isLocked else { return }
                         let snapped = (ms / 5.0).rounded() * 5.0
-                        appState.preferences.pauseFadeMilliseconds = snapped
+                        draftPauseFadeMs = snapped
                         appState.playbackEngine.pauseFadeMilliseconds = snapped
-                        appState.savePreferences()
+                        if activeBufferedSliderID != "pauseFade" {
+                            commitTransitionsDraft()
+                        }
                     }
                 ),
                 range: 0.0...250.0,
                 step: 5.0,
-                formatted: String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds)
+                formatted: String(format: "%.0f ms", pauseFadeMs),
+                onEditingChanged: { editing in
+                    if editing {
+                        activeBufferedSliderID = "pauseFade"
+                    } else if activeBufferedSliderID == "pauseFade" {
+                        activeBufferedSliderID = nil
+                        commitTransitionsDraft()
+                    }
+                }
             )
+            .disabled(isLocked)
 
             labeledSliderRow(
                 title: "Crossfade",
                 value: Binding(
-                    get: { appState.preferences.crossfadeSeconds },
+                    get: { crossfadeSec },
                     set: { sec in
+                        guard !isLocked else { return }
                         let snapped = (sec * 2.0).rounded() / 2.0
-                        appState.preferences.crossfadeSeconds = snapped
+                        draftCrossfadeSeconds = snapped
                         appState.playbackEngine.crossfadeSeconds = snapped
-                        appState.savePreferences()
+                        if activeBufferedSliderID != "crossfade" {
+                            commitTransitionsDraft()
+                        }
                     }
                 ),
                 range: 0.0...12.0,
                 step: 0.5,
-                formatted: appState.preferences.crossfadeSeconds <= 0.05
+                formatted: crossfadeSec <= 0.05
                     ? "Off"
-                    : String(format: "%.1f s", appState.preferences.crossfadeSeconds)
+                    : String(format: "%.1f s", crossfadeSec),
+                onEditingChanged: { editing in
+                    if editing {
+                        activeBufferedSliderID = "crossfade"
+                    } else if activeBufferedSliderID == "crossfade" {
+                        activeBufferedSliderID = nil
+                        commitTransitionsDraft()
+                    }
+                }
             )
+            .disabled(isLocked)
 
-            Toggle("Skip crossfade on consecutive album tracks", isOn: Binding(
+            Toggle("Keep albums gapless", isOn: Binding(
                 get: { appState.preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks },
-                set: { appState.setSkipCrossfadeOnConsecutiveAlbumTracks($0) }
+                set: {
+                    guard !isLocked else { return }
+                    appState.setSkipCrossfadeOnConsecutiveAlbumTracks($0)
+                }
             ))
             .font(.caption)
             .toggleStyle(.switch)
             .controlSize(.small)
+            .disabled(isLocked)
 
             if let bypassReason = appState.crossfadeBypassExplanation {
                 HStack(alignment: .top, spacing: 6) {
@@ -1422,7 +1551,8 @@ public struct EQAndDSPView: View {
         value: Binding<Double>,
         range: ClosedRange<Double>,
         step: Double,
-        formatted: String
+        formatted: String,
+        onEditingChanged: ((Bool) -> Void)? = nil
     ) -> some View {
         HStack(spacing: 8) {
             Text(title)
@@ -1430,14 +1560,21 @@ public struct EQAndDSPView: View {
                 .foregroundStyle(palette.secondaryInk)
                 .frame(width: 88, alignment: .leading)
 
-            Slider(value: value, in: range, step: step)
-                .controlSize(.small)
-                .accessibilityLabel(title)
-                .accessibilityValue(formatted)
-                .accessibilityAdjustableAction { direction in
-                    let delta = (direction == .increment) ? step : -step
-                    value.wrappedValue = max(range.lowerBound, min(range.upperBound, value.wrappedValue + delta))
+            Slider(
+                value: value,
+                in: range,
+                step: step,
+                onEditingChanged: { editing in
+                    onEditingChanged?(editing)
                 }
+            )
+            .controlSize(.small)
+            .accessibilityLabel(title)
+            .accessibilityValue(formatted)
+            .accessibilityAdjustableAction { direction in
+                let delta = (direction == .increment) ? step : -step
+                value.wrappedValue = max(range.lowerBound, min(range.upperBound, value.wrappedValue + delta))
+            }
 
             Text(formatted)
                 .font(SKTokens.monoCaption(textSize))
@@ -1445,6 +1582,44 @@ public struct EQAndDSPView: View {
                 .foregroundStyle(palette.secondaryInk)
                 .frame(width: 54, alignment: .trailing)
         }
+    }
+
+    private func applyLiveReplayGainDraft() {
+        var live = appState.preferences.replayGain
+        if let v = draftRGPreampDb { live.preampDb = v }
+        if let v = draftNonRGPreampDb { live.nonReplayGainPreampDb = v }
+        appState.playbackEngine.replayGainSettings = live
+    }
+
+    private func commitReplayGainDraft() {
+        guard draftRGPreampDb != nil || draftNonRGPreampDb != nil else { return }
+        if let v = draftRGPreampDb { appState.preferences.replayGain.preampDb = v }
+        if let v = draftNonRGPreampDb { appState.preferences.replayGain.nonReplayGainPreampDb = v }
+        draftRGPreampDb = nil
+        draftNonRGPreampDb = nil
+        appState.playbackEngine.replayGainSettings = appState.preferences.replayGain
+        appState.scheduleSavePreferences()
+    }
+
+    private func commitTransitionsDraft() {
+        guard draftPauseFadeMs != nil || draftCrossfadeSeconds != nil else { return }
+        if let v = draftPauseFadeMs {
+            appState.preferences.pauseFadeMilliseconds = v
+            appState.playbackEngine.pauseFadeMilliseconds = v
+        }
+        if let v = draftCrossfadeSeconds {
+            appState.preferences.crossfadeSeconds = v
+            appState.playbackEngine.crossfadeSeconds = v
+        }
+        draftPauseFadeMs = nil
+        draftCrossfadeSeconds = nil
+        appState.scheduleSavePreferences()
+    }
+
+    private func flushBufferedDynamicsSliders() {
+        activeBufferedSliderID = nil
+        commitReplayGainDraft()
+        commitTransitionsDraft()
     }
 
     // MARK: - Engine Sync & Full Persistence
@@ -1617,7 +1792,7 @@ public struct EQAndDSPView: View {
     }
 
     private func removeParametricBand(at index: Int) {
-        guard parametricBands.indices.contains(index) else { return }
+        guard !isProtectedOrBlind, parametricBands.indices.contains(index) else { return }
         var next = parametricBands
         next.remove(at: index)
         commitDeckEdit(next)

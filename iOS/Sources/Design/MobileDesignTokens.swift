@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import UIKit
 import SonoKeepCore
@@ -352,6 +353,19 @@ public final class MobileFontCache: @unchecked Sendable {
     }
 }
 
+/// Isolated active-letter state for alphabetical index rails so crossing letter boundaries
+/// while scrolling only re-renders `MobileAlphabetIndexRail` / `MobileAlphabetJumpMenu`
+/// without invalidating `SongsListView`, `AlbumsGridView`, or `ArtistsListView`.
+@MainActor
+@Observable
+public final class AlphabetRailState {
+    public var activeLetter: String?
+
+    public init(activeLetter: String? = nil) {
+        self.activeLetter = activeLetter
+    }
+}
+
 /// Touch-friendly iOS/iPadOS trailing alphabetical section index scrubber (M12 / A8).
 /// Uses a full 44 pt touch interaction region, slot-first hit-testing (exact 1:1 letter landing
 /// plus smooth dot-span scrubbing), tactile haptics + floating HUD, and VoiceOver adjustable actions.
@@ -359,6 +373,7 @@ public final class MobileFontCache: @unchecked Sendable {
 public struct MobileAlphabetIndexRail: View {
     public let anchors: [AlphabetIndexAnchor]
     public let activeLetter: String?
+    public let railState: AlphabetRailState?
     public let onSelect: (AlphabetIndexAnchor) -> Void
 
     @Environment(\.mobileThemePalette) private var palette
@@ -372,6 +387,18 @@ public struct MobileAlphabetIndexRail: View {
     ) {
         self.anchors = anchors
         self.activeLetter = activeLetter
+        self.railState = nil
+        self.onSelect = onSelect
+    }
+
+    public init(
+        anchors: [AlphabetIndexAnchor],
+        railState: AlphabetRailState,
+        onSelect: @escaping (AlphabetIndexAnchor) -> Void
+    ) {
+        self.anchors = anchors
+        self.activeLetter = nil
+        self.railState = railState
         self.onSelect = onSelect
     }
 
@@ -453,7 +480,7 @@ public struct MobileAlphabetIndexRail: View {
     }
 
     private var effectiveActive: String? {
-        scrubbingLetter ?? activeLetter ?? anchors.first?.letter
+        scrubbingLetter ?? railState?.activeLetter ?? activeLetter ?? anchors.first?.letter
     }
 
     public var body: some View {
@@ -542,6 +569,7 @@ public struct MobileAlphabetIndexRail: View {
 public struct MobileAlphabetJumpMenu: View {
     public let anchors: [AlphabetIndexAnchor]
     public let activeLetter: String?
+    public let railState: AlphabetRailState?
     public let onSelect: (AlphabetIndexAnchor) -> Void
 
     @Environment(\.mobileThemePalette) private var palette
@@ -553,17 +581,34 @@ public struct MobileAlphabetJumpMenu: View {
     ) {
         self.anchors = anchors
         self.activeLetter = activeLetter
+        self.railState = nil
         self.onSelect = onSelect
     }
 
+    public init(
+        anchors: [AlphabetIndexAnchor],
+        railState: AlphabetRailState,
+        onSelect: @escaping (AlphabetIndexAnchor) -> Void
+    ) {
+        self.anchors = anchors
+        self.activeLetter = nil
+        self.railState = railState
+        self.onSelect = onSelect
+    }
+
+    private var currentActiveLetter: String? {
+        railState?.activeLetter ?? activeLetter
+    }
+
     public var body: some View {
+        let current = currentActiveLetter
         if !anchors.isEmpty {
             Menu {
                 ForEach(anchors) { anchor in
                     Button {
                         onSelect(anchor)
                     } label: {
-                        if activeLetter == anchor.letter {
+                        if current == anchor.letter {
                             Label(anchor.letter, systemImage: "checkmark")
                         } else {
                             Text(anchor.letter)
@@ -572,12 +617,12 @@ public struct MobileAlphabetJumpMenu: View {
                 }
             } label: {
                 Label(
-                    activeLetter.map { "Index: \($0)" } ?? "Jump to Letter",
+                    current.map { "Index: \($0)" } ?? "Jump to Letter",
                     systemImage: "textformat.abc"
                 )
                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
             }
-            .accessibilityLabel(activeLetter.map { "Jump to letter, currently \($0)" } ?? "Jump to letter")
+            .accessibilityLabel(current.map { "Jump to letter, currently \($0)" } ?? "Jump to letter")
         }
     }
 }
@@ -700,26 +745,82 @@ public enum MobileDesignTokens {
                        seed: nil, flags: .init(increaseContrast: increaseContrast))
     }
 
+    private struct PaletteCacheKey: Hashable {
+        let look: StudioAppearancePreferences
+        let freeTheme: SKThemePreset
+        let supporterTheme: SupporterThemePreset?
+        let freeAccent: SKAccentColor
+        let supporterAccent: SupporterAccentColor?
+        let effectiveNowPlayingStyle: NowPlayingStyle
+        let effectiveAppIcon: AlternateAppIcon
+        let effectiveDark: Bool
+        let seed: ArtworkColorSeed?
+        let flags: StudioAccessibilityFlags
+    }
+
+    private final class PaletteCache: @unchecked Sendable {
+        static let shared = PaletteCache()
+        private let lock = NSLock()
+        private var entries: [PaletteCacheKey: MobileThemePalette] = [:]
+
+        func getOrBuild(_ key: PaletteCacheKey, build: () -> MobileThemePalette) -> MobileThemePalette {
+            lock.lock()
+            if let hit = entries[key] {
+                lock.unlock()
+                return hit
+            }
+            lock.unlock()
+
+            let built = build()
+            lock.lock()
+            if entries.count >= 32 {
+                entries.removeAll(keepingCapacity: true)
+            }
+            entries[key] = built
+            lock.unlock()
+            return built
+        }
+    }
+
     static func palette(_ cosmetics: CosmeticPreferences, _ entitlement: SupporterEntitlement,
                         settings: MobileStudioSettings, dark: Bool, seed: ArtworkColorSeed?,
                         flags: StudioAccessibilityFlags) -> MobileThemePalette {
         let look = settings.look
         let scheme: ColorScheme? = look.scheme == .automatic ? nil : look.scheme == .dark ? .dark : .light
-        let resolved = resolve(look, dark: scheme.map { $0 == .dark } ?? dark, seed: seed, flags: flags)
-        let surfaces = resolved.surfaces
-        let roles = resolved.accent
-        return MobileThemePalette(
-            studio: resolved, look: look, freeTheme: cosmetics.freeTheme,
-            supporterTheme: cosmetics.activeSupporterTheme(entitlement: entitlement),
-            freeAccent: cosmetics.freeAccent, supporterAccent: cosmetics.activeSupporterAccent(entitlement: entitlement),
-            effectiveNowPlayingStyle: settings.listening.mobileStage.legacyStyle,
-            effectiveAppIcon: cosmetics.effectiveAppIcon(entitlement: entitlement),
-            increaseContrast: flags.increaseContrast, accentTint: roles.foreground.color, buttonTint: roles.fill.color,
-            accentColor: roles.foreground.color, accentButtonFill: roles.fill.color, accentSoftFill: roles.softWash.color,
-            selectionBackground: surfaces.selection.color, selectionBorder: roles.ring.color, preferredColorScheme: scheme,
-            canvasBackground: surfaces.canvas.color, groupedBackground: surfaces.canvas.color, surfaceBackground: surfaces.surface.color,
-            primaryInk: surfaces.text.color, secondaryInk: surfaces.detail.color, tertiaryInk: surfaces.detail.color,
-            separator: surfaces.hairline.color, criticalColor: criticalColor, cautionColor: cautionColor)
+        let effectiveDark = scheme.map { $0 == .dark } ?? dark
+        let supporterTheme = cosmetics.activeSupporterTheme(entitlement: entitlement)
+        let supporterAccent = cosmetics.activeSupporterAccent(entitlement: entitlement)
+        let effectiveStage = settings.listening.mobileStage.legacyStyle
+        let effectiveIcon = cosmetics.effectiveAppIcon(entitlement: entitlement)
+        let cacheKey = PaletteCacheKey(
+            look: look,
+            freeTheme: cosmetics.freeTheme,
+            supporterTheme: supporterTheme,
+            freeAccent: cosmetics.freeAccent,
+            supporterAccent: supporterAccent,
+            effectiveNowPlayingStyle: effectiveStage,
+            effectiveAppIcon: effectiveIcon,
+            effectiveDark: effectiveDark,
+            seed: seed,
+            flags: flags
+        )
+        return PaletteCache.shared.getOrBuild(cacheKey) {
+            let resolved = resolve(look, dark: effectiveDark, seed: seed, flags: flags)
+            let surfaces = resolved.surfaces
+            let roles = resolved.accent
+            return MobileThemePalette(
+                studio: resolved, look: look, freeTheme: cosmetics.freeTheme,
+                supporterTheme: supporterTheme,
+                freeAccent: cosmetics.freeAccent, supporterAccent: supporterAccent,
+                effectiveNowPlayingStyle: effectiveStage,
+                effectiveAppIcon: effectiveIcon,
+                increaseContrast: flags.increaseContrast, accentTint: roles.foreground.color, buttonTint: roles.fill.color,
+                accentColor: roles.foreground.color, accentButtonFill: roles.fill.color, accentSoftFill: roles.softWash.color,
+                selectionBackground: surfaces.selection.color, selectionBorder: roles.ring.color, preferredColorScheme: scheme,
+                canvasBackground: surfaces.canvas.color, groupedBackground: surfaces.canvas.color, surfaceBackground: surfaces.surface.color,
+                primaryInk: surfaces.text.color, secondaryInk: surfaces.detail.color, tertiaryInk: surfaces.detail.color,
+                separator: surfaces.hairline.color, criticalColor: criticalColor, cautionColor: cautionColor)
+        }
     }
 
     // MARK: - Formatting Helpers
@@ -731,10 +832,12 @@ public enum MobileDesignTokens {
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
+        let secStr = secs < 10 ? "0\(secs)" : "\(secs)"
         if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+            let minStr = minutes < 10 ? "0\(minutes)" : "\(minutes)"
+            return "\(hours):\(minStr):\(secStr)"
         }
-        return String(format: "%d:%02d", minutes, secs)
+        return "\(minutes):\(secStr)"
     }
 
     /// Formats remaining time with a leading minus sign (`-m:ss`).

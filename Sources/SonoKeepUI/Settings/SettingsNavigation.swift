@@ -134,6 +134,8 @@ extension SettingsPane {
             return [("Playback", "resume position remember minutes long mixes classical"),
                     ("File Safety & Tag Writing", "edit metadata policy safe tag writing ID3 rating counts remove library only confirm read only"),
                     ("macOS Integration", "spotlight index reindex menu bar mini player"),
+                    ("Dock Icon Progress Ring", "dock icon progress ring badge playback"),
+                    ("Quick Peek Cursor HUD", "quick peek cursor hud pointer overlay floating now playing"),
                     ("Artwork & Library Health", "covers resolution threshold low-res low res pixels"),
                     ("Setup & Demo Library", "onboarding sample music assistant demo")]
         case .appearance:
@@ -167,7 +169,9 @@ extension SettingsPane {
                             ("ListenBrainz", "scrobbling user token"),
                             ("Discogs & MusicBrainz", "metadata personal access token cover"),
                             ("Rip Verification", "accuraterip log EAC XLD"),
-                            ("URL Scheme, Shortcuts & AppleScript", "automation external links sonokeep:// controls search play playlist album")]
+                            ("URL Scheme, Shortcuts & AppleScript", "automation external links sonokeep:// controls search play playlist album"),
+                            ("OpenSubsonic Bridge (Opt-In)", "opensubsonic subsonic navidrome jellyfin gonic airsonic symfonium lan server remote port"),
+                            ("Remote Control & Living-Room Display", "remote control iphone ipad wi-fi living-room living room display web tv browser qr pairing token port")]
             #if !MAC_APP_STORE
             if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil {
                 sections.append(("Discord Rich Presence", "IPC application id status"))

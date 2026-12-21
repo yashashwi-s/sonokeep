@@ -158,7 +158,10 @@ struct StudioPassPreviewBar: View {
         }
         .frame(height: 42)
         .background(p.surface)
-        .sheet(isPresented: $unlock) { StudioPassSheet() }
+        .sheet(isPresented: $unlock) {
+            StudioPassSheet()
+                .skThemedPresentation(appState: state)
+        }
     }
 }
 

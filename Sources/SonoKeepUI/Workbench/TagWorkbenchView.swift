@@ -60,6 +60,7 @@ public struct TagWorkbenchView: View {
     @State private var selectedActionGroupID: UUID? = TagActionGroup.builtIns.first?.id
     @State private var draftActionGroup: TagActionGroup? = TagActionGroup.builtIns.first
     @State private var pendingDeleteActionGroup: TagActionGroup?
+    @State private var isMutatingActionGroups: Bool = false
 
     // Tab 1: Find & Replace
     @State private var findReplaceFields: Set<TagField> = [.title, .album, .artist]
@@ -109,6 +110,7 @@ public struct TagWorkbenchView: View {
     @State private var rgStatusText: String = ""
     @State private var rgRows: [ReplayGainRow] = []
     @State private var rgScannedByTrackID: [UUID: ReplayGainRow] = [:]
+    @State private var rgTableContainerWidth: CGFloat = 0
     @State private var rgScanTask: Task<Void, Never>?
     @State private var rgUseAlbumGainForPermanent: Bool = true
     @State private var rgCreateBackupForPermanent: Bool = true
@@ -201,6 +203,7 @@ public struct TagWorkbenchView: View {
             clearPreview()
             organizePlan = []
             rgRows = []
+            rgScannedByTrackID = [:]
             errorMessage = nil
             rgScanTask?.cancel(); rgScanTask = nil
             permanentGainTask?.cancel(); permanentGainTask = nil
@@ -243,6 +246,9 @@ public struct TagWorkbenchView: View {
                 let id = group.id
                 pendingDeleteActionGroup = nil
                 Task {
+                    guard !isMutatingActionGroups else { return }
+                    isMutatingActionGroups = true
+                    defer { isMutatingActionGroups = false }
                     await appState.deleteTagActionGroup(id: id)
                     selectedActionGroupID = appState.tagActionGroups.first?.id
                     draftActionGroup = appState.tagActionGroups.first
@@ -422,6 +428,7 @@ public struct TagWorkbenchView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isMutatingActionGroups)
 
                         if let draft = draftActionGroup {
                             Button("Duplicate") {
@@ -429,6 +436,7 @@ public struct TagWorkbenchView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .disabled(isMutatingActionGroups)
                         }
 
                         Spacer()
@@ -507,6 +515,7 @@ public struct TagWorkbenchView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .disabled(isMutatingActionGroups)
                         }
                         if !group.description.isEmpty {
                             Text(group.description)
@@ -609,20 +618,23 @@ public struct TagWorkbenchView: View {
                     if !group.isBuiltIn {
                         Button("Save Group") {
                             Task {
-                                guard let toSave = draftActionGroup else { return }
+                                guard !isMutatingActionGroups, let toSave = draftActionGroup else { return }
+                                isMutatingActionGroups = true
+                                defer { isMutatingActionGroups = false }
                                 await appState.upsertTagActionGroup(toSave)
                                 appState.showToast("Action Group Saved", detail: toSave.name)
                             }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .disabled(group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isMutatingActionGroups || group.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         Button("Delete", role: .destructive) {
                             pendingDeleteActionGroup = group
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isMutatingActionGroups)
                     }
 
                     Spacer()
@@ -933,6 +945,9 @@ public struct TagWorkbenchView: View {
     }
 
     private func createCustomActionGroup() async {
+        guard !isMutatingActionGroups else { return }
+        isMutatingActionGroups = true
+        defer { isMutatingActionGroups = false }
         let existingCount = appState.tagActionGroups.filter { !$0.isBuiltIn }.count + 1
         let created = TagActionGroup(
             name: "Custom Action Group \(existingCount)",
@@ -947,6 +962,9 @@ public struct TagWorkbenchView: View {
     }
 
     private func duplicateActionGroup(_ source: TagActionGroup) async {
+        guard !isMutatingActionGroups else { return }
+        isMutatingActionGroups = true
+        defer { isMutatingActionGroups = false }
         let copy = TagActionGroup(
             id: UUID(),
             name: "\(source.name) Copy",
@@ -1041,7 +1059,7 @@ public struct TagWorkbenchView: View {
                     }
                 }
 
-                HStack(spacing: 6) {
+                WorkbenchWrapLayout(spacing: 6, lineSpacing: 6) {
                     Text("Presets:")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -1426,27 +1444,32 @@ public struct TagWorkbenchView: View {
                             .font(.system(.caption, design: .monospaced))
                     }
 
-                    HStack(spacing: 6) {
-                        Button("%artist% - %album%/%disc%-%track% %title%") {
-                            filenameParsePattern = "%artist% - %album%/%disc%-%track% %title%"
+                    VStack(alignment: .leading, spacing: 6) {
+                        WorkbenchWrapLayout(spacing: 6, lineSpacing: 6) {
+                            Button("%artist% - %album%/%disc%-%track% %title%") {
+                                filenameParsePattern = "%artist% - %album%/%disc%-%track% %title%"
+                            }
+                            Button("%albumartist%/%album%/%track% - %title%") {
+                                filenameParsePattern = "%albumartist%/%album%/%track% - %title%"
+                            }
+                            Button("%track% %artist% - %title%") {
+                                filenameParsePattern = "%track% %artist% - %title%"
+                            }
                         }
-                        Button("%albumartist%/%album%/%track% - %title%") {
-                            filenameParsePattern = "%albumartist%/%album%/%track% - %title%"
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+
+                        HStack {
+                            Spacer()
+                            Button("Preview Parse") {
+                                runTagFromFilenamePreview()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.buttonTint)
+                            .controlSize(.small)
+                            .disabled(targetTracks.isEmpty || filenameParsePattern.isEmpty)
                         }
-                        Button("%track% %artist% - %title%") {
-                            filenameParsePattern = "%track% %artist% - %title%"
-                        }
-                        Spacer()
-                        Button("Preview Parse") {
-                            runTagFromFilenamePreview()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-                        .disabled(targetTracks.isEmpty || filenameParsePattern.isEmpty)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
 
                     if let sample = targetTracks.first {
                         Text("Sample: …/\(URL(fileURLWithPath: sample.filePath).deletingLastPathComponent().lastPathComponent)/\(URL(fileURLWithPath: sample.filePath).deletingPathExtension().lastPathComponent)")
@@ -1520,18 +1543,37 @@ public struct TagWorkbenchView: View {
                         }
                     }
 
-                    HStack(spacing: 14) {
-                        Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
-                        Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
-                        Toggle("Show unchanged", isOn: $organizeShowUnchanged)
-                        Spacer()
-                        Button("Dry-Run Preview") {
-                            previewOrganizeMoves()
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
+                            Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
+                            Toggle("Show unchanged", isOn: $organizeShowUnchanged)
+                            Spacer()
+                            Button("Dry-Run Preview") {
+                                previewOrganizeMoves()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.buttonTint)
+                            .controlSize(.small)
+                            .disabled(targetTracks.isEmpty || organizeRootPath.isEmpty || organizePattern.isEmpty)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-                        .disabled(targetTracks.isEmpty || organizeRootPath.isEmpty || organizePattern.isEmpty)
+                        VStack(alignment: .leading, spacing: 8) {
+                            WorkbenchWrapLayout(spacing: 12, lineSpacing: 6) {
+                                Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
+                                Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
+                                Toggle("Show unchanged", isOn: $organizeShowUnchanged)
+                            }
+                            HStack {
+                                Spacer()
+                                Button("Dry-Run Preview") {
+                                    previewOrganizeMoves()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(palette.buttonTint)
+                                .controlSize(.small)
+                                .disabled(targetTracks.isEmpty || organizeRootPath.isEmpty || organizePattern.isEmpty)
+                            }
+                        }
                     }
                     .toggleStyle(.checkbox)
                     .font(.caption)
@@ -1675,6 +1717,7 @@ public struct TagWorkbenchView: View {
                     .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)
                     .frame(maxWidth: 300)
+                    .disabled(isScanningRG || isApplyingPermanentGain)
 
                     Spacer()
 
@@ -1722,113 +1765,139 @@ public struct TagWorkbenchView: View {
                 }
 
                 if !rgRows.isEmpty {
-                    HStack(spacing: 8) {
-                        Text("Track").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("Album").frame(width: 120, alignment: .leading)
-                        Text("DR").frame(width: 40, alignment: .trailing)
-                        Text("PLR").frame(width: 56, alignment: .trailing)
-                        Text("LUFS").frame(width: 54, alignment: .trailing)
-                        Text("Track Gain").frame(width: 72, alignment: .trailing)
-                        Text("Peak").frame(width: 60, alignment: .trailing)
-                        Text("Album Gain").frame(width: 72, alignment: .trailing)
-                        Text("Alb Peak").frame(width: 60, alignment: .trailing)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(palette.secondaryInk)
-                    .padding(.horizontal, 8)
-
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(rgRows) { row in
-                                HStack(spacing: 8) {
-                                    Text(row.trackTitle)
-                                        .foregroundStyle(palette.ink)
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text(row.album.isEmpty ? "None" : row.album)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
-                                        .frame(width: 120, alignment: .leading)
-                                    Text("DR\(row.drScore)")
-                                        .monospacedDigit()
-                                        .frame(width: 40, alignment: .trailing)
-                                    Text(String(format: "%.1f dB", row.peakToLoudnessRatio))
-                                        .monospacedDigit()
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .frame(width: 56, alignment: .trailing)
-                                    Text(String(format: "%.1f", row.integratedLUFS))
-                                        .monospacedDigit()
-                                        .frame(width: 54, alignment: .trailing)
-                                    Text(String(format: "%+.2f dB", row.trackGainDb))
-                                        .monospacedDigit()
-                                        .frame(width: 72, alignment: .trailing)
-                                    Text(String(format: "%.4f", row.trackPeak))
-                                        .monospacedDigit()
-                                        .foregroundStyle(row.trackPeak > 1.0 ? palette.criticalTextColor : palette.secondaryInk)
-                                        .frame(width: 60, alignment: .trailing)
-                                    Text(row.albumGainDb.map { String(format: "%+.2f dB", $0) } ?? "")
-                                        .monospacedDigit()
-                                        .frame(width: 72, alignment: .trailing)
-                                    Text(row.albumPeak.map { String(format: "%.4f", $0) } ?? "")
-                                        .monospacedDigit()
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .frame(width: 60, alignment: .trailing)
-                                }
-                                .font(.caption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                                Divider()
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 8) {
+                                Text("Track").frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
+                                Text("Album").frame(width: 112, alignment: .leading)
+                                Text("DR").frame(width: 40, alignment: .trailing)
+                                Text("PLR").frame(width: 56, alignment: .trailing)
+                                Text("LUFS").frame(width: 54, alignment: .trailing)
+                                Text("Track Gain").frame(width: 72, alignment: .trailing)
+                                Text("Peak").frame(width: 58, alignment: .trailing)
+                                Text("Album Gain").frame(width: 72, alignment: .trailing)
+                                Text("Alb Peak").frame(width: 58, alignment: .trailing)
                             }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.secondaryInk)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(palette.surface)
+
+                            Divider()
+
+                            ScrollView {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(rgRows) { row in
+                                        HStack(spacing: 8) {
+                                            Text(row.trackTitle)
+                                                .foregroundStyle(palette.ink)
+                                                .lineLimit(1)
+                                                .frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
+                                            Text(row.album.isEmpty ? "None" : row.album)
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .lineLimit(1)
+                                                .frame(width: 112, alignment: .leading)
+                                            Text("DR\(row.drScore)")
+                                                .monospacedDigit()
+                                                .frame(width: 40, alignment: .trailing)
+                                            Text(String(format: "%.1f dB", row.peakToLoudnessRatio))
+                                                .monospacedDigit()
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .frame(width: 56, alignment: .trailing)
+                                            Text(String(format: "%.1f", row.integratedLUFS))
+                                                .monospacedDigit()
+                                                .frame(width: 54, alignment: .trailing)
+                                            Text(String(format: "%+.2f dB", row.trackGainDb))
+                                                .monospacedDigit()
+                                                .frame(width: 72, alignment: .trailing)
+                                            Text(String(format: "%.4f", row.trackPeak))
+                                                .monospacedDigit()
+                                                .foregroundStyle(row.trackPeak > 1.0 ? palette.criticalTextColor : palette.secondaryInk)
+                                                .frame(width: 58, alignment: .trailing)
+                                            Text(row.albumGainDb.map { String(format: "%+.2f dB", $0) } ?? "")
+                                                .monospacedDigit()
+                                                .frame(width: 72, alignment: .trailing)
+                                            Text(row.albumPeak.map { String(format: "%.4f", $0) } ?? "")
+                                                .monospacedDigit()
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .frame(width: 58, alignment: .trailing)
+                                        }
+                                        .font(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .contentShape(Rectangle())
+                                        Divider()
+                                    }
+                                }
+                            }
+                            .frame(minHeight: 140, maxHeight: 260)
                         }
+                        .frame(minWidth: max(rgTableContainerWidth, 756), alignment: .leading)
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rgTableContainerWidth = $0 }
                     .background(palette.background)
+                    .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                             .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
                     )
-                    .frame(minHeight: 140, maxHeight: 260)
 
-                    HStack(spacing: 10) {
-                        Button("Write ReplayGain & DR Tags") {
-                            Task { await writeScannedReplayGainTags() }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            replayGainWriteButton
+                            Spacer()
+                            replayGainPermanentControls
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-                        .disabled(isApplying || isApplyingPermanentGain)
-
-                        Spacer()
-
-                        #if !MAC_APP_STORE
-                        Toggle("Keep backup copies", isOn: $rgCreateBackupForPermanent)
-                            .toggleStyle(.checkbox)
-                            .font(.caption)
-
-                        if rgScanMode == .album {
-                            Toggle("Use Album Gain", isOn: $rgUseAlbumGainForPermanent)
-                                .toggleStyle(.checkbox)
-                                .font(.caption)
-                        }
-
-                        Button(role: .destructive) {
-                            showPermanentGainConfirmation = true
-                        } label: {
-                            if isApplyingPermanentGain {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Text("Permanent Gain…")
+                        VStack(alignment: .leading, spacing: 8) {
+                            replayGainWriteButton
+                            HStack(spacing: 10) {
+                                replayGainPermanentControls
                             }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(isApplyingPermanentGain || isScanningRG || appState.preferences.tagWritePolicy == .neverModifyFiles)
-                        .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio volume in files")
-                        #endif
                     }
                 }
             }
         }
+    }
+
+    private var replayGainWriteButton: some View {
+        Button("Write ReplayGain & DR Tags") {
+            Task { await writeScannedReplayGainTags() }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(palette.buttonTint)
+        .controlSize(.small)
+        .disabled(isApplying || isApplyingPermanentGain)
+    }
+
+    @ViewBuilder
+    private var replayGainPermanentControls: some View {
+        #if !MAC_APP_STORE
+        Toggle("Keep backup copies", isOn: $rgCreateBackupForPermanent)
+            .toggleStyle(.checkbox)
+            .font(.caption)
+
+        if rgScanMode == .album {
+            Toggle("Use Album Gain", isOn: $rgUseAlbumGainForPermanent)
+                .toggleStyle(.checkbox)
+                .font(.caption)
+        }
+
+        Button(role: .destructive) {
+            showPermanentGainConfirmation = true
+        } label: {
+            if isApplyingPermanentGain {
+                ProgressView().controlSize(.small)
+            } else {
+                Text("Permanent Gain…")
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .disabled(isApplyingPermanentGain || isScanningRG || appState.preferences.tagWritePolicy == .neverModifyFiles)
+        .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Permanently rewrite audio volume in files")
+        #endif
     }
 
     private func startReplayGainScan() {
@@ -2145,10 +2214,11 @@ public struct TagWorkbenchView: View {
                 Spacer()
 
                 Button {
+                    guard restoringTransactionID == nil else { return }
                     Task {
                         restoringTransactionID = tx.id
+                        defer { restoringTransactionID = nil }
                         await appState.restoreTagTransaction(tx)
-                        restoringTransactionID = nil
                     }
                 } label: {
                     if isRestoring {
@@ -2159,7 +2229,7 @@ public struct TagWorkbenchView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(tx.isRestored || isRestoring || ((!tx.fileMoves.isEmpty || tx.modifiedFilesOnDisk) && appState.preferences.tagWritePolicy == .neverModifyFiles))
+                .disabled(tx.isRestored || restoringTransactionID != nil || ((!tx.fileMoves.isEmpty || tx.modifiedFilesOnDisk) && appState.preferences.tagWritePolicy == .neverModifyFiles))
                 .help(((!tx.fileMoves.isEmpty || tx.modifiedFilesOnDisk) && appState.preferences.tagWritePolicy == .neverModifyFiles) ? "Turn on Safe Tag Writing in Settings ▸ General." : "Restore snapshot")
             }
 
@@ -2292,6 +2362,53 @@ private struct FlowChipsView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+}
+
+private struct WorkbenchWrapLayout: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxUsedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + spacing + size.width > maxWidth {
+                maxUsedWidth = max(maxUsedWidth, x)
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            if x > 0 { x += spacing }
+            x += size.width
+            rowHeight = max(rowHeight, size.height)
+        }
+        maxUsedWidth = max(maxUsedWidth, x)
+        return CGSize(width: min(maxUsedWidth, maxWidth), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + spacing + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            if x > bounds.minX { x += spacing }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width
+            rowHeight = max(rowHeight, size.height)
         }
     }
 }

@@ -7,8 +7,10 @@ struct AlbumTracksHybridView: View {
     @StateObject private var model = AlbumGridViewModel()
     @State private var cards: [AlbumSummaryCardModel] = []
     @State private var hasMore = true
+    @State private var hasLoadedOnce = false
     @State private var generation = UUID()
     @State private var loading = false
+    @State private var lastQuery: AlbumGridQueryState?
     private struct Revision: Hashable {
         var tracks: Int
         var library: Int
@@ -27,16 +29,20 @@ struct AlbumTracksHybridView: View {
                     }
                     if hasMore {
                         ProgressView().controlSize(.small).padding()
-                            .task(id: cards.count) { if !cards.isEmpty { await nextPage() } }
-                    } else if cards.isEmpty { Text("No matching albums").padding() }
-                }.id(generation)
-            }.coordinateSpace(name: "hybrid")
+                            .task(id: cards.count) { if hasLoadedOnce && !cards.isEmpty { await nextPage() } }
+                    } else if hasLoadedOnce && cards.isEmpty {
+                        Text("No matching albums").padding()
+                    }
+                }
+            }
         }
         .task(id: Revision(tracks: state.displayedTracksRevision, library: state.libraryDataRevision, query: query)) {
-            generation = UUID()
-            cards = []
-            loading = false
-            hasMore = true
+            let currentQuery = query
+            let queryChanged = (lastQuery != nil && lastQuery != currentQuery)
+            lastQuery = currentQuery
+            let token = UUID()
+            generation = token
+            loading = true
             model.invalidateTrackCache()
             if !state.shouldUseSQLiteAlbumSummaries {
                 let tracks = state.displayedTracks
@@ -50,11 +56,20 @@ struct AlbumTracksHybridView: View {
                         return $0.albumArtist.localizedStandardCompare($1.albumArtist) == .orderedAscending
                     }
                 }.value
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, token == generation else { return }
                 cards = descriptors
                 hasMore = false
+                loading = false
+                hasLoadedOnce = true
             } else {
-                await nextPage()
+                let firstPage = await model.fetchPage(appState: state, query: currentQuery, offset: 0, limit: 96)
+                guard !Task.isCancelled, token == generation else { return }
+                if queryChanged || cards != firstPage {
+                    cards = firstPage
+                }
+                hasMore = firstPage.count == 96
+                loading = false
+                hasLoadedOnce = true
             }
         }
     }
@@ -83,6 +98,7 @@ private struct HybridAlbum: View {
     @State private var groups: [GroupedAlbum] = []
     @State private var loaded = false
     @State private var anchor: UUID?
+    @State private var playTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,35 +106,33 @@ private struct HybridAlbum: View {
                 Color.clear.frame(height: CGFloat(card.trackCount) * density.tableRowHeight(for: text) + 52)
             }
             ForEach(groups) { album in
-                VStack(spacing: 0) {
-                    header(album)
-                    let isMultiDisc = Set(album.tracks.map { $0.discNumber ?? 1 }).count > 1
-                    LazyVStack(spacing: 0) {
-                        ForEach(album.tracks.indices, id: \.self) { i in
-                            let track = album.tracks[i]
-                            if isMultiDisc && (i == 0 || album.tracks[i - 1].discNumber != track.discNumber) {
-                                Text("Disc \(track.discNumber ?? 1)").font(.caption.weight(.semibold))
-                                    .foregroundStyle(p.secondaryInk).frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 10).frame(height: 22)
+                HStack(alignment: .top, spacing: 0) {
+                    if !inline {
+                        cover(album, 120)
+                            .padding(.top, 8)
+                            .padding(.bottom, 8)
+                            .frame(width: 144, alignment: .top)
+                    }
+                    VStack(spacing: 0) {
+                        header(album)
+                        let isMultiDisc = Set(album.tracks.map { $0.discNumber ?? 1 }).count > 1
+                        VStack(spacing: 0) {
+                            ForEach(album.tracks.indices, id: \.self) { i in
+                                let track = album.tracks[i]
+                                if isMultiDisc && (i == 0 || album.tracks[i - 1].discNumber != track.discNumber) {
+                                    Text("Disc \(track.discNumber ?? 1)").font(.caption.weight(.semibold))
+                                        .foregroundStyle(p.secondaryInk).frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 10).frame(height: 22)
+                                }
+                                row(track, in: album)
                             }
-                            row(track, in: album)
                         }
                     }
-                    Divider()
                 }
-                .padding(.leading, inline ? 0 : 144)
-                .overlay(alignment: .leading) {
-                    if !inline {
-                        GeometryReader { geo in
-                            let side = min(120, max(40, geo.size.height - 12))
-                            let top = max(6, min(6 - geo.frame(in: .named("hybrid")).minY, geo.size.height - side - 6))
-                            cover(album, side).offset(x: (144 - side) / 2, y: top)
-                        }.frame(width: 144)
-                    }
-                }
+                Divider()
             }
         }
-        .task(id: card.id) {
+        .task(id: "\(card.id)|\(state.libraryDataRevision)|\(state.displayedTracksRevision)") {
             let tracks = await model.loadTracks(for: card, appState: state)
             guard !Task.isCancelled else { return }
             let source = state.virtualizedActiveSourceID
@@ -151,11 +165,21 @@ private struct HybridAlbum: View {
             groups = AlbumGrouper.group(tracks: filtered)
             loaded = true
         }
-        .onDisappear { groups = []; loaded = false }
+        .onDisappear {
+            playTask?.cancel()
+            playTask = nil
+        }
     }
 
-    private func play(_ album: GroupedAlbum) {
-        Task { await state.playTracks(album.tracks.filter { !$0.isOffline }) }
+    private func play(_ album: GroupedAlbum, startingAt trackID: UUID? = nil) {
+        let playable = album.tracks.filter { !$0.isOffline }
+        guard !playable.isEmpty else { return }
+        let startIndex = trackID.flatMap { id in playable.firstIndex(where: { $0.id == id }) } ?? 0
+        playTask?.cancel()
+        playTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            await state.playTracks(playable, startAt: startIndex)
+        }
     }
     private func cover(_ album: GroupedAlbum, _ side: CGFloat) -> some View {
         CachedArtworkView(hash: album.artworkHash, fallbackPath: album.tracks.first?.filePath, size: side, cornerRadius: p.coverRadius)
@@ -213,7 +237,7 @@ private struct HybridAlbum: View {
         .background(selected ? p.selectionBackground : p.surface)
         .overlay(alignment: .leading) { if selected { Rectangle().fill(p.selectionBorder).frame(width: 3) } }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { if !track.isOffline { Task { await state.playTracks([track]) } } }
+        .onTapGesture(count: 2) { if !track.isOffline { play(album, startingAt: track.id) } }
         .onTapGesture {
             let mods = NSEvent.modifierFlags
             if mods.contains(.shift), let anchor, let a = album.trackIDs.firstIndex(of: anchor), let b = album.trackIDs.firstIndex(of: track.id) {

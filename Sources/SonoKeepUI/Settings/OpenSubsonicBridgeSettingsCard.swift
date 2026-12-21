@@ -96,21 +96,23 @@ struct OpenSubsonicBridgeSettingsCard: View {
                 label: "Connect Remote Server",
                 subtitle: "Test an external Navidrome, Jellyfin, Gonic, or Airsonic-ng OpenSubsonic server."
             ) {
-                HStack(spacing: 6) {
+                VStack(alignment: .trailing, spacing: 6) {
                     TextField("https://music.local:4533", text: $remoteURL)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 165)
-                    TextField("User", text: $remoteUsername)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 72)
-                    SecureField("Pass", text: $remotePassword)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                    Button(isTestingRemote ? "Testing…" : "Ping") {
-                        testRemoteConnection()
+                        .frame(width: 264)
+                    HStack(spacing: 6) {
+                        TextField("User", text: $remoteUsername)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 96)
+                        SecureField("Pass", text: $remotePassword)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 102)
+                        Button(isTestingRemote ? "Testing…" : "Ping") {
+                            testRemoteConnection()
+                        }
+                        .controlSize(.small)
+                        .disabled(isTestingRemote || remoteURL.trimmingCharacters(in: .whitespaces).isEmpty || remoteUsername.isEmpty || remotePassword.isEmpty)
                     }
-                    .controlSize(.small)
-                    .disabled(isTestingRemote || remoteURL.trimmingCharacters(in: .whitespaces).isEmpty || remoteUsername.isEmpty || remotePassword.isEmpty)
                 }
             }
 
@@ -127,6 +129,16 @@ struct OpenSubsonicBridgeSettingsCard: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
+            }
+        }
+        .onAppear {
+            if bridge.isServerRunning && bridge.activeServerPort > 0 {
+                serverPortText = "\(bridge.activeServerPort)"
+            }
+        }
+        .onChange(of: bridge.activeServerPort) { _, newPort in
+            if bridge.isServerRunning && newPort > 0 {
+                serverPortText = "\(newPort)"
             }
         }
     }

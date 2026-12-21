@@ -62,6 +62,7 @@ struct StudioDraft: Equatable {
     var preservesActiveProfile = false
     var syncedArtworkFrame: StudioArtworkFrameStyle? = nil
     var syncedWidgetSkin: StudioWidgetSkinStyle? = nil
+    var hasExplicitViewMode = false
     var additions: [String] {
         var result: [String] = []
         var seen = Set<String>()
@@ -105,7 +106,7 @@ extension AppState {
         })
     }
 
-    var studioAppearance: StudioAppearancePreferences {
+    public var studioAppearance: StudioAppearancePreferences {
         studioPreviewPatch?.appearance ?? preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
     }
 
@@ -115,20 +116,27 @@ extension AppState {
         return (hasStudioPassEntitlement || !stored.isStudioPass) ? stored : .clean
     }
 
-    var studioWorkspace: StudioWorkspaceExtensions {
+    public var studioWorkspace: StudioWorkspaceExtensions {
         if let w = studioPreviewPatch?.workspace { return w }
         var layout = activeLayout
         layout.rightPanel = rightPanel
         var value = layout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
-        if isInNowPlaying || rightPanel == .none || rightPanel != activeLayout.rightPanel
+        let hasExplicitNonLegacySlots = activeLayout.studioExtensions != nil
+            && !value.rightPanelSlots.isEmpty
+            && value.panelMode == .none
+        if isInNowPlaying
+            || (rightPanel == .none && !hasExplicitNonLegacySlots)
+            || rightPanel != activeLayout.rightPanel
             || (!hasStudioPassEntitlement && rightPanel != value.panelMode) {
             layout.studioExtensions = nil
             value.rightPanelSlots = layout.effectiveStudioExtensions.rightPanelSlots
         }
         return value
     }
-    var studioCenterMode: StudioLibraryViewMode {
-        if let mode = studioPreviewPatch?.workspace?.viewMode { return mode }
+    public var studioCenterMode: StudioLibraryViewMode {
+        if let draft = studioDraft, draft.hasExplicitViewMode, let mode = draft.patch.workspace?.viewMode {
+            return mode
+        }
         if let override = studioCenterOverride {
             return (hasStudioPassEntitlement || !override.isStudioPass) ? override : .tracks
         }
@@ -146,11 +154,29 @@ extension AppState {
         }
     }
 
-    var studioSidebar: Bool { studioDraft?.sidebar ?? activeLayout.showSidebar }
-    var studioFilters: Bool { studioDraft?.filters ?? showColumnBrowser }
-    var studioText: SKTextSize { studioDraft?.text ?? preferences.textSize }
-    var studioDensity: SKRowDensity { studioDraft?.density ?? preferences.rowDensity }
+    public var studioSidebar: Bool { studioDraft?.sidebar ?? activeLayout.showSidebar }
+    public var studioFilters: Bool { studioDraft?.filters ?? showColumnBrowser }
+    public var studioText: SKTextSize { studioDraft?.text ?? preferences.textSize }
+    public var studioDensity: SKRowDensity { studioDraft?.density ?? preferences.rowDensity }
     var studioLocked: Bool { !hasStudioPassEntitlement && !(studioDraft?.additions.isEmpty ?? true) }
+
+    public var isRightPanelVisible: Bool { !studioWorkspace.rightPanelSlots.isEmpty }
+    public var canCycleRightPanelTabs: Bool { studioWorkspace.rightPanelSlots.contains(where: \.isTabbed) }
+    public var canCloseActiveRightPanelTab: Bool { !studioWorkspace.rightPanelSlots.isEmpty }
+    public var hasAnyColumnBrowserFilterSelections: Bool {
+        columnBrowserSelections.values.contains(where: { !$0.isEmpty })
+            || extraFacetSelections.values.contains(where: { !$0.isEmpty })
+    }
+
+    public func canMoveActiveRightPanelTab(delta: Int) -> Bool {
+        let slots = studioWorkspace.rightPanelSlots
+        let idx = slots.indices.contains(focusedRightPanelSlotIndex) ? focusedRightPanelSlotIndex : 0
+        guard slots.indices.contains(idx), slots[idx].tabs.count > 1 else { return false }
+        let activeID = slots[idx].activeTab.id
+        guard let curPos = slots[idx].tabs.firstIndex(where: { $0.id == activeID }) else { return false }
+        let destPos = min(max(0, curPos + delta), slots[idx].tabs.count - 1)
+        return destPos != curPos
+    }
 
     private var currentDraft: StudioDraft {
         studioDraft ?? StudioDraft(patch: .init(), sidebar: activeLayout.showSidebar, filters: showColumnBrowser,
@@ -159,8 +185,17 @@ extension AppState {
 
     func refreshStudioArtwork() {
         artworkSeedTask?.cancel()
-        activeArtworkSeed = nil
-        guard let track = currentTrack, let hash = track.artworkHash else { return }
+        guard let track = currentTrack, let hash = track.artworkHash, !hash.isEmpty else {
+            activeArtworkSeed = nil
+            return
+        }
+        if let cached = StudioArtworkSeedCache.seed(for: hash) {
+            if activeArtworkSeed != cached {
+                activeArtworkSeed = cached
+            }
+            return
+        }
+        // Keep previous seed visible until new artwork resolves so palette never double-flashes.
         artworkSeedTask = Task { [weak self, database, artworkCache] in
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             var bytes = artworkCache.cachedRawData(hash: hash)
@@ -170,10 +205,22 @@ extension AppState {
                                                       fallbackFilePath: track.filePath, cacheRawData: true)
                 bytes = artworkCache.cachedRawData(hash: hash)
             }
-            guard let bytes, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard let bytes else {
+                if self?.currentTrack?.artworkHash == hash {
+                    self?.activeArtworkSeed = nil
+                }
+                return
+            }
             let seed = await ArtworkPaletteExtractor.shared.extractPalette(artworkHash: hash, imageData: bytes, trackTitleHint: track.displayTitle)
-            guard !Task.isCancelled, self?.currentTrack?.id == track.id else { return }
-            self?.activeArtworkSeed = seed
+            guard !Task.isCancelled else { return }
+            if let seed {
+                StudioArtworkSeedCache.store(seed, for: hash)
+            }
+            guard self?.currentTrack?.artworkHash == hash else { return }
+            if self?.activeArtworkSeed != seed {
+                self?.activeArtworkSeed = seed
+            }
         }
     }
 
@@ -195,6 +242,96 @@ extension AppState {
 
     public func togglePin() {
         listeningBinding(\.miniPlayerAlwaysOnTop).wrappedValue = !studioListening.miniPlayerAlwaysOnTop
+    }
+
+    public func setMiniPlayerAlwaysOnTop(_ alwaysOnTop: Bool) {
+        guard studioListening.miniPlayerAlwaysOnTop != alwaysOnTop else { return }
+        listeningBinding(\.miniPlayerAlwaysOnTop).wrappedValue = alwaysOnTop
+    }
+
+    public func toggleStudioColumnBrowser() {
+        editDetails { $0.filters.toggle() }
+    }
+
+    public func addColumnBrowserFacetKey(_ key: String) {
+        var keys = studioWorkspace.browserFacetKeys
+        if keys.isEmpty {
+            keys = [
+                BrowserPaneField.genre.rawValue,
+                BrowserPaneField.albumArtist.rawValue,
+                BrowserPaneField.album.rawValue
+            ]
+        }
+        guard keys.count < 5, !keys.contains(key) else { return }
+        keys.append(key)
+        editDetails { draft in
+            var next = studioWorkspace
+            next.browserFacetKeys = keys
+            draft.patch.workspace = next
+            draft.filters = true
+        }
+        recomputeDisplayedTracks()
+    }
+
+    public func removeLastColumnBrowserFacetKey() {
+        var keys = studioWorkspace.browserFacetKeys
+        guard keys.count > 2 else { return }
+        let removed = keys.removeLast()
+        if let field = BrowserPaneField(rawValue: removed) {
+            columnBrowserSelections.removeValue(forKey: field)
+        }
+        extraFacetSelections.removeValue(forKey: removed)
+        editWorkspace { $0.browserFacetKeys = keys }
+        recomputeDisplayedTracks()
+    }
+
+    public func increaseStudioTextSize() {
+        let next = studioText.nextLarger
+        guard next != studioText else { return }
+        editDetails { $0.text = next }
+    }
+
+    public func decreaseStudioTextSize() {
+        let next = studioText.nextSmaller
+        guard next != studioText else { return }
+        editDetails { $0.text = next }
+    }
+
+    public func setStudioRowDensity(_ density: SKRowDensity) {
+        guard density != studioDensity else { return }
+        editDetails { $0.density = density }
+    }
+
+    public func setStudioCenterViewMode(_ mode: StudioLibraryViewMode) {
+        var next = studioWorkspace
+        next.viewMode = mode
+        next.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(next.rightPanelSlots)
+        var draft = currentDraft
+        draft.patch.workspace = next
+        draft.hasExplicitViewMode = true
+        editStudio(draft)
+    }
+
+    public func setStudioRightPanel(_ mode: RightPanelMode) {
+        if mode == .none && studioDraft == nil && rightPanel == .none && !studioWorkspace.rightPanelSlots.isEmpty {
+            rememberCurrentRightPanelIfNonEmpty(forDraft: false)
+            editWorkspace { $0.rightPanelSlots = [] }
+            return
+        }
+        setRightPanel(mode)
+    }
+
+    public func setStudioRightPanelVisible(_ visible: Bool) {
+        if !visible && studioDraft == nil && rightPanel == .none && !studioWorkspace.rightPanelSlots.isEmpty {
+            rememberCurrentRightPanelIfNonEmpty(forDraft: false)
+            editWorkspace { $0.rightPanelSlots = [] }
+            return
+        }
+        setRightPanelVisible(visible)
+    }
+
+    public func toggleStudioRightPanel() {
+        setStudioRightPanelVisible(studioWorkspace.rightPanelSlots.isEmpty)
     }
 
     public var canAccessTheater: Bool {
@@ -729,7 +866,7 @@ extension AppState {
         case .openAutoDJRules:
             refreshAutoDJPreview()
             showAutoDJRulesPopover.toggle()
-        case .showQueue: destination = .playQueue
+        case .showQueue: navigate(to: .playQueue)
         case .playNextSelection:
             if !triggeredGlobally, !selectedTracks.isEmpty { playNext(selectedTracks) }
         case .playLastSelection:
@@ -745,17 +882,17 @@ extension AppState {
         case .openCommandPalette: isCommandPalettePresented.toggle()
         case .revealCurrentTrack:
             NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.revealCurrentTrack"), object: nil, userInfo: ["stateID": ObjectIdentifier(self)])
-        case .goToAllTracks: destination = .allTracks
-        case .goToAlbums: destination = .albums
-        case .goToArtists: destination = .artists
-        case .goToFolders: destination = .folders
-        case .goToInbox: destination = .inbox
+        case .goToAllTracks: navigate(to: .allTracks)
+        case .goToAlbums: navigate(to: .albums)
+        case .goToArtists: navigate(to: .artists)
+        case .goToFolders: navigate(to: .folders)
+        case .goToInbox: navigate(to: .inbox)
         case .newWorkspaceTab: openNewTab(destination: destination)
         case .closeWorkspaceTab:
             if tabs.count > 1 { closeTab(id: activeTabID) }
         case .toggleSidebar: editDetails { $0.sidebar.toggle() }
         case .toggleColumnBrowser: editDetails { $0.filters.toggle() }
-        case .toggleRightPanel: toggleRightPanel()
+        case .toggleRightPanel: toggleStudioRightPanel()
         case .toggleStatusBar: editWorkspace { $0.showStatusBar.toggle() }
         case .openCustomisationStudio: studioPresented.toggle()
         case .switchRightPanelNextTab: cycleRightPanelTab(step: 1)
@@ -772,7 +909,7 @@ extension AppState {
         case .openAudioOutput:
             refreshAudioDevices()
             showAudioOutputPopover.toggle()
-        case .openEqualizer: destination = .eqAndDSP
+        case .openEqualizer: navigate(to: .eqAndDSP)
         case .toggleEqualizer: setEQEnabled(!isEQEnabled)
         case .cycleReplayGain:
             let all = ReplayGainMode.allCases
@@ -780,8 +917,8 @@ extension AppState {
             var rg = preferences.replayGain
             rg.mode = all[nextIdx]
             updateReplayGainSettings(rg)
-        case .openTagWorkbench: destination = .tagWorkbench
-        case .openLibraryHealth: destination = .libraryHealth
+        case .openTagWorkbench: navigate(to: .tagWorkbench)
+        case .openLibraryHealth: navigate(to: .libraryHealth)
         case .switchLibrary:
             openLibraryManager()
         }
@@ -834,16 +971,20 @@ extension AppState {
         editStudio(draft)
     }
 
-    func editWorkspace(_ change: (inout StudioWorkspaceExtensions) -> Void) {
+    public func editWorkspace(_ change: (inout StudioWorkspaceExtensions) -> Void) {
         var next = studioWorkspace
-        next.viewMode = studioCenterMode
+        let previousViewMode = next.viewMode
         change(&next)
+        let didChangeViewMode = (next.viewMode != previousViewMode)
         if !next.seekbarStyle.isStudioPass {
             next.lastFreeSeekbarStyle = next.seekbarStyle
         }
         next.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(next.rightPanelSlots)
         var draft = currentDraft
         draft.patch.workspace = next
+        if didChangeViewMode {
+            draft.hasExplicitViewMode = true
+        }
         editStudio(draft)
     }
 
@@ -865,7 +1006,10 @@ extension AppState {
             draft.preservesActiveProfile = false
             draft.activeProfileID = nil
         }
-        if let w = patch.workspace { draft.patch.workspace = w }
+        if let w = patch.workspace {
+            draft.patch.workspace = w
+            draft.hasExplicitViewMode = true
+        }
         if let l = patch.listening { draft.patch.listening = l }
         draft.patch.activeStarterID = patch.activeStarterID
         editStudio(draft, preview: true)
@@ -886,6 +1030,7 @@ extension AppState {
         draft.sidebar = setup != .minimalHiFiDeck
         draft.preservesActiveProfile = false
         draft.activeProfileID = nil
+        draft.hasExplicitViewMode = true
         if !size { draft.text = .standard }
         editStudio(draft, preview: true)
     }
@@ -936,9 +1081,13 @@ extension AppState {
     func undoStudio() {
         if studioDraft != nil {
             let nextDraft = studioHistory.last
-            let currentHasInspector = studioWorkspace.rightPanelSlots.contains { $0.tabs.contains { $0.content == .inspector } }
+            let currentHasInspector = studioWorkspace.rightPanelSlots.contains { slot in
+                slot.tabs.contains { $0.content == .inspector }
+            }
             let nextSlots = nextDraft?.patch.workspace?.rightPanelSlots ?? activeLayout.effectiveStudioExtensions.rightPanelSlots
-            let nextHasInspector = nextSlots.contains { $0.tabs.contains { $0.content == .inspector } }
+            let nextHasInspector = nextSlots.contains { slot in
+                slot.tabs.contains { $0.content == .inspector }
+            }
             let performUndo = { [weak self] in
                 guard let self else { return }
                 self.studioDraft = self.studioHistory.popLast()
@@ -1237,10 +1386,18 @@ extension AppState {
                 }
             }
             activeLayout = layout
-            if let w = draft.patch.workspace {
+            if draft.hasExplicitViewMode, let w = draft.patch.workspace {
                 studioCenterOverride = w.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement).viewMode
             }
+            let hasInspector = layout.effectiveStudioExtensions
+                .resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+                .hasInspectorTab
+            isSyncingRightPanel = true
             rightPanel = layout.rightPanel
+            if showInspector != hasInspector {
+                showInspector = hasInspector
+            }
+            isSyncingRightPanel = false
             showColumnBrowser = layout.showColumnBrowser
             persistActiveLayoutEdits()
         }
@@ -1261,7 +1418,15 @@ extension AppState {
                 self.activeLayout = snapshot.layout
                 self.studioCenterOverride = snapshot.center
                 self.preferences.activeLayoutID = snapshot.layout.id
+                let hasInspector = snapshot.layout.effectiveStudioExtensions
+                    .resolvedForEntitlement(hasStudioPass: self.hasStudioPassEntitlement)
+                    .hasInspectorTab
+                self.isSyncingRightPanel = true
                 self.rightPanel = snapshot.panel
+                if self.showInspector != hasInspector {
+                    self.showInspector = hasInspector
+                }
+                self.isSyncingRightPanel = false
                 self.showColumnBrowser = snapshot.filters
                 self.persistActiveLayoutEdits()
             }
@@ -1416,7 +1581,6 @@ extension AppState {
         }
         if let seekbar = profile.macOverride?.seekbarStyle, seekbar != studioWorkspace.seekbarStyle {
             var workspace = studioWorkspace
-            workspace.viewMode = studioCenterMode
             workspace.seekbarStyle = seekbar
             if !seekbar.isStudioPass {
                 workspace.lastFreeSeekbarStyle = seekbar
@@ -1493,16 +1657,39 @@ extension AppState {
     }
 }
 
+@MainActor
+private enum StudioArtworkSeedCache {
+    private static var storage: [String: ArtworkColorSeed] = [:]
+
+    static func seed(for hash: String) -> ArtworkColorSeed? {
+        storage[hash]
+    }
+
+    static func store(_ seed: ArtworkColorSeed, for hash: String) {
+        if storage.count >= 256 {
+            storage.removeAll(keepingCapacity: true)
+        }
+        storage[hash] = seed
+    }
+}
+
 extension StudioWorkspaceExtensions {
-    var panelMode: RightPanelMode {
-        if rightPanelSlots.contains(where: { slot in slot.tabs.contains(where: { $0.content == .inspector }) }) {
+    public var hasInspectorTab: Bool {
+        rightPanelSlots.contains { slot in
+            slot.tabs.contains { $0.content == .inspector }
+        }
+    }
+
+    public var panelMode: RightPanelMode {
+        if hasInspectorTab {
             return .artworkInspector
         }
-        switch rightPanelSlots.first?.content {
-        case .upNext: return .queue
-        case .liveLyrics: return .lyrics
-        case nil: return .none
-        default: return .artworkInspector
+        if rightPanelSlots.contains(where: { slot in slot.tabs.contains { $0.content == .upNext } }) {
+            return .queue
         }
+        if rightPanelSlots.contains(where: { slot in slot.tabs.contains { $0.content == .liveLyrics } }) {
+            return .lyrics
+        }
+        return .none
     }
 }

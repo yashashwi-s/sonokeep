@@ -119,7 +119,11 @@ struct StudioArranger: View {
                 Toggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
             case .filters: filters
             case .center:
-                studioPicker("View", bind(\.viewMode), \.displayName)
+                studioPicker(
+                    "View",
+                    Binding(get: { state.studioCenterMode }, set: { state.setStudioCenterViewMode($0) }),
+                    \.displayName
+                )
                 Toggle("Show Alphabet Index", isOn: bind(\.showAlphabetIndex))
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
@@ -152,13 +156,20 @@ struct StudioArranger: View {
                 studioPicker("Height", bind(\.transportHeight), \.displayName)
                 studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                 if w.seekbarStyle == .waveformBar {
-                    Picker("Waveform", selection: Binding(
-                        get: { state.studioAppearance.waveformPresentation },
-                        set: { choice in state.editLook { $0.waveformPresentation = choice } }
-                    )) {
-                        Text("Monochrome").tag(WaveformPresentation.monochrome)
-                        Text("Reference Spectral").tag(WaveformPresentation.referenceSpectral)
-                    }.pickerStyle(.segmented)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Waveform").font(.caption).foregroundStyle(p.secondaryInk)
+                        StudioSegmentedControl(
+                            options: [
+                                (WaveformPresentation.monochrome, "Monochrome"),
+                                (WaveformPresentation.referenceSpectral, "Reference Spectral")
+                            ],
+                            selection: Binding(
+                                get: { state.studioAppearance.waveformPresentation },
+                                set: { choice in state.editLook { $0.waveformPresentation = choice } }
+                            )
+                        )
+                        .accessibilityLabel("Waveform presentation")
+                    }
                 }
                 DisclosureGroup("Metadata", isExpanded: $metadataExpanded) {
                     StudioTransportMetadataEditor().padding(.top, 6)
@@ -190,12 +201,25 @@ struct StudioArranger: View {
         .onAppear {
             if state.studioWorkspace.transportMetadata.isStudioPass { metadataExpanded = true }
             if !state.studioWorkspace.pinnedToolbarCommands.isEmpty { toolbarExpanded = true }
+            clampFocusedRightSlot(slotCount: state.studioWorkspace.rightPanelSlots.count)
+        }
+        .onChange(of: state.studioWorkspace.rightPanelSlots.count) { _, newCount in
+            clampFocusedRightSlot(slotCount: newCount)
+        }
+    }
+
+    private func clampFocusedRightSlot(slotCount: Int) {
+        guard let focused = state.focusedStudioRightSlot else { return }
+        if slotCount == 0 {
+            state.focusedStudioRightSlot = nil
+        } else if focused >= slotCount {
+            state.focusedStudioRightSlot = slotCount - 1
         }
     }
 
     private var filters: some View {
         Group {
-            Toggle("Show Filters", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
+            Toggle("Show Column Browser", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
             studioPicker("Placement", bind(\.browserPlacement), \.displayName)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Presentation").font(.caption).foregroundStyle(p.secondaryInk)
@@ -222,8 +246,14 @@ struct StudioArranger: View {
                     ForEach(BrowserPaneField.allCases, id: \.self) { f in
                         Button(f.displayName) { add(f.rawValue) }.disabled(w.browserFacetKeys.contains(f.rawValue))
                     }
-                    Menu("Virtual Tags") {
-                        ForEach(state.virtualTags) { v in Button(v.displayName) { add("virtual:" + v.key) } }
+                    if !state.virtualTags.isEmpty {
+                        Menu("Virtual Tags") {
+                            ForEach(state.virtualTags) { v in
+                                let key = "virtual:" + v.key
+                                Button(v.displayName) { add(key) }
+                                    .disabled(w.browserFacetKeys.contains(key))
+                            }
+                        }
                     }
                 }
                 HStack {
@@ -246,9 +276,18 @@ struct StudioArranger: View {
                     state.editWorkspace { value in
                         value.rightPanelSlots = Array(value.rightPanelSlots.prefix(count))
                         while value.rightPanelSlots.count < count {
-                            value.rightPanelSlots.append(.init(content: value.rightPanelSlots.isEmpty ? .artwork : .upNext))
+                            if value.rightPanelSlots.isEmpty {
+                                value.rightPanelSlots.append(.init(content: .artwork))
+                            } else {
+                                let hasUpNext = value.rightPanelSlots.contains { slot in
+                                    slot.tabs.contains { $0.content == .upNext }
+                                }
+                                let nextContent: StudioRightPanelModule = hasUpNext ? .artwork : .upNext
+                                value.rightPanelSlots.append(.init(content: nextContent))
+                            }
                         }
                     }
+                    clampFocusedRightSlot(slotCount: count)
                 })
             )
             .accessibilityLabel("Right Side Panes")
@@ -368,6 +407,7 @@ struct StudioArranger: View {
                 value.showAlphabetIndex = false
                 value.albumCaptionTemplate = .standard
                 value.albumCoverZoomPoints = 160
+                draft.hasExplicitViewMode = true
             case .right:
                 value.rightPanelSlots = base.rightPanelSlots
                 value.rightPanelSplitFraction = 0.44
@@ -378,6 +418,9 @@ struct StudioArranger: View {
                 value.pinnedToolbarCommands = []
                 value.seekbarStyle = base.seekbarStyle
                 value.transportExtras = base.transportExtras
+                var nextAppearance = draft.patch.appearance ?? state.studioAppearance
+                nextAppearance.waveformPresentation = StudioAppearancePreferences.default.waveformPresentation
+                draft.patch.appearance = nextAppearance
             case .statusBar:
                 value.showStatusBar = false
             }

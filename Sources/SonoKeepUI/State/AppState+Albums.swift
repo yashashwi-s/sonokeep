@@ -244,6 +244,23 @@ public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     }
 }
 
+// MARK: - Collapsed Album Edition Model
+
+/// Pre-collapsed album grid entry computed in `AlbumGridViewModel` whenever `albums` or `collapseEditions` changes
+/// (never inside SwiftUI `body`), avoiding per-frame regex compilation and O(N) edition scans.
+public struct CollapsedAlbumEntry: Identifiable, Equatable, Sendable {
+    public let groupKey: String
+    public let primary: AlbumSummaryCardModel
+    public let editions: [AlbumSummaryCardModel]
+    public var id: String { primary.id }
+
+    public init(groupKey: String, primary: AlbumSummaryCardModel, editions: [AlbumSummaryCardModel]) {
+        self.groupKey = groupKey
+        self.primary = primary
+        self.editions = editions
+    }
+}
+
 // MARK: - SQLite-Backed Album Grid ViewModel (50k–200k+ Scale)
 
 @MainActor
@@ -251,7 +268,18 @@ public final class AlbumGridViewModel: ObservableObject {
     public static let defaultRenderBatchSize: Int = 240
     public static let maxCachedExpandedAlbums: Int = 24
 
+    private static let editionSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"\s*[\(\[](?:deluxe|expanded|remaster(?:ed)?|anniversary|special|collector'?s?|super deluxe|bonus|mono|stereo|sacd|mfsl|mofi|uhqcd|shm-cd|japan(?:ese)?|24[- ]?bit|hi[- ]?res|edition|version|\d{4}\s+remaster)[^\)\]]*[\)\]]"#,
+        options: [.caseInsensitive]
+    )
+
     @Published public private(set) var albums: [AlbumSummaryCardModel] = []
+    @Published public private(set) var hasLoadedOnce: Bool = false
+    @Published public private(set) var collapseEditions: Bool = false
+    @Published public private(set) var displayedAlbumEntries: [CollapsedAlbumEntry] = []
+    @Published public private(set) var displayedAlbums: [AlbumSummaryCardModel] = []
+    @Published public private(set) var displayedEditionsByID: [String: [AlbumSummaryCardModel]] = [:]
+    public private(set) var displayedGroupKeyByID: [String: String] = [:]
     @Published public private(set) var presentTypeCounts: [AlbumTypeCount] = []
     @Published public private(set) var anniversaries: [OnThisDayAnniversary] = []
     @Published public private(set) var isLoading: Bool = false
@@ -270,6 +298,7 @@ public final class AlbumGridViewModel: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var detailTask: Task<Void, Never>?
     private var detailGeneration: UInt64 = 0
+    private var selectedEditionByGroupKey: [String: String] = [:]
 
     private var expandedTracksCache: [String: [Track]] = [:]
     private var expandedTracksOrder: [String] = []
@@ -290,6 +319,92 @@ public final class AlbumGridViewModel: ObservableObject {
     deinit {
         refreshTask?.cancel()
         detailTask?.cancel()
+    }
+
+    /// Toggles edition collapsing and recomputes `displayedAlbumEntries` / `displayedAlbums` / `displayedEditionsByID` once.
+    public func setCollapseEditions(_ enabled: Bool) {
+        guard collapseEditions != enabled else { return }
+        collapseEditions = enabled
+        recomputeDisplayedAlbumEntries()
+    }
+
+    /// Selects a specific edition as the primary card for `groupKey` when `collapseEditions` is active.
+    public func selectEdition(id albumID: String, forGroupKey groupKey: String) {
+        guard selectedEditionByGroupKey[groupKey] != albumID else { return }
+        selectedEditionByGroupKey[groupKey] = albumID
+        if collapseEditions {
+            recomputeDisplayedAlbumEntries()
+        }
+    }
+
+    /// O(1) lookup of collapsed edition metadata for a primary album card.
+    public func editionsInfo(for album: AlbumSummaryCardModel) -> (groupKey: String, editions: [AlbumSummaryCardModel]) {
+        let groupKey = displayedGroupKeyByID[album.id] ?? album.id
+        let editions = displayedEditionsByID[album.id] ?? [album]
+        return (groupKey, editions)
+    }
+
+    private static func normalizedEditionBaseTitle(_ rawTitle: String) -> String {
+        let strippedDisc = AlbumGrouper.stripDiscSuffix(from: rawTitle).baseTitle
+        var s = strippedDisc
+        if let regex = editionSuffixRegex {
+            let range = NSRange(s.startIndex..<s.endIndex, in: s)
+            s = regex.stringByReplacingMatches(in: s, range: range, withTemplate: "")
+        }
+        return AlbumGrouper.normalizeGroupingToken(s.isEmpty ? strippedDisc : s)
+    }
+
+    private func recomputeDisplayedAlbumEntries() {
+        let entries: [CollapsedAlbumEntry]
+        if !collapseEditions {
+            entries = albums.map { CollapsedAlbumEntry(groupKey: $0.id, primary: $0, editions: [$0]) }
+        } else {
+            var buckets: [String: [AlbumSummaryCardModel]] = [:]
+            buckets.reserveCapacity(albums.count)
+            var order: [String] = []
+            order.reserveCapacity(albums.count)
+            for album in albums {
+                let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+                let baseTitle = Self.normalizedEditionBaseTitle(album.album)
+                let key = "\(artistKey)|\(baseTitle)"
+                if buckets[key] == nil {
+                    order.append(key)
+                }
+                buckets[key, default: []].append(album)
+            }
+            entries = order.compactMap { key in
+                guard let group = buckets[key], !group.isEmpty else { return nil }
+                let chosen: AlbumSummaryCardModel
+                if let preferredID = selectedEditionByGroupKey[key],
+                   let match = group.first(where: { $0.id == preferredID }) {
+                    chosen = match
+                } else {
+                    chosen = group.max(by: { lhs, rhs in
+                        if lhs.isHiRes != rhs.isHiRes { return !lhs.isHiRes && rhs.isHiRes }
+                        if lhs.isLossless != rhs.isLossless { return !lhs.isLossless && rhs.isLossless }
+                        return lhs.trackCount < rhs.trackCount
+                    }) ?? group[0]
+                }
+                return CollapsedAlbumEntry(groupKey: key, primary: chosen, editions: group)
+            }
+        }
+
+        var primaries: [AlbumSummaryCardModel] = []
+        primaries.reserveCapacity(entries.count)
+        var editionsMap: [String: [AlbumSummaryCardModel]] = [:]
+        editionsMap.reserveCapacity(entries.count)
+        var groupKeyMap: [String: String] = [:]
+        groupKeyMap.reserveCapacity(entries.count)
+        for entry in entries {
+            primaries.append(entry.primary)
+            editionsMap[entry.primary.id] = entry.editions
+            groupKeyMap[entry.primary.id] = entry.groupKey
+        }
+
+        displayedAlbumEntries = entries
+        displayedAlbums = primaries
+        displayedEditionsByID = editionsMap
+        displayedGroupKeyByID = groupKeyMap
     }
 
     /// Cancels any in-flight refresh or album-detail task.
@@ -425,17 +540,39 @@ public final class AlbumGridViewModel: ObservableObject {
         detailTask?.cancel()
         detailGeneration &+= 1
         let gen = detailGeneration
-        if let album {
-            expandedAlbumID = album.id
-            if expandedTracksCache[album.id] == nil {
-                isLoadingExpandedTracks = true
-                expandedAlbumTracks = []
-            }
-        } else {
+        guard let album else {
+            detailTask = nil
             expandedAlbumID = nil
             expandedAlbumTracks = []
             isLoadingExpandedTracks = false
+            return
         }
+
+        expandedAlbumID = album.id
+        invalidateTrackCacheIfRevisionsChanged(appState: appState)
+        if let cached = expandedTracksCache[album.id] {
+            detailTask = nil
+            expandedAlbumTracks = cached
+            isLoadingExpandedTracks = false
+            lastDetailLoadDurationMs = 0
+            return
+        }
+
+        // Fast synchronous path for small in-memory libraries (eliminates 1-frame spinner & height snap).
+        if !appState.shouldUseSQLiteAlbumSummaries, !album.trackIDs.isEmpty {
+            let inMemory = album.trackIDs.compactMap { appState.tracksByID[$0] }
+            if inMemory.count == album.trackIDs.count {
+                detailTask = nil
+                cacheExpandedTracks(inMemory, forAlbumID: album.id)
+                expandedAlbumTracks = inMemory
+                isLoadingExpandedTracks = false
+                lastDetailLoadDurationMs = 0
+                return
+            }
+        }
+
+        isLoadingExpandedTracks = true
+        expandedAlbumTracks = []
         detailTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await self.performExpandAlbum(album, appState: appState, generation: gen)
@@ -568,6 +705,7 @@ public final class AlbumGridViewModel: ObservableObject {
             } catch {
                 if loadGeneration == gen {
                     isLoading = false
+                    hasLoadedOnce = true
                 }
                 return
             }
@@ -596,6 +734,7 @@ public final class AlbumGridViewModel: ObservableObject {
             }
 
             albums = cards
+            recomputeDisplayedAlbumEntries()
             presentTypeCounts = typeCounts
             // Never scan 50k-200k full Track rows for On This Day in virtualized mode
             anniversaries = (appState.isVirtualizedLibraryMode || appState.allTracks.isEmpty)
@@ -603,6 +742,7 @@ public final class AlbumGridViewModel: ObservableObject {
                 : OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
             renderedCount = min(cards.count, max(Self.defaultRenderBatchSize, min(renderedCount, cards.count)))
             isLoading = false
+            hasLoadedOnce = true
             lastQueryDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
 
             if let expandedID = expandedAlbumID {
@@ -622,10 +762,12 @@ public final class AlbumGridViewModel: ObservableObject {
         // Small-library instant in-memory path
         let built = buildSmallLibraryAlbums(appState: appState, query: query)
         albums = built.albums
+        recomputeDisplayedAlbumEntries()
         presentTypeCounts = built.typeCounts
         anniversaries = OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
         renderedCount = built.albums.count
         isLoading = false
+        hasLoadedOnce = true
         lastQueryDurationMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
 
         if let expandedID = expandedAlbumID {

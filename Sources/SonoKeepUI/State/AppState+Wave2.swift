@@ -211,15 +211,24 @@ extension AppState {
 
     // MARK: - B2: Unified Shortcuts & Legacy Global Hotkey Migration
 
+    private static let assignableCommandSet: Set<SonoKeepCommandID> = Set(SonoKeepCommandID.assignableCommands)
+
     /// Returns the complete shortcut table merged with command defaults so all assignable commands are represented.
+    /// Memoized by `preferences.shortcutAssignments` so menu command bindings read in O(1).
     public var resolvedShortcutAssignments: [SonoKeepCommandID: ShortcutAssignment] {
+        let raw = preferences.shortcutAssignments
+        if let cachedInput = cachedShortcutAssignmentsInput, cachedInput == raw {
+            return cachedResolvedShortcutAssignments
+        }
         var map = SonoKeepCommandID.defaultShortcutAssignments
-        let available = Set(SonoKeepCommandID.assignableCommands)
-        for (rawID, assignment) in preferences.shortcutAssignments {
+        let available = Self.assignableCommandSet
+        for (rawID, assignment) in raw {
             if let cmd = SonoKeepCommandID(rawValue: rawID), available.contains(cmd) {
                 map[cmd] = assignment
             }
         }
+        cachedShortcutAssignmentsInput = raw
+        cachedResolvedShortcutAssignments = map
         return map
     }
 

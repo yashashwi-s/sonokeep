@@ -559,6 +559,7 @@ public struct CollectionInsightsView: View {
     @State private var showEdition = false
     @State private var snapshot: CollectionInsightsSnapshot = .empty
     @State private var isComputing: Bool = false
+    @State private var hasComputed: Bool = false
     @State private var artistSortMode: TopArtistSortMode = .byPlays
     @State private var computeTask: Task<Void, Never>?
 
@@ -586,7 +587,15 @@ public struct CollectionInsightsView: View {
             headerBar
             Divider().overlay(palette.hairline)
 
-            if snapshot.totalTrackCount == 0 && !isComputing {
+            if !hasComputed {
+                VStack(spacing: SKTokens.space12) {
+                    Spacer()
+                    ProgressView()
+                        .controlSize(.regular)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if snapshot.totalTrackCount == 0 && !isComputing {
                 VStack(spacing: SKTokens.space12) {
                     Spacer()
                     Text("Add tracks to your library to inspect collection metrics.")
@@ -1388,6 +1397,7 @@ public struct CollectionInsightsView: View {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self.snapshot = computed
+                self.hasComputed = true
                 self.isComputing = false
             }
             await state.refreshMasteringAtlas()

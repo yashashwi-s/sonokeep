@@ -1933,9 +1933,18 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         public let sourceID: UUID?
 
         public init(query: String = "", sort: TrackSortSpec = TrackSortSpec(), sourceID: UUID? = nil) {
-            self.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.query = Self.normalizeQuery(query)
             self.sort = sort
             self.sourceID = sourceID
+        }
+
+        @inline(__always)
+        internal static func normalizeQuery(_ raw: String) -> String {
+            if raw.isEmpty { return "" }
+            if let first = raw.first, let last = raw.last, !first.isWhitespace, !last.isWhitespace {
+                return raw
+            }
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
@@ -1944,10 +1953,16 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         let pageIndex: Int
     }
 
-    private struct CachedPage {
+    private final class CachedPage: @unchecked Sendable {
         let rows: [TrackRowSummary]
         let lastFTSRowID: Int64?
         var accessTick: UInt64
+
+        init(rows: [TrackRowSummary], lastFTSRowID: Int64?, accessTick: UInt64) {
+            self.rows = rows
+            self.lastFTSRowID = lastFTSRowID
+            self.accessTick = accessTick
+        }
     }
 
     private struct CountKey: Hashable {
@@ -1975,6 +1990,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
 
     private struct CacheState {
         var pages: [PageKey: CachedPage] = [:]
+        var lastHitPageKey: PageKey? = nil
+        var lastHitPage: CachedPage? = nil
         var metadata: [CountKey: QueryMetadata] = [:]
         var alphabetAnchors: [AlphabetAnchorKey: [AlphabetIndexAnchor]] = [:]
         var exactFallbackIDs: [ExactFallbackKey: Set<UUID>] = [:]
@@ -2026,6 +2043,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     public func invalidate() {
         lock.withLock { state in
             state.pages.removeAll(keepingCapacity: false)
+            state.lastHitPageKey = nil
+            state.lastHitPage = nil
             state.metadata.removeAll(keepingCapacity: false)
             state.alphabetAnchors.removeAll(keepingCapacity: false)
             state.exactFallbackIDs.removeAll(keepingCapacity: false)
@@ -2159,6 +2178,33 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
 
     // MARK: - Synchronous Lock-Protected Cache Access (for NSTableViewDataSource)
 
+    /// Returns a cached `TrackRowSummary` at `rowIndex` synchronously using a pre-normalized `QueryKey`.
+    public func cachedRow(
+        at rowIndex: Int,
+        queryKey: QueryKey
+    ) -> TrackRowSummary? {
+        guard rowIndex >= 0 else { return nil }
+        let pageIdx = rowIndex / pageSize
+        let localIdx = rowIndex % pageSize
+        let pKey = PageKey(queryKey: queryKey, pageIndex: pageIdx)
+
+        return lock.withLock { state in
+            // Fast path: consecutive column/row lookups on the same page skip dictionary hashing and LRU mutation.
+            if let lastKey = state.lastHitPageKey, lastKey == pKey, let entry = state.lastHitPage {
+                guard localIdx < entry.rows.count else { return nil }
+                return entry.rows[localIdx]
+            }
+            guard let entry = state.pages[pKey], localIdx < entry.rows.count else {
+                return nil
+            }
+            state.tick &+= 1
+            entry.accessTick = state.tick
+            state.lastHitPageKey = pKey
+            state.lastHitPage = entry
+            return entry.rows[localIdx]
+        }
+    }
+
     /// Returns a cached `TrackRowSummary` at `rowIndex` synchronously if its page is resident in the LRU cache.
     public func cachedRow(
         at rowIndex: Int,
@@ -2168,24 +2214,12 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     ) -> TrackRowSummary? {
         guard rowIndex >= 0 else { return nil }
         let qKey = QueryKey(query: query, sort: sort, sourceID: sourceID)
-        let pageIdx = rowIndex / pageSize
-        let localIdx = rowIndex % pageSize
-        let pKey = PageKey(queryKey: qKey, pageIndex: pageIdx)
-
-        return lock.withLock { state in
-            guard var entry = state.pages[pKey], localIdx < entry.rows.count else {
-                return nil
-            }
-            state.tick &+= 1
-            entry.accessTick = state.tick
-            state.pages[pKey] = entry
-            return entry.rows[localIdx]
-        }
+        return cachedRow(at: rowIndex, queryKey: qKey)
     }
 
     /// Returns the cached total count for `(query, sourceID)` if already computed, without awaiting SQLite.
     public func cachedCount(matching query: String = "", sourceID: UUID? = nil) -> Int? {
-        let cKey = CountKey(query: query.trimmingCharacters(in: .whitespacesAndNewlines), sourceID: sourceID)
+        let cKey = CountKey(query: QueryKey.normalizeQuery(query), sourceID: sourceID)
         return lock.withLock { $0.metadata[cKey]?.totalCount }
     }
 
@@ -2455,10 +2489,13 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         let cKey = CountKey(query: queryKey.query, sourceID: queryKey.sourceID)
 
         let lookup = lock.withLock { state -> (rows: [TrackRowSummary]?, generation: UInt64, knownBroadMatch: String?, prevLastRowID: Int64?) in
-            if var hit = state.pages[pKey] {
-                state.tick &+= 1
-                hit.accessTick = state.tick
-                state.pages[pKey] = hit
+            if let hit = state.pages[pKey] {
+                if state.lastHitPageKey != pKey {
+                    state.tick &+= 1
+                    hit.accessTick = state.tick
+                    state.lastHitPageKey = pKey
+                    state.lastHitPage = hit
+                }
                 return (hit.rows, state.generation, nil, nil)
             }
             let knownBroadMatch = state.metadata[cKey]?.broadFTSMatch
@@ -2527,6 +2564,10 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
             }
             if let victim = oldestKey {
                 state.pages.removeValue(forKey: victim)
+                if state.lastHitPageKey == victim {
+                    state.lastHitPageKey = nil
+                    state.lastHitPage = nil
+                }
             } else {
                 break
             }

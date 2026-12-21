@@ -85,7 +85,10 @@ struct GatefoldView: View {
     private var index: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(track.albumArtistDisplay).font(.headline)
-            Text(track.album).font(.system(size: 32,weight: .semibold,design: .serif))
+            Text(track.album)
+                .font(.system(size: 32, weight: .semibold, design: .serif))
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
             ink.primaryInk.color.frame(height: 2)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -100,9 +103,6 @@ struct GatefoldView: View {
                                 Text(SonoKeepFormatters.duration(item.effectiveDurationSeconds)).monospacedDigit()
                             }.padding(.vertical,5).contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(item.id == track.id ? ink.terracottaLow.color : ink.primaryInk.color)
-                        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
-                            if value.translation.height > 42 { workspace.select(item.id); deck.showSleeve = false }
-                        })
                         Divider()
                     }
                     ForEach(credits, id: \.self) { name in

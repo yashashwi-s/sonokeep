@@ -34,6 +34,162 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
     }
 
+    private final class DecodeLIFOScheduler: @unchecked Sendable {
+        private struct PendingWork {
+            let id: UUID
+            let execute: () -> Void
+            let cancel: () -> Void
+        }
+
+        private final class OnceGate<T: Sendable>: @unchecked Sendable {
+            private let lock = NSLock()
+            private var continuation: CheckedContinuation<T?, Never>?
+            private var finished = false
+            private var pendingResult: T?? = nil
+            private var _isCancelled = false
+
+            var isCancelled: Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return _isCancelled
+            }
+
+            func markCancelled() {
+                lock.lock()
+                _isCancelled = true
+                lock.unlock()
+            }
+
+            func setContinuation(_ cont: CheckedContinuation<T?, Never>) {
+                lock.lock()
+                if finished {
+                    let result = pendingResult ?? nil
+                    pendingResult = nil
+                    lock.unlock()
+                    cont.resume(returning: result)
+                } else {
+                    continuation = cont
+                    lock.unlock()
+                }
+            }
+
+            func finish(_ value: T?) {
+                lock.lock()
+                if finished {
+                    lock.unlock()
+                    return
+                }
+                finished = true
+                if let cont = continuation {
+                    continuation = nil
+                    lock.unlock()
+                    cont.resume(returning: value)
+                } else {
+                    pendingResult = value
+                    lock.unlock()
+                }
+            }
+        }
+
+        private let maxConcurrent: Int
+        private let queue: DispatchQueue
+        private let lock = NSLock()
+        private var activeCount = 0
+        private var stack: [PendingWork] = []
+
+        init(maxConcurrent: Int, queue: DispatchQueue) {
+            self.maxConcurrent = max(1, maxConcurrent)
+            self.queue = queue
+        }
+
+        func run<T: Sendable>(_ work: @escaping @Sendable () -> T?) async -> T? {
+            if Task.isCancelled { return nil }
+            let workID = UUID()
+            let gate = OnceGate<T>()
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+                    gate.setContinuation(continuation)
+                    if Task.isCancelled || gate.isCancelled {
+                        gate.finish(nil)
+                        return
+                    }
+                    let runBlock: () -> Void = { [weak self] in
+                        let value: T? = gate.isCancelled ? nil : work()
+                        gate.finish(value)
+                        self?.workerFinished()
+                    }
+                    let cancelBlock: () -> Void = {
+                        gate.finish(nil)
+                    }
+
+                    var shouldDispatchNow = false
+                    lock.lock()
+                    if gate.isCancelled {
+                        lock.unlock()
+                        gate.finish(nil)
+                        return
+                    }
+                    if activeCount < maxConcurrent {
+                        activeCount += 1
+                        shouldDispatchNow = true
+                    } else {
+                        stack.append(PendingWork(id: workID, execute: runBlock, cancel: cancelBlock))
+                    }
+                    lock.unlock()
+
+                    if shouldDispatchNow {
+                        queue.async(execute: runBlock)
+                    }
+                }
+            } onCancel: {
+                var cancelledItem: PendingWork?
+                self.lock.lock()
+                gate.markCancelled()
+                if let idx = self.stack.lastIndex(where: { $0.id == workID }) {
+                    cancelledItem = self.stack.remove(at: idx)
+                }
+                self.lock.unlock()
+                cancelledItem?.cancel()
+            }
+        }
+
+        private func workerFinished() {
+            var nextWork: PendingWork?
+            lock.lock()
+            if let popped = stack.popLast() {
+                nextWork = popped
+            } else {
+                activeCount = max(0, activeCount - 1)
+            }
+            lock.unlock()
+
+            if let nextWork {
+                queue.async(execute: nextWork.execute)
+            }
+        }
+    }
+
+    private struct InFlightImageLoad {
+        let id: UUID
+        let task: Task<UIImage?, Never>
+        var waiters: Int
+    }
+
+    private final class OnceFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tripped = false
+
+        func tryTrip() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if tripped { return false }
+            tripped = true
+            return true
+        }
+    }
+
+    private static let allowedHashCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+
     private let memoryCache: NSCache<NSString, UIImage>
     private let tintCache: NSCache<NSString, UIColor>
     private let edgeSampleCache: NSCache<NSString, EdgeSampleBox>
@@ -50,13 +206,14 @@ public final class MobileArtworkCache: @unchecked Sendable {
         label: "audio.sonokeep.mobile.artwork.diskWrite",
         qos: .background
     )
-    private let decodeSemaphore = DispatchSemaphore(value: 4)
+    private let decodeScheduler: DecodeLIFOScheduler
 
     private var database: LibraryDatabase?
-    private var inFlightLoads: [String: Task<UIImage?, Never>] = [:]
+    private var inFlightLoads: [String: InFlightImageLoad] = [:]
     private var inFlightTints: [String: Task<UIColor?, Never>] = [:]
     private var inFlightEdgeSamples: [String: Task<EdgeSampleBox?, Never>] = [:]
     private var cachedKeysBySanitizedHash: [String: Set<String>] = [:]
+    private var edgeInkKeysBySanitizedHash: [String: Set<String>] = [:]
     private var edgeInkVersionBySanitizedHash: [String: Int] = [:]
     private var globalEdgeInkVersion: Int = 0
     private var missingHashes: Set<String> = []
@@ -82,6 +239,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         self.cacheDirectory = cacheDirectory
         self.maxDiskBytes = maxDiskBytes
         self.database = database
+        self.decodeScheduler = DecodeLIFOScheduler(maxConcurrent: 4, queue: decodeQueue)
 
         let imgCache = NSCache<NSString, UIImage>()
         imgCache.totalCostLimit = memoryLimitBytes ?? Self.defaultMemoryLimitBytes()
@@ -132,7 +290,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
     // MARK: - Cache Keys & Disk Paths
 
     private static func sanitizeHash(_ raw: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let allowed = allowedHashCharacters
         let cleaned = raw.unicodeScalars.filter { allowed.contains($0) }
         let result = String(String.UnicodeScalarView(cleaned))
         if !result.isEmpty {
@@ -181,39 +339,18 @@ public final class MobileArtworkCache: @unchecked Sendable {
         "\(sanitized)|v\(ArtworkEdgeInk.recipeVersion)|g\(versions.global)|h\(versions.hash)"
     }
 
-    private func edgeInkResultKey(
+    private static func edgeInkFastKey(
         sanitized: String,
-        versions: (global: Int, hash: Int),
-        orientation: Int,
-        recipeVersion: Int,
         canvasRGB: StudioSRGB,
         matteRGB: StudioSRGB,
         overlayCorner: ArtworkOverlayCorner,
         isNormalTextOverlay: Bool
     ) -> String {
-        "\(sanitized)|o\(orientation)|v\(recipeVersion)|g\(versions.global)|h\(versions.hash)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
+        "\(sanitized)|v\(ArtworkEdgeInk.recipeVersion)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
     }
 
-    private func storeEdgeSampleIfNeeded(from image: UIImage, sanitizedHash sanitized: String) {
-        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
-        let sampleKey = edgeSampleKey(sanitized: sanitized, versions: versions) as NSString
-        if edgeSampleCache.object(forKey: sampleKey) != nil {
-            return
-        }
-        guard let rgba = Self.extractOrientedEdgeSampleRGBA(from: image) else { return }
-        let side = ArtworkEdgeInk.sampleSidePixels
-        let box = EdgeSampleBox(
-            rgba: rgba,
-            width: side,
-            height: side,
-            orientation: image.imageOrientation.rawValue,
-            recipeVersion: ArtworkEdgeInk.recipeVersion
-        )
-        edgeSampleCache.setObject(box, forKey: sampleKey, cost: rgba.count)
-    }
-
-    /// Synchronous O(1) lookup for cached edge-ink contrast analysis. Resolves `canvasRGB` and `matteRGB`
-    /// against the cached 48×48 oriented RGBA sample at presentation time without decoding an image.
+    /// Strictly O(1) read-only lookup for cached edge-ink contrast analysis.
+    /// NEVER locks `stateQueue` or runs `ArtworkEdgeInk.sample` synchronously on `@MainActor`.
     public func cachedEdgeInk(
         forHash hash: String?,
         trackFilePath: String? = nil,
@@ -231,39 +368,19 @@ public final class MobileArtworkCache: @unchecked Sendable {
             return nil
         }
         let sanitized = Self.sanitizeHash(effectiveHash)
-        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
-        guard let sample = edgeSampleCache.object(forKey: edgeSampleKey(sanitized: sanitized, versions: versions) as NSString) else {
-            return nil
-        }
         let resolvedMatte = matteRGB ?? canvasRGB
-        let key = edgeInkResultKey(
+        let key = Self.edgeInkFastKey(
             sanitized: sanitized,
-            versions: versions,
-            orientation: sample.orientation,
-            recipeVersion: sample.recipeVersion,
             canvasRGB: canvasRGB,
             matteRGB: resolvedMatte,
             overlayCorner: overlayCorner,
             isNormalTextOverlay: isNormalTextOverlay
         )
-        if let hit = edgeInkCache.object(forKey: key as NSString) {
-            return hit.result
-        }
-        let computed = ArtworkEdgeInk.sample(
-            rgbaPixels: sample.rgba,
-            width: sample.width,
-            height: sample.height,
-            canvasRGB: canvasRGB,
-            overlayCorner: overlayCorner,
-            matteRGB: resolvedMatte,
-            isNormalTextOverlay: isNormalTextOverlay
-        )
-        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
-        return computed
+        return edgeInkCache.object(forKey: key as NSString)?.result
     }
 
     /// Off-main-thread edge-ink sampler reusing a downsampled oriented 48×48/64px thumbnail.
-    /// Never performs full-resolution decodes inside a SwiftUI cell body.
+    /// Never performs full-resolution decodes or RGBA sampling on `@MainActor`.
     public func loadEdgeInk(
         artworkHash: String?,
         trackFilePath: String? = nil,
@@ -272,6 +389,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
         isNormalTextOverlay: Bool = false
     ) async -> ArtworkEdgeInkResult? {
+        guard !Task.isCancelled else { return nil }
         let effectiveHash: String
         if let artworkHash, !artworkHash.isEmpty {
             effectiveHash = artworkHash
@@ -292,7 +410,12 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
 
         let sanitized = Self.sanitizeHash(effectiveHash)
-        let isKnownMissing = stateQueue.sync { missingHashes.contains(sanitized) }
+        let (isKnownMissing, startVersions): (Bool, (global: Int, hash: Int)) = stateQueue.sync {
+            (
+                missingHashes.contains(sanitized),
+                (globalEdgeInkVersion, edgeInkVersionBySanitizedHash[sanitized, default: 0])
+            )
+        }
         if isKnownMissing {
             return nil
         }
@@ -313,6 +436,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
                 if let cached = self.edgeSampleCache.object(forKey: sampleKey) {
                     return cached
                 }
+                guard !Task.isCancelled else { return nil }
 
                 // Prefer a tiny 64px ImageIO thumbnail from original disk file when present so transparent PNG alpha stays intact.
                 let originalURL = self.originalDiskURL(forHash: effectiveHash)
@@ -358,12 +482,8 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
 
         let resolvedMatte = matteRGB ?? canvasRGB
-        let versions = edgeSampleVersionSnapshot(forSanitized: sanitized)
-        let key = edgeInkResultKey(
+        let key = Self.edgeInkFastKey(
             sanitized: sanitized,
-            versions: versions,
-            orientation: sample.orientation,
-            recipeVersion: sample.recipeVersion,
             canvasRGB: canvasRGB,
             matteRGB: resolvedMatte,
             overlayCorner: overlayCorner,
@@ -372,16 +492,26 @@ public final class MobileArtworkCache: @unchecked Sendable {
         if let hit = edgeInkCache.object(forKey: key as NSString) {
             return hit.result
         }
-        let computed = ArtworkEdgeInk.sample(
-            rgbaPixels: sample.rgba,
-            width: sample.width,
-            height: sample.height,
-            canvasRGB: canvasRGB,
-            overlayCorner: overlayCorner,
-            matteRGB: resolvedMatte,
-            isNormalTextOverlay: isNormalTextOverlay
-        )
-        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
+        let computed = await Task.detached(priority: .utility) {
+            ArtworkEdgeInk.sample(
+                rgbaPixels: sample.rgba,
+                width: sample.width,
+                height: sample.height,
+                canvasRGB: canvasRGB,
+                overlayCorner: overlayCorner,
+                matteRGB: resolvedMatte,
+                isNormalTextOverlay: isNormalTextOverlay
+            )
+        }.value
+        guard !Task.isCancelled else { return nil }
+        stateQueue.sync {
+            let latestGlobal = globalEdgeInkVersion
+            let latestHash = edgeInkVersionBySanitizedHash[sanitized, default: 0]
+            if latestGlobal == startVersions.global && latestHash == startVersions.hash {
+                edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
+                edgeInkKeysBySanitizedHash[sanitized, default: []].insert(key)
+            }
+        }
         return computed
     }
 
@@ -434,6 +564,7 @@ public final class MobileArtworkCache: @unchecked Sendable {
         trackFilePath: String? = nil,
         maxPixelSize: Int
     ) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         let bucketSize = Self.quantizedPixelSize(maxPixelSize)
         let effectiveHash: String
         if let artworkHash, !artworkHash.isEmpty {
@@ -455,15 +586,20 @@ public final class MobileArtworkCache: @unchecked Sendable {
             return nil
         }
 
-        let existingOrNewTask: Task<UIImage?, Never> = stateQueue.sync {
-            if let existing = inFlightLoads[key] {
-                return existing
+        let (entryID, existingOrNewTask): (UUID, Task<UIImage?, Never>) = stateQueue.sync {
+            if var existing = inFlightLoads[key] {
+                existing.waiters += 1
+                inFlightLoads[key] = existing
+                return (existing.id, existing.task)
             }
+            let id = UUID()
             let task = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
                 guard let self else { return nil }
                 defer {
                     self.stateQueue.sync {
-                        _ = self.inFlightLoads.removeValue(forKey: key)
+                        if self.inFlightLoads[key]?.id == id {
+                            _ = self.inFlightLoads.removeValue(forKey: key)
+                        }
                     }
                 }
                 return await self.performOffMainLoad(
@@ -474,11 +610,35 @@ public final class MobileArtworkCache: @unchecked Sendable {
                     memoryKey: key
                 )
             }
-            inFlightLoads[key] = task
-            return task
+            inFlightLoads[key] = InFlightImageLoad(id: id, task: task, waiters: 1)
+            return (id, task)
         }
 
-        return await existingOrNewTask.value
+        let released = OnceFlag()
+        let releaseWaiter: @Sendable (Bool) -> Void = { [weak self] cancelled in
+            guard released.tryTrip(), let self else { return }
+            let taskToCancel: Task<UIImage?, Never>? = self.stateQueue.sync {
+                guard var current = self.inFlightLoads[key], current.id == entryID else {
+                    return nil
+                }
+                current.waiters -= 1
+                if current.waiters <= 0 {
+                    self.inFlightLoads.removeValue(forKey: key)
+                    return cancelled ? current.task : nil
+                }
+                self.inFlightLoads[key] = current
+                return nil
+            }
+            taskToCancel?.cancel()
+        }
+
+        let result = await withTaskCancellationHandler {
+            await existingOrNewTask.value
+        } onCancel: {
+            releaseWaiter(true)
+        }
+        releaseWaiter(false)
+        return Task.isCancelled ? nil : result
     }
 
     /// Extracts and caches a subtle dominant accent tint from album artwork off the main thread.
@@ -576,7 +736,14 @@ public final class MobileArtworkCache: @unchecked Sendable {
             if let task = inFlightEdgeSamples.removeValue(forKey: sanitized) {
                 task.cancel()
             }
-            return (cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? [], oldKey)
+            let inkKeysToEvict = edgeInkKeysBySanitizedHash.removeValue(forKey: sanitized) ?? []
+            for key in inkKeysToEvict {
+                edgeInkCache.removeObject(forKey: key as NSString)
+            }
+            return (
+                cachedKeysBySanitizedHash.removeValue(forKey: sanitized) ?? [],
+                oldKey
+            )
         }
         edgeSampleCache.removeObject(forKey: oldSampleKey as NSString)
         for key in keysToEvict {
@@ -597,9 +764,10 @@ public final class MobileArtworkCache: @unchecked Sendable {
         memoryCache.removeAllObjects()
         tintCache.removeAllObjects()
         edgeSampleCache.removeAllObjects()
-        edgeInkCache.removeAllObjects()
         stateQueue.sync {
             cachedKeysBySanitizedHash.removeAll()
+            edgeInkKeysBySanitizedHash.removeAll()
+            edgeInkCache.removeAllObjects()
             edgeInkVersionBySanitizedHash.removeAll()
             globalEdgeInkVersion += 1
             for task in inFlightEdgeSamples.values {
@@ -664,15 +832,11 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
 
         if let trackFilePath, !trackFilePath.isEmpty, FileManager.default.fileExists(atPath: trackFilePath) {
-            let extractedData: Data? = await withCheckedContinuation { continuation in
-                decodeQueue.async {
-                    self.decodeSemaphore.wait()
-                    defer { self.decodeSemaphore.signal() }
-                    let url = URL(fileURLWithPath: trackFilePath)
-                    let artworks = (try? MetadataIO.extractArtworks(from: url)) ?? []
-                    let preferred = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
-                    continuation.resume(returning: preferred?.data)
-                }
+            let extractedData: Data? = await decodeScheduler.run {
+                let url = URL(fileURLWithPath: trackFilePath)
+                let artworks = (try? MetadataIO.extractArtworks(from: url)) ?? []
+                let preferred = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                return preferred?.data
             }
             if let data = extractedData, !data.isEmpty {
                 diskWriteQueue.async { [weak self] in
@@ -787,15 +951,16 @@ public final class MobileArtworkCache: @unchecked Sendable {
         maxPixelSize: Int,
         memoryKey: String
     ) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         // 1. Pre-downscaled thumbnail already on disk
         let sanitizedEffective = Self.sanitizeHash(effectiveHash)
         let thumbURL = thumbnailDiskURL(forHash: effectiveHash, maxPixelSize: maxPixelSize)
         if FileManager.default.fileExists(atPath: thumbURL.path),
            let decoded = await decodeDownscaledFromURL(thumbURL, maxPixelSize: maxPixelSize) {
             storeInMemory(decoded, forKey: memoryKey)
-            storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
             return decoded
         }
+        guard !Task.isCancelled else { return nil }
 
         // 2. Full original artwork file on disk
         let originalURL = originalDiskURL(forHash: effectiveHash)
@@ -803,47 +968,45 @@ public final class MobileArtworkCache: @unchecked Sendable {
            let decoded = await decodeDownscaledFromURL(originalURL, maxPixelSize: maxPixelSize) {
             writeThumbnailToDisk(decoded, to: thumbURL)
             storeInMemory(decoded, forKey: memoryKey)
-            storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
             return decoded
         }
+        guard !Task.isCancelled else { return nil }
 
         // 3. Shared SQLite artwork_cache table
         if let artworkHash, !artworkHash.isEmpty, let db = currentDatabase() {
             if let cached = try? await db.fetchArtwork(hash: artworkHash), !cached.data.isEmpty {
+                guard !Task.isCancelled else { return nil }
                 try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
                 try? cached.data.write(to: originalURL, options: [.atomic])
                 if let decoded = await decodeDownscaledFromData(cached.data, maxPixelSize: maxPixelSize) {
                     writeThumbnailToDisk(decoded, to: thumbURL)
                     storeInMemory(decoded, forKey: memoryKey)
-                    storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
                     return decoded
                 }
             }
         }
+        guard !Task.isCancelled else { return nil }
 
         // 4. Fallback: extract embedded cover directly from the audio file on disk
         if let trackFilePath, !trackFilePath.isEmpty, FileManager.default.fileExists(atPath: trackFilePath) {
-            let extractedData: Data? = await withCheckedContinuation { continuation in
-                decodeQueue.async {
-                    self.decodeSemaphore.wait()
-                    defer { self.decodeSemaphore.signal() }
-                    let url = URL(fileURLWithPath: trackFilePath)
-                    let artworks = (try? MetadataIO.extractArtworks(from: url)) ?? []
-                    let preferred = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
-                    continuation.resume(returning: preferred?.data)
-                }
+            let extractedData: Data? = await decodeScheduler.run {
+                let url = URL(fileURLWithPath: trackFilePath)
+                let artworks = (try? MetadataIO.extractArtworks(from: url)) ?? []
+                let preferred = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first
+                return preferred?.data
             }
+            guard !Task.isCancelled else { return nil }
             if let data = extractedData, !data.isEmpty {
                 try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
                 try? data.write(to: originalURL, options: [.atomic])
                 if let decoded = await decodeDownscaledFromData(data, maxPixelSize: maxPixelSize) {
                     writeThumbnailToDisk(decoded, to: thumbURL)
                     storeInMemory(decoded, forKey: memoryKey)
-                    storeEdgeSampleIfNeeded(from: decoded, sanitizedHash: sanitizedEffective)
                     return decoded
                 }
             }
         }
+        guard !Task.isCancelled else { return nil }
 
         stateQueue.sync {
             if missingHashes.count > 4_096 {
@@ -855,24 +1018,14 @@ public final class MobileArtworkCache: @unchecked Sendable {
     }
 
     private func decodeDownscaledFromURL(_ url: URL, maxPixelSize: Int) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            decodeQueue.async {
-                self.decodeSemaphore.wait()
-                defer { self.decodeSemaphore.signal() }
-                let image = Self.downscaleImage(at: url, maxPixelSize: maxPixelSize)
-                continuation.resume(returning: image)
-            }
+        await decodeScheduler.run {
+            Self.downscaleImage(at: url, maxPixelSize: maxPixelSize)
         }
     }
 
     private func decodeDownscaledFromData(_ data: Data, maxPixelSize: Int) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            decodeQueue.async {
-                self.decodeSemaphore.wait()
-                defer { self.decodeSemaphore.signal() }
-                let image = Self.downscaleImage(data: data, maxPixelSize: maxPixelSize)
-                continuation.resume(returning: image)
-            }
+        await decodeScheduler.run {
+            Self.downscaleImage(data: data, maxPixelSize: maxPixelSize)
         }
     }
 
@@ -965,7 +1118,8 @@ public final class MobileArtworkCache: @unchecked Sendable {
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
-        return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+        let image = UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+        return image.preparingForDisplay() ?? image
     }
 
     /// Renders an oriented thumbnail `UIImage` aspect-fitted into a 48×48 sRGB straight-RGBA8 buffer

@@ -139,7 +139,16 @@ public struct MobileLibraryView: View {
                 }
                 .task(id: store.playHistoryStats.totalPlays) {
                     let entries = await store.fetchRecentPlayHistory(limit: 400)
-                    if !Task.isCancelled { journalSummary = ListeningJournalService.summarize(entries) }
+                    guard !Task.isCancelled else { return }
+                    let worker = Task.detached(priority: .utility) {
+                        ListeningJournalService.summarize(entries)
+                    }
+                    let computed = await withTaskCancellationHandler {
+                        await worker.value
+                    } onCancel: {
+                        worker.cancel()
+                    }
+                    if !Task.isCancelled { journalSummary = computed }
                 }
             }
 

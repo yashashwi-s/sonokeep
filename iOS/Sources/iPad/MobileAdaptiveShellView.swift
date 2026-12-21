@@ -650,7 +650,6 @@ public struct MobileAdaptiveShellView<
                         homeContent()
                     }
                 }
-                .id(isLibraryEmpty)
                 .navigationTitle(isLibraryEmpty ? "SonoKeep" : MobileRootTab.home.title)
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
@@ -674,7 +673,6 @@ public struct MobileAdaptiveShellView<
                         compactLibraryContent()
                     }
                 }
-                .id(isLibraryEmpty)
                 .navigationDestination(for: IPadSidebarDestination.self) { source in
                     compactSourceView(source)
                 }
@@ -735,7 +733,6 @@ public struct MobileAdaptiveShellView<
                             }
                     }
                 }
-                .id(isLibraryEmpty)
             }
         }
     }

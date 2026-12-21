@@ -71,7 +71,10 @@ public struct MacHomeView: View {
     @AppStorage("sonokeep.macHome.hiddenShelves.v1") private var storedHiddenShelves: String = ""
 
     @State private var showCustomizePopover: Bool = false
+    @State private var hasLoadedOnce: Bool = false
     @State private var resumableTrack: Track?
+    @State private var heroAlbumTracks: [Track] = []
+    @State private var heroAlbumTrackSourceID: UUID?
     @State private var jumpBackInAlbums: [AlbumCardModel] = []
     @State private var unfinishedAlbums: [AlbumCardModel] = []
     @State private var forgottenGemAlbums: [AlbumCardModel] = []
@@ -80,6 +83,7 @@ public struct MacHomeView: View {
     @State private var onThisDayAlbums: [AlbumCardModel] = []
     @State private var hiResAlbums: [AlbumCardModel] = []
     @State private var recomputeTask: Task<Void, Never>?
+    @State private var playTask: Task<Void, Never>?
 
     public init() {}
 
@@ -100,8 +104,8 @@ public struct MacHomeView: View {
         let hidden = hiddenShelfSet
         let order = orderedShelves
         var visible = order.filter { !hidden.contains($0) }
-        // Only adapt the stock order. A saved arrangement always wins.
-        if order == ShelfID.allCases, appState.currentTrack == nil, resumableTrack == nil,
+        // Only adapt the stock order once shelves have loaded so initial order never teleports.
+        if hasLoadedOnce, order == ShelfID.allCases, appState.currentTrack == nil, resumableTrack == nil,
            jumpBackInAlbums.isEmpty, let index = visible.firstIndex(of: .recentlyAdded) {
             visible.remove(at: index)
             visible.insert(.recentlyAdded, at: 0)
@@ -121,12 +125,12 @@ public struct MacHomeView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 headerBanner
 
                 if appState.shouldShowEmptyLibrary {
                     emptyHint
-                } else if appState.allTracks.isEmpty {
+                } else if appState.allTracks.isEmpty || !hasLoadedOnce {
                     VStack(spacing: 10) {
                         ProgressView()
                             .controlSize(.regular)
@@ -136,6 +140,8 @@ public struct MacHomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 64)
+                } else if visibleShelves.isEmpty {
+                    allShelvesHiddenHint
                 } else {
                     ForEach(visibleShelves) { shelf in
                         shelfView(for: shelf)
@@ -153,6 +159,8 @@ public struct MacHomeView: View {
         .onDisappear {
             recomputeTask?.cancel()
             recomputeTask = nil
+            playTask?.cancel()
+            playTask = nil
         }
     }
 
@@ -193,6 +201,7 @@ public struct MacHomeView: View {
                 .controlSize(.small)
                 .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
                     customizeShelvesPopover
+                        .skThemedPresentation(appState: appState)
                 }
             }
         }
@@ -229,6 +238,30 @@ public struct MacHomeView: View {
                 .buttonStyle(.bordered)
             }
             .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+
+    private var allShelvesHiddenHint: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "rectangle.stack")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(palette.tertiaryInk)
+            Text("All Home Shelves Are Hidden")
+                .font(.headline)
+                .foregroundStyle(palette.ink)
+            Text("Restore the default shelves or choose which shelves to display in Customize Home.")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            Button("Restore Default Shelves") {
+                storedShelfOrder = ShelfID.allCases.map(\.rawValue).joined(separator: ",")
+                storedHiddenShelves = ""
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
@@ -283,7 +316,7 @@ public struct MacHomeView: View {
         if let track = appState.currentTrack ?? resumableTrack {
             let isCurrent = appState.currentTrack?.id == track.id
             let isPlayingNow = isCurrent && appState.playbackStatus == .playing
-            let albumTracks = albumTracksFor(track)
+            let albumTracks = (heroAlbumTrackSourceID == track.id && !heroAlbumTracks.isEmpty) ? heroAlbumTracks : [track]
             HStack(spacing: 16) {
                 CachedArtworkView(
                     hash: track.artworkHash,
@@ -369,7 +402,10 @@ public struct MacHomeView: View {
                 .font(.headline)
                 .foregroundStyle(palette.ink)
 
-            HStack(spacing: 12) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 185, maximum: 320), spacing: 12)],
+                spacing: 12
+            ) {
                 mixTile(
                     title: timeOfDayMixTitle,
                     subtitle: "Tuned to the hour · local mood & tempo",
@@ -594,8 +630,13 @@ public struct MacHomeView: View {
                             .contextMenu {
                                 Button("Open Playlist") { appState.destination = .manualPlaylist(playlist.id) }
                                 Button("Play Now") {
-                                    let resolved = playlist.trackIDs.compactMap { appState.tracksByID[$0] }.filter { !$0.isOffline }
-                                    if !resolved.isEmpty { Task { await appState.playTracks(resolved) } }
+                                    playTask?.cancel()
+                                    playTask = Task {
+                                        let resolved = await appState.resolveFullTracks(ids: playlist.trackIDs)
+                                            .filter { !$0.isOffline }
+                                        guard !Task.isCancelled, !resolved.isEmpty else { return }
+                                        await appState.playTracks(resolved)
+                                    }
                                 }
                             }
                         }
@@ -696,6 +737,8 @@ public struct MacHomeView: View {
         }
         .padding(14)
         .frame(width: 310)
+        .background(palette.background)
+        .foregroundStyle(palette.ink)
     }
 
     private func moveShelf(from idx: Int, delta: Int) {
@@ -776,26 +819,17 @@ public struct MacHomeView: View {
         appState.showToast("Hi-Res Showcase Started", detail: "\(picks.count) lossless masters")
     }
 
-    private func albumTracksFor(_ track: Track) -> [Track] {
-        let key = track.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !key.isEmpty else { return [track] }
-        let matched = appState.allTracks.filter {
-            !$0.isOffline && $0.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
-        }
-        return matched.sorted {
-            ($0.discNumber ?? 1, $0.trackNumber ?? Int.max, $0.displayTitle)
-                < ($1.discNumber ?? 1, $1.trackNumber ?? Int.max, $1.displayTitle)
-        }
-    }
-
     // MARK: - Off-Main-Thread Shelf Aggregation
 
     private func recomputeShelves() {
         recomputeTask?.cancel()
         let threshold = appState.preferences.resumeThresholdMinutes
+        let currentTrackSnapshot = appState.currentTrack
         let snapshot = appState.allTracks.filter { !$0.isOffline }
         guard !snapshot.isEmpty else {
             resumableTrack = nil
+            heroAlbumTracks = currentTrackSnapshot.map { [$0] } ?? []
+            heroAlbumTrackSourceID = currentTrackSnapshot?.id
             jumpBackInAlbums = []
             unfinishedAlbums = []
             forgottenGemAlbums = []
@@ -803,6 +837,9 @@ public struct MacHomeView: View {
             heavyRotationAlbums = []
             onThisDayAlbums = []
             hiResAlbums = []
+            if appState.allTracks.isEmpty && !appState.isHydratingLargeLibrary {
+                hasLoadedOnce = true
+            }
             return
         }
 
@@ -854,6 +891,25 @@ public struct MacHomeView: View {
                                                   resumePositionSeconds: $0.resumePositionSeconds,
                                                   thresholdMinutes: threshold)
             }.max { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) }
+
+            // Precompute Continue Listening hero album tracks off-main matching BOTH normalized album AND resolvedAlbumArtist
+            let heroTrack = currentTrackSnapshot ?? resume
+            let computedHeroTracks: [Track]
+            if let heroTrack {
+                let heroAlbumKey = AlbumGrouper.normalizeGroupingToken(heroTrack.album)
+                if heroAlbumKey.isEmpty {
+                    computedHeroTracks = [heroTrack]
+                } else {
+                    let heroArtistKey = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: heroTrack))
+                    let matched = snapshot.filter { candidate in
+                        AlbumGrouper.normalizeGroupingToken(candidate.album) == heroAlbumKey
+                            && AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: candidate)) == heroArtistKey
+                    }
+                    computedHeroTracks = matched.isEmpty ? [heroTrack] : sortAlbumTracks(matched)
+                }
+            } else {
+                computedHeroTracks = []
+            }
 
             // 1. Jump Back In (recently played)
             let recentPlayed = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
@@ -930,6 +986,8 @@ public struct MacHomeView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 resumableTrack = resume
+                heroAlbumTracks = computedHeroTracks
+                heroAlbumTrackSourceID = heroTrack?.id
                 jumpBackInAlbums = Array(recentPlayed)
                 unfinishedAlbums = Array(unfinished)
                 forgottenGemAlbums = Array(forgotten)
@@ -937,6 +995,7 @@ public struct MacHomeView: View {
                 heavyRotationAlbums = Array(heavy)
                 onThisDayAlbums = Array(onThisDay)
                 hiResAlbums = Array(hiRes)
+                hasLoadedOnce = true
             }
         }
     }

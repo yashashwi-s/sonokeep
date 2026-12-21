@@ -156,10 +156,12 @@ public enum MobileLibraryFormatting {
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
+        let secStr = secs < 10 ? "0\(secs)" : "\(secs)"
         if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+            let minStr = minutes < 10 ? "0\(minutes)" : "\(minutes)"
+            return "\(hours):\(minStr):\(secStr)"
         }
-        return String(format: "%d:%02d", minutes, secs)
+        return "\(minutes):\(secStr)"
     }
 
     public static func totalDurationSummary(_ seconds: Double) -> String {
@@ -497,6 +499,46 @@ public final class MobileLibraryStore: ObservableObject {
     private var albumIDByTrackID: [UUID: String] = [:]
     private var sourceNamesByID: [UUID: String] = [:]
     private var smartPlaylistTracksByID: [UUID: [Track]] = [:]
+    struct CachedSongListResult {
+        let query: SongListQuery
+        let tracks: [Track]
+        let indexByID: [UUID: Int]
+        let anchors: [AlphabetIndexAnchor]
+    }
+
+    struct CachedAlbumGridResult {
+        let query: AlbumGridQuery
+        let albums: [GroupedAlbum]
+        let anchors: [AlphabetIndexAnchor]
+    }
+
+    var cachedSongListResult: CachedSongListResult?
+    var cachedAlbumGridResult: CachedAlbumGridResult?
+
+    private struct HomeShelfCacheKey: Equatable {
+        let searchIndexVersion: Int
+        let lovedVersion: Int
+        let smartMembershipVersion: Int
+        let totalPlays: Int
+        let mutationRevision: Int
+        let hourBucket: Int
+    }
+
+    private static let persistenceQueue = DispatchQueue(label: "audio.sonokeep.mobile.library.persistence", qos: .utility)
+
+    private var backgroundPatchRecomputeTask: Task<Void, Never>?
+    private var backgroundPatchRecomputeGeneration: UInt64 = 0
+    private var backgroundSmartRefreshTask: Task<Void, Never>?
+    private var backgroundSmartRefreshGeneration: UInt64 = 0
+
+    private var homeShelfMutationRevision: Int = 0
+    private var homeShelfCacheKey: HomeShelfCacheKey?
+    private var cachedHomeAlbumShelves: [HomeSectionItem: [GroupedAlbum]] = [:]
+    private var cachedHomeTrackShelves: [HomeSectionItem: [Track]] = [:]
+    private var cachedHomeArtistShelves: [HomeSectionItem: [MobileArtistGroup]] = [:]
+    private var cachedHomeSavedQueueShelves: [HomeSectionItem: [SavedQueue]] = [:]
+    private var cachedFavoriteArtistsByLimit: [Int: [MobileArtistGroup]] = [:]
+
     private var cachedRecentlyAddedAlbums: [GroupedAlbum] = []
     private var cachedRecentlyAddedTracks: [Track] = []
     private var cachedMostPlayedTracks: [Track] = []
@@ -816,6 +858,10 @@ public final class MobileLibraryStore: ObservableObject {
                 } ?? false
             }.value
             guard generation == activeReloadGeneration else { return }
+            self.backgroundPatchRecomputeTask?.cancel()
+            self.backgroundPatchRecomputeGeneration &+= 1
+            self.backgroundSmartRefreshTask?.cancel()
+            self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
             self.tracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
@@ -841,6 +887,10 @@ public final class MobileLibraryStore: ObservableObject {
             self.cachedLovedTracks = snapshot.lovedTracks
             self.fuzzyIndex = snapshot.fuzzyIndex
             self.searchIndexVersion &+= 1
+            self.homeShelfMutationRevision &+= 1
+            self.invalidateHomeShelfCache()
+            self.cachedSongListResult = nil
+            self.cachedAlbumGridResult = nil
             self.hasCompletedInitialLoad = true
             self.isLoading = false
             self.publishControlPlaylistsToSharedGroup()
@@ -956,18 +1006,68 @@ public final class MobileLibraryStore: ObservableObject {
         return track.effectiveDurationSeconds - position >= 15 && !track.isOffline
     }
 
+    private func currentHomeShelfCacheKey(now: Date = Date()) -> HomeShelfCacheKey {
+        HomeShelfCacheKey(
+            searchIndexVersion: searchIndexVersion,
+            lovedVersion: lovedVersion,
+            smartMembershipVersion: smartMembershipVersion,
+            totalPlays: playHistoryStats.totalPlays,
+            mutationRevision: homeShelfMutationRevision,
+            hourBucket: Int(now.timeIntervalSinceReferenceDate / 3600.0)
+        )
+    }
+
+    private func ensureHomeShelfCacheCurrent(now: Date = Date()) {
+        let key = currentHomeShelfCacheKey(now: now)
+        if homeShelfCacheKey != key {
+            homeShelfCacheKey = key
+            cachedHomeAlbumShelves.removeAll(keepingCapacity: true)
+            cachedHomeTrackShelves.removeAll(keepingCapacity: true)
+            cachedHomeArtistShelves.removeAll(keepingCapacity: true)
+            cachedHomeSavedQueueShelves.removeAll(keepingCapacity: true)
+            cachedFavoriteArtistsByLimit.removeAll(keepingCapacity: true)
+        }
+    }
+
+    private func invalidateHomeShelfCache() {
+        homeShelfCacheKey = nil
+        cachedHomeAlbumShelves.removeAll(keepingCapacity: true)
+        cachedHomeTrackShelves.removeAll(keepingCapacity: true)
+        cachedHomeArtistShelves.removeAll(keepingCapacity: true)
+        cachedHomeSavedQueueShelves.removeAll(keepingCapacity: true)
+        cachedFavoriteArtistsByLimit.removeAll(keepingCapacity: true)
+    }
+
     /// Resolves album-based shelves (Recently Added, Albums, Unplayed Albums, Rediscover, Hi-Res, Available Offline, Continue Listening)
     /// honoring per-section sort, limit, exclude-recent, lossless, hi-res, and loved filter rules.
     public func albums(forSection item: HomeSectionItem) -> [GroupedAlbum] {
-        let rule = item.rule
         let now = Date()
+        ensureHomeShelfCacheCurrent(now: now)
+        if let cached = cachedHomeAlbumShelves[item] {
+            return cached
+        }
+
+        let rule = item.rule
+        let hasPostFilter = rule.losslessOnly || rule.hiResOnly || rule.lovedOnly || rule.excludePlayedWithinDays != nil
         var candidates: [GroupedAlbum]
 
         switch item.kind {
         case .recentlyAdded:
-            candidates = cachedRecentlyAddedAlbums.count == groupedAlbums.count
-                ? cachedRecentlyAddedAlbums
-                : Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
+            if (!hasPostFilter && rule.limit <= cachedRecentlyAddedAlbums.count)
+                || cachedRecentlyAddedAlbums.count == groupedAlbums.count {
+                candidates = cachedRecentlyAddedAlbums
+            } else if hasPostFilter && rule.limit * 3 <= cachedRecentlyAddedAlbums.count {
+                let quickFiltered = applyAlbumFilterRule(cachedRecentlyAddedAlbums, rule: rule, now: now)
+                if quickFiltered.count >= rule.limit {
+                    let sorted = applyAlbumSortRule(quickFiltered, sort: rule.sort)
+                    let result = Array(sorted.prefix(rule.limit))
+                    cachedHomeAlbumShelves[item] = result
+                    return result
+                }
+                candidates = Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
+            } else {
+                candidates = Self.computeRecentlyAddedAlbums(from: groupedAlbums, limit: max(rule.limit * 3, 64))
+            }
         case .albums:
             candidates = groupedAlbums
         case .unplayedAlbums:
@@ -977,8 +1077,14 @@ public final class MobileLibraryStore: ObservableObject {
         case .rediscover:
             let cutoff = now.addingTimeInterval(-Double(rule.excludePlayedWithinDays ?? 45) * 86_400)
             candidates = groupedAlbums.filter { album in
-                let totalPlays = album.tracks.reduce(0) { $0 + $1.playCount }
-                let latestPlay = album.tracks.compactMap(\.lastPlayed).max()
+                var totalPlays = 0
+                var latestPlay: Date?
+                for track in album.tracks {
+                    totalPlays += track.playCount
+                    if let lp = track.lastPlayed, latestPlay == nil || lp > latestPlay! {
+                        latestPlay = lp
+                    }
+                }
                 return totalPlays > 0 && (latestPlay == nil || latestPlay! < cutoff)
             }
         case .hiResAudio:
@@ -990,27 +1096,42 @@ public final class MobileLibraryStore: ObservableObject {
                 album.tracks.contains { !$0.isOffline }
             }
         case .continueListening:
-            candidates = groupedAlbums.filter { album in
-                album.tracks.contains(where: isUnfinished)
-            }.sorted { lhs, rhs in
-                let lDate = lhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
-                let rDate = rhs.tracks.compactMap(\.lastPlayed).max() ?? .distantPast
-                return lDate > rDate
+            var unfinished: [(date: Date, album: GroupedAlbum)] = []
+            for album in groupedAlbums where album.tracks.contains(where: isUnfinished) {
+                var latest = Date.distantPast
+                for track in album.tracks {
+                    if let lp = track.lastPlayed, lp > latest { latest = lp }
+                }
+                unfinished.append((latest, album))
             }
+            unfinished.sort { $0.date > $1.date }
+            candidates = unfinished.map(\.album)
         default:
             candidates = groupedAlbums
         }
 
-        candidates = applyAlbumFilterRule(candidates, rule: rule, now: now)
-        candidates = applyAlbumSortRule(candidates, sort: rule.sort)
-        return Array(candidates.prefix(rule.limit))
+        if hasPostFilter {
+            candidates = applyAlbumFilterRule(candidates, rule: rule, now: now)
+        }
+        // Preserve already-sorted recentlyAdded order without re-sorting when sort is default or recentlyAdded
+        if !(item.kind == .recentlyAdded && (rule.sort == .default || rule.sort == .recentlyAdded)) {
+            candidates = applyAlbumSortRule(candidates, sort: rule.sort)
+        }
+        let result = Array(candidates.prefix(rule.limit))
+        cachedHomeAlbumShelves[item] = result
+        return result
     }
 
     /// Resolves track-based shelves (Recently Played, Most Played, Loved, Hi-Res, Rediscover, Available Offline, Genre, Smart Playlist)
     /// honoring per-section rules.
     public func tracks(forSection item: HomeSectionItem) -> [Track] {
-        let rule = item.rule
         let now = Date()
+        ensureHomeShelfCacheCurrent(now: now)
+        if let cached = cachedHomeTrackShelves[item] {
+            return cached
+        }
+
+        let rule = item.rule
         var candidates: [Track]
 
         switch item.kind {
@@ -1053,18 +1174,114 @@ public final class MobileLibraryStore: ObservableObject {
 
         candidates = applyTrackFilterRule(candidates, rule: rule, now: now)
         candidates = applyTrackSortRule(candidates, sort: rule.sort)
-        return Array(candidates.prefix(rule.limit))
+        let result = Array(candidates.prefix(rule.limit))
+        cachedHomeTrackShelves[item] = result
+        return result
     }
 
     public func favoriteArtists(limit: Int = 12) -> [MobileArtistGroup] {
-        let ranked = artists.sorted { lhs, rhs in
-            let lScore = lhs.tracks.reduce(0) { $0 + $1.playCount + ($1.isLoved ? 5 : 0) }
-            let rScore = rhs.tracks.reduce(0) { $0 + $1.playCount + ($1.isLoved ? 5 : 0) }
-            if lScore != rScore { return lScore > rScore }
-            if lhs.tracks.count != rhs.tracks.count { return lhs.tracks.count > rhs.tracks.count }
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        let clamped = max(1, limit)
+        ensureHomeShelfCacheCurrent()
+        if let cached = cachedFavoriteArtistsByLimit[clamped] {
+            return cached
         }
-        return Array(ranked.prefix(max(1, limit)))
+        var keyed: [(score: Int, artist: MobileArtistGroup)] = []
+        keyed.reserveCapacity(artists.count)
+        for artist in artists {
+            var score = 0
+            for track in artist.tracks {
+                score += track.playCount + (track.isLoved ? 5 : 0)
+            }
+            keyed.append((score, artist))
+        }
+        keyed.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            if lhs.artist.tracks.count != rhs.artist.tracks.count { return lhs.artist.tracks.count > rhs.artist.tracks.count }
+            return lhs.artist.name.localizedStandardCompare(rhs.artist.name) == .orderedAscending
+        }
+        let result = keyed.prefix(clamped).map(\.artist)
+        cachedFavoriteArtistsByLimit[clamped] = result
+        return result
+    }
+
+    public func favoriteArtists(forSection item: HomeSectionItem) -> [MobileArtistGroup] {
+        let now = Date()
+        ensureHomeShelfCacheCurrent(now: now)
+        if let cached = cachedHomeArtistShelves[item] {
+            return cached
+        }
+        let rule = item.rule
+        let needsAll = rule.sort != .default || rule.excludePlayedWithinDays != nil
+            || rule.hiResOnly || rule.losslessOnly || rule.lovedOnly
+        let ranked = needsAll ? favoriteArtists(limit: max(1, artists.count)) : favoriteArtists(limit: rule.limit)
+        let resolved = resolveHomeGroups(ranked, rule: rule, now: now, title: { $0.name }, tracks: { $0.tracks })
+        cachedHomeArtistShelves[item] = resolved
+        return resolved
+    }
+
+    public func savedQueues(forSection item: HomeSectionItem) -> [SavedQueue] {
+        let now = Date()
+        ensureHomeShelfCacheCurrent(now: now)
+        if let cached = cachedHomeSavedQueueShelves[item] {
+            return cached
+        }
+        let resolved = resolveHomeGroups(savedQueues, rule: item.rule, now: now, title: { $0.name }) { queue in
+            queue.trackIDs.compactMap { tracksByID[$0] }
+        }
+        cachedHomeSavedQueueShelves[item] = resolved
+        return resolved
+    }
+
+    private func resolveHomeGroups<Item>(
+        _ items: [Item], rule: HomeSectionFilterRule, now: Date, title: (Item) -> String, tracks: (Item) -> [Track]
+    ) -> [Item] {
+        let cutoff = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
+        let filtering = cutoff != nil || rule.losslessOnly || rule.hiResOnly || rule.lovedOnly
+        if !filtering && rule.sort == .default { return Array(items.prefix(rule.limit)) }
+        var groups: [(item: Item, score: Double)] = []
+        groups.reserveCapacity(items.count)
+        for item in items {
+            let songs = tracks(item)
+            if filtering && !songs.contains(where: { track in
+                let hiRes = track.isHiRes || track.sampleRate > 48_000 || track.bitDepth > 16
+                    || track.format == .dsf || track.format == .dff
+                return (!rule.losslessOnly || track.isLossless) && (!rule.hiResOnly || hiRes)
+                    && (!rule.lovedOnly || track.isLoved)
+                    && (cutoff.map { (track.lastPlayed ?? .distantPast) < $0 } ?? true)
+            }) { continue }
+            let score: Double
+            switch rule.sort {
+            case .default, .titleAscending:
+                score = 0
+            case .recentlyAdded:
+                var latest = Date.distantPast
+                for song in songs where song.dateAdded > latest { latest = song.dateAdded }
+                score = latest.timeIntervalSince1970
+            case .recentlyPlayed:
+                var latest = Date.distantPast
+                for song in songs {
+                    if let lp = song.lastPlayed, lp > latest { latest = lp }
+                }
+                score = latest.timeIntervalSince1970
+            case .yearDescending:
+                var maxYear = 0
+                for song in songs {
+                    if let y = song.year, y > maxYear { maxYear = y }
+                }
+                score = Double(maxYear)
+            case .mostPlayed, .leastPlayed:
+                var total = 0
+                for song in songs { total += song.playCount }
+                score = Double(total) * (rule.sort == .leastPlayed ? -1 : 1)
+            }
+            groups.append((item, score))
+        }
+        if rule.sort == .titleAscending {
+            groups.sort { title($0.item).localizedStandardCompare(title($1.item)) == .orderedAscending }
+        } else if rule.sort != .default {
+            groups.sort { $0.score > $1.score }
+        }
+        return Array(groups.prefix(rule.limit).map(\.item))
     }
 
     public func fetchAllBookmarks() async -> [TrackBookmark] {
@@ -1113,13 +1330,47 @@ public final class MobileLibraryStore: ObservableObject {
         case .default:
             return input
         case .recentlyAdded:
-            return input.sorted { ($0.tracks.map(\.dateAdded).max() ?? .distantPast) > ($1.tracks.map(\.dateAdded).max() ?? .distantPast) }
+            var keyed: [(date: Date, album: GroupedAlbum)] = []
+            keyed.reserveCapacity(input.count)
+            for album in input {
+                var latest = Date.distantPast
+                for track in album.tracks where track.dateAdded > latest { latest = track.dateAdded }
+                keyed.append((latest, album))
+            }
+            keyed.sort { $0.date > $1.date }
+            return keyed.map(\.album)
         case .recentlyPlayed:
-            return input.sorted { ($0.tracks.compactMap(\.lastPlayed).max() ?? .distantPast) > ($1.tracks.compactMap(\.lastPlayed).max() ?? .distantPast) }
+            var keyed: [(date: Date, album: GroupedAlbum)] = []
+            keyed.reserveCapacity(input.count)
+            for album in input {
+                var latest = Date.distantPast
+                for track in album.tracks {
+                    if let lp = track.lastPlayed, lp > latest { latest = lp }
+                }
+                keyed.append((latest, album))
+            }
+            keyed.sort { $0.date > $1.date }
+            return keyed.map(\.album)
         case .mostPlayed:
-            return input.sorted { $0.tracks.reduce(0) { $0 + $1.playCount } > $1.tracks.reduce(0) { $0 + $1.playCount } }
+            var keyed: [(plays: Int, album: GroupedAlbum)] = []
+            keyed.reserveCapacity(input.count)
+            for album in input {
+                var plays = 0
+                for track in album.tracks { plays += track.playCount }
+                keyed.append((plays, album))
+            }
+            keyed.sort { $0.plays > $1.plays }
+            return keyed.map(\.album)
         case .leastPlayed:
-            return input.sorted { $0.tracks.reduce(0) { $0 + $1.playCount } < $1.tracks.reduce(0) { $0 + $1.playCount } }
+            var keyed: [(plays: Int, album: GroupedAlbum)] = []
+            keyed.reserveCapacity(input.count)
+            for album in input {
+                var plays = 0
+                for track in album.tracks { plays += track.playCount }
+                keyed.append((plays, album))
+            }
+            keyed.sort { $0.plays < $1.plays }
+            return keyed.map(\.album)
         case .titleAscending:
             return input.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .yearDescending:
@@ -1158,13 +1409,20 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     private nonisolated static func computeRecentlyAddedAlbums(from groupedAlbums: [GroupedAlbum], limit: Int) -> [GroupedAlbum] {
-        let sorted = groupedAlbums.sorted { lhs, rhs in
-            let lDate = lhs.tracks.map(\.dateAdded).max() ?? .distantPast
-            let rDate = rhs.tracks.map(\.dateAdded).max() ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        var keyed: [(date: Date, album: GroupedAlbum)] = []
+        keyed.reserveCapacity(groupedAlbums.count)
+        for album in groupedAlbums {
+            var latest = Date.distantPast
+            for track in album.tracks where track.dateAdded > latest {
+                latest = track.dateAdded
+            }
+            keyed.append((latest, album))
         }
-        return Array(sorted.prefix(max(1, limit)))
+        keyed.sort { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            return lhs.album.title.localizedStandardCompare(rhs.album.title) == .orderedAscending
+        }
+        return keyed.prefix(max(1, limit)).map(\.album)
     }
 
     private nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
@@ -1402,7 +1660,51 @@ public final class MobileLibraryStore: ObservableObject {
                 }
             }
 
-            guard filter != .all else { return fuzzyIndex.search(query: text, limitPerCategory: limit) }
+            if filter == .all {
+                let hits = fuzzyIndex.search(query: text, limitPerCategory: limit)
+                let normalized = FuzzySearchMatcher.normalize(text)
+                let tokens = FuzzySearchMatcher.tokenize(normalized).map { Array($0.utf8) }
+                var livePlaylists: [FuzzyPlaylistMatch] = []
+                if !tokens.isEmpty {
+                    for playlist in manualPlaylists {
+                        guard !Task.isCancelled else { return empty }
+                        let candidate = FuzzySearchMatcher.normalize(playlist.name)
+                        if let rank = FuzzySearchMatcher.scoreMatch(
+                            normalizedQuery: normalized, queryTokenBytes: tokens,
+                            candidateNormalized: candidate,
+                            candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
+                        ) {
+                            livePlaylists.append(FuzzyPlaylistMatch(
+                                playlistID: playlist.id, name: playlist.name, isSmart: false, score: rank
+                            ))
+                        }
+                    }
+                    for playlist in smartPlaylists {
+                        guard !Task.isCancelled else { return empty }
+                        let candidate = FuzzySearchMatcher.normalize(playlist.name)
+                        if let rank = FuzzySearchMatcher.scoreMatch(
+                            normalizedQuery: normalized, queryTokenBytes: tokens,
+                            candidateNormalized: candidate,
+                            candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
+                        ) {
+                            livePlaylists.append(FuzzyPlaylistMatch(
+                                playlistID: playlist.id, name: playlist.name, isSmart: true, score: rank
+                            ))
+                        }
+                    }
+                    livePlaylists.sort { $0.score > $1.score }
+                }
+                return FuzzyLibrarySearchResults(
+                    query: hits.query,
+                    songs: hits.songs,
+                    albums: hits.albums,
+                    artists: hits.artists,
+                    composers: hits.composers,
+                    playlists: Array(livePlaylists.prefix(limit)),
+                    lyricsMatches: hits.lyricsMatches,
+                    elapsedMilliseconds: hits.elapsedMilliseconds
+                )
+            }
 
             let start = CFAbsoluteTimeGetCurrent()
             // Group members may predate a surgical love change. Read the current snapshot by ID.
@@ -1550,7 +1852,9 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 try await database.deleteSavedQueue(id: id)
             }
-            await reload()
+            savedQueues.removeAll { $0.id == id }
+            homeShelfMutationRevision &+= 1
+            invalidateHomeShelfCache()
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -1724,6 +2028,10 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        homeShelfMutationRevision &+= 1
+        invalidateHomeShelfCache()
+        cachedSongListResult = nil
+        cachedAlbumGridResult = nil
         if loveChanged { lovedVersion &+= 1 }
 
         // Patch only the affected album(s) instead of re-grouping all 5,000 albums
@@ -1781,7 +2089,11 @@ public final class MobileLibraryStore: ObservableObject {
             let smartList = refreshSmartPlaylists ? smartPlaylists : []
             let manualList = manualPlaylists
             let names = sourceNamesByID
-            Task.detached(priority: .utility) { [weak self] in
+            backgroundPatchRecomputeTask?.cancel()
+            backgroundPatchRecomputeGeneration &+= 1
+            let generation = backgroundPatchRecomputeGeneration
+            backgroundPatchRecomputeTask = Task.detached(priority: .utility) { [weak self] in
+                guard !Task.isCancelled else { return }
                 let mp = Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64)
                 let lv = Self.computeLovedTracks(from: trackSnapshot, limit: 128)
                 var nextSmart: [UUID: [Track]]?
@@ -1789,6 +2101,7 @@ public final class MobileLibraryStore: ObservableObject {
                     let evaluator = SmartPlaylistEvaluator()
                     var map: [UUID: [Track]] = [:]
                     for playlist in smartList {
+                        if Task.isCancelled { return }
                         map[playlist.id] = evaluator.evaluate(
                             playlist,
                             tracks: trackSnapshot,
@@ -1799,14 +2112,18 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                     nextSmart = map
                 }
+                guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
-                    guard let self else { return }
+                    guard let self, self.backgroundPatchRecomputeGeneration == generation else { return }
                     self.cachedMostPlayedTracks = mp
                     self.cachedLovedTracks = lv
                     if let nextSmart {
                         self.smartPlaylistTracksByID = nextSmart
                         self.smartMembershipVersion &+= 1
                     }
+                    self.homeShelfMutationRevision &+= 1
+                    self.invalidateHomeShelfCache()
+                    self.objectWillChange.send()
                 }
             }
         }
@@ -2049,6 +2366,112 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Manual & Smart Playlists CRUD
 
+    private func upsertManualPlaylistInMemory(_ playlist: ManualPlaylist) {
+        var next = manualPlaylists
+        if let idx = next.firstIndex(where: { $0.id == playlist.id }) {
+            next[idx] = playlist
+        } else {
+            next.append(playlist)
+        }
+        next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        manualPlaylists = next
+        refreshSmartPlaylistsAfterPlaylistMutation()
+        publishControlPlaylistsToSharedGroup()
+    }
+
+    private func removeManualPlaylistInMemory(id: UUID) {
+        manualPlaylists.removeAll { $0.id == id }
+        refreshSmartPlaylistsAfterPlaylistMutation()
+        publishControlPlaylistsToSharedGroup()
+    }
+
+    private func upsertSmartPlaylistInMemory(_ playlist: SmartPlaylist) {
+        var next = smartPlaylists
+        if let idx = next.firstIndex(where: { $0.id == playlist.id }) {
+            next[idx] = playlist
+        } else {
+            next.append(playlist)
+        }
+        next.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        smartPlaylists = next
+        refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: playlist.id)
+        publishControlPlaylistsToSharedGroup()
+    }
+
+    private func removeSmartPlaylistInMemory(id: UUID) {
+        smartPlaylists.removeAll { $0.id == id }
+        smartPlaylistTracksByID.removeValue(forKey: id)
+        refreshSmartPlaylistsAfterPlaylistMutation()
+        publishControlPlaylistsToSharedGroup()
+    }
+
+    private func refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: UUID? = nil) {
+        homeShelfMutationRevision &+= 1
+        invalidateHomeShelfCache()
+        guard !smartPlaylists.isEmpty else {
+            smartPlaylistTracksByID = [:]
+            smartMembershipVersion &+= 1
+            return
+        }
+        let trackSnapshot = tracks
+        let names = sourceNamesByID
+        let manual = manualPlaylists
+        let smart = smartPlaylists
+        if trackSnapshot.count <= 2_500 {
+            var evaluated: [UUID: [Track]] = [:]
+            evaluated.reserveCapacity(smart.count)
+            for sp in smart {
+                evaluated[sp.id] = smartEvaluator.evaluate(
+                    sp,
+                    tracks: trackSnapshot,
+                    sourceNames: names,
+                    manualPlaylists: manual,
+                    smartPlaylists: smart
+                )
+            }
+            smartPlaylistTracksByID = evaluated
+            smartMembershipVersion &+= 1
+        } else {
+            if let changedSmartID, let target = smart.first(where: { $0.id == changedSmartID }) {
+                smartPlaylistTracksByID[changedSmartID] = smartEvaluator.evaluate(
+                    target,
+                    tracks: trackSnapshot,
+                    sourceNames: names,
+                    manualPlaylists: manual,
+                    smartPlaylists: smart
+                )
+                smartMembershipVersion &+= 1
+            }
+            backgroundSmartRefreshTask?.cancel()
+            backgroundSmartRefreshGeneration &+= 1
+            let generation = backgroundSmartRefreshGeneration
+            backgroundSmartRefreshTask = Task.detached(priority: .utility) { [weak self] in
+                let evaluator = SmartPlaylistEvaluator()
+                var evaluated: [UUID: [Track]] = [:]
+                evaluated.reserveCapacity(smart.count)
+                for sp in smart {
+                    if Task.isCancelled { return }
+                    evaluated[sp.id] = evaluator.evaluate(
+                        sp,
+                        tracks: trackSnapshot,
+                        sourceNames: names,
+                        manualPlaylists: manual,
+                        smartPlaylists: smart
+                    )
+                }
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, self.backgroundSmartRefreshGeneration == generation else { return }
+                    self.smartPlaylistTracksByID = evaluated
+                    self.smartMembershipVersion &+= 1
+                    self.homeShelfMutationRevision &+= 1
+                    self.invalidateHomeShelfCache()
+                    self.publishControlPlaylistsToSharedGroup()
+                }
+            }
+        }
+    }
+
     @discardableResult
     public func createManualPlaylist(
         name: String,
@@ -2066,7 +2489,7 @@ public final class MobileLibraryStore: ObservableObject {
             description: description.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         try await database.upsertManualPlaylist(playlist)
-        await reload()
+        upsertManualPlaylistInMemory(playlist)
         postLibraryDidChangeNotification()
         return playlist
     }
@@ -2075,16 +2498,16 @@ public final class MobileLibraryStore: ObservableObject {
         var updated = playlist
         updated.dateModified = Date()
         try await database.upsertManualPlaylist(updated)
-        await reload()
+        upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
     func updateManualPlaylistDetails(_ draft: ManualPlaylist) async throws {
-        try await database.editMobilePlaylist(id: draft.id) { current in
+        let updated = try await database.editMobilePlaylist(id: draft.id) { current in
             current.name = draft.name
             current.description = draft.description
         }
-        await reload()
+        upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
@@ -2099,7 +2522,7 @@ public final class MobileLibraryStore: ObservableObject {
         at position: PlaylistInsertPosition
     ) async throws {
         guard !trackIDs.isEmpty else { return }
-        try await database.editMobilePlaylist(id: playlistID) { current in
+        let updated = try await database.editMobilePlaylist(id: playlistID) { current in
             switch position {
             case .top:
                 current.trackIDs.insert(contentsOf: trackIDs, at: 0)
@@ -2110,7 +2533,7 @@ public final class MobileLibraryStore: ObservableObject {
                 current.trackIDs.insert(contentsOf: trackIDs, at: clamped)
             }
         }
-        await reload()
+        upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
@@ -2129,7 +2552,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
         let positions = IndexSet(offsets.map { rows[$0] })
         let expectedPairs = positions.map { ($0, expected[$0]) }
-        try await database.editMobilePlaylist(id: playlistID, expected: expected) { current in
+        let updated = try await database.editMobilePlaylist(id: playlistID, expected: expected) { current in
             for (slot, expectedID) in expectedPairs {
                 guard current.trackIDs.indices.contains(slot), current.trackIDs[slot] == expectedID else {
                     return
@@ -2137,7 +2560,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
             current.trackIDs.remove(atOffsets: positions)
         }
-        await reload()
+        upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
@@ -2158,7 +2581,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
         // Reorder visible occurrences only. Unsynced items retain their slots even
         // when an identical song appears more than once in the same playlist.
-        try await database.editMobilePlaylist(id: playlistID, expected: expected) { current in
+        let updated = try await database.editMobilePlaylist(id: playlistID, expected: expected) { current in
             var visible = rows.map { expected[$0] }
             visible.move(fromOffsets: source, toOffset: destination)
             for (index, row) in rows.enumerated() {
@@ -2166,7 +2589,7 @@ public final class MobileLibraryStore: ObservableObject {
                 current.trackIDs[row] = visible[index]
             }
         }
-        await reload()
+        upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
@@ -2178,7 +2601,7 @@ public final class MobileLibraryStore: ObservableObject {
             return false
         }
         homeCustomization = nextCustom
-        await reload()
+        removeManualPlaylistInMemory(id: id)
         postLibraryDidChangeNotification()
     }
 
@@ -2290,7 +2713,7 @@ public final class MobileLibraryStore: ObservableObject {
         updated.name = trimmed.isEmpty ? "Untitled Smart Playlist" : trimmed
         updated.dateModified = Date()
         try await database.upsertSmartPlaylist(updated)
-        await reload()
+        upsertSmartPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
     }
 
@@ -2299,7 +2722,7 @@ public final class MobileLibraryStore: ObservableObject {
         var nextConfig = homeConfig
         nextConfig.remove(kind: .smartPlaylist(id))
         homeConfig = nextConfig
-        await reload()
+        removeSmartPlaylistInMemory(id: id)
         postLibraryDidChangeNotification()
     }
 
@@ -2365,11 +2788,12 @@ public final class MobileLibraryStore: ObservableObject {
         let sharedDefaults = UserDefaults(suiteName: MobileAppGroup.identifier)
         sharedDefaults?.set(activeAccentRaw, forKey: Self.widgetAccentDefaultsKey)
         UserDefaults.standard.set(activeAccentRaw, forKey: Self.widgetAccentDefaultsKey)
-        var snapshot = WidgetNowPlayingSnapshot.load()
-        if snapshot.accentRawValue != activeAccentRaw {
-            snapshot.accentRawValue = activeAccentRaw
-            snapshot.updatedAt = Date()
-            snapshot.savePreservingQueueIdentity()
+        let updatedAt = Date()
+        WidgetNowPlayingSnapshot.updatePreservingQueueIdentity { snapshot in
+            if snapshot.accentRawValue != activeAccentRaw {
+                snapshot.accentRawValue = activeAccentRaw
+                snapshot.updatedAt = updatedAt
+            }
         }
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -2419,8 +2843,12 @@ public final class MobileLibraryStore: ObservableObject {
     private func publishControlPlaylistsToSharedGroup() {
         guard !isInMemoryStore else { return }
         var entries: [MobileControlTargetEntry] = []
+        entries.reserveCapacity(manualPlaylists.count + smartPlaylists.count)
         for playlist in manualPlaylists {
-            let count = tracks(for: playlist).count
+            var count = 0
+            for trackID in playlist.trackIDs where tracksByID[trackID] != nil {
+                count += 1
+            }
             entries.append(MobileControlTargetEntry(
                 id: playlist.id.uuidString,
                 kind: "manualPlaylist",
@@ -2438,8 +2866,10 @@ public final class MobileLibraryStore: ObservableObject {
             ))
         }
         let url = MobileAppGroup.containerURL.appendingPathComponent("control-playlists.json", isDirectory: false)
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: url, options: .atomic)
+        Self.persistenceQueue.async {
+            if let data = try? JSONEncoder().encode(entries) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 
@@ -2796,13 +3226,15 @@ private enum MobilePlaylistError: LocalizedError {
 
 private extension LibraryDatabase {
     /// Serialize read and mutation on the database actor across iPad windows.
+    @discardableResult
     func editMobilePlaylist(
         id: UUID, expected: [UUID]? = nil, edit: @Sendable (inout ManualPlaylist) -> Void
-    ) throws {
+    ) throws -> ManualPlaylist {
         guard var current = try fetchManualPlaylist(id: id) else { throw MobilePlaylistError.missing }
         if let expected, current.trackIDs != expected { throw MobilePlaylistError.changed }
         edit(&current)
         current.dateModified = Date()
         try upsertManualPlaylist(current)
+        return current
     }
 }

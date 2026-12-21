@@ -214,8 +214,18 @@ public enum SKTokens {
     private static let studioMonoInkNS = dynamicNSColor(light: studioMonoInkLightNS, dark: studioMonoInkDarkNS)
 
     // MARK: - Theme Palette
-    public struct Palette: Sendable {
+    public struct Palette: Sendable, Equatable {
+        fileprivate enum CacheIdentity: Hashable, Sendable {
+            case resolved(ResolvedStudioPalette, Bool?)
+            case legacy(SKThemePreset, SKAccentColor, Bool)
+        }
+
+        fileprivate let cacheIdentity: CacheIdentity
         public internal(set) var resolved: ResolvedStudioPalette? = nil
+
+        public static func == (lhs: Palette, rhs: Palette) -> Bool {
+            lhs.cacheIdentity == rhs.cacheIdentity
+        }
         public var onFill: Color { resolved?.accent.onFill.color ?? .white }
         public var playerAccent: Color { resolved?.playerAccent.foreground.color ?? accent }
         public var coverRadius: CGFloat { resolved?.coverCorner.radiusPoints ?? SKTokens.artworkRadius }
@@ -600,9 +610,58 @@ public enum SKTokens {
         }
     }
 
-    @MainActor
+    private struct PaletteMemoKey: Hashable, Sendable {
+        let appearance: StudioAppearancePreferences
+        let dark: Bool
+        let seed: ArtworkColorSeed?
+        let increaseContrast: Bool
+        let reduceTransparency: Bool
+        let differentiateWithoutColor: Bool
+        let reduceMotion: Bool
+        let hostSystemAccentFallback: StudioSRGB?
+    }
+
+    private final class PaletteMemoCache: @unchecked Sendable {
+        static let shared = PaletteMemoCache()
+        private let lock = NSLock()
+        private var storage: [PaletteMemoKey: Palette] = [:]
+
+        func palette(for key: PaletteMemoKey) -> Palette? {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage[key]
+        }
+
+        func store(_ palette: Palette, for key: PaletteMemoKey) {
+            lock.lock()
+            defer { lock.unlock() }
+            if storage.count >= 32 {
+                storage.removeAll(keepingCapacity: true)
+            }
+            storage[key] = palette
+        }
+    }
+
     public static func palette(appearance a: StudioAppearancePreferences, dark: Bool,
                                seed: ArtworkColorSeed? = nil, increaseContrast: Bool = false) -> Palette {
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let differentiateWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let hostAccent = StudioSRGB(ns: .controlAccentColor)
+        let memoKey = PaletteMemoKey(
+            appearance: a,
+            dark: dark,
+            seed: seed,
+            increaseContrast: increaseContrast,
+            reduceTransparency: reduceTransparency,
+            differentiateWithoutColor: differentiateWithoutColor,
+            reduceMotion: reduceMotion,
+            hostSystemAccentFallback: hostAccent
+        )
+        if let cached = PaletteMemoCache.shared.palette(for: memoKey) {
+            return cached
+        }
+
         let scheme: ColorScheme? = a.scheme == .automatic ? nil : (a.scheme == .dark ? .dark : .light)
         let r = StudioColorResolver.resolve(
             skin: a.skin, isDark: scheme.map { $0 == .dark } ?? dark,
@@ -611,19 +670,23 @@ public enum SKTokens {
             coverCornerOverride: a.coverCornerOverride, chromeStyleOverride: a.chromeStyleOverride,
             zebraStyle: a.zebraStyle, ratingGlyph: a.ratingGlyph,
             accessibility: .init(increaseContrast: increaseContrast,
-                                 reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
-                                 differentiateWithoutColor: NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor,
-                                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion),
-            hostSystemAccentFallback: StudioSRGB(ns: .controlAccentColor),
+                                 reduceTransparency: reduceTransparency,
+                                 differentiateWithoutColor: differentiateWithoutColor,
+                                 reduceMotion: reduceMotion),
+            hostSystemAccentFallback: hostAccent,
             customFonts: a.customFonts,
             themeOverrides: a.themeOverrides)
         let legacy: SKAccentColor
         if case .preset(let preset) = a.accentSource { legacy = preset.legacyFreeAccent } else { legacy = .system }
-        return Palette(resolved: r, preset: a.skin.legacyFreeTheme, accentColor: legacy,
-                       background: r.surfaces.canvas.color, surface: r.surfaces.surface.color,
-                       ink: r.surfaces.text.color, secondaryInk: r.surfaces.detail.color,
-                       tertiaryInk: r.surfaces.detail.color, hairline: r.surfaces.hairline.color,
-                       accent: r.accent.foreground.color, preferredColorScheme: scheme)
+        let schemeFlag: Bool? = scheme.map { $0 == .dark }
+        let built = Palette(cacheIdentity: .resolved(r, schemeFlag), resolved: r,
+                            preset: a.skin.legacyFreeTheme, accentColor: legacy,
+                            background: r.surfaces.canvas.color, surface: r.surfaces.surface.color,
+                            ink: r.surfaces.text.color, secondaryInk: r.surfaces.detail.color,
+                            tertiaryInk: r.surfaces.detail.color, hairline: r.surfaces.hairline.color,
+                            accent: r.accent.foreground.color, preferredColorScheme: scheme)
+        PaletteMemoCache.shared.store(built, for: memoKey)
+        return built
     }
 
     // Compatibility for callers that explicitly request the legacy white-label palettes.
@@ -654,6 +717,7 @@ public enum SKTokens {
         case .braunPaper:
             let ink = Color(red: 28.0 / 255.0, green: 27.0 / 255.0, blue: 25.0 / 255.0)
             return Palette(
+                cacheIdentity: .legacy(.braunPaper, resolvedAccent, increaseContrast),
                 preset: .braunPaper,
                 accentColor: resolvedAccent,
                 background: Color(red: 246.0 / 255.0, green: 244.0 / 255.0, blue: 238.0 / 255.0), // #F6F4EE warm archival cream
@@ -668,6 +732,7 @@ public enum SKTokens {
         case .braunGraphite:
             let ink = Color(red: 236.0 / 255.0, green: 238.0 / 255.0, blue: 240.0 / 255.0)
             return Palette(
+                cacheIdentity: .legacy(.braunGraphite, resolvedAccent, increaseContrast),
                 preset: .braunGraphite,
                 accentColor: resolvedAccent,
                 background: Color(red: 24.0 / 255.0, green: 25.0 / 255.0, blue: 27.0 / 255.0),    // #18191B matte graphite canvas
@@ -681,6 +746,7 @@ public enum SKTokens {
             )
         case .studio:
             return Palette(
+                cacheIdentity: .legacy(.studio, resolvedAccent, increaseContrast),
                 preset: .studio,
                 accentColor: resolvedAccent,
                 background: Color(nsColor: .windowBackgroundColor),
@@ -695,6 +761,7 @@ public enum SKTokens {
         case .studioMono:
             let monoInk = Color(nsColor: studioMonoInkNS)
             return Palette(
+                cacheIdentity: .legacy(.studioMono, resolvedAccent, increaseContrast),
                 preset: .studioMono,
                 accentColor: resolvedAccent,
                 background: Color(nsColor: studioMonoBackgroundNS),
@@ -1031,17 +1098,20 @@ public struct SKThemedPresentationModifier: ViewModifier {
         content
             .environmentObject(appState)
             .environment(\.skPalette, palette)
-            .environment(\.skTextSize, appState.preferences.textSize)
-            .environment(\.skRowDensity, appState.preferences.rowDensity)
+            .environment(\.skTextSize, appState.studioText)
+            .environment(\.skRowDensity, appState.studioDensity)
+            .environment(\.skArtworkContext, SonoKeepArtworkContext(cache: appState.artworkCache, database: appState.database))
+            .environment(\.skArtworkRevision, appState.artworkCacheRevision)
+            .fontDesign(palette.fontDesign)
             .tint(palette.accentText)
             .preferredColorScheme(palette.preferredColorScheme)
             .onAppear {
-                if syncAppAppearance && appState.studioPreviewPatch == nil {
+                if syncAppAppearance {
                     SKTokens.syncAppAppearance(for: palette.preferredColorScheme)
                 }
             }
             .onChange(of: palette.preferredColorScheme) { _, scheme in
-                if syncAppAppearance && appState.studioPreviewPatch == nil {
+                if syncAppAppearance {
                     SKTokens.syncAppAppearance(for: scheme)
                 }
             }
@@ -1093,38 +1163,51 @@ public final class StudioFontCache: @unchecked Sendable {
     private let lock = NSLock()
     private var fontCache: [Key: NSFont] = [:]
     private var cachedFamilies: Set<String>?
-    private var cachedFixedPitchFamilies: Set<String>?
+    private var fixedPitchCache: [String: Bool] = [:]
 
     private init() {}
 
-    private func loadFamilySetsIfNeeded() -> (all: Set<String>, fixedPitch: Set<String>) {
-        if let all = cachedFamilies, let fixed = cachedFixedPitchFamilies {
-            return (all, fixed)
+    private func availableFamiliesLocked() -> Set<String> {
+        if let cachedFamilies {
+            return cachedFamilies
         }
-        let families = NSFontManager.shared.availableFontFamilies
-        let allSet = Set(families)
-        var fixedSet = Set<String>()
-        for family in families {
-            if let font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 13),
-               font.isFixedPitch || NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask) {
-                fixedSet.insert(family)
-            }
-        }
+        let allSet = Set(NSFontManager.shared.availableFontFamilies)
         cachedFamilies = allSet
-        cachedFixedPitchFamilies = fixedSet
-        return (allSet, fixedSet)
+        return allSet
     }
 
     public func isFamilyAvailable(_ family: String) -> Bool {
+        guard !family.isEmpty else { return false }
         lock.lock()
         defer { lock.unlock() }
-        return loadFamilySetsIfNeeded().all.contains(family)
+        return availableFamiliesLocked().contains(family)
     }
 
     public func isFixedPitchFamily(_ family: String) -> Bool {
+        guard !family.isEmpty else { return false }
         lock.lock()
-        defer { lock.unlock() }
-        return loadFamilySetsIfNeeded().fixedPitch.contains(family)
+        let available = availableFamiliesLocked().contains(family)
+        if !available {
+            lock.unlock()
+            return false
+        }
+        if let cached = fixedPitchCache[family] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let isFixed: Bool = {
+            guard let font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 13) else {
+                return false
+            }
+            return font.isFixedPitch || NSFontManager.shared.traits(of: font).contains(.fixedPitchFontMask)
+        }()
+
+        lock.lock()
+        fixedPitchCache[family] = isFixed
+        lock.unlock()
+        return isFixed
     }
 
     public func resolveNSFont(
@@ -1147,14 +1230,13 @@ public final class StudioFontCache: @unchecked Sendable {
             lock.unlock()
             return cached
         }
-        let sets = loadFamilySetsIfNeeded()
         lock.unlock()
 
         let resolved: NSFont
         let familyPermitted: Bool = {
-            guard !normalizedFamily.isEmpty, sets.all.contains(normalizedFamily) else { return false }
+            guard !normalizedFamily.isEmpty, isFamilyAvailable(normalizedFamily) else { return false }
             if requireFixedPitch {
-                return sets.fixedPitch.contains(normalizedFamily)
+                return isFixedPitchFamily(normalizedFamily)
             }
             return true
         }()

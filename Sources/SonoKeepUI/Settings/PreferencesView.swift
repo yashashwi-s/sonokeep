@@ -391,6 +391,7 @@ internal struct SettingsRow<Control: View>: View {
 private struct GeneralSettingsPane: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
+    @Environment(\.settingsHighlightedSection) private var highlightedSection
     @State private var isReindexingSpotlight: Bool = false
     @State private var spotlightProgressText: String? = nil
     @State private var spotlightTask: Task<Void, Never>? = nil
@@ -543,6 +544,8 @@ private struct GeneralSettingsPane: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                 }
+                .background(highlightedSection == "Dock Icon Progress Ring" ? palette.accentSoftFill : Color.clear)
+                .id("Dock Icon Progress Ring")
 
                 SettingsCardDivider()
 
@@ -571,6 +574,8 @@ private struct GeneralSettingsPane: View {
                         .toggleStyle(.switch)
                     }
                 }
+                .background(highlightedSection == "Quick Peek Cursor HUD" ? palette.accentSoftFill : Color.clear)
+                .id("Quick Peek Cursor HUD")
 
                 SettingsCardDivider()
 
@@ -719,9 +724,29 @@ private struct GeneralSettingsPane: View {
 
 private struct AppearanceSettingsPane: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.settingsHighlightedSection) private var highlightedSection
+
+    private var isAppearanceHighlighted: Bool {
+        highlightedSection == "Theme"
+            || highlightedSection == "Accent Color"
+            || highlightedSection == "Text & Spacing"
+    }
+
     var body: some View {
         SettingsPaneScaffold(pane: .appearance) {
-            StudioLook().skCard()
+            ZStack(alignment: .topLeading) {
+                Color.clear.frame(width: 0, height: 0).id("Theme")
+                Color.clear.frame(width: 0, height: 0).id("Accent Color")
+                Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
+                StudioLook()
+                    .skCard()
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isAppearanceHighlighted ? palette.accent : Color.clear, lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                    )
+            }
             if appState.studioDraft != nil {
                 Button("View preview in library") { appState.openOrFrontBrowserWindow(); appState.studioPresented = true }
             }
@@ -829,8 +854,8 @@ private struct WorkspaceSettingsPane: View {
             ) {
                 SettingsRow(label: "Default Panel") {
                     Picker("Default Panel", selection: Binding(
-                        get: { appState.rightPanel },
-                        set: { appState.setRightPanel($0) }
+                        get: { appState.studioWorkspace.panelMode },
+                        set: { appState.setStudioRightPanel($0) }
                     )) {
                         ForEach(RightPanelMode.allCases) { mode in
                             Text(mode.shortDisplayName).tag(mode)
@@ -2111,6 +2136,7 @@ private struct IntegrationsSettingsPane: View {
     @State private var isFlushingScrobbles: Bool = false
     @State private var credentialSaveTask: Task<Void, Never>? = nil
     @State private var hasPendingCredentialSave: Bool = false
+    @State private var hasPendingDiscordAppIDSync: Bool = false
 
     private var hasUnsavedLastFMChanges: Bool {
         lastFMUsernameDraft != appState.preferences.lastFMUsername
@@ -2325,6 +2351,7 @@ private struct IntegrationsSettingsPane: View {
                                 get: { appState.preferences.discordApplicationID },
                                 set: { val in
                                     appState.preferences.discordApplicationID = val
+                                    hasPendingDiscordAppIDSync = true
                                     scheduleDebouncedCredentialSave()
                                 }
                             ),
@@ -2333,7 +2360,10 @@ private struct IntegrationsSettingsPane: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospaced())
                         .frame(width: 240)
-                        .onSubmit { flushDebouncedCredentialSave() }
+                        .onSubmit {
+                            hasPendingDiscordAppIDSync = true
+                            flushDebouncedCredentialSave()
+                        }
                     }
                 }
             }
@@ -2365,7 +2395,7 @@ private struct IntegrationsSettingsPane: View {
                     subtitle: "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health."
                 ) {
                     Button("Open in Library Health") {
-                        appState.destination = .libraryHealth
+                        appState.navigate(to: .libraryHealth)
                         appState.openOrFrontBrowserWindow()
                     }
                     .controlSize(.small)
@@ -2458,12 +2488,33 @@ private struct IntegrationsSettingsPane: View {
     private func flushDebouncedCredentialSave() {
         credentialSaveTask?.cancel()
         credentialSaveTask = nil
-        guard hasPendingCredentialSave else { return }
+        let shouldSyncDiscord = hasPendingDiscordAppIDSync
+        guard hasPendingCredentialSave || shouldSyncDiscord else { return }
         hasPendingCredentialSave = false
+        hasPendingDiscordAppIDSync = false
         persistCredential(key: AppState.CredentialKey.listenBrainzToken, value: appState.preferences.listenBrainzToken)
         persistCredential(key: AppState.CredentialKey.discogsPersonalToken, value: appState.preferences.discogsPersonalToken)
         appState.savePreferences()
+        #if !MAC_APP_STORE
+        if shouldSyncDiscord && !isSandboxed {
+            Task { @MainActor in
+                await syncDiscordApplicationID()
+            }
+        }
+        #endif
     }
+
+    #if !MAC_APP_STORE
+    private func syncDiscordApplicationID() async {
+        let trimmed = appState.preferences.discordApplicationID.trimmingCharacters(in: .whitespacesAndNewlines)
+        await appState.discordPresence.setApplicationID(trimmed.isEmpty ? nil : trimmed)
+        if appState.preferences.discordPresenceEnabled {
+            await applyDiscordToggle(true)
+        } else {
+            await refreshDiscordStatus()
+        }
+    }
+    #endif
 
     // MARK: - Discord Helpers
 
@@ -2671,6 +2722,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                             .foregroundStyle(palette.ink)
                         Spacer()
                         Button("Manage Libraries…") {
+                            appState.openOrFrontBrowserWindow()
                             appState.openLibraryManager()
                         }
                         .controlSize(.small)

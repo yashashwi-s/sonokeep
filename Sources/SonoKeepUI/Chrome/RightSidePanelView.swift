@@ -12,6 +12,7 @@ public struct RightSidePanelView: View {
     @GestureState private var drag: CGFloat = 0
     @State private var dropTargetSlotIndex: Int?
     @State private var dropInsertTarget: (slotIndex: Int, tabIndex: Int)?
+    @State private var isResizeCursorPushed: Bool = false
     public init() {}
 
     public var body: some View {
@@ -37,9 +38,19 @@ public struct RightSidePanelView: View {
                         .onTapGesture(count: 2) { appState.editWorkspace { $0.rightPanelSplitFraction = 0.44 } }
                         .onHover { hovering in
                             if hovering {
-                                NSCursor.resizeUpDown.push()
-                            } else {
+                                if !isResizeCursorPushed {
+                                    NSCursor.resizeUpDown.push()
+                                    isResizeCursorPushed = true
+                                }
+                            } else if isResizeCursorPushed {
                                 NSCursor.pop()
+                                isResizeCursorPushed = false
+                            }
+                        }
+                        .onDisappear {
+                            if isResizeCursorPushed {
+                                NSCursor.pop()
+                                isResizeCursorPushed = false
                             }
                         }
                         .help("Drag to resize panes. Double-click to reset split.")
@@ -59,7 +70,6 @@ public struct RightSidePanelView: View {
             && appState.studioTab == .layout
             && appState.studioZone == .right
             && appState.focusedStudioRightSlot == index
-        let containsInspector = slot.tabs.contains(where: { $0.content == .inspector })
         return VStack(spacing: 0) {
             if slot.isTabbed {
                 tabbedSlotHeader(slot, slotIndex: index)
@@ -71,92 +81,84 @@ public struct RightSidePanelView: View {
                     .background(palette.surface)
             }
             Divider()
-            ZStack {
-                // Keep InspectorDrawerView mounted while Inspector is any tab in this slot so dirty tag drafts survive tab switches.
-                if containsInspector {
-                    InspectorDrawerView()
-                        .opacity(slot.content == .inspector ? 1 : 0)
-                        .allowsHitTesting(slot.content == .inspector)
-                        .accessibilityHidden(slot.content != .inspector)
-                }
-
-                if slot.content != .inspector {
-                    switch slot.content {
-                    case .upNext: RightPanelQueueView(showSectionHeader: false)
-                    case .meters:
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                AnalyticalMetersView(visible: true, compact: true)
-                                HarmonicDialView(compact: true)
-                            }
-                            .padding(14)
+            Group {
+                switch slot.content {
+                case .upNext:
+                    RightPanelQueueView(showSectionHeader: false)
+                case .meters:
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            AnalyticalMetersView(visible: true, compact: true)
+                            HarmonicDialView(compact: true)
                         }
-                    case .inspector: EmptyView()
-                    case .artwork, .trackInfo, .liveLyrics:
-                        if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
-                            if slot.content == .liveLyrics {
-                                InspectorLyricsTab(track: track, followSelection: .constant(slot.source == .selection), liveOnly: true)
-                            } else {
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        if slot.content == .artwork {
+                        .padding(14)
+                    }
+                case .inspector:
+                    InspectorDrawerView()
+                case .artwork, .trackInfo, .liveLyrics:
+                    if let track = slot.source == .playing ? appState.currentTrack : appState.selectedTracks.first {
+                        if slot.content == .liveLyrics {
+                            InspectorLyricsTab(track: track, followSelection: .constant(slot.source == .selection), liveOnly: true)
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if slot.content == .artwork {
+                                        StudioFramedArtwork(
+                                            style: appState.studioArtworkFrame,
+                                            size: 216,
+                                            cleanCornerRadius: palette.coverRadius,
+                                            artworkPrimaryColor: slot.source == .playing ? appState.activeArtworkSeed?.primary : nil
+                                        ) {
+                                            CachedArtworkView(
+                                                hash: track.artworkHash,
+                                                fallbackPath: track.filePath,
+                                                size: 216,
+                                                cornerRadius: palette.coverRadius,
+                                                isRawFrameContent: true
+                                            )
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                    HStack {
+                                        if slot.content == .trackInfo {
                                             StudioFramedArtwork(
                                                 style: appState.studioArtworkFrame,
-                                                size: 216,
+                                                size: 58,
                                                 cleanCornerRadius: palette.coverRadius,
                                                 artworkPrimaryColor: slot.source == .playing ? appState.activeArtworkSeed?.primary : nil
                                             ) {
                                                 CachedArtworkView(
                                                     hash: track.artworkHash,
                                                     fallbackPath: track.filePath,
-                                                    size: 216,
+                                                    size: 58,
                                                     cornerRadius: palette.coverRadius,
                                                     isRawFrameContent: true
                                                 )
                                             }
-                                            .frame(maxWidth: .infinity)
                                         }
-                                        HStack {
-                                            if slot.content == .trackInfo {
-                                                StudioFramedArtwork(
-                                                    style: appState.studioArtworkFrame,
-                                                    size: 58,
-                                                    cleanCornerRadius: palette.coverRadius,
-                                                    artworkPrimaryColor: slot.source == .playing ? appState.activeArtworkSeed?.primary : nil
-                                                ) {
-                                                    CachedArtworkView(
-                                                        hash: track.artworkHash,
-                                                        fallbackPath: track.filePath,
-                                                        size: 58,
-                                                        cornerRadius: palette.coverRadius,
-                                                        isRawFrameContent: true
-                                                    )
-                                                }
-                                            }
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(track.displayTitle)
-                                                    .font(palette.resolvedCustomFonts.headings.isCustom ? palette.headingFont(size: 14) : .headline)
-                                                Text(track.artistDisplay).foregroundStyle(palette.accentText)
-                                                Text(track.album).foregroundStyle(palette.secondaryInk)
-                                            }
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(track.displayTitle)
+                                                .font(palette.resolvedCustomFonts.headings.isCustom ? palette.headingFont(size: 14) : .headline)
+                                            Text(track.artistDisplay).foregroundStyle(palette.accentText)
+                                            Text(track.album).foregroundStyle(palette.secondaryInk)
                                         }
-                                        if slot.content == .trackInfo {
-                                            Divider()
-                                            LabeledContent("File", value: track.formatBadge)
-                                            if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
-                                            if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
-                                            if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
-                                            if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
-                                            LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
-                                            if let year = track.year { LabeledContent("Year", value: String(year)) }
-                                            if let dr = track.dynamicRangeDR { LabeledContent("Dynamic range", value: "DR\(dr)") }
-                                        }
-                                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                                }
+                                    }
+                                    if slot.content == .trackInfo {
+                                        Divider()
+                                        LabeledContent("File", value: track.formatBadge)
+                                        if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
+                                        if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
+                                        if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
+                                        if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
+                                        LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
+                                        if let year = track.year { LabeledContent("Year", value: String(year)) }
+                                        if let dr = track.dynamicRangeDR { LabeledContent("Dynamic range", value: "DR\(dr)") }
+                                    }
+                                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                             }
-                        } else {
-                            Text(slot.source == .playing ? "Play a track" : "Select a track").foregroundStyle(palette.secondaryInk)
                         }
+                    } else {
+                        Text(slot.source == .playing ? "Play a track" : "Select a track").foregroundStyle(palette.secondaryInk)
                     }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -247,15 +249,25 @@ public struct RightSidePanelView: View {
                                         appState.moveRightPanelTab(fromSlot: slotIndex, tabID: tab.id, toSlot: otherSlotIndex)
                                     }
                                 }
-                                if tab.content != .inspector && tab.content != .upNext {
-                                    Button("Follow Playing") {
+                                if tab.content != .inspector && tab.content != .upNext && tab.content != .meters {
+                                    Button {
                                         appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: tab.id, source: .playing)
+                                    } label: {
+                                        if tab.source == .playing {
+                                            Label("Follow Playing", systemImage: "checkmark")
+                                        } else {
+                                            Text("Follow Playing")
+                                        }
                                     }
-                                    .disabled(tab.source == .playing)
-                                    Button("Follow Selection") {
+                                    Button {
                                         appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: tab.id, source: .selection)
+                                    } label: {
+                                        if tab.source == .selection {
+                                            Label("Follow Selection", systemImage: "checkmark")
+                                        } else {
+                                            Text("Follow Selection")
+                                        }
                                     }
-                                    .disabled(tab.source == .selection)
                                 }
                                 Divider()
                                 Button("Close Tab") {
@@ -289,13 +301,25 @@ public struct RightSidePanelView: View {
                     }
                 }
 
-                if slot.activeTab.content != .inspector && slot.activeTab.content != .upNext {
+                if slot.activeTab.content != .inspector && slot.activeTab.content != .upNext && slot.activeTab.content != .meters {
                     Section("Active Tab Source") {
-                        Button("Follow Playing") {
+                        Button {
                             appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: slot.activeTab.id, source: .playing)
+                        } label: {
+                            if slot.activeTab.source == .playing {
+                                Label("Follow Playing", systemImage: "checkmark")
+                            } else {
+                                Text("Follow Playing")
+                            }
                         }
-                        Button("Follow Selection") {
+                        Button {
                             appState.setRightPanelTabSource(slotIndex: slotIndex, tabID: slot.activeTab.id, source: .selection)
+                        } label: {
+                            if slot.activeTab.source == .selection {
+                                Label("Follow Selection", systemImage: "checkmark")
+                            } else {
+                                Text("Follow Selection")
+                            }
                         }
                     }
                 }

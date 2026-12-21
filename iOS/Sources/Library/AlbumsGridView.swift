@@ -59,71 +59,72 @@ private final class AlbumVisibleIndexTracker {
     func reset() { indices.removeAll(keepingCapacity: true) }
 }
 
-/// High-frame-rate `LazyVGrid` of grouped albums using off-main-thread downscaled `MobileArtworkImage`.
-public struct AlbumsGridView: View {
-    private struct AlbumGridQuery: Hashable, Sendable {
-        let filter: MobileAlbumReleaseFilter
-        let sort: MobileAlbumSortOption
-        let version: Int
-        let search: String
+struct AlbumGridQuery: Hashable, Sendable {
+    let filter: MobileAlbumReleaseFilter
+    let sort: MobileAlbumSortOption
+    let version: Int
+    let search: String
 
-        func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
-            guard !Task.isCancelled else { return [] }
-            let base = albums.filter {
-                filter.matches($0) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
-                    || $0.albumArtist.localizedCaseInsensitiveContains(search))
+    func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
+        guard !Task.isCancelled else { return [] }
+        let base = albums.filter {
+            filter.matches($0) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
+                || $0.albumArtist.localizedCaseInsensitiveContains(search))
+        }
+        guard !Task.isCancelled else { return [] }
+        switch sort {
+        case .artist:
+            return base.sorted { lhs, rhs in
+                let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
+                if c != .orderedSame { return c == .orderedAscending }
+                let y1 = lhs.year ?? Int.max
+                let y2 = rhs.year ?? Int.max
+                if y1 != y2 { return y1 < y2 }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
-            guard !Task.isCancelled else { return [] }
-            switch sort {
-            case .artist:
-                return base.sorted { lhs, rhs in
-                    let c = lhs.albumArtist.localizedStandardCompare(rhs.albumArtist)
-                    if c != .orderedSame { return c == .orderedAscending }
-                    let y1 = lhs.year ?? Int.max
-                    let y2 = rhs.year ?? Int.max
-                    if y1 != y2 { return y1 < y2 }
-                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        case .title:
+            return base.sorted { lhs, rhs in
+                let c = lhs.title.localizedStandardCompare(rhs.title)
+                if c != .orderedSame { return c == .orderedAscending }
+                return lhs.albumArtist.localizedStandardCompare(rhs.albumArtist) == .orderedAscending
+            }
+        case .yearNewest:
+            return base.sorted { lhs, rhs in
+                let y1 = lhs.year ?? Int.min
+                let y2 = rhs.year ?? Int.min
+                if y1 != y2 { return y1 > y2 }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        case .yearOldest:
+            return base.sorted { lhs, rhs in
+                let y1 = lhs.year ?? Int.max
+                let y2 = rhs.year ?? Int.max
+                if y1 != y2 { return y1 < y2 }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        case .recentlyAdded:
+            // Precompute each album's latest dateAdded once in O(tracks) instead of allocating inside the comparator.
+            var latestDates: [String: Date] = Dictionary(minimumCapacity: base.count)
+            for album in base {
+                if Task.isCancelled { return [] }
+                var latest = Date.distantPast
+                for track in album.tracks where track.dateAdded > latest {
+                    latest = track.dateAdded
                 }
-            case .title:
-                return base.sorted { lhs, rhs in
-                    let c = lhs.title.localizedStandardCompare(rhs.title)
-                    if c != .orderedSame { return c == .orderedAscending }
-                    return lhs.albumArtist.localizedStandardCompare(rhs.albumArtist) == .orderedAscending
-                }
-            case .yearNewest:
-                return base.sorted { lhs, rhs in
-                    let y1 = lhs.year ?? Int.min
-                    let y2 = rhs.year ?? Int.min
-                    if y1 != y2 { return y1 > y2 }
-                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-                }
-            case .yearOldest:
-                return base.sorted { lhs, rhs in
-                    let y1 = lhs.year ?? Int.max
-                    let y2 = rhs.year ?? Int.max
-                    if y1 != y2 { return y1 < y2 }
-                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-                }
-            case .recentlyAdded:
-                // Precompute each album's latest dateAdded once in O(tracks) instead of allocating inside the comparator.
-                var latestDates: [String: Date] = Dictionary(minimumCapacity: base.count)
-                for album in base {
-                    if Task.isCancelled { return [] }
-                    var latest = Date.distantPast
-                    for track in album.tracks where track.dateAdded > latest {
-                        latest = track.dateAdded
-                    }
-                    latestDates[album.id] = latest
-                }
-                return base.sorted { lhs, rhs in
-                    let d1 = latestDates[lhs.id] ?? .distantPast
-                    let d2 = latestDates[rhs.id] ?? .distantPast
-                    if d1 != d2 { return d1 > d2 }
-                    return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-                }
+                latestDates[album.id] = latest
+            }
+            return base.sorted { lhs, rhs in
+                let d1 = latestDates[lhs.id] ?? .distantPast
+                let d2 = latestDates[rhs.id] ?? .distantPast
+                if d1 != d2 { return d1 > d2 }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
         }
     }
+}
+
+/// High-frame-rate `LazyVGrid` of grouped albums using off-main-thread downscaled `MobileArtworkImage`.
+public struct AlbumsGridView: View {
 
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
@@ -153,9 +154,10 @@ public struct AlbumsGridView: View {
     @State private var search = ""
     @State private var cachedAlbums: [GroupedAlbum] = []
     @State private var albumAnchors: [AlphabetIndexAnchor] = []
-    @State private var activeAlphabetLetter: String?
+    @State private var alphabetRailState = AlphabetRailState()
     @State private var pendingScrollAlbumID: String?
     @State private var visibleTracker = AlbumVisibleIndexTracker()
+    @State private var loadedQuery: AlbumGridQuery?
     @State private var hasLoadedQuery = false
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
@@ -171,6 +173,19 @@ public struct AlbumsGridView: View {
         self.store = store
         _filter = State(initialValue: initialFilter)
         _sortOption = State(initialValue: initialSort)
+        let initialQuery = AlbumGridQuery(
+            filter: initialFilter,
+            sort: initialSort,
+            version: store.searchIndexVersion,
+            search: ""
+        )
+        if let hit = store.cachedAlbumGridResult, hit.query == initialQuery {
+            _cachedAlbums = State(initialValue: hit.albums)
+            _albumAnchors = State(initialValue: hit.anchors)
+            _alphabetRailState = State(initialValue: AlphabetRailState(activeLetter: hit.anchors.first?.letter))
+            _loadedQuery = State(initialValue: hit.query)
+            _hasLoadedQuery = State(initialValue: true)
+        }
     }
 
     private var gridQuery: AlbumGridQuery {
@@ -236,8 +251,8 @@ public struct AlbumsGridView: View {
         guard let topIdx = topIndex, items.indices.contains(topIdx) else { return }
         let raw = sortOption == .artist ? items[topIdx].albumArtist : items[topIdx].title
         let letter = LibraryDatabase.alphabetBucket(for: raw)
-        if activeAlphabetLetter != letter {
-            activeAlphabetLetter = letter
+        if alphabetRailState.activeLetter != letter {
+            alphabetRailState.activeLetter = letter
         }
     }
 
@@ -264,7 +279,7 @@ public struct AlbumsGridView: View {
                     releaseTypeFilterBar
                     MobileRecordRackView(albums: items, store: store, revision: archiveRevision,
                                          anchors: studio.value.showAlphabetIndex ? albumAnchors : [],
-                                         activeLetter: $activeAlphabetLetter, pendingID: $pendingScrollAlbumID)
+                                         railState: alphabetRailState, pendingID: $pendingScrollAlbumID)
                 }
             case .grid:
                 grid(items)
@@ -275,6 +290,22 @@ public struct AlbumsGridView: View {
         .navigationTitle(presentation == .grid ? LocalizedStringKey("Albums") : LocalizedStringKey(presentation.rawValue))
         .task(id: gridQuery) {
             let request = gridQuery
+            if let hit = store.cachedAlbumGridResult, hit.query == request {
+                if loadedQuery != request {
+                    visibleTracker.reset()
+                    cachedAlbums = hit.albums
+                    archiveRevision += 1
+                    albumAnchors = hit.anchors
+                    if let cur = alphabetRailState.activeLetter, !hit.anchors.contains(where: { $0.letter == cur }) {
+                        alphabetRailState.activeLetter = hit.anchors.first?.letter
+                    } else if alphabetRailState.activeLetter == nil {
+                        alphabetRailState.activeLetter = hit.anchors.first?.letter
+                    }
+                    loadedQuery = request
+                    hasLoadedQuery = true
+                }
+                return
+            }
             if !request.search.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
             }
@@ -291,15 +322,21 @@ public struct AlbumsGridView: View {
                 worker.cancel()
             }
             guard !Task.isCancelled else { return }
+            store.cachedAlbumGridResult = MobileLibraryStore.CachedAlbumGridResult(
+                query: request,
+                albums: sorted,
+                anchors: anchors
+            )
             visibleTracker.reset()
             cachedAlbums = sorted
             archiveRevision += 1
             albumAnchors = anchors
-            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
-                activeAlphabetLetter = anchors.first?.letter
-            } else if activeAlphabetLetter == nil {
-                activeAlphabetLetter = anchors.first?.letter
+            if let cur = alphabetRailState.activeLetter, !anchors.contains(where: { $0.letter == cur }) {
+                alphabetRailState.activeLetter = anchors.first?.letter
+            } else if alphabetRailState.activeLetter == nil {
+                alphabetRailState.activeLetter = anchors.first?.letter
             }
+            loadedQuery = request
             hasLoadedQuery = true
         }
         .toolbar {
@@ -340,9 +377,9 @@ public struct AlbumsGridView: View {
                 if presentation != .archive && studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: albumAnchors,
-                        activeLetter: activeAlphabetLetter
+                        railState: alphabetRailState
                     ) { anchor in
-                        activeAlphabetLetter = anchor.letter
+                        alphabetRailState.activeLetter = anchor.letter
                         if items.indices.contains(anchor.firstRowIndex) {
                             pendingScrollAlbumID = items[anchor.firstRowIndex].id
                         }
@@ -461,9 +498,9 @@ public struct AlbumsGridView: View {
                 if studio.value.showAlphabetIndex && !albumAnchors.isEmpty {
                     MobileAlphabetIndexRail(
                         anchors: albumAnchors,
-                        activeLetter: activeAlphabetLetter
+                        railState: alphabetRailState
                     ) { anchor in
-                        activeAlphabetLetter = anchor.letter
+                        alphabetRailState.activeLetter = anchor.letter
                         if items.indices.contains(anchor.firstRowIndex) {
                             proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                         }
@@ -536,23 +573,20 @@ public struct AlbumsGridView: View {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        GeometryReader { geo in
-                            let side = max(16, min(geo.size.width, geo.size.height))
-                            MobileCatalogSleeveView(
-                                artworkHash: album.artworkHash,
-                                trackFilePath: album.tracks.first?.filePath,
-                                title: album.title,
-                                subtitle: album.albumArtist,
-                                targetPointSize: artworkSize,
-                                slotSize: side,
-                                frameStyle: studio.value.artworkFrame,
-                                cleanCornerRadius: catalogCornerRadius,
-                                canvasRGB: canvasRGB,
-                                matteRGB: matteRGB,
-                                cache: store.artworkCache
-                            )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        MobileCatalogSleeveView(
+                            artworkHash: album.artworkHash,
+                            trackFilePath: album.tracks.first?.filePath,
+                            title: album.title,
+                            subtitle: album.albumArtist,
+                            targetPointSize: artworkSize,
+                            slotSize: artworkSize,
+                            frameStyle: studio.value.artworkFrame,
+                            cleanCornerRadius: catalogCornerRadius,
+                            canvasRGB: canvasRGB,
+                            matteRGB: matteRGB,
+                            cache: store.artworkCache
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
 
                 VStack(alignment: .leading, spacing: 2) {

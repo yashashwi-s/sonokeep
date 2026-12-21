@@ -78,41 +78,73 @@ struct HoldBenchView: View {
     var model: HoldInstrument { page.bench }
     var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var holdTask: Task<Void, Never>? = nil
+    @State private var viewWidth: CGFloat = 900
+    @State private var cachedImpulseKey: String = ""
+    @State private var cachedImpulse: (direct: [Float], crossed: [Float]) = ([], [])
+    @State private var cachedResponseKey: String = ""
+    @State private var cachedResponse: CrossfeedResponse? = nil
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                HStack(spacing: 0) {
-                    ForEach(BenchSource.allCases, id: \.self) { src in
-                        let selected = model.settings.source == src
-                        Button {
-                            model.settings.source = src
-                        } label: {
-                            Text(src.shortLabel)
-                                .font(.system(size: 12, weight: selected ? .semibold : .medium, design: .monospaced))
-                                .frame(minWidth: 34, minHeight: 26)
-                                .foregroundStyle(selected ? ink.instrumentPaper.color : ink.primaryInk.color)
-                                .background(selected ? ink.primaryInk.color : Color.clear)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+        let sourceControls = HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(BenchSource.allCases, id: \.self) { src in
+                    let selected = model.settings.source == src
+                    Button {
+                        model.settings.source = src
+                    } label: {
+                        Text(src.shortLabel)
+                            .font(.system(size: 12, weight: selected ? .semibold : .medium, design: .monospaced))
+                            .frame(minWidth: 34, minHeight: 26)
+                            .foregroundStyle(selected ? ink.instrumentPaper.color : ink.primaryInk.color)
+                            .background(selected ? ink.primaryInk.color : Color.clear)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .overlay(Rectangle().stroke(ink.secondaryInk.color, lineWidth: 0.75))
-                Picker("", selection: $model.settings.msPerDiv) {
-                    ForEach([0.1,0.5,1,2,5,10], id: \.self) { Text("\($0.formatted()) ms/div").tag($0) }
-                }.labelsHidden().frame(width: 110)
-                Picker("", selection: $model.settings.fsPerDiv) {
-                    ForEach([Float(0.05),0.1,0.25,0.5,1], id: \.self) { Text("\($0.formatted()) FS/div").tag($0) }
-                }.labelsHidden().frame(width: 116)
-                benchToggle("2× FFT", isOn: $model.settings.longFFTMode)
-                benchToggle(musicText("bench.flat", "Flat"), isOn: $model.isFlat)
-                Spacer()
-                Button(musicText("bench.difference", "Difference")) { model.difference.toggle() }
-                Button(model.held == nil ? musicText("bench.hold", "Hold") : musicText("bench.live", "Live")) {
-                    toggleHold()
-                }.buttonStyle(.borderedProminent).disabled(model.frame == nil)
+            }
+            .overlay(Rectangle().stroke(ink.secondaryInk.color, lineWidth: 0.75))
+            Picker("", selection: $model.settings.msPerDiv) {
+                ForEach([0.1,0.5,1,2,5,10], id: \.self) { Text("\($0.formatted()) ms/div").tag($0) }
+            }.labelsHidden().frame(width: 110)
+            Picker("", selection: $model.settings.fsPerDiv) {
+                ForEach([Float(0.05),0.1,0.25,0.5,1], id: \.self) { Text("\($0.formatted()) FS/div").tag($0) }
+            }.labelsHidden().frame(width: 116)
+        }
+        let modeAndHoldControls = HStack(spacing: 10) {
+            benchToggle("2× FFT", isOn: $model.settings.longFFTMode)
+            benchToggle(musicText("bench.flat", "Flat"), isOn: $model.isFlat)
+            Spacer(minLength: 6)
+            Button {
+                model.difference.toggle()
+            } label: {
+                Text(musicText("bench.difference", "Difference"))
+                    .font(.system(size: 12, weight: model.difference ? .semibold : .medium))
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 26)
+                    .foregroundStyle(model.difference ? ink.instrumentPaper.color : ink.primaryInk.color)
+                    .background(model.difference ? ink.primaryInk.color : Color.clear)
+                    .overlay(Rectangle().stroke(model.difference ? ink.primaryInk.color : ink.secondaryInk.color.opacity(0.7), lineWidth: 0.75))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(model.difference ? .isSelected : [])
+            Button(model.held == nil ? musicText("bench.hold", "Hold") : musicText("bench.live", "Live")) {
+                toggleHold()
+            }.buttonStyle(.borderedProminent).disabled(model.frame == nil)
+        }
+
+        VStack(alignment: .leading, spacing: 12) {
+            if viewWidth < 760 {
+                VStack(alignment: .leading, spacing: 8) {
+                    sourceControls
+                    modeAndHoldControls
+                }
+            } else {
+                HStack(spacing: 12) {
+                    sourceControls
+                    modeAndHoldControls
+                }
             }
             if let frame = model.frame {
                 diagnostics(frame)
@@ -129,6 +161,9 @@ struct HoldBenchView: View {
                 }
                 Spacer()
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+            if w > 0 { viewWidth = w }
         }
         .onAppear { if reduceMotion { model.isFlat = true }; subscribe() }
         .onChange(of: model.settings) { restart() }
@@ -236,8 +271,13 @@ struct HoldBenchView: View {
     private func difference(_ frame: BenchFrame) -> some View {
         @Bindable var model = model
         let hz = model.reading?.hz ?? BenchGeometry.frequencyHz(forX: model.cursor, width: 1)
-        let response = CrossfeedDifference.response(preset: model.preset, sampleRate: frame.sampleRate, frequencyHz: hz)
-        let impulse = CrossfeedDifference.impulse(preset: model.preset, sampleRate: frame.sampleRate, frameCount: 128)
+        let impulseKey = "\(model.preset.rawValue)|\(Int(frame.sampleRate.rounded()))"
+        let responseKey = "\(impulseKey)|\(Int((hz * 10).rounded()))"
+        let response = (cachedResponseKey == responseKey ? cachedResponse : nil)
+            ?? CrossfeedDifference.response(preset: model.preset, sampleRate: frame.sampleRate, frequencyHz: hz)
+        let impulse = cachedImpulseKey == impulseKey
+            ? cachedImpulse
+            : CrossfeedDifference.impulse(preset: model.preset, sampleRate: frame.sampleRate, frameCount: 128)
         return VStack(alignment: .leading, spacing: 8) {
             Divider()
             HStack {
@@ -256,7 +296,7 @@ struct HoldBenchView: View {
                         var path = Path()
                         path.move(to: .init(x: 0,y: y)); path.addLine(to: .init(x: size.width,y: y))
                         for (i, sample) in samples.enumerated() {
-                            let x = 1+size.width*CGFloat(i)/CGFloat(samples.count)
+                            let x = 1+size.width*CGFloat(i)/CGFloat(max(1, samples.count))
                             path.move(to: .init(x: x,y: y))
                             path.addLine(to: .init(x: x,y: y-CGFloat(sample)*size.height*0.42))
                         }
@@ -271,6 +311,14 @@ struct HoldBenchView: View {
                 .disabled(model.held == nil || engine.isProtectedOutputBypassingDSP)
                 Button(musicText("stop", "Stop")) { workspace.stopPreview(); model.lever = nil }
             }
+        }
+        .task(id: impulseKey) {
+            cachedImpulse = CrossfeedDifference.impulse(preset: model.preset, sampleRate: frame.sampleRate, frameCount: 128)
+            cachedImpulseKey = impulseKey
+        }
+        .task(id: responseKey) {
+            cachedResponse = CrossfeedDifference.response(preset: model.preset, sampleRate: frame.sampleRate, frequencyHz: hz)
+            cachedResponseKey = responseKey
         }
     }
 
@@ -313,6 +361,8 @@ struct HoldBenchView: View {
     }
 
     private func unsubscribe() {
+        holdTask?.cancel()
+        holdTask = nil
         if let token = model.observer { engine.removeBenchObserver(token) }
         model.observer = nil
         workspace.stopPreview()
@@ -325,17 +375,20 @@ struct HoldBenchView: View {
 
     private func hold(at row: Int) {
         guard let frame = model.frame, frame.ridgeTimestamps.indices.contains(row) else { return }
+        holdTask?.cancel()
         model.revision += 1
         let revision = model.revision
         let index = UInt64((frame.ridgeTimestamps[row]*frame.sampleRate).rounded())
-        Task {
+        holdTask = Task {
             do {
                 let slice = try await engine.holdBench(at: index)
-                guard revision == model.revision, model.observer != nil, slice.epoch == frame.epoch else { return }
+                guard !Task.isCancelled, revision == model.revision, model.observer != nil, slice.epoch == frame.epoch else { return }
                 model.held = slice
                 model.row = row
                 if let selection = model.passage(library: workspace.libraryID) { page.selection = selection }
-            } catch { if revision == model.revision { page.message = error.localizedDescription } }
+            } catch {
+                if !Task.isCancelled, revision == model.revision { page.message = error.localizedDescription }
+            }
         }
     }
 }

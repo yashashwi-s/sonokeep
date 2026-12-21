@@ -20,6 +20,9 @@ public struct AnnotatedFolioView: View {
     @State private var bookletPageText: String = ""
     @State private var useCurrentTime: Bool = true
     @State private var manualTimeSeconds: Double = 0.0
+    @State private var isSavingNote: Bool = false
+    @State private var deletingIDs: Set<UUID> = []
+    @State private var jumpTask: Task<Void, Never>? = nil
 
     public init(track: Track? = nil, onDismiss: (() -> Void)? = nil) {
         self.track = track
@@ -116,17 +119,11 @@ public struct AnnotatedFolioView: View {
                     }
 
                     HStack(spacing: 8) {
-                        let resolvedTS = useCurrentTime ? appState.playbackProgress.currentTimeSeconds : manualTimeSeconds
-                        Toggle("At \(WaveformSeekbarView.formatTimestamp(resolvedTS))", isOn: $useCurrentTime)
-                            .toggleStyle(.checkbox)
-                            .font(SKTokens.monoCaption(textSize))
-
-                        if !useCurrentTime {
-                            TextField("sec", value: $manualTimeSeconds, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .controlSize(.small)
-                                .frame(width: 68)
-                        }
+                        AnnotatedFolioTimestampToggle(
+                            playbackProgress: appState.playbackProgress,
+                            useCurrentTime: $useCurrentTime,
+                            manualTimeSeconds: $manualTimeSeconds
+                        )
 
                         Spacer()
 
@@ -158,7 +155,7 @@ public struct AnnotatedFolioView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(palette.buttonTint)
                         .controlSize(.small)
-                        .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSavingNote || noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 .padding(10)
@@ -200,16 +197,22 @@ public struct AnnotatedFolioView: View {
                 await appState.refreshTrackMarginalia(for: tid)
             }
         }
+        .onDisappear {
+            jumpTask?.cancel()
+            jumpTask = nil
+        }
     }
 
     private func marginaliaRow(_ item: TrackMarginalia, track: Track) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Button {
+                jumpTask?.cancel()
                 if appState.currentTrack?.id == track.id {
                     appState.seek(to: item.timestampSeconds)
                 } else {
-                    Task {
+                    jumpTask = Task {
                         await appState.playTrack(track)
+                        guard !Task.isCancelled else { return }
                         appState.seek(to: item.timestampSeconds)
                     }
                 }
@@ -254,13 +257,19 @@ public struct AnnotatedFolioView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(role: .destructive) {
-                Task { await appState.deleteTrackMarginalia(id: item.id, trackID: track.id) }
+                guard !deletingIDs.contains(item.id) else { return }
+                deletingIDs.insert(item.id)
+                Task {
+                    defer { deletingIDs.remove(item.id) }
+                    await appState.deleteTrackMarginalia(id: item.id, trackID: track.id)
+                }
             } label: {
                 Image(systemName: "trash")
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryInk)
             }
             .buttonStyle(.borderless)
+            .disabled(deletingIDs.contains(item.id))
             .accessibilityLabel("Delete marginalia note")
         }
         .padding(.horizontal, 8)
@@ -274,7 +283,7 @@ public struct AnnotatedFolioView: View {
 
     private func commitNote(for track: Track) {
         let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !isSavingNote, !trimmed.isEmpty else { return }
         let ts = useCurrentTime ? appState.playbackProgress.currentTimeSeconds : max(0.0, manualTimeSeconds)
         let pageIdx: Int? = {
             guard selectedCategory == .bookletAnchor,
@@ -285,15 +294,20 @@ public struct AnnotatedFolioView: View {
             return oneBased - 1
         }()
         let cat = selectedCategory
-        noteText = ""
+        isSavingNote = true
         Task {
-            _ = await appState.addTrackMarginalia(
+            defer { isSavingNote = false }
+            let saved = await appState.addTrackMarginalia(
                 trackID: track.id,
                 timestampSeconds: ts,
                 note: trimmed,
                 category: cat,
                 bookletPageIndex: pageIdx
             )
+            if saved != nil {
+                noteText = ""
+                bookletPageText = ""
+            }
         }
     }
 
@@ -307,13 +321,15 @@ public struct AnnotatedFolioView: View {
     }
 
     private func exportMarkdown(for track: Track) {
+        let snapshotItems = currentTrackItems
         let panel = NSSavePanel()
         panel.title = "Export Track Marginalia (Markdown)"
         panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.md"
-        panel.allowedContentTypes = [.plainText]
+        let markdownType = UTType(filenameExtension: "md") ?? .plainText
+        panel.allowedContentTypes = [markdownType, .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            let md = await appState.exportTrackMarginaliaMarkdown(for: track, items: currentTrackItems)
+            let md = await appState.exportTrackMarginaliaMarkdown(for: track, items: snapshotItems)
             do {
                 try Data(md.utf8).write(to: url, options: .atomic)
                 appState.showToast("Exported Marginalia Markdown", detail: url.lastPathComponent)
@@ -324,6 +340,7 @@ public struct AnnotatedFolioView: View {
     }
 
     private func exportJSON(for track: Track) {
+        let snapshotItems = currentTrackItems
         let panel = NSSavePanel()
         panel.title = "Export Track Marginalia (JSON)"
         panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.json"
@@ -331,11 +348,37 @@ public struct AnnotatedFolioView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
             do {
-                let data = try await appState.exportTrackMarginaliaJSON(for: track, items: currentTrackItems)
+                let data = try await appState.exportTrackMarginaliaJSON(for: track, items: snapshotItems)
                 try data.write(to: url, options: .atomic)
                 appState.showToast("Exported Marginalia JSON", detail: url.lastPathComponent)
             } catch {
                 appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            }
+        }
+    }
+}
+
+/// Isolated 5 Hz playback timestamp observer so "At mm:ss" ticks live during playback
+/// without re-rendering the entire Annotated Folio list.
+private struct AnnotatedFolioTimestampToggle: View {
+    @Environment(\.skTextSize) private var textSize
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    @Binding var useCurrentTime: Bool
+    @Binding var manualTimeSeconds: Double
+
+    var body: some View {
+        let resolvedTS = useCurrentTime ? playbackProgress.currentTimeSeconds : manualTimeSeconds
+        HStack(spacing: 8) {
+            Toggle("At \(WaveformSeekbarView.formatTimestamp(resolvedTS))", isOn: $useCurrentTime)
+                .toggleStyle(.checkbox)
+                .font(SKTokens.monoCaption(textSize))
+                .monospacedDigit()
+
+            if !useCurrentTime {
+                TextField("sec", value: $manualTimeSeconds, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .frame(width: 68)
             }
         }
     }

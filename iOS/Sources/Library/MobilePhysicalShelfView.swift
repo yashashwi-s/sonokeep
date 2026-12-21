@@ -15,6 +15,7 @@ public struct MobilePhysicalShelfView: View {
 
     @State private var editions: [PhysicalEdition] = []
     @State private var linksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
+    @State private var albumsByKey: [String: GroupedAlbum] = [:]
     @State private var selectedFormat: PhysicalMediaFormat? = nil
     @State private var searchText: String = ""
     @State private var isLoading: Bool = true
@@ -133,17 +134,14 @@ public struct MobilePhysicalShelfView: View {
 
                     if !editions.isEmpty {
                         Divider()
-                        if let jsonData = try? PhysicalShelfExporter.exportJSON(editions: editions, links: allLinks) {
-                            ShareLink(
-                                item: PhysicalShelfJSONExport(data: jsonData),
-                                preview: SharePreview("SonoKeep Physical Shelf (JSON)")
-                            ) {
-                                Label("Export Shelf JSON", systemImage: "doc.text")
-                            }
-                        }
-                        let csvData = Data(PhysicalShelfExporter.exportCSV(editions: editions, links: allLinks).utf8)
                         ShareLink(
-                            item: PhysicalShelfCSVExport(data: csvData),
+                            item: PhysicalShelfJSONExport(editions: editions, linksByEditionID: linksByEditionID),
+                            preview: SharePreview("SonoKeep Physical Shelf (JSON)")
+                        ) {
+                            Label("Export Shelf JSON", systemImage: "doc.text")
+                        }
+                        ShareLink(
+                            item: PhysicalShelfCSVExport(editions: editions, linksByEditionID: linksByEditionID),
                             preview: SharePreview("SonoKeep Physical Shelf (CSV)")
                         ) {
                             Label("Export Shelf CSV", systemImage: "tablecells")
@@ -221,6 +219,25 @@ public struct MobilePhysicalShelfView: View {
         }
         .task {
             await reloadShelf()
+        }
+        .task(id: store.searchIndexVersion) {
+            let albums = store.groupedAlbums
+            let lookup = await Task.detached(priority: .utility) {
+                var map: [String: GroupedAlbum] = Dictionary(minimumCapacity: albums.count * 2)
+                for album in albums {
+                    map[album.id] = album
+                    if let first = album.tracks.first {
+                        let canonical = AlbumGrouper.canonicalAlbumKey(for: first)
+                        if map[canonical] == nil {
+                            map[canonical] = album
+                        }
+                    }
+                }
+                return map
+            }.value
+            if !Task.isCancelled {
+                albumsByKey = lookup
+            }
         }
     }
 
@@ -339,12 +356,7 @@ public struct MobilePhysicalShelfView: View {
 
     private func linkedAlbum(for edition: PhysicalEdition) -> GroupedAlbum? {
         guard let key = edition.albumKey, !key.isEmpty else { return nil }
-        return store.groupedAlbums.first { album in
-            if let first = album.tracks.first, AlbumGrouper.canonicalAlbumKey(for: first) == key {
-                return true
-            }
-            return album.id == key
-        }
+        return albumsByKey[key] ?? store.album(by: key)
     }
 
     private func reloadShelf() async {
@@ -952,22 +964,26 @@ public struct PhysicalEditionEditorSheet: View {
 }
 
 private struct PhysicalShelfJSONExport: Transferable {
-    let data: Data
+    let editions: [PhysicalEdition]
+    let linksByEditionID: [UUID: [PhysicalEditionLink]]
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { item in
-            item.data
+            let links = item.linksByEditionID.values.flatMap { $0 }
+            return try PhysicalShelfExporter.exportJSON(editions: item.editions, links: links)
         }
         .suggestedFileName("SonoKeep-PhysicalShelf.json")
     }
 }
 
 private struct PhysicalShelfCSVExport: Transferable {
-    let data: Data
+    let editions: [PhysicalEdition]
+    let linksByEditionID: [UUID: [PhysicalEditionLink]]
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { item in
-            item.data
+            let links = item.linksByEditionID.values.flatMap { $0 }
+            return Data(PhysicalShelfExporter.exportCSV(editions: item.editions, links: links).utf8)
         }
         .suggestedFileName("SonoKeep-PhysicalShelf.csv")
     }

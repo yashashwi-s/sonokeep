@@ -36,6 +36,9 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var deletingQueue: SavedQueue?
     @State private var harmonicAnalyses: [UUID: TrackHarmonicAnalysis] = [:]
     @State private var sonicEnergies: [UUID: Double] = [:]
+    @State private var cachedUpcomingIndices: [Int] = []
+    @State private var cachedIncomingTransitions: [Int: HarmonicTransition] = [:]
+    @State private var hasComputedQueueCache = false
     @State private var activeFlowShape: HarmonicFlowShape? = nil
     @State private var isArrangingFlow = false
     @State private var flowArrangeTask: Task<Void, Never>?
@@ -260,11 +263,19 @@ public struct QueueAndSavedQueuesSheet: View {
                 Text("Your audio files remain in your library. Only the saved queue list is removed.")
             }
             .task {
+                recomputeQueueDisplayCache()
                 await controller.refreshSavedQueues()
                 await refreshHarmonicAnalyses()
             }
             .onChange(of: controller.queue.map(\.id)) { _, _ in
+                recomputeQueueDisplayCache()
                 Task { await refreshHarmonicAnalyses() }
+            }
+            .onChange(of: controller.currentQueueIndex) { _, _ in
+                recomputeQueueDisplayCache()
+            }
+            .onChange(of: queueSearch) { _, _ in
+                recomputeQueueDisplayCache()
             }
             .onChange(of: controller.queueUndoRevision) { _, _ in
                 guard controller.canUndoQueueMutation,
@@ -391,12 +402,9 @@ public struct QueueAndSavedQueuesSheet: View {
                 let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
                 let tracks = controller.queue
                 let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-                let upcoming = ((currentIdx + 1)..<tracks.count).filter { index in
-                    let track = tracks[index]
-                    return query.isEmpty || track.displayTitle.localizedCaseInsensitiveContains(query)
-                        || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                        || track.album.localizedCaseInsensitiveContains(query)
-                }
+                let upcoming: [Int] = hasComputedQueueCache
+                    ? cachedUpcomingIndices.filter { $0 > currentIdx && $0 < tracks.count }
+                    : Array((currentIdx + 1)..<tracks.count)
 
                 ScrollViewReader { scrollProxy in
                     List {
@@ -545,7 +553,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    if let transition = incomingTransition(forQueueIndex: index) {
+                    if let transition = cachedIncomingTransitions[index] {
                         HStack(spacing: 4) {
                             Text(transition.grade.glyph)
                                 .font(.caption2.weight(.bold).monospaced())
@@ -731,20 +739,58 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     private func formatDuration(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = max(0, Int(seconds.rounded()))
         let mins = total / 60
         let secs = total % 60
-        return String(format: "%d:%02d", mins, secs)
+        return secs < 10 ? "\(mins):0\(secs)" : "\(mins):\(secs)"
     }
 
     // MARK: - Wave L2 Harmonic Flow Arrangement & Transition Marks
 
+    private func recomputeQueueDisplayCache() {
+        let tracks = controller.queue
+        guard !tracks.isEmpty else {
+            cachedUpcomingIndices = []
+            cachedIncomingTransitions = [:]
+            hasComputedQueueCache = true
+            return
+        }
+        let currentIdx = max(0, min(tracks.count - 1, controller.currentQueueIndex))
+        let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
+            cachedUpcomingIndices = Array((currentIdx + 1)..<tracks.count)
+        } else {
+            cachedUpcomingIndices = ((currentIdx + 1)..<tracks.count).filter { index in
+                let track = tracks[index]
+                return track.displayTitle.localizedCaseInsensitiveContains(query)
+                    || track.artistDisplay.localizedCaseInsensitiveContains(query)
+                    || track.album.localizedCaseInsensitiveContains(query)
+            }
+        }
+        var transitions: [Int: HarmonicTransition] = [:]
+        if tracks.count > 1 {
+            transitions.reserveCapacity(tracks.count - 1)
+            for idx in 1..<tracks.count {
+                if let transition = incomingTransition(forQueueIndex: idx) {
+                    transitions[idx] = transition
+                }
+            }
+        }
+        cachedIncomingTransitions = transitions
+        hasComputedQueueCache = true
+    }
+
     private func refreshHarmonicAnalyses() async {
-        guard let library else { return }
+        guard let library else {
+            recomputeQueueDisplayCache()
+            return
+        }
         let ids = controller.queue.map(\.id)
         guard !ids.isEmpty else {
             harmonicAnalyses = [:]
             sonicEnergies = [:]
+            recomputeQueueDisplayCache()
             return
         }
         if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
@@ -753,6 +799,7 @@ public struct QueueAndSavedQueuesSheet: View {
         if let fetchedEnergies = try? await library.database.fetchSonicEnergies(trackIDs: ids) {
             sonicEnergies = fetchedEnergies
         }
+        recomputeQueueDisplayCache()
     }
 
     private func profile(for track: Track) -> HarmonicTrackProfile {

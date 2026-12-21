@@ -99,6 +99,7 @@ public extension AppState {
         guard !isSecondaryWindow else { return }
         syncNightContourInputsToEngine()
         playbackEngine.fineDigitalTrimDb = fineDigitalTrimDb
+        playbackProgress.clippingMetrics = playbackEngine.clippingMetrics
         clippingMetrics = playbackEngine.clippingMetrics
     }
 
@@ -116,6 +117,7 @@ public extension AppState {
         guard !Task.isCancelled,
               waveNLibraryGeneration == expectedGen,
               ObjectIdentifier(database) == expectedDBID else { return }
+        self.playbackProgress.todayHearingDose = loadedDose
         self.todayHearingDose = loadedDose
         if vaultScanOperationID == expectedScanOp && vaultLedgerRefreshToken == expectedLedgerToken {
             self.vaultLedgerEntries = loadedLedger
@@ -148,6 +150,7 @@ public extension AppState {
         hearingDosePendingSeconds = 0.0
         trackMarginalia = []
         vaultLedgerEntries = []
+        playbackProgress.todayHearingDose = nil
         todayHearingDose = nil
         scratchTracksByID.removeAll()
         showAnnotatedFolioPopover = false
@@ -778,7 +781,10 @@ public extension AppState {
             return
         }
         playbackEngine.resetClippingCounter()
-        clippingMetrics = .zero
+        playbackProgress.clippingMetrics = .zero
+        if clippingMetrics != .zero {
+            clippingMetrics = .zero
+        }
     }
 
     /// Applies the clipping detector's suggested headroom attenuation cleanly into Stereo Matrix digital headroom
@@ -788,7 +794,8 @@ public extension AppState {
         if let primary = primaryState {
             return primary.applySuggestedHeadroomAttenuation(overrideMetrics: overrideMetrics)
         }
-        let metrics = overrideMetrics ?? clippingMetrics
+        let liveMetrics = playbackProgress.clippingMetrics.isClipped ? playbackProgress.clippingMetrics : clippingMetrics
+        let metrics = overrideMetrics ?? liveMetrics
         let suggested = metrics.suggestedAttenuationDb
         guard suggested < -0.05 else {
             return preferences.stereoMatrixSettings.isEnabled ? preferences.stereoMatrixSettings.headroomDb : 0.0
@@ -826,24 +833,73 @@ public extension AppState {
         }
     }
 
+    private static let toneConsoleSubBassBandID = UUID(uuidString: "50C0701E-0001-4000-8000-000000000001")!
+    private static let toneConsoleWarmthBandID = UUID(uuidString: "50C0701E-0002-4000-8000-000000000002")!
+    private static let toneConsoleVocalBandID = UUID(uuidString: "50C0701E-0003-4000-8000-000000000003")!
+    private static let toneConsoleDeEssBandID = UUID(uuidString: "50C0701E-0004-4000-8000-000000000004")!
+    private static let toneConsoleSparkleBandID = UUID(uuidString: "50C0701E-0005-4000-8000-000000000005")!
+    private static let toneConsoleAirBandID = UUID(uuidString: "50C0701E-0006-4000-8000-000000000006")!
+    private static let toneConsoleBandIDs: Set<UUID> = [
+        toneConsoleSubBassBandID,
+        toneConsoleWarmthBandID,
+        toneConsoleVocalBandID,
+        toneConsoleDeEssBandID,
+        toneConsoleSparkleBandID,
+        toneConsoleAirBandID
+    ]
+
+    private static func taggedToneConsoleBand(_ band: EQBand) -> EQBand {
+        var tagged = band
+        switch (Int(band.frequencyHz.rounded()), band.filterType) {
+        case (55, .lowShelf): tagged.id = toneConsoleSubBassBandID
+        case (180, .peaking): tagged.id = toneConsoleWarmthBandID
+        case (2_400, .peaking): tagged.id = toneConsoleVocalBandID
+        case (6_800, .peaking): tagged.id = toneConsoleDeEssBandID
+        case (9_500, .peaking): tagged.id = toneConsoleSparkleBandID
+        case (14_500, .highShelf): tagged.id = toneConsoleAirBandID
+        default: break
+        }
+        return tagged
+    }
+
     /// Maps active Tone Console macro sliders into transparent parametric EQ bands + conservative headroom preamp.
+    /// Respects protected bit-perfect/DoP output bypass & ABX blind session locks, and replaces only Tone Console
+    /// bands while preserving existing EarMatch resonance notches and manual parametric filters.
     public func applyToneConsoleToParametricEQ() {
         if let primary = primaryState {
             primary.applyToneConsoleToParametricEQ()
             return
         }
+        if playbackEngine.protectedOutputDSPStatus.isBypassed {
+            showToast(
+                "Tone Console Bypassed",
+                detail: playbackEngine.protectedOutputDSPStatus.protectedShortReason ?? "EQ is bypassed during bit-perfect/protected output."
+            )
+            return
+        }
+        if isABXBlindSessionActive || playbackEngine.isPrivateABXAuditionActive {
+            showToast("Tone Console Locked", detail: "EQ changes are disabled during an active ABX blind test.")
+            return
+        }
+
         var activeSettings = toneConsoleSettings
         activeSettings.isEnabled = true
         updateToneConsoleSettings(activeSettings)
 
-        let bands = ToneConsoleMapper.parametricBands(for: activeSettings)
-        let preamp = ToneConsoleMapper.recommendedPreampDb(for: activeSettings)
-        playbackEngine.equalizer.parametricBands = bands
-        playbackEngine.equalizer.preampDb = preamp
+        let toneBands = ToneConsoleMapper.parametricBands(for: activeSettings).map(Self.taggedToneConsoleBand)
+        let tonePreamp = ToneConsoleMapper.recommendedPreampDb(for: activeSettings)
+        let preservedBands = playbackEngine.equalizer.parametricBands.filter { !Self.toneConsoleBandIDs.contains($0.id) }
+        let mergedBands = preservedBands + toneBands
+        let resolvedPreamp = preservedBands.isEmpty
+            ? tonePreamp
+            : min(playbackEngine.equalizer.preampDb, tonePreamp)
+
+        playbackEngine.equalizer.parametricBands = mergedBands
+        playbackEngine.equalizer.preampDb = resolvedPreamp
         persistLiveEqualizerSettings(enableEQ: true)
         showToast(
             "Tone Console Applied",
-            detail: bands.isEmpty ? "Flat neutral response" : "\(bands.count) mastering bands · Preamp \(String(format: "%.1f dB", preamp))"
+            detail: toneBands.isEmpty ? "Flat neutral response" : "\(toneBands.count) mastering bands · Preamp \(String(format: "%.1f dB", resolvedPreamp))"
         )
     }
 
@@ -1051,7 +1107,19 @@ public extension AppState {
             guard let self else { return }
             if let updated = try? await db.recordHearingDoseExposure(addSeconds: slice, atSPLdB: estimatedSPL) {
                 guard self.waveNLibraryGeneration == expectedGen else { return }
-                self.todayHearingDose = updated
+                self.playbackProgress.todayHearingDose = updated
+                let shouldPublishToAppState: Bool
+                if let current = self.todayHearingDose {
+                    let dayRolledOver = current.dayKey != updated.dayKey
+                    let nioshDelta = abs(updated.nioshDosePercent - current.nioshDosePercent)
+                    let whoDelta = abs(updated.whoDosePercent - current.whoDosePercent)
+                    shouldPublishToAppState = force || dayRolledOver || nioshDelta >= 0.1 || whoDelta >= 0.1
+                } else {
+                    shouldPublishToAppState = true
+                }
+                if shouldPublishToAppState {
+                    self.todayHearingDose = updated
+                }
             }
         }
     }
@@ -1207,15 +1275,38 @@ public extension AppState {
         return try MarginaliaExporter.jsonData(track: track, items: resolvedItems)
     }
 
-    private func checkBookletAnchorAutoJump(at elapsedSeconds: Double) {
-        guard let track = currentTrack, !trackMarginalia.isEmpty else { return }
-        let anchors = trackMarginalia
-            .filter { $0.trackID == track.id && $0.category == .bookletAnchor && $0.bookletPageIndex != nil }
+    internal func rebuildCachedBookletAnchors() {
+        cachedBookletAnchorsNextIndex = 0
+        cachedBookletAnchorsLastElapsed = -1.0
+        guard let trackID = currentTrack?.id, !trackMarginalia.isEmpty else {
+            cachedBookletAnchorsTrackID = currentTrack?.id
+            cachedSortedBookletAnchors = []
+            return
+        }
+        cachedBookletAnchorsTrackID = trackID
+        cachedSortedBookletAnchors = trackMarginalia
+            .filter { $0.trackID == trackID && $0.category == .bookletAnchor && $0.bookletPageIndex != nil }
             .sorted { $0.timestampSeconds < $1.timestampSeconds }
-        guard !anchors.isEmpty else { return }
-        let activeAnchor = anchors.last(where: { $0.timestampSeconds <= elapsedSeconds + 0.15 })
-        guard let activeAnchor,
-              activeAnchor.id != lastTriggeredBookletAnchorID,
+    }
+
+    private func checkBookletAnchorAutoJump(at elapsedSeconds: Double) {
+        guard let track = currentTrack else { return }
+        if cachedBookletAnchorsTrackID != track.id {
+            rebuildCachedBookletAnchors()
+        }
+        guard !cachedSortedBookletAnchors.isEmpty else { return }
+        if elapsedSeconds + 0.01 < cachedBookletAnchorsLastElapsed {
+            cachedBookletAnchorsNextIndex = 0
+        }
+        let threshold = elapsedSeconds + 0.15
+        while cachedBookletAnchorsNextIndex < cachedSortedBookletAnchors.count,
+              cachedSortedBookletAnchors[cachedBookletAnchorsNextIndex].timestampSeconds <= threshold {
+            cachedBookletAnchorsNextIndex += 1
+        }
+        cachedBookletAnchorsLastElapsed = elapsedSeconds
+        guard cachedBookletAnchorsNextIndex > 0 else { return }
+        let activeAnchor = cachedSortedBookletAnchors[cachedBookletAnchorsNextIndex - 1]
+        guard activeAnchor.id != lastTriggeredBookletAnchorID,
               let pageIndex = activeAnchor.bookletPageIndex else {
             return
         }

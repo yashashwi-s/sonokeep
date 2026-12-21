@@ -168,7 +168,7 @@ public struct SidebarView: View {
                 artworkCard
                 sidebarBottomActionBar
             }
-            .background(palette.background)
+            .background(palette.resolved?.surfaces.sidebar.color ?? palette.background)
         }
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(
@@ -476,7 +476,7 @@ public struct SidebarView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "gearshape")
                             .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
-                            .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                            .foregroundStyle(selected ? palette.accentText : palette.secondaryInk)
                             .frame(width: 16)
                         Text(sp.name)
                             .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
@@ -486,17 +486,7 @@ public struct SidebarView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(selected ? palette.selectionBackground : Color.clear)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(
-                                selected && contrast == .increased ? palette.selectionBorder : Color.clear,
-                                lineWidth: 1
-                            )
-                    )
+                    .modifier(SidebarRowHoverHighlight(isSelected: selected))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -593,6 +583,7 @@ public struct SidebarView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                    .modifier(SidebarRowHoverHighlight(isSelected: false))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -605,12 +596,12 @@ public struct SidebarView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(source.isOnline ? (selected ? palette.accent : palette.ink) : palette.tertiaryInk)
+                                .fill(source.isOnline ? (selected ? palette.accentText : palette.ink) : palette.tertiaryInk)
                                 .frame(width: 6, height: 6)
                                 .accessibilityHidden(true)
                             Image(systemName: sourceIcon(for: source))
                                 .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
-                                .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                                .foregroundStyle(selected ? palette.accentText : palette.secondaryInk)
                                 .frame(width: 16)
                             Text(source.name)
                                 .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
@@ -630,17 +621,7 @@ public struct SidebarView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(selected ? palette.selectionBackground : Color.clear)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(
-                                    selected && contrast == .increased ? palette.selectionBorder : Color.clear,
-                                    lineWidth: 1
-                                )
-                        )
+                        .modifier(SidebarRowHoverHighlight(isSelected: selected))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -764,7 +745,7 @@ public struct SidebarView: View {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: selected ? .medium : .regular))
-                    .foregroundStyle(selected ? palette.accent : palette.secondaryInk)
+                    .foregroundStyle(selected ? palette.accentText : palette.secondaryInk)
                     .frame(width: 16)
                 Text(title)
                     .font(SKTokens.bodyFont(textSize, weight: selected ? .semibold : .regular))
@@ -786,17 +767,7 @@ public struct SidebarView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(selected ? palette.selectionBackground : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        selected && contrast == .increased ? palette.selectionBorder : Color.clear,
-                        lineWidth: 1
-                    )
-            )
+            .modifier(SidebarRowHoverHighlight(isSelected: selected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1044,6 +1015,7 @@ private struct PlaylistFolderDisclosureRow: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
+                .modifier(SidebarRowHoverHighlight(isSelected: false))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1114,7 +1086,7 @@ private struct ManualPlaylistSidebarRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "music.note.list")
                     .font(.system(size: max(12, textSize.bodyFontSize - 0.5), weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(isSelected ? palette.accent : palette.secondaryInk)
+                    .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
                     .frame(width: 16)
                 Text(playlist.name)
                     .font(SKTokens.bodyFont(textSize, weight: isSelected ? .semibold : .regular))
@@ -1124,19 +1096,7 @@ private struct ManualPlaylistSidebarRow: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, CGFloat(rowDensity.sidebarRowVerticalPadding) + 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? palette.selectionBackground : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isDropTargeted
-                            ? palette.accent
-                            : (isSelected && contrast == .increased ? palette.selectionBorder : Color.clear),
-                        lineWidth: isDropTargeted ? 1.5 : 1
-                    )
-            )
+            .modifier(SidebarRowHoverHighlight(isSelected: isSelected, isDropTargeted: isDropTargeted))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1295,7 +1255,41 @@ private struct RenameItemSheet: View {
     }
 
     private func saveAndDismiss() {
-        onSave(text)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onSave(trimmed)
         dismiss()
+    }
+}
+
+private struct SidebarRowHoverHighlight: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+    let isSelected: Bool
+    var isDropTargeted: Bool = false
+    @State private var isHovered: Bool = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? palette.selectionBackground
+                            : (isHovered ? palette.ink.opacity(0.05) : Color.clear)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted
+                            ? palette.accentText
+                            : (isSelected && contrast == .increased ? palette.selectionBorder : Color.clear),
+                        lineWidth: isDropTargeted ? 1.5 : 1
+                    )
+            )
+            .onHover { hovering in
+                isHovered = hovering
+            }
     }
 }

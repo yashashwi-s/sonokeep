@@ -103,10 +103,40 @@ extension AppState {
     }
 
     public var hasBookletForCurrentSelection: Bool {
+        _ = bookletAvailabilityRevision
         guard let target = selectedTracks.first ?? currentTrack,
               !target.filePath.isEmpty else { return false }
-        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
-        return DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+        let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent().standardizedFileURL
+        let key = dirURL.path
+        if let cached = bookletAvailabilityCache[key] {
+            return cached
+        }
+        scheduleBookletAvailabilityProbe(for: dirURL, cacheKey: key)
+        return false
+    }
+
+    private func scheduleBookletAvailabilityProbe(for dirURL: URL, cacheKey: String) {
+        guard !bookletProbeInFlightPaths.contains(cacheKey) else { return }
+        bookletProbeInFlightPaths.insert(cacheKey)
+        Task.detached(priority: .utility) { [weak self] in
+            let found = DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.bookletProbeInFlightPaths.remove(cacheKey)
+                let previous = self.bookletAvailabilityCache[cacheKey] ?? false
+                if self.bookletAvailabilityCache[cacheKey] == nil {
+                    self.bookletAvailabilityOrder.append(cacheKey)
+                    if self.bookletAvailabilityOrder.count > Self.maxBookletAvailabilityCacheEntries {
+                        let evicted = self.bookletAvailabilityOrder.removeFirst()
+                        self.bookletAvailabilityCache.removeValue(forKey: evicted)
+                    }
+                }
+                self.bookletAvailabilityCache[cacheKey] = found
+                if found && !previous {
+                    self.bookletAvailabilityRevision &+= 1
+                }
+            }
+        }
     }
 
     @discardableResult

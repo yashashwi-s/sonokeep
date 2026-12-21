@@ -84,6 +84,10 @@ extension MobileTrackDeltaUserInfoKey {
     static let resumePosition = "resumePositionSeconds"
 }
 
+fileprivate enum MobilePlaybackPersistenceQueue {
+    static let queue = DispatchQueue(label: "audio.sonokeep.mobile.playback.persistence", qos: .utility)
+}
+
 // The app and WidgetKit compile separate snapshot models. Flatten the queue identifier
 // into the app's existing JSON so either target can rewrite it without losing the ID.
 extension WidgetNowPlayingSnapshot {
@@ -106,15 +110,56 @@ extension WidgetNowPlayingSnapshot {
         return try JSONEncoder().encode(value)
     }
 
-    func save(activeSavedQueueID: UUID?) {
-        guard let data = try? encodedSnapshot(activeSavedQueueID: activeSavedQueueID) else { return }
-        try? data.write(to: MobileAppGroup.widgetSnapshotURL, options: .atomic)
+    func save(activeSavedQueueID: UUID?, completion: (@Sendable () -> Void)? = nil) {
+        let snapshot = self
+        let url = MobileAppGroup.widgetSnapshotURL
+        MobilePlaybackPersistenceQueue.queue.async {
+            if let data = try? snapshot.encodedSnapshot(activeSavedQueueID: activeSavedQueueID) {
+                try? data.write(to: url, options: .atomic)
+            }
+            completion?()
+        }
     }
 
     func savePreservingQueueIdentity() {
-        let data = try? Data(contentsOf: MobileAppGroup.widgetSnapshotURL)
-        let identity = data.flatMap { try? JSONDecoder().decode(QueueIdentity.self, from: $0) }
-        save(activeSavedQueueID: identity?.activeSavedQueueID)
+        let snapshot = self
+        let url = MobileAppGroup.widgetSnapshotURL
+        MobilePlaybackPersistenceQueue.queue.async {
+            let data = try? Data(contentsOf: url)
+            let identity = data.flatMap { try? JSONDecoder().decode(QueueIdentity.self, from: $0) }
+            guard let encoded = try? snapshot.encodedSnapshot(activeSavedQueueID: identity?.activeSavedQueueID) else { return }
+            try? encoded.write(to: url, options: .atomic)
+        }
+    }
+
+    static func updatePreservingQueueIdentity(_ mutate: @escaping @Sendable (inout WidgetNowPlayingSnapshot) -> Void) {
+        let url = MobileAppGroup.widgetSnapshotURL
+        MobilePlaybackPersistenceQueue.queue.async {
+            let data = try? Data(contentsOf: url)
+            var snapshot = data.flatMap { try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: $0) }
+                ?? WidgetNowPlayingSnapshot()
+            let identity = data.flatMap { try? JSONDecoder().decode(QueueIdentity.self, from: $0) }
+            mutate(&snapshot)
+            guard let encoded = try? snapshot.encodedSnapshot(activeSavedQueueID: identity?.activeSavedQueueID) else { return }
+            try? encoded.write(to: url, options: .atomic)
+        }
+    }
+}
+
+/// Dedicated meters & hearing-dose observable state so high-frequency exposure and clipping
+/// updates only re-render Night Contour, EQ Clip Guard, and Hearing Safety views rather than
+/// invalidating the root scene.
+@MainActor
+public final class MobilePlaybackMetersState: ObservableObject {
+    @Published public var todayHearingDose: HearingDoseDailyRecord?
+    @Published public var clippingMetrics: ClippingMetrics
+
+    public init(
+        todayHearingDose: HearingDoseDailyRecord? = nil,
+        clippingMetrics: ClippingMetrics = .zero
+    ) {
+        self.todayHearingDose = todayHearingDose
+        self.clippingMetrics = clippingMetrics
     }
 }
 
@@ -227,6 +272,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // MARK: - MobilePlaybackControlling Published Properties
 
     public let clock = MobilePlaybackClock()
+
+    public let metersState = MobilePlaybackMetersState()
 
     public let waveform = MobileWaveformState()
     @Published public private(set) var currentTrack: Track? {
@@ -481,8 +528,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             engine.pauseFadeMilliseconds = pauseFadeMilliseconds
         }
     }
-    @Published public private(set) var clippingMetrics: ClippingMetrics = .zero
-    @Published public private(set) var todayHearingDose: HearingDoseDailyRecord? = nil
+    public var clippingMetrics: ClippingMetrics {
+        get { metersState.clippingMetrics }
+        set {
+            if metersState.clippingMetrics != newValue {
+                metersState.clippingMetrics = newValue
+            }
+        }
+    }
+    public var todayHearingDose: HearingDoseDailyRecord? {
+        get { internalTodayHearingDose }
+        set {
+            internalTodayHearingDose = newValue
+            if metersState.todayHearingDose != newValue {
+                metersState.todayHearingDose = newValue
+            }
+            lastHearingDosePublishDate = Date()
+        }
+    }
 
     @Published public var artworkSwipeNavigatesAlbums: Bool {
         didSet {
@@ -733,6 +796,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var playSessionAccumulatedSeconds: Double = 0.0
     private var playSessionLastTickWallTime: Date?
     private var playSessionHasRecordedPlay: Bool = false
+    private var playSessionIsRecordingThreshold: Bool = false
     private var playSessionRecordedAt: Date?
 
     // Sleep timer state
@@ -750,6 +814,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastNowPlayingProgressPush: Date = .distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var outputVolumeObservation: NSKeyValueObservation?
+    private var cachedOutputVolume: Double = 0.5
+    private var cachedDayKeyValue: String = ""
+    private var cachedDayKeyStart: Date = .distantPast
+    private var cachedDayKeyEnd: Date = .distantPast
+    private var internalTodayHearingDose: HearingDoseDailyRecord? = nil
+    private var lastHearingDosePublishDate: Date = .distantPast
+    private var implicitSessionPersistWorkItem: DispatchWorkItem?
     private var fineDigitalTrimByRoute: [String: Double] = [:]
     private var pendingHearingDoseSeconds: Double = 0.0
     private var pendingHearingDoseSPLWeightedSeconds: Double = 0.0
@@ -932,6 +1003,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         scrobbleTransport?.session.invalidateAndCancel()
         sleepTimerTickTask?.cancel()
         assetLoadTask?.cancel()
+        implicitSessionPersistWorkItem?.cancel()
         outputVolumeObservation?.invalidate()
         for obs in lifecycleObservers {
             NotificationCenter.default.removeObserver(obs)
@@ -940,7 +1012,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Core Playback Actions (`MobilePlaybackControlling`)
 
-    private func persistImplicitSession() {
+    private func persistImplicitSession(immediate: Bool = false) {
+        implicitSessionPersistWorkItem?.cancel()
+        implicitSessionPersistWorkItem = nil
         guard queue.indices.contains(currentQueueIndex) else { return }
         let snapshot = MobileImplicitSessionSnapshot(
             queueTrackIDs: queue.map(\.id), currentQueueIndex: currentQueueIndex,
@@ -950,11 +1024,22 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updatedAt: Date(), originalPositions: originalPositions,
             shuffleMode: shuffleMode
         )
-        persistCodable(snapshot, forKey: DefaultsKey.implicitSession)
+        let defaults = userDefaults
+        let key = DefaultsKey.implicitSession
+        let workItem = DispatchWorkItem {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            defaults.set(data, forKey: key)
+        }
+        implicitSessionPersistWorkItem = workItem
+        if immediate {
+            MobilePlaybackPersistenceQueue.queue.async(execute: workItem)
+        } else {
+            MobilePlaybackPersistenceQueue.queue.asyncAfter(deadline: .now() + .milliseconds(500), execute: workItem)
+        }
     }
 
     public func checkpointSession() {
-        persistImplicitSession()
+        persistImplicitSession(immediate: true)
         saveResumePosition()
     }
 
@@ -991,6 +1076,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if let restoreTask {
             await restoreTask.value
             return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            MobilePlaybackPersistenceQueue.queue.async {
+                continuation.resume()
+            }
         }
         guard queue.isEmpty, let database,
               let snapshot = Self.loadCodable(MobileImplicitSessionSnapshot.self, from: userDefaults,
@@ -1794,7 +1884,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func resetQueue() {
         saveResumePosition()
-        userDefaults.removeObject(forKey: DefaultsKey.implicitSession)
+        implicitSessionPersistWorkItem?.cancel()
+        implicitSessionPersistWorkItem = nil
+        let defaults = userDefaults
+        let key = DefaultsKey.implicitSession
+        MobilePlaybackPersistenceQueue.queue.async {
+            defaults.removeObject(forKey: key)
+        }
         queueSourceLabel = nil
         savedQueueSwitchGeneration += 1
         persistSavedQueueTask?.cancel()
@@ -3347,6 +3443,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if scrobbleManager != nil && !pendingScrobbles.isEmpty && !syncingScrobbles {
             scheduleScrobbleSync()
         }
+        if enableSystemIntegration {
+            cachedOutputVolume = max(0.001, min(1.0, Double(AVAudioSession.sharedInstance().outputVolume)))
+        }
         engine.setBackgroundPlaybackMode(false)
         if let track = currentTrack, currentArtworkImage == nil {
             loadArtworkAndLyricsAsync(for: track)
@@ -3619,7 +3718,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     durationSeconds: effectiveDuration
                 )
             }
-            if !self.playSessionHasRecordedPlay {
+            if !self.playSessionHasRecordedPlay,
+               !self.playSessionIsRecordingThreshold,
+               let cur = self.currentTrack,
+               self.playSessionTrackID == cur.id,
+               self.playSessionAccumulatedSeconds >= self.playThresholdSeconds(for: cur) {
+                self.playSessionIsRecordingThreshold = true
                 Task { @MainActor in
                     await self.checkAndRecordPlayThresholdIfCrossed()
                 }
@@ -4033,6 +4137,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         playSessionAccumulatedSeconds = 0.0
         playSessionLastTickWallTime = nil
         playSessionHasRecordedPlay = false
+        playSessionIsRecordingThreshold = false
         playSessionRecordedAt = nil
     }
 
@@ -4056,7 +4161,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func estimatedCurrentSPLdB() -> Double {
         let outputLinear: Double
         if enableSystemIntegration {
-            outputLinear = max(0.001, Double(AVAudioSession.sharedInstance().outputVolume))
+            outputLinear = max(0.001, cachedOutputVolume)
         } else {
             outputLinear = max(0.001, nightContourSettings.listeningVolumeLinear)
         }
@@ -4065,17 +4170,38 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return max(30.0, min(115.0, spl))
     }
 
+    private func cachedDayKey(for date: Date) -> String {
+        if date >= cachedDayKeyStart && date < cachedDayKeyEnd && !cachedDayKeyValue.isEmpty {
+            return cachedDayKeyValue
+        }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: date)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        let key = HearingDoseMath.dayKey(for: date, calendar: calendar)
+        cachedDayKeyStart = start
+        cachedDayKeyEnd = end
+        cachedDayKeyValue = key
+        return key
+    }
+
     private func accumulateHearingDose(seconds: Double, now: Date) {
         guard seconds > 0 else { return }
         let spl = estimatedCurrentSPLdB()
-        let todayKey = HearingDoseMath.dayKey(for: now)
-        let baseline = (todayHearingDose?.dayKey == todayKey) ? todayHearingDose : nil
-        todayHearingDose = HearingDoseMath.accumulate(
+        let todayKey = cachedDayKey(for: now)
+        let baseline = (internalTodayHearingDose?.dayKey == todayKey) ? internalTodayHearingDose : nil
+        let updated = HearingDoseMath.accumulate(
             existing: baseline,
             addSeconds: seconds,
             atSPLdB: spl,
             now: now
         )
+        internalTodayHearingDose = updated
+        if metersState.todayHearingDose == nil
+            || metersState.todayHearingDose?.dayKey != todayKey
+            || now.timeIntervalSince(lastHearingDosePublishDate) >= 1.0 {
+            metersState.todayHearingDose = updated
+            lastHearingDosePublishDate = now
+        }
         pendingHearingDoseSeconds += seconds
         pendingHearingDoseSPLWeightedSeconds += seconds * pow(10.0, spl / 10.0)
         flushPendingHearingDoseIfNeeded(force: false, now: now)
@@ -4204,16 +4330,27 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func syncEngineDSPStagesToTelemetry() {
-        telemetry.outputSampleRateHz = engine.configuredSampleRateHz
-        telemetry.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
-        telemetry.activeDSPStages = engine.activeDSPStageLabels()
-        telemetry.isUSBDACSampleRateMatching = matchUSBDACSampleRate
+        var next = telemetry
+        next.outputSampleRateHz = engine.configuredSampleRateHz
+        next.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
+        next.activeDSPStages = engine.activeDSPStageLabels()
+        next.isUSBDACSampleRateMatching = matchUSBDACSampleRate
+        if next != telemetry {
+            telemetry = next
+        }
     }
 
     private func syncReplayGainSettingsToEngine() {
         engine.replayGainSettings = replayGainSettings
-        telemetry.replayGainDB = engine.currentFormatSnapshot.replayGainDB
-        syncEngineDSPStagesToTelemetry()
+        var next = telemetry
+        next.replayGainDB = engine.currentFormatSnapshot.replayGainDB
+        next.outputSampleRateHz = engine.configuredSampleRateHz
+        next.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
+        next.activeDSPStages = engine.activeDSPStageLabels()
+        next.isUSBDACSampleRateMatching = matchUSBDACSampleRate
+        if next != telemetry {
+            telemetry = next
+        }
     }
 
     private static func fineTrimRouteKey(kind: AudioOutputRouteKind, deviceName: String) -> String {
@@ -4349,8 +4486,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             )
         }
         let url = MobileAppGroup.containerURL.appendingPathComponent("control-queues.json", isDirectory: false)
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: url, options: .atomic)
+        MobilePlaybackPersistenceQueue.queue.async {
+            if let data = try? JSONEncoder().encode(entries) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 
@@ -4358,20 +4497,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         _ snapshot: MobileEngineFormatSnapshot,
         fallbackTrack: Track
     ) {
-        telemetry.codecName = snapshot.codecName.isEmpty ? fallbackTrack.format.displayName : snapshot.codecName
-        telemetry.bitDepth = snapshot.bitDepth > 0 ? snapshot.bitDepth : fallbackTrack.bitDepth
-        telemetry.sampleRateHz = snapshot.sampleRateHz > 0 ? snapshot.sampleRateHz : fallbackTrack.sampleRate
-        telemetry.channels = max(1, snapshot.channels)
-        telemetry.outputRouteKind = engine.currentRouteKind
-        telemetry.outputRouteName = engine.currentRouteName
-        telemetry.outputSampleRateHz = snapshot.outputSampleRateHz
-        telemetry.audioSessionSampleRateHz = snapshot.audioSessionSampleRateHz
-        telemetry.replayGainDB = snapshot.replayGainDB
-        telemetry.isLosslessSource = fallbackTrack.isLossless
-        telemetry.isDSDSource = snapshot.isDSDSource || fallbackTrack.format == .dsf || fallbackTrack.format == .dff
-        telemetry.dsdRateLabel = snapshot.dsdRateLabel
-        telemetry.activeDSPStages = snapshot.activeDSPStages
-        telemetry.isUSBDACSampleRateMatching = matchUSBDACSampleRate
+        var next = telemetry
+        next.codecName = snapshot.codecName.isEmpty ? fallbackTrack.format.displayName : snapshot.codecName
+        next.bitDepth = snapshot.bitDepth > 0 ? snapshot.bitDepth : fallbackTrack.bitDepth
+        next.sampleRateHz = snapshot.sampleRateHz > 0 ? snapshot.sampleRateHz : fallbackTrack.sampleRate
+        next.channels = max(1, snapshot.channels)
+        next.outputRouteKind = engine.currentRouteKind
+        next.outputRouteName = engine.currentRouteName
+        next.outputSampleRateHz = snapshot.outputSampleRateHz
+        next.audioSessionSampleRateHz = snapshot.audioSessionSampleRateHz
+        next.replayGainDB = snapshot.replayGainDB
+        next.isLosslessSource = fallbackTrack.isLossless
+        next.isDSDSource = snapshot.isDSDSource || fallbackTrack.format == .dsf || fallbackTrack.format == .dff
+        next.dsdRateLabel = snapshot.dsdRateLabel
+        next.activeDSPStages = snapshot.activeDSPStages
+        next.isUSBDACSampleRateMatching = matchUSBDACSampleRate
+        if next != telemetry {
+            telemetry = next
+        }
     }
 
     private func applyComputedLoudness(trackID: UUID, result: ReplayGainResult) {
@@ -4677,7 +4820,26 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 updatedAt: Date()
             )
         }
-        snapshot.save(activeSavedQueueID: widgetQueue?.id)
+        let shouldReloadWidget: Bool
+        if enableSystemIntegration && reloadWidget {
+            let now = Date()
+            if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {
+                lastWidgetReloadDate = now
+                shouldReloadWidget = true
+            } else {
+                shouldReloadWidget = false
+            }
+        } else {
+            shouldReloadWidget = false
+        }
+
+        snapshot.save(activeSavedQueueID: widgetQueue?.id) {
+            guard shouldReloadWidget else { return }
+            WidgetCenter.shared.reloadAllTimelines()
+            if #available(iOS 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+        }
 
         if enableSystemIntegration {
             MobileLiveActivityCoordinator.shared.sync(
@@ -4695,17 +4857,6 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 sideRemainingSeconds: albumSessionController.sideRemainingSeconds,
                 sleepTimerBadgeKey: activeSleepTimerBadgeKey
             )
-        }
-
-        if enableSystemIntegration && reloadWidget {
-            let now = Date()
-            if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {
-                lastWidgetReloadDate = now
-                WidgetCenter.shared.reloadAllTimelines()
-                if #available(iOS 18.0, *) {
-                    ControlCenter.shared.reloadAllControls()
-                }
-            }
         }
 
         NotificationCenter.default.post(name: .sonoKeepMobilePlaybackStateDidChange, object: self)
@@ -4772,14 +4923,30 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
 
-        lifecycleObservers = [bg, fg, mem, cmd]
+        let dayChange = nc.addObserver(
+            forName: UIApplication.significantTimeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.cachedDayKeyStart = .distantPast
+                self.cachedDayKeyEnd = .distantPast
+                self.cachedDayKeyValue = ""
+            }
+        }
 
-        outputVolumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+        lifecycleObservers = [bg, fg, mem, cmd, dayChange]
+
+        let audioSession = AVAudioSession.sharedInstance()
+        cachedOutputVolume = max(0.001, min(1.0, Double(audioSession.outputVolume)))
+        outputVolumeObservation = audioSession.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
             let volume = Double(session.outputVolume)
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let clampedLinear = max(0.001, min(1.0, volume))
+                self.cachedOutputVolume = clampedLinear
                 if self.nightContourSettings.isEnabled {
-                    let clampedLinear = max(0.001, min(1.0, volume))
                     if abs(self.nightContourSettings.listeningVolumeLinear - clampedLinear) > 0.015 {
                         self.nightContourSettings.listeningVolumeLinear = clampedLinear
                     }

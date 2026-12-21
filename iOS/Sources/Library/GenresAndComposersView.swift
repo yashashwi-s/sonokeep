@@ -425,6 +425,8 @@ public struct MobileCategoryDetailView: View {
                                 track: track,
                                 subtitle: track.artistDisplay,
                                 showArtwork: false,
+                                isPlayingThis: store.nowPlayingTrackID == track.id,
+                                isPlaybackPlaying: store.isPlaybackPlaying,
                                 store: store,
                                 onPlay: { store.play(tracks: current.tracks, startingAt: index) },
                                 onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },

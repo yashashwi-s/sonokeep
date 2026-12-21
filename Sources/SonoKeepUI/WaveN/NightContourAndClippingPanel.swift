@@ -12,7 +12,18 @@ public struct NightContourAndClippingPanel: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @State private var panelWidth: CGFloat = 900
+    @State private var activeDragSliderID: String? = nil
+    @State private var draftRefSPL: Double? = nil
+    @State private var draftMaxBass: Double? = nil
+    @State private var draftMaxTreble: Double? = nil
+    @State private var draftFineTrimDb: Double? = nil
+
     public init() {}
+
+    private var isProtectedOrBlind: Bool {
+        appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
+    }
 
     private var hairlineHeight: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
@@ -26,50 +37,69 @@ public struct NightContourAndClippingPanel: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 20) {
-                nightContourCard
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                clippingAndTrimColumn
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if panelWidth < 760 {
+                VStack(alignment: .leading, spacing: 16) {
+                    nightContourCard
+                    hairline
+                    clippingAndTrimColumn
+                }
+            } else {
+                HStack(alignment: .top, spacing: 20) {
+                    nightContourCard
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    clippingAndTrimColumn
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             hairline
             hearingDoseCard
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { panelWidth = width }
+        }
+        .onDisappear {
+            flushBufferedSliders()
         }
     }
 
     // MARK: - 1. Night Contour (ISO 226:2023)
 
     private var nightContourCard: some View {
-        let nc = appState.nightContourSettings
+        var nc = appState.nightContourSettings
+        if let v = draftRefSPL { nc.referenceSPLdB = v }
+        if let v = draftMaxBass { nc.maxBassBoostDb = v }
+        if let v = draftMaxTreble { nc.maxTrebleBoostDb = v }
         let isFlat = !nc.isEffectivelyActive
         let bassBoost = nc.computedBassBoostDb
         let trebleBoost = nc.computedTrebleBoostDb
-        let isProtected = appState.playbackEngine.protectedOutputDSPStatus.isBypassed
+        let isLocked = isProtectedOrBlind
 
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label("Night Contour (ISO 226:2023)", systemImage: "moon.stars")
+            HStack(spacing: 6) {
+                Label("Night Contour", systemImage: "moon.stars")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Night Contour",
+                    message: "ISO 226:2023 80 Hz & 10 kHz shelving compensation for low-level listening. Exact 0.00 dB flat bypass at or above your calibrated Reference SPL."
+                )
                 Spacer()
                 Toggle("Enable Night Contour", isOn: Binding(
                     get: { nc.isEnabled },
                     set: { enabled in
+                        guard !isLocked else { return }
                         var updated = nc
                         updated.isEnabled = enabled
+                        clearNightContourDrafts()
                         appState.updateNightContourSettings(updated)
                     }
                 ))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .disabled(isProtected)
+                .disabled(isLocked)
                 .accessibilityLabel("Enable Night Contour equal-loudness compensation")
             }
-
-            Text("Psychophysically calibrated 80 Hz & 10 kHz shelving compensation for low-level listening. Exact 0.00 dB flat bypass at or above your calibrated Reference SPL.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
 
             // Live real-time telemetry readout
             HStack(spacing: 12) {
@@ -97,60 +127,100 @@ public struct NightContourAndClippingPanel: View {
                     value: Binding(
                         get: { nc.referenceSPLdB },
                         set: { val in
-                            var updated = nc
-                            updated.referenceSPLdB = val.rounded()
-                            appState.updateNightContourSettings(updated)
+                            guard !isLocked else { return }
+                            draftRefSPL = val.rounded()
+                            pushLiveNightContourDraft()
+                            if activeDragSliderID != "ncRefSPL" {
+                                commitNightContourDraft()
+                            }
                         }
                     ),
                     range: 65.0...90.0,
                     step: 1.0,
-                    accessibilityLabel: "Reference SPL Anchor"
+                    accessibilityLabel: "Reference SPL Anchor",
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "ncRefSPL"
+                        } else if activeDragSliderID == "ncRefSPL" {
+                            activeDragSliderID = nil
+                            commitNightContourDraft()
+                        }
+                    }
                 )
+                .disabled(isLocked)
 
                 sliderRow(
-                    title: "Max Bass Cap (80 Hz)",
+                    title: "Max Bass (80 Hz)",
                     valueText: String(format: "+%.1f dB", nc.maxBassBoostDb),
                     value: Binding(
                         get: { nc.maxBassBoostDb },
                         set: { val in
-                            var updated = nc
-                            updated.maxBassBoostDb = (val * 2.0).rounded() / 2.0
-                            appState.updateNightContourSettings(updated)
+                            guard !isLocked else { return }
+                            draftMaxBass = (val * 2.0).rounded() / 2.0
+                            pushLiveNightContourDraft()
+                            if activeDragSliderID != "ncMaxBass" {
+                                commitNightContourDraft()
+                            }
                         }
                     ),
                     range: 0.0...15.0,
                     step: 0.5,
-                    accessibilityLabel: "Maximum Night Contour bass boost"
+                    accessibilityLabel: "Maximum Night Contour bass boost",
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "ncMaxBass"
+                        } else if activeDragSliderID == "ncMaxBass" {
+                            activeDragSliderID = nil
+                            commitNightContourDraft()
+                        }
+                    }
                 )
+                .disabled(isLocked)
 
                 sliderRow(
-                    title: "Max Treble Cap (10 kHz)",
+                    title: "Max Treble (10 kHz)",
                     valueText: String(format: "+%.1f dB", nc.maxTrebleBoostDb),
                     value: Binding(
                         get: { nc.maxTrebleBoostDb },
                         set: { val in
-                            var updated = nc
-                            updated.maxTrebleBoostDb = (val * 2.0).rounded() / 2.0
-                            appState.updateNightContourSettings(updated)
+                            guard !isLocked else { return }
+                            draftMaxTreble = (val * 2.0).rounded() / 2.0
+                            pushLiveNightContourDraft()
+                            if activeDragSliderID != "ncMaxTreble" {
+                                commitNightContourDraft()
+                            }
                         }
                     ),
                     range: 0.0...9.0,
                     step: 0.5,
-                    accessibilityLabel: "Maximum Night Contour treble boost"
+                    accessibilityLabel: "Maximum Night Contour treble boost",
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "ncMaxTreble"
+                        } else if activeDragSliderID == "ncMaxTreble" {
+                            activeDragSliderID = nil
+                            commitNightContourDraft()
+                        }
+                    }
                 )
+                .disabled(isLocked)
             }
 
             HStack {
-                Text(String(format: "Track loudness anchor: %.1f LUFS · Attenuation below ref: %.1f dB", nc.targetTrackLUFS, nc.attenuationBelowReferenceDb))
+                Text(String(format: "Anchor %.1f LUFS · Attenuation %.1f dB", nc.targetTrackLUFS, nc.attenuationBelowReferenceDb))
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
+                    .lineLimit(1)
                 Spacer()
                 Button("Reset") {
+                    guard !isLocked else { return }
+                    clearNightContourDrafts()
                     var neutral = NightContourSettings()
                     neutral.isEnabled = nc.isEnabled
                     appState.updateNightContourSettings(neutral)
                 }
                 .controlSize(.mini)
+                .disabled(isLocked)
             }
         }
     }
@@ -158,91 +228,29 @@ public struct NightContourAndClippingPanel: View {
     // MARK: - 2. Post-DSP Clipping Counter & Fine Digital Volume Trim
 
     private var clippingAndTrimColumn: some View {
-        let metrics = appState.clippingMetrics
-        let peakDb: Double? = metrics.peakLinear > 1e-6 ? (20.0 * log10(Double(metrics.peakLinear))) : nil
-        let overshootText: String = {
-            guard let peakDb else { return "−∞ dBFS" }
-            return String(format: "%+.2f dBFS", peakDb)
-        }()
         let deviceName = appState.activeOutputDevice?.name ?? "Active DAC"
-        let isProtected = appState.playbackEngine.protectedOutputDSPStatus.isBypassed
+        let isLocked = isProtectedOrBlind
+        let fineTrim = draftFineTrimDb ?? appState.fineDigitalTrimDb
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Headroom Clipping Counter & Latching LED
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(metrics.isClipped ? SKTokens.braunSignalOrange : palette.hairline)
-                        .frame(width: 9, height: 9)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(metrics.isClipped ? SKTokens.braunSignalOrange : palette.secondaryInk.opacity(0.45), lineWidth: 1)
-                        )
-                        .accessibilityHidden(true)
-
-                    Text("Headroom Clipping Counter")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-
-                    Spacer()
-
-                    Text(metrics.isClipped ? "CLIP LATCHED" : "CLEAN")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(metrics.isClipped ? SKTokens.braunSignalOrange : palette.secondaryInk)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            (metrics.isClipped ? SKTokens.braunSignalOrange.opacity(0.14) : palette.surface),
-                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        )
-                }
-
-                Text("Wait-free post-DSP peak observer measuring exact digital full-scale overshoots (≥ 0.0 dBFS) prior to the soft-knee limiter.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-
-                HStack(spacing: 12) {
-                    readoutTile(
-                        label: "CLIPPED SAMPLES",
-                        value: metrics.clippedSampleCount.formatted(),
-                        highlighted: metrics.isClipped,
-                        isCritical: metrics.isClipped
-                    )
-                    readoutTile(
-                        label: "LATCHED PEAK",
-                        value: overshootText,
-                        highlighted: metrics.isClipped,
-                        isCritical: metrics.isClipped
-                    )
-                }
-
-                HStack(spacing: 8) {
-                    Button("Reset LED") {
-                        appState.resetClippingCounter()
-                    }
-                    .controlSize(.small)
-                    .disabled(!metrics.isClipped && metrics.peakLinear <= 0)
-
-                    if metrics.suggestedAttenuationDb < -0.05 {
-                        Button(String(format: "Apply Suggested Headroom (%.1f dB)", metrics.suggestedAttenuationDb)) {
-                            _ = appState.applySuggestedHeadroomAttenuation()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(SKTokens.braunSignalOrange)
-                        .controlSize(.small)
-                    }
-                    Spacer()
-                }
-            }
+            ClipGuardObserverSection(
+                playbackProgress: appState.playbackProgress,
+                hairlineHeight: hairlineHeight,
+                isLocked: isLocked
+            )
 
             hairline
 
             // Per-DAC Fine Digital Volume Trim (-24.0...0.0 dB)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Label("Fine Digital Volume Trim", systemImage: "dial.low")
+                HStack(spacing: 6) {
+                    Label("Fine Volume Trim", systemImage: "dial.low")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
+                    InfoPopoverButton(
+                        title: "Fine Volume Trim",
+                        message: "Precision per-DAC digital attenuation (−24.0 to 0.0 dB) for sensitive IEMs or high-gain desktop amps. Bypassed automatically on DoP / bit-perfect streams."
+                    )
                     Spacer()
                     Text(deviceName)
                         .font(SKTokens.monoCaption(textSize))
@@ -250,35 +258,49 @@ public struct NightContourAndClippingPanel: View {
                         .lineLimit(1)
                 }
 
-                Text("Precision per-DAC digital attenuation (−24.0 to 0.0 dB) for sensitive IEMs or high-gain desktop headphone amps. Bypassed automatically on DoP / bit-perfect streams.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-
                 HStack(spacing: 10) {
                     Slider(
                         value: Binding(
-                            get: { appState.fineDigitalTrimDb },
-                            set: { appState.setFineDigitalTrimDb($0) }
+                            get: { fineTrim },
+                            set: { val in
+                                guard !isLocked else { return }
+                                let snapped = (val * 10.0).rounded() / 10.0
+                                draftFineTrimDb = snapped
+                                appState.playbackEngine.fineDigitalTrimDb = snapped
+                                if activeDragSliderID != "fineTrim" {
+                                    commitFineTrimDraft()
+                                }
+                            }
                         ),
                         in: -24.0...0.0,
-                        step: 0.1
+                        step: 0.1,
+                        onEditingChanged: { editing in
+                            if editing {
+                                activeDragSliderID = "fineTrim"
+                            } else if activeDragSliderID == "fineTrim" {
+                                activeDragSliderID = nil
+                                commitFineTrimDraft()
+                            }
+                        }
                     )
                     .controlSize(.small)
-                    .disabled(isProtected)
+                    .disabled(isLocked)
                     .accessibilityLabel("Fine digital volume trim for \(deviceName)")
-                    .accessibilityValue(String(format: "%.1f decibels", appState.fineDigitalTrimDb))
+                    .accessibilityValue(String(format: "%.1f decibels", fineTrim))
 
-                    Text(String(format: "%.1f dB", appState.fineDigitalTrimDb))
+                    Text(String(format: "%.1f dB", fineTrim))
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(appState.fineDigitalTrimDb < -0.05 ? palette.accentText : palette.secondaryInk)
+                        .foregroundStyle(fineTrim < -0.05 ? palette.accentText : palette.secondaryInk)
                         .frame(width: 58, alignment: .trailing)
 
                     Button("0.0 dB") {
+                        guard !isLocked else { return }
+                        draftFineTrimDb = nil
                         appState.setFineDigitalTrimDb(0.0)
                     }
                     .controlSize(.mini)
-                    .disabled(abs(appState.fineDigitalTrimDb) < 0.05)
+                    .disabled(isLocked || abs(fineTrim) < 0.05)
                 }
             }
         }
@@ -287,39 +309,50 @@ public struct NightContourAndClippingPanel: View {
     // MARK: - 3. NIOSH / WHO Daily Hearing Dose Gauge
 
     private var hearingDoseCard: some View {
-        let record = appState.todayHearingDose
-        let nioshPct = record?.nioshDosePercent ?? 0.0
-        let whoPct = record?.whoDosePercent ?? 0.0
-        let minutes = Int(((record?.listeningSeconds ?? 0.0) / 60.0).rounded())
-        let eqSPL = record?.estimatedEquivalentSPLdB ?? 0.0
+        HearingDoseObserverCard(
+            playbackProgress: appState.playbackProgress,
+            fallbackRecord: appState.todayHearingDose,
+            panelWidth: panelWidth,
+            hairlineHeight: hairlineHeight
+        )
+    }
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label("Daily Hearing Dose Estimate (NIOSH / WHO-ITU)", systemImage: "ear")
-                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                Spacer()
-                Text(minutes == 0 ? "0 min today" : "\(minutes) min · L_eq \(String(format: "%.1f dB", eqSPL))")
-                    .font(SKTokens.monoCaption(textSize))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.secondaryInk)
-            }
+    // MARK: - Buffered Slider Helpers
 
-            HStack(spacing: 20) {
-                doseBar(
-                    title: "NIOSH REL (85 dB / 8h)",
-                    percent: nioshPct
-                )
-                doseBar(
-                    title: "WHO-ITU Safe Listening (80 dB / 40h wk)",
-                    percent: whoPct
-                )
-            }
+    private func pushLiveNightContourDraft() {
+        var live = appState.nightContourSettings
+        if let v = draftRefSPL { live.referenceSPLdB = v }
+        if let v = draftMaxBass { live.maxBassBoostDb = v }
+        if let v = draftMaxTreble { live.maxTrebleBoostDb = v }
+        appState.playbackEngine.nightContourSettings = live
+    }
 
-            Text("Zero-microphone offline estimate computed strictly from your calibrated Reference SPL anchor, digital volume position, and track loudness. Not a medical dosimeter.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.tertiaryInk)
-        }
+    private func commitNightContourDraft() {
+        guard draftRefSPL != nil || draftMaxBass != nil || draftMaxTreble != nil else { return }
+        var updated = appState.nightContourSettings
+        if let v = draftRefSPL { updated.referenceSPLdB = v }
+        if let v = draftMaxBass { updated.maxBassBoostDb = v }
+        if let v = draftMaxTreble { updated.maxTrebleBoostDb = v }
+        clearNightContourDrafts()
+        appState.updateNightContourSettings(updated)
+    }
+
+    private func clearNightContourDrafts() {
+        draftRefSPL = nil
+        draftMaxBass = nil
+        draftMaxTreble = nil
+    }
+
+    private func commitFineTrimDraft() {
+        guard let v = draftFineTrimDb else { return }
+        draftFineTrimDb = nil
+        appState.setFineDigitalTrimDb(v)
+    }
+
+    private func flushBufferedSliders() {
+        activeDragSliderID = nil
+        commitNightContourDraft()
+        commitFineTrimDraft()
     }
 
     // MARK: - Braun Precision Helpers
@@ -356,7 +389,8 @@ public struct NightContourAndClippingPanel: View {
         value: Binding<Double>,
         range: ClosedRange<Double>,
         step: Double,
-        accessibilityLabel: String
+        accessibilityLabel: String,
+        onEditingChanged: ((Bool) -> Void)? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
@@ -369,10 +403,66 @@ public struct NightContourAndClippingPanel: View {
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
             }
-            Slider(value: value, in: range, step: step)
-                .controlSize(.small)
-                .accessibilityLabel(accessibilityLabel)
-                .accessibilityValue(valueText)
+            Slider(
+                value: value,
+                in: range,
+                step: step,
+                onEditingChanged: { editing in
+                    onEditingChanged?(editing)
+                }
+            )
+            .controlSize(.small)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(valueText)
+        }
+    }
+}
+
+/// Isolated observer for `PlaybackProgressState.todayHearingDose` so live hearing dose updates
+/// stay responsive without triggering parent `AppState` redraws.
+private struct HearingDoseObserverCard: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    let fallbackRecord: HearingDoseDailyRecord?
+    let panelWidth: CGFloat
+    let hairlineHeight: CGFloat
+
+    var body: some View {
+        let record = playbackProgress.todayHearingDose ?? fallbackRecord
+        let nioshPct = record?.nioshDosePercent ?? 0.0
+        let whoPct = record?.whoDosePercent ?? 0.0
+        let minutes = Int(((record?.listeningSeconds ?? 0.0) / 60.0).rounded())
+        let eqSPL = record?.estimatedEquivalentSPLdB ?? 0.0
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Label("Hearing Dose", systemImage: "ear")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Hearing Dose",
+                    message: "Zero-microphone offline NIOSH / WHO-ITU estimate computed strictly from your Reference SPL anchor, digital volume position, and track loudness. Not a medical dosimeter."
+                )
+                Spacer()
+                Text(minutes == 0 ? "0 min today" : "\(minutes) min · L_eq \(String(format: "%.1f dB", eqSPL))")
+                    .font(SKTokens.monoCaption(textSize))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk)
+            }
+
+            if panelWidth < 540 {
+                VStack(alignment: .leading, spacing: 10) {
+                    doseBar(title: "NIOSH (85 dB / 8h)", percent: nioshPct)
+                    doseBar(title: "WHO-ITU (80 dB / 40h)", percent: whoPct)
+                }
+            } else {
+                HStack(spacing: 20) {
+                    doseBar(title: "NIOSH (85 dB / 8h)", percent: nioshPct)
+                    doseBar(title: "WHO-ITU (80 dB / 40h)", percent: whoPct)
+                }
+            }
         }
     }
 
@@ -409,5 +499,114 @@ public struct NightContourAndClippingPanel: View {
             .frame(height: 6)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Isolated 5 Hz observer for `PlaybackProgressState.clippingMetrics` so Clip Guard updates
+/// smoothly without forcing full `AppState` re-renders across the workspace.
+private struct ClipGuardObserverSection: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    let hairlineHeight: CGFloat
+    let isLocked: Bool
+
+    var body: some View {
+        let metrics = playbackProgress.clippingMetrics
+        let peakDb: Double? = metrics.peakLinear > 1e-6 ? (20.0 * log10(Double(metrics.peakLinear))) : nil
+        let overshootText: String = {
+            guard let peakDb else { return "−∞ dBFS" }
+            return String(format: "%+.2f dBFS", peakDb)
+        }()
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(metrics.isClipped ? SKTokens.braunSignalOrange : palette.hairline)
+                    .frame(width: 9, height: 9)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(metrics.isClipped ? SKTokens.braunSignalOrange : palette.secondaryInk.opacity(0.45), lineWidth: 1)
+                    )
+                    .accessibilityHidden(true)
+
+                Text("Clip Guard")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+
+                InfoPopoverButton(
+                    title: "Clip Guard",
+                    message: "Wait-free post-DSP peak observer measuring exact digital full-scale overshoots (≥ 0.0 dBFS) prior to the soft-knee limiter."
+                )
+
+                Spacer()
+
+                Text(metrics.isClipped ? "CLIP LATCHED" : "CLEAN")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(metrics.isClipped ? SKTokens.braunSignalOrange : palette.secondaryInk)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        (metrics.isClipped ? SKTokens.braunSignalOrange.opacity(0.14) : palette.surface),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
+
+            HStack(spacing: 12) {
+                tile(
+                    label: "CLIPPED SAMPLES",
+                    value: metrics.clippedSampleCount.formatted(),
+                    highlighted: metrics.isClipped,
+                    isCritical: metrics.isClipped
+                )
+                tile(
+                    label: "LATCHED PEAK",
+                    value: overshootText,
+                    highlighted: metrics.isClipped,
+                    isCritical: metrics.isClipped
+                )
+            }
+
+            HStack(spacing: 8) {
+                Button("Reset LED") {
+                    appState.resetClippingCounter()
+                }
+                .controlSize(.small)
+                .disabled(!metrics.isClipped && metrics.peakLinear <= 0)
+
+                if metrics.suggestedAttenuationDb < -0.05 {
+                    Button(String(format: "Apply %.1f dB Trim", metrics.suggestedAttenuationDb)) {
+                        _ = appState.applySuggestedHeadroomAttenuation()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SKTokens.braunSignalOrange)
+                    .controlSize(.small)
+                    .disabled(isLocked)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func tile(label: String, value: String, highlighted: Bool, isCritical: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(palette.tertiaryInk)
+            Text(value)
+                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(isCritical ? SKTokens.braunSignalOrange : (highlighted ? palette.ink : palette.secondaryInk))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                .strokeBorder(isCritical ? SKTokens.braunSignalOrange.opacity(0.6) : palette.hairline, lineWidth: hairlineHeight)
+        )
     }
 }

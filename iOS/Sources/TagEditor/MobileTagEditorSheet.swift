@@ -599,7 +599,6 @@ public struct MobileTagEditorSheet: View {
             .frame(minHeight: 110)
             .focused($focusedField, equals: key)
             .accessibilityLabel(synced ? "Synced LRC lyrics" : "Plain lyrics")
-            .id(format)
             if source.wrappedValue.isEmpty {
                 Text(synced ? "[00:12.40] Timestamped .lrc lines…" : "Plain lyrics…")
                     .foregroundStyle(.tertiary)

@@ -31,7 +31,6 @@ public struct YearsAndDecadesView: View {
     @State private var selectedDecade: Int? = nil
     @State private var showUnknownOnly: Bool = false
     @State private var selectedYear: Int? = nil
-    @State private var hoveredYear: Int? = nil
 
     @State private var decadeBuckets: [DecadeBucket] = []
     @State private var allYearCounts: [Int: Int] = [:]
@@ -39,8 +38,10 @@ public struct YearsAndDecadesView: View {
     @State private var maxYearCount: Int = 1
     @State private var filteredTracks: [Track] = []
     @State private var filteredTracksRevision: Int = 0
+    @State private var isFiltering: Bool = false
     @State private var histogramTask: Task<Void, Never>?
     @State private var filterTask: Task<Void, Never>?
+    @State private var playTask: Task<Void, Never>?
 
     public init() {}
 
@@ -101,7 +102,8 @@ public struct YearsAndDecadesView: View {
 
                     let playCount = hasYearFilter ? filteredTracks.count : appState.effectiveDisplayedTrackCount
                     Button {
-                        Task {
+                        playTask?.cancel()
+                        playTask = Task {
                             if !hasYearFilter && filteredTracks.isEmpty && appState.isVirtualizedLibraryMode {
                                 let sort = appState.virtualizedActiveSortSpec
                                 let query = appState.searchQuery
@@ -112,7 +114,7 @@ public struct YearsAndDecadesView: View {
                                     query: query,
                                     sourceID: sourceID,
                                     virtualTags: appState.virtualTags
-                                ), let first = page.first {
+                                ), let first = page.first, !Task.isCancelled {
                                     await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
                                 }
                             } else {
@@ -128,76 +130,14 @@ public struct YearsAndDecadesView: View {
                     .disabled(playCount == 0)
                 }
 
-                // Interactive Year Distribution Histogram
+                // Interactive Year Distribution Histogram (isolated hover state prevents TrackTableView body invalidations)
                 if !showUnknownOnly && !yearBuckets.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(chartHeading)
-                                .font(SKTokens.captionFont(textSize, weight: .medium))
-                                .foregroundStyle(palette.secondaryInk)
-                            Spacer()
-                            if let hovered = hoveredYear, let count = allYearCounts[hovered] {
-                                Text("\(hovered): \(count) track\(count == 1 ? "" : "s")")
-                                    .font(SKTokens.captionFont(textSize, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(palette.ink)
-                            } else if let selY = selectedYear {
-                                Button("Clear \(selY)") {
-                                    selectedYear = nil
-                                }
-                                .buttonStyle(.borderless)
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.accentText)
-                            }
-                        }
-
-                        ScrollView(.horizontal, showsIndicators: true) {
-                            HStack(alignment: .bottom, spacing: 4) {
-                                ForEach(yearBuckets) { bucket in
-                                    let ratio = CGFloat(bucket.trackCount) / CGFloat(maxYearCount)
-                                    let barHeight = max(6, ratio * 72)
-                                    let isSelected = selectedYear == bucket.year
-                                    let isHovered = hoveredYear == bucket.year
-
-                                    Button {
-                                        selectedYear = (selectedYear == bucket.year) ? nil : bucket.year
-                                    } label: {
-                                        VStack(spacing: 3) {
-                                            Text("\(bucket.trackCount)")
-                                                .font(SKTokens.monoCaption(textSize))
-                                                .foregroundStyle(isSelected || isHovered ? palette.ink : palette.secondaryInk)
-
-                                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                                .fill(
-                                                    isSelected
-                                                        ? palette.accent
-                                                        : (isHovered ? palette.ink.opacity(0.45) : palette.ink.opacity(0.22))
-                                                )
-                                                .frame(width: 22, height: barHeight)
-
-                                            Text(String(bucket.year))
-                                                .font(SKTokens.monoCaption(textSize, weight: isSelected ? .semibold : .regular))
-                                                .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
-                                        }
-                                        .frame(width: 34)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .onHover { hovering in
-                                        hoveredYear = hovering ? bucket.year : (hoveredYear == bucket.year ? nil : hoveredYear)
-                                    }
-                                    .accessibilityLabel("\(bucket.year): \(bucket.trackCount) \(bucket.trackCount == 1 ? "track" : "tracks")")
-                                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-                                }
-                            }
-                            .padding(.vertical, 3)
-                        }
-                        .frame(height: 112)
-                    }
-                    .padding(10)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
+                    YearHistogramChartView(
+                        chartHeading: chartHeading,
+                        yearBuckets: yearBuckets.map { ($0.year, $0.trackCount) },
+                        allYearCounts: allYearCounts,
+                        maxYearCount: maxYearCount,
+                        selectedYear: $selectedYear
                     )
                 }
             }
@@ -206,46 +146,57 @@ public struct YearsAndDecadesView: View {
             .background(palette.background)
 
             Divider()
-            if !hasYearFilter {
-                TrackTableView()
-            } else if filteredTracks.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(palette.tertiaryInk)
-                    Text("No Matching Tracks")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Button("Clear Filter") {
-                        selectedDecade = nil
-                        showUnknownOnly = false
-                        selectedYear = nil
+            TrackTableView(
+                tracks: hasYearFilter ? filteredTracks : nil,
+                customTracksRevision: hasYearFilter ? filteredTracksRevision : nil
+            )
+            .overlay {
+                if !isFiltering && !appState.isHydratingLargeLibrary && hasYearFilter && filteredTracks.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text("No Matching Tracks")
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                        Button("Clear Filter") {
+                            selectedDecade = nil
+                            showUnknownOnly = false
+                            selectedYear = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.background)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.background)
-            } else {
-                TrackTableView(tracks: filteredTracks, customTracksRevision: filteredTracksRevision)
             }
         }
         .onAppear {
             rebuildHistograms()
             rebuildFilteredTracks()
         }
-        .onChange(of: tracksToken) { _ in
+        .task {
+            if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
+                await appState.ensureAllTracksHydratedIfNeeded()
+                guard !Task.isCancelled else { return }
+                rebuildHistograms()
+                rebuildFilteredTracks()
+            }
+        }
+        .onChange(of: tracksToken) { _, _ in
             rebuildHistograms()
         }
-        .onChange(of: selectedDecade) { _ in
+        .onChange(of: selectedDecade) { _, _ in
             rebuildVisibleYears()
         }
-        .onChange(of: filterKey) { _ in
+        .onChange(of: filterKey) { _, _ in
             rebuildFilteredTracks()
         }
         .onDisappear {
             histogramTask?.cancel()
             filterTask?.cancel()
+            playTask?.cancel()
         }
     }
 
@@ -361,21 +312,25 @@ public struct YearsAndDecadesView: View {
         if !unknownOnly && selYear == nil && selDecade == nil {
             filteredTracks = tracks
             filteredTracksRevision &+= 1
+            isFiltering = false
             return
         }
 
         if tracks.count <= 4_000 {
             filteredTracks = Self.applyYearFilter(tracks, showUnknownOnly: unknownOnly, selectedYear: selYear, selectedDecade: selDecade)
             filteredTracksRevision &+= 1
+            isFiltering = false
             return
         }
 
+        isFiltering = true
         filterTask = Task.detached(priority: .userInitiated) {
             let result = Self.applyYearFilter(tracks, showUnknownOnly: unknownOnly, selectedYear: selYear, selectedDecade: selDecade)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 filteredTracks = result
                 filteredTracksRevision &+= 1
+                isFiltering = false
             }
         }
     }
@@ -399,6 +354,91 @@ public struct YearsAndDecadesView: View {
             }
             return true
         }
+    }
+}
+
+private struct YearHistogramChartView: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    let chartHeading: String
+    let yearBuckets: [(year: Int, trackCount: Int)]
+    let allYearCounts: [Int: Int]
+    let maxYearCount: Int
+    @Binding var selectedYear: Int?
+
+    @State private var hoveredYear: Int? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(chartHeading)
+                    .font(SKTokens.captionFont(textSize, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
+                Spacer()
+                if let hovered = hoveredYear, let count = allYearCounts[hovered] {
+                    Text("\(hovered): \(count) track\(count == 1 ? "" : "s")")
+                        .font(SKTokens.captionFont(textSize, weight: .medium).monospacedDigit())
+                        .foregroundStyle(palette.ink)
+                } else if let selY = selectedYear {
+                    Button("Clear \(selY)") {
+                        selectedYear = nil
+                    }
+                    .buttonStyle(.borderless)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.accentText)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(yearBuckets, id: \.year) { bucket in
+                        let ratio = CGFloat(bucket.trackCount) / CGFloat(max(1, maxYearCount))
+                        let barHeight = max(6, ratio * 72)
+                        let isSelected = selectedYear == bucket.year
+                        let isHovered = hoveredYear == bucket.year
+
+                        Button {
+                            selectedYear = (selectedYear == bucket.year) ? nil : bucket.year
+                        } label: {
+                            VStack(spacing: 3) {
+                                Text("\(bucket.trackCount)")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(isSelected || isHovered ? palette.ink : palette.secondaryInk)
+
+                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                    .fill(
+                                        isSelected
+                                            ? palette.accent
+                                            : (isHovered ? palette.ink.opacity(0.45) : palette.ink.opacity(0.22))
+                                    )
+                                    .frame(width: 22, height: barHeight)
+
+                                Text(String(bucket.year))
+                                    .font(SKTokens.monoCaption(textSize, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? palette.accentText : palette.secondaryInk)
+                            }
+                            .frame(width: 34)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovering in
+                            hoveredYear = hovering ? bucket.year : (hoveredYear == bucket.year ? nil : hoveredYear)
+                        }
+                        .accessibilityLabel("\(bucket.year): \(bucket.trackCount) \(bucket.trackCount == 1 ? "track" : "tracks")")
+                        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                    }
+                }
+                .padding(.vertical, 3)
+            }
+            .frame(height: 112)
+        }
+        .padding(10)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
+        )
     }
 }
 
@@ -520,8 +560,10 @@ public struct FormatsAndHiResView: View {
     @State private var histograms = FormatHistograms()
     @State private var filteredTracks: [Track] = []
     @State private var filteredTracksRevision: Int = 0
+    @State private var isFiltering: Bool = false
     @State private var histogramTask: Task<Void, Never>?
     @State private var filterTask: Task<Void, Never>?
+    @State private var playTask: Task<Void, Never>?
 
     public init() {}
 
@@ -588,7 +630,8 @@ public struct FormatsAndHiResView: View {
 
                     let playCount = hasActiveFilters ? filteredTracks.count : appState.effectiveDisplayedTrackCount
                     Button {
-                        Task {
+                        playTask?.cancel()
+                        playTask = Task {
                             if !hasActiveFilters && filteredTracks.isEmpty && appState.isVirtualizedLibraryMode {
                                 let sort = appState.virtualizedActiveSortSpec
                                 let query = appState.searchQuery
@@ -599,7 +642,7 @@ public struct FormatsAndHiResView: View {
                                     query: query,
                                     sourceID: sourceID,
                                     virtualTags: appState.virtualTags
-                                ), let first = page.first {
+                                ), let first = page.first, !Task.isCancelled {
                                     await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
                                 }
                             } else {
@@ -699,41 +742,52 @@ public struct FormatsAndHiResView: View {
             .background(palette.background)
 
             Divider()
-            if !hasActiveFilters {
-                TrackTableView()
-            } else if filteredTracks.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(palette.tertiaryInk)
-                    Text("No Matching Tracks")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Button("Reset Filters") {
-                        resetFilters()
+            TrackTableView(
+                tracks: hasActiveFilters ? filteredTracks : nil,
+                customTracksRevision: hasActiveFilters ? filteredTracksRevision : nil
+            )
+            .overlay {
+                if !isFiltering && !appState.isHydratingLargeLibrary && hasActiveFilters && filteredTracks.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(palette.tertiaryInk)
+                        Text("No Matching Tracks")
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                        Button("Reset Filters") {
+                            resetFilters()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.background)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.background)
-            } else {
-                TrackTableView(tracks: filteredTracks, customTracksRevision: filteredTracksRevision)
             }
         }
         .onAppear {
             rebuildHistograms()
             rebuildFilteredTracks()
         }
-        .onChange(of: tracksToken) { _ in
+        .task {
+            if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
+                await appState.ensureAllTracksHydratedIfNeeded()
+                guard !Task.isCancelled else { return }
+                rebuildHistograms()
+                rebuildFilteredTracks()
+            }
+        }
+        .onChange(of: tracksToken) { _, _ in
             rebuildHistograms()
         }
-        .onChange(of: filterKey) { _ in
+        .onChange(of: filterKey) { _, _ in
             rebuildFilteredTracks()
         }
         .onDisappear {
             histogramTask?.cancel()
             filterTask?.cancel()
+            playTask?.cancel()
         }
     }
 
@@ -835,6 +889,7 @@ public struct FormatsAndHiResView: View {
         if !hasActiveFilters {
             filteredTracks = tracks
             filteredTracksRevision &+= 1
+            isFiltering = false
             return
         }
 
@@ -854,9 +909,11 @@ public struct FormatsAndHiResView: View {
                 bitrates: bitrates
             )
             filteredTracksRevision &+= 1
+            isFiltering = false
             return
         }
 
+        isFiltering = true
         filterTask = Task.detached(priority: .userInitiated) {
             let result = Self.applyFilters(
                 tracks,
@@ -870,6 +927,7 @@ public struct FormatsAndHiResView: View {
             await MainActor.run {
                 filteredTracks = result
                 filteredTracksRevision &+= 1
+                isFiltering = false
             }
         }
     }

@@ -94,22 +94,34 @@ struct RecordRackView: View {
     let flip: (AlbumSummaryCardModel) -> Void
     @State private var hovering: String?
     @State private var preview: String?
-    @State private var visible = Set<Int>()
     @State private var representative: Track?
     @State private var ownedPhysicallyOnly: Bool = false
+    @State private var cachedOwnedCount: Int = 0
+    @State private var cachedFilteredAlbums: [AlbumSummaryCardModel] = []
+    @State private var actionTask: Task<Void, Never>?
+    @State private var visibilityTracker = RecordRackVisibilityTracker()
+    @State private var alphabetState = RecordRackAlphabetState()
 
     private var dark: Bool { scheme == .dark }
     private var ref: WaveKReferencePalette { .resolved(isDark: dark) }
     private let surface = RecordRackSurface.mac
     private var filteredAlbums: [AlbumSummaryCardModel] {
-        guard ownedPhysicallyOnly else { return model.albums }
-        return model.albums.filter { state.physicalEditionGlyph(forAlbumKey: $0.id) != nil }
+        ownedPhysicallyOnly ? cachedFilteredAlbums : model.albums
     }
     private var inspected: AlbumSummaryCardModel? {
         let list = filteredAlbums
-        guard let id = preview ?? selectedID, let index = rack.indices[id],
-              list.indices.contains(index), list[index].id == id else { return list.first }
-        return list[index]
+        guard let id = preview ?? selectedID else { return list.first }
+        if let index = rack.indices[id], list.indices.contains(index), list[index].id == id {
+            return list[index]
+        }
+        return list.first(where: { $0.id == id }) ?? list.first
+    }
+
+    private struct FilterCacheKey: Equatable {
+        let loadGeneration: UInt64
+        let albumCount: Int
+        let physicalCount: Int
+        let ownedPhysicallyOnly: Bool
     }
 
     private struct LayoutKey: Equatable {
@@ -118,7 +130,28 @@ struct RecordRackView: View {
         let alphabet: Bool
         let ownedPhysicallyOnly: Bool
         let physicalCount: Int
-        let albums: [AlbumSummaryCardModel]
+        let loadGeneration: UInt64
+        let albumCount: Int
+    }
+
+    private func recomputeOwnedCache() {
+        var owned: [AlbumSummaryCardModel] = []
+        owned.reserveCapacity(min(model.albums.count, state.physicalEditions.count))
+        for album in model.albums {
+            if state.physicalEditionGlyph(forAlbumKey: album.id) != nil {
+                owned.append(album)
+            }
+        }
+        cachedOwnedCount = owned.count
+        cachedFilteredAlbums = owned
+    }
+
+    private func runAction(_ operation: @escaping @MainActor () async -> Void) {
+        actionTask?.cancel()
+        actionTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
     }
 
     var body: some View {
@@ -131,22 +164,26 @@ struct RecordRackView: View {
                     let width = max(40, Int(geometry.size.width) - (alphabet ? 24 : 0))
                     HStack(spacing: 0) {
                         shelves
-                        if alphabet, !rack.anchors.isEmpty {
-                            AlphabetIndexRail(anchors: rack.anchors, activeLetter: activeLetter) { anchor in
+                        if alphabet {
+                            RecordRackAlphabetRailHost(state: alphabetState, anchors: rack.anchors) { anchor in
                                 let list = filteredAlbums
                                 if list.indices.contains(anchor.firstRowIndex) { select(list[anchor.firstRowIndex]) }
-                            }.frame(width: 24)
+                            }
+                            .frame(width: 24)
                         }
                     }
-                    .task(id: LayoutKey(width: width, sort: sort, alphabet: alphabet, ownedPhysicallyOnly: ownedPhysicallyOnly, physicalCount: state.physicalEditions.count, albums: model.albums)) {
+                    .task(id: LayoutKey(width: width, sort: sort, alphabet: alphabet, ownedPhysicallyOnly: ownedPhysicallyOnly, physicalCount: state.physicalEditions.count, loadGeneration: model.loadGeneration, albumCount: model.albums.count)) {
                         do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-                        let source = filteredAlbums
+                        recomputeOwnedCache()
+                        let source = ownedPhysicallyOnly ? cachedFilteredAlbums : model.albums
                         let result = await RecordRackSnapshot.make(albums: source, width: CGFloat(width),
                                                                    sort: sort, alphabet: alphabet)
                         guard !Task.isCancelled else { return }
+                        visibilityTracker.reset()
                         hovering = nil
                         preview = nil
                         rack = result
+                        alphabetState.updateActiveLetter(result.anchors.first?.letter)
                         if selectedID.flatMap({ result.indices[$0] }) == nil { selectedID = result.items.first?.id }
                     }
                 }
@@ -156,6 +193,16 @@ struct RecordRackView: View {
         }
         .foregroundStyle(ref.primaryInk.color)
         .background(ref.instrumentPaper.color)
+        .onAppear {
+            recomputeOwnedCache()
+        }
+        .onChange(of: FilterCacheKey(loadGeneration: model.loadGeneration, albumCount: model.albums.count, physicalCount: state.physicalEditions.count, ownedPhysicallyOnly: ownedPhysicallyOnly)) { _, _ in
+            recomputeOwnedCache()
+        }
+        .onDisappear {
+            actionTask?.cancel()
+            actionTask = nil
+        }
         .task {
             if state.physicalEditions.isEmpty {
                 await state.refreshPhysicalEditions()
@@ -169,7 +216,7 @@ struct RecordRackView: View {
     }
 
     private var rackFilterStrip: some View {
-        let ownedCount = model.albums.filter { state.physicalEditionGlyph(forAlbumKey: $0.id) != nil }.count
+        let ownedCount = cachedOwnedCount
         return HStack(spacing: 10) {
             Button {
                 ownedPhysicallyOnly.toggle()
@@ -210,12 +257,6 @@ struct RecordRackView: View {
         .background(ref.instrumentPaper.color)
     }
 
-    private var activeLetter: String? {
-        guard let first = visible.min(), rack.rows.indices.contains(first) else { return nil }
-        let i = rack.rows[first].itemRange.lowerBound
-        return rack.anchors.last(where: { $0.firstRowIndex <= i })?.letter
-    }
-
     private var shelves: some View {
         let finish = RecordRackShelfFinish.resolved(
             treatment: state.studioAppearance.linerTreatment,
@@ -233,8 +274,12 @@ struct RecordRackView: View {
                             select(list[i])
                         }
                         .id(row.index)
-                        .onAppear { visible.insert(row.index) }
-                        .onDisappear { visible.remove(row.index) }
+                        .onAppear {
+                            visibilityTracker.noteAppear(rowIndex: row.index, rack: rack, alphabetState: alphabetState)
+                        }
+                        .onDisappear {
+                            visibilityTracker.noteDisappear(rowIndex: row.index, rack: rack, alphabetState: alphabetState)
+                        }
                     }
                 }.padding(.vertical, 12)
             }
@@ -258,7 +303,6 @@ struct RecordRackView: View {
                                       cornerRadius: 0, isRawFrameContent: true)
                         .frame(width: surface.sleeveInspectionSize, height: surface.sleeveInspectionSize)
                         .clipped()
-                        .id(hash + (track?.filePath ?? ""))
                 } else {
                     Text(album.album).font(.system(.title, design: .serif)).padding()
                         .frame(width: surface.sleeveInspectionSize, height: surface.sleeveInspectionSize)
@@ -278,15 +322,16 @@ struct RecordRackView: View {
                     Divider().padding(.vertical, 4)
                     Button("Play", systemImage: "play.fill") {
                         select(album)
-                        Task { await model.playAlbum(album, appState: state) }
+                        runAction { await model.playAlbum(album, appState: state) }
                     }
                     Button("Play as Album Session", systemImage: "opticaldisc") {
                         select(album)
                         let expectedGeneration = state.waveLLibraryGeneration
                         let expectedDBID = ObjectIdentifier(state.database)
-                        Task {
+                        runAction {
                             let tracks = await model.loadTracks(for: album, appState: state)
-                            guard state.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID),
+                            guard !Task.isCancelled,
+                                  state.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID),
                                   !tracks.isEmpty else { return }
                             await state.startAlbumSession(
                                 albumKey: album.id,
@@ -309,12 +354,66 @@ struct RecordRackView: View {
             }.frame(width: surface.sleeveInspectionSize, alignment: .leading)
         }
         .task(id: album.representativeTrackID) {
-            representative = nil
-            guard let id = album.representativeTrackID else { return }
+            guard let id = album.representativeTrackID else {
+                representative = nil
+                return
+            }
             if let track = state.tracksByID[id] { representative = track; return }
             let track = try? await state.database.fetchTrack(id: id)
             if !Task.isCancelled { representative = track }
         }
+    }
+}
+
+@MainActor
+private final class RecordRackAlphabetState: ObservableObject {
+    @Published var activeLetter: String?
+
+    func updateActiveLetter(_ letter: String?) {
+        if activeLetter != letter {
+            activeLetter = letter
+        }
+    }
+}
+
+private struct RecordRackAlphabetRailHost: View {
+    @ObservedObject var state: RecordRackAlphabetState
+    let anchors: [AlphabetIndexAnchor]
+    let onSelect: (AlphabetIndexAnchor) -> Void
+
+    var body: some View {
+        if !anchors.isEmpty {
+            AlphabetIndexRail(anchors: anchors, activeLetter: state.activeLetter) { anchor in
+                state.updateActiveLetter(anchor.letter)
+                onSelect(anchor)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class RecordRackVisibilityTracker {
+    private var visibleRows = Set<Int>()
+
+    func reset() {
+        visibleRows.removeAll(keepingCapacity: true)
+    }
+
+    func noteAppear(rowIndex: Int, rack: RecordRackSnapshot, alphabetState: RecordRackAlphabetState) {
+        visibleRows.insert(rowIndex)
+        updateLetter(rack: rack, alphabetState: alphabetState)
+    }
+
+    func noteDisappear(rowIndex: Int, rack: RecordRackSnapshot, alphabetState: RecordRackAlphabetState) {
+        visibleRows.remove(rowIndex)
+        updateLetter(rack: rack, alphabetState: alphabetState)
+    }
+
+    private func updateLetter(rack: RecordRackSnapshot, alphabetState: RecordRackAlphabetState) {
+        guard let first = visibleRows.min(), rack.rows.indices.contains(first) else { return }
+        let i = rack.rows[first].itemRange.lowerBound
+        let letter = rack.anchors.last(where: { $0.firstRowIndex <= i })?.letter
+        alphabetState.updateActiveLetter(letter)
     }
 }
 
@@ -341,7 +440,7 @@ private struct RecordShelf: View {
                 .overlay(alignment: .top) { finish.railTop.color.frame(height: 1 / scale) }
                 .overlay(alignment: .bottom) { finish.railShadow.color.frame(height: 1 / scale) }
         }
-        .task(id: items) {
+        .task(id: "\(items.count)|\(items.first?.id ?? "")|\(items.last?.id ?? "")") {
             let hashes = items.compactMap(\.artworkHash)
             let result = await ArchiveSignatureReader.shared.load(hashes, database: state.database, cache: state.artworkCache)
             if !Task.isCancelled { signatures = result }

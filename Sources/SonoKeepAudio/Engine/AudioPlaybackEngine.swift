@@ -1758,6 +1758,11 @@ internal final class AudioRenderState: @unchecked Sendable {
         os_unfair_lock_unlock(&controlLock)
     }
 
+    /// Lock-free check indicating whether any wait-free render or practice marker events await draining.
+    var hasPendingRenderEvents: Bool {
+        !eventRing.isEmpty || !practiceMarkerOutRing.isEmpty
+    }
+
     /// Drains wait-free render events on `@MainActor`, resolving off-RT `Track` / `DecodedAudioFormat` metadata.
     func drainEvents() {
         while let ev = eventRing.pop() {
@@ -2611,7 +2616,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         guard latest != clippingMetrics else { return }
         let clippedStateChanged = latest.isClipped != clippingMetrics.isClipped
         clippingMetrics = latest
-        if clippedStateChanged || latest.isClipped {
+        if clippedStateChanged {
             refreshBitPerfectAndSignalPath()
         }
     }
@@ -5444,6 +5449,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     internal func pollRenderEvents() {
+        pollRenderEvents(privateCompletionAlreadyConsumed: false)
+    }
+
+    private func pollRenderEvents(privateCompletionAlreadyConsumed: Bool) {
         renderState.drainEvents()
         if practiceController.drain(
             renderState.practiceMarkerOutRing,
@@ -5457,7 +5466,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 refreshBitPerfectAndSignalPath()
             }
         }
-        if renderState.privatePCMSource.consumeNaturalCompletion() {
+        if privateCompletionAlreadyConsumed || renderState.privatePCMSource.consumeNaturalCompletion() {
             benchProbe.stopListening()
             cleanupPrivateReplayOutputIfIdle()
             onPrivatePreviewCompleted?()
@@ -5466,9 +5475,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func startRenderEventTimer() {
         guard renderEventTimer == nil else { return }
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.pollRenderEvents()
+        let state = renderState
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self, weak state] _ in
+            guard self != nil, let state else { return }
+            let hasEvents = state.hasPendingRenderEvents
+            let privateCompleted = state.privatePCMSource.consumeNaturalCompletion()
+            guard hasEvents || privateCompleted else { return }
+            Task { @MainActor [weak self] in
+                self?.pollRenderEvents(privateCompletionAlreadyConsumed: privateCompleted)
             }
         }
         timer.tolerance = 0.005

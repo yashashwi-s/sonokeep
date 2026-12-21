@@ -22,6 +22,10 @@ public struct InspectorRawTagsDisclosureView: View {
         self.track = track
     }
 
+    private var loadKey: String {
+        "\(isExpanded)|\(track.id.uuidString)|\(track.filePath)"
+    }
+
     private var selectedFrame: RawTagInspectorFrame? {
         guard let report else { return nil }
         if let id = selectedFrameID, let found = report.frames.first(where: { $0.id == id }) {
@@ -146,28 +150,31 @@ public struct InspectorRawTagsDisclosureView: View {
             .padding(.top, 6)
         }
         .font(.caption2.weight(.semibold))
-        .onChange(of: isExpanded) { _, expanded in
-            if expanded && report?.filePath != track.filePath {
-                Task { await reloadReport() }
-            }
-        }
         .onChange(of: track.id) { _, _ in
             report = nil
             selectedFrameID = nil
-            if isExpanded {
-                Task { await reloadReport() }
-            }
+            isLoading = false
+        }
+        .task(id: loadKey) {
+            guard isExpanded else { return }
+            if report?.filePath == track.filePath { return }
+            await reloadReport()
         }
     }
 
     private func reloadReport() async {
         let requestedID = track.id
+        let requestedPath = track.filePath
         isLoading = true
+        defer {
+            if track.id == requestedID && track.filePath == requestedPath {
+                self.isLoading = false
+            }
+        }
         let loaded = await appState.inspectRawTags(for: track)
-        guard track.id == requestedID else { return }
+        guard !Task.isCancelled, track.id == requestedID, track.filePath == requestedPath else { return }
         self.report = loaded
         self.selectedFrameID = loaded.frames.first?.id
-        self.isLoading = false
     }
 }
 
@@ -209,6 +216,7 @@ public struct RawTagsWorkbenchView: View {
     @State private var showReviewChangesSheet: Bool = false
     @State private var isWriting: Bool = false
     @State private var writeError: String? = nil
+    @State private var tableContainerWidth: CGFloat = 0
 
     public init(
         targetTrack: Track?,
@@ -576,196 +584,215 @@ public struct RawTagsWorkbenchView: View {
     }
 
     private func framesTable(for activeReport: RawTagInspectionReport) -> some View {
-        VStack(spacing: 0) {
-            // Sortable 5-column header: Frame | Meaning | Raw Value | Encoding / Format | Size
-            HStack(spacing: 10) {
-                sortableColumnHeader("Frame", column: .frame)
-                    .frame(width: 172, alignment: .leading)
-                sortableColumnHeader("Meaning", column: .meaning)
-                    .frame(width: 160, alignment: .leading)
-                sortableColumnHeader("Raw Value", column: .value)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                sortableColumnHeader("Encoding / Format", column: .encoding)
-                    .frame(width: 112, alignment: .leading)
-                sortableColumnHeader("Size", column: .size, alignment: .trailing)
-                    .frame(width: 62, alignment: .trailing)
-                Text("Actions")
-                    .frame(width: activeReport.canEditInSafeMode ? 104 : 52, alignment: .trailing)
-            }
-            .font(SKTokens.captionFont(textSize, weight: .semibold))
-            .foregroundStyle(palette.secondaryInk)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(palette.surface)
+        let frameColWidth: CGFloat = 152
+        let meaningColWidth: CGFloat = 136
+        let encodingColWidth: CGFloat = 98
+        let sizeColWidth: CGFloat = 58
+        let actionsColWidth: CGFloat = activeReport.canEditInSafeMode ? 108 : 52
+        let minTableWidth: CGFloat = frameColWidth + meaningColWidth + 180 + encodingColWidth + sizeColWidth + actionsColWidth + 74
 
-            Divider()
+        return ScrollView(.horizontal, showsIndicators: true) {
+            VStack(spacing: 0) {
+                // Sortable 5-column header: Frame | Meaning | Raw Value | Encoding / Format | Size
+                HStack(spacing: 10) {
+                    sortableColumnHeader("Frame", column: .frame)
+                        .frame(width: frameColWidth, alignment: .leading)
+                    sortableColumnHeader("Meaning", column: .meaning)
+                        .frame(width: meaningColWidth, alignment: .leading)
+                    sortableColumnHeader("Raw Value", column: .value)
+                        .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                    sortableColumnHeader("Encoding", column: .encoding)
+                        .frame(width: encodingColWidth, alignment: .leading)
+                    sortableColumnHeader("Size", column: .size, alignment: .trailing)
+                        .frame(width: sizeColWidth, alignment: .trailing)
+                    Text("Actions")
+                        .frame(width: actionsColWidth, alignment: .trailing)
+                }
+                .font(SKTokens.captionFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.secondaryInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(palette.surface)
 
-            if filteredFrames.isEmpty {
-                Text("No raw frames match the current filter.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .padding(20)
-                    .frame(maxWidth: .infinity)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(filteredFrames) { frame in
-                        let stagedMod = activeStagedChanges.last(where: {
-                            $0.kind == .modify && $0.frameIdentifier == frame.frameIdentifier && $0.occurrenceIndex == frame.occurrenceIndex
-                        })
-                        let stagedDel = activeStagedChanges.contains(where: {
-                            $0.kind == .delete && $0.frameIdentifier == frame.frameIdentifier && $0.occurrenceIndex == frame.occurrenceIndex
-                        })
+                Divider()
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
-                                HStack(spacing: 4) {
-                                    Text(frame.displayIdentifierWithOccurrence)
-                                        .font(.system(.caption, design: .monospaced).weight(.semibold))
-                                        .foregroundStyle(stagedDel ? palette.criticalTextColor : palette.ink)
-                                        .strikethrough(stagedDel)
+                if filteredFrames.isEmpty {
+                    Text("No raw frames match the current filter.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .padding(20)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(filteredFrames) { frame in
+                            let stagedMod = activeStagedChanges.last(where: {
+                                $0.kind == .modify && $0.frameIdentifier == frame.frameIdentifier && $0.occurrenceIndex == frame.occurrenceIndex
+                            })
+                            let stagedDel = activeStagedChanges.contains(where: {
+                                $0.kind == .delete && $0.frameIdentifier == frame.frameIdentifier && $0.occurrenceIndex == frame.occurrenceIndex
+                            })
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 10) {
+                                    HStack(spacing: 4) {
+                                        Text(frame.displayIdentifierWithOccurrence)
+                                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                                            .foregroundStyle(stagedDel ? palette.criticalTextColor : palette.ink)
+                                            .strikethrough(stagedDel)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                            .help(frame.displayIdentifierWithOccurrence)
+                                        if frame.isBinaryOpaque {
+                                            Image(systemName: "lock.fill")
+                                                .font(.system(size: 9))
+                                                .foregroundStyle(palette.tertiaryInk)
+                                                .help(frame.editRestrictionReason ?? "Binary frame preserved verbatim")
+                                        }
+                                    }
+                                    .frame(width: frameColWidth, alignment: .leading)
+
+                                    Text(frame.meaning)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
-                                        .truncationMode(.middle)
-                                        .help(frame.displayIdentifierWithOccurrence)
-                                    if frame.isBinaryOpaque {
-                                        Image(systemName: "lock.fill")
-                                            .font(.system(size: 9))
-                                            .foregroundStyle(palette.tertiaryInk)
-                                            .help(frame.editRestrictionReason ?? "Binary frame preserved verbatim")
-                                    }
-                                }
-                                .frame(width: 172, alignment: .leading)
+                                        .frame(width: meaningColWidth, alignment: .leading)
 
-                                Text(frame.meaning)
-                                    .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                                    .frame(width: 160, alignment: .leading)
+                                    Text(stagedMod?.afterValue ?? frame.rawValue)
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(stagedMod != nil ? palette.accentText : (stagedDel ? palette.tertiaryInk : palette.ink))
+                                        .strikethrough(stagedDel)
+                                        .textSelection(.enabled)
+                                        .lineLimit(2)
+                                        .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
 
-                                Text(stagedMod?.afterValue ?? frame.rawValue)
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(stagedMod != nil ? palette.accentText : (stagedDel ? palette.tertiaryInk : palette.ink))
-                                    .strikethrough(stagedDel)
-                                    .textSelection(.enabled)
-                                    .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(frame.encodingLabel)
+                                        .font(SKTokens.captionFont(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                        .frame(width: encodingColWidth, alignment: .leading)
 
-                                Text(frame.encodingLabel)
-                                    .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                                    .frame(width: 112, alignment: .leading)
+                                    Text(frame.formattedPayloadSize)
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.tertiaryInk)
+                                        .frame(width: sizeColWidth, alignment: .trailing)
 
-                                Text(frame.formattedPayloadSize)
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .monospacedDigit()
-                                    .foregroundStyle(palette.tertiaryInk)
-                                    .frame(width: 62, alignment: .trailing)
-
-                                HStack(spacing: 4) {
-                                    Button("Copy") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(stagedMod?.afterValue ?? frame.rawValue, forType: .string)
-                                        appState.showToast("Copied Raw Value", detail: frame.frameIdentifier)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(palette.accentText)
-
-                                    if activeReport.canEditInSafeMode && frame.isEditable && !stagedDel {
-                                        Button("Edit") {
-                                            editingFrame = frame
-                                            editingValue = stagedMod?.afterValue ?? frame.rawValue
+                                    HStack(spacing: 4) {
+                                        Button("Copy") {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString(stagedMod?.afterValue ?? frame.rawValue, forType: .string)
+                                            appState.showToast("Copied Raw Value", detail: frame.frameIdentifier)
                                         }
                                         .buttonStyle(.borderless)
                                         .font(.caption2.weight(.medium))
+                                        .foregroundStyle(palette.accentText)
 
-                                        Button(role: .destructive) {
-                                            stageDelete(frame: frame)
-                                        } label: {
-                                            Image(systemName: "trash")
-                                                .font(.caption2)
-                                                .foregroundStyle(palette.criticalTextColor)
+                                        if activeReport.canEditInSafeMode && frame.isEditable && !stagedDel {
+                                            Button("Edit") {
+                                                editingFrame = frame
+                                                editingValue = stagedMod?.afterValue ?? frame.rawValue
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .font(.caption2.weight(.medium))
+
+                                            Button(role: .destructive) {
+                                                stageDelete(frame: frame)
+                                            } label: {
+                                                Image(systemName: "trash")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(palette.criticalTextColor)
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .accessibilityLabel("Stage delete \(frame.displayIdentifierWithOccurrence)")
+                                        } else if activeReport.canEditInSafeMode && stagedDel {
+                                            Button("Undo") {
+                                                unstageDelete(frame: frame)
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(palette.accentText)
+                                            .accessibilityLabel("Undo delete \(frame.displayIdentifierWithOccurrence)")
                                         }
-                                        .buttonStyle(.borderless)
-                                        .accessibilityLabel("Stage delete \(frame.displayIdentifierWithOccurrence)")
                                     }
+                                    .frame(width: actionsColWidth, alignment: .trailing)
                                 }
-                                .frame(width: activeReport.canEditInSafeMode ? 104 : 52, alignment: .trailing)
-                            }
 
-                            if editingFrame?.id == frame.id {
-                                HStack(spacing: 8) {
-                                    TextField("New raw value", text: $editingValue)
-                                        .textFieldStyle(.roundedBorder)
+                                if editingFrame?.id == frame.id {
+                                    HStack(spacing: 8) {
+                                        TextField("New raw value", text: $editingValue)
+                                            .textFieldStyle(.roundedBorder)
+                                            .controlSize(.small)
+                                            .font(SKTokens.monoCaption(textSize))
+                                        Button("Stage Edit") {
+                                            stageModify(frame: frame, newValue: editingValue)
+                                            editingFrame = nil
+                                        }
+                                        .buttonStyle(.borderedProminent)
                                         .controlSize(.small)
-                                        .font(SKTokens.monoCaption(textSize))
-                                    Button("Stage Edit") {
-                                        stageModify(frame: frame, newValue: editingValue)
-                                        editingFrame = nil
+                                        Button("Cancel") {
+                                            editingFrame = nil
+                                        }
+                                        .controlSize(.small)
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.small)
-                                    Button("Cancel") {
-                                        editingFrame = nil
-                                    }
-                                    .controlSize(.small)
+                                    .padding(.leading, 12)
                                 }
-                                .padding(.leading, 120)
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                stagedDel ? palette.criticalTextColor.opacity(0.06)
+                                    : (stagedMod != nil ? palette.accent.opacity(0.06) : Color.clear)
+                            )
+
+                            Divider()
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            stagedDel ? palette.criticalTextColor.opacity(0.06)
-                                : (stagedMod != nil ? palette.accent.opacity(0.06) : Color.clear)
-                        )
 
-                        Divider()
-                    }
-
-                    // Show any newly staged .add frames clearly at the bottom
-                    ForEach(activeStagedChanges.filter { $0.kind == .add }) { added in
-                        HStack(spacing: 10) {
-                            Text("+ \(added.frameIdentifier)")
-                                .font(.system(.caption, design: .monospaced).weight(.semibold))
-                                .foregroundStyle(palette.accentText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .help(added.frameIdentifier)
-                                .frame(width: 172, alignment: .leading)
-                            Text("Staged Addition")
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.accentText)
-                                .lineLimit(1)
-                                .frame(width: 160, alignment: .leading)
-                            Text(added.afterValue ?? "")
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("UTF-8")
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                                .frame(width: 112, alignment: .leading)
-                            Text("\((added.afterValue ?? "").utf8.count) B")
-                                .font(SKTokens.monoCaption(textSize))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.tertiaryInk)
-                                .frame(width: 62, alignment: .trailing)
-                            Button("Remove") {
-                                stagedChanges.removeAll { $0.id == added.id }
+                        // Show any newly staged .add frames clearly at the bottom
+                        ForEach(activeStagedChanges.filter { $0.kind == .add }) { added in
+                            HStack(spacing: 10) {
+                                Text("+ \(added.frameIdentifier)")
+                                    .font(.system(.caption, design: .monospaced).weight(.semibold))
+                                    .foregroundStyle(palette.accentText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .help(added.frameIdentifier)
+                                    .frame(width: frameColWidth, alignment: .leading)
+                                Text("Staged Addition")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.accentText)
+                                    .lineLimit(1)
+                                    .frame(width: meaningColWidth, alignment: .leading)
+                                Text(added.afterValue ?? "")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.ink)
+                                    .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                                Text("UTF-8")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                    .frame(width: encodingColWidth, alignment: .leading)
+                                Text("\((added.afterValue ?? "").utf8.count) B")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .frame(width: sizeColWidth, alignment: .trailing)
+                                Button("Remove") {
+                                    stagedChanges.removeAll { $0.id == added.id }
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.caption2)
+                                .frame(width: actionsColWidth, alignment: .trailing)
                             }
-                            .buttonStyle(.borderless)
-                            .font(.caption2)
-                            .frame(width: 104, alignment: .trailing)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(palette.accent.opacity(0.08))
+                            Divider()
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(palette.accent.opacity(0.08))
-                        Divider()
                     }
                 }
             }
+            .frame(minWidth: max(tableContainerWidth, minTableWidth), alignment: .leading)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableContainerWidth = $0 }
         .background(palette.background)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
@@ -809,6 +836,14 @@ public struct RawTagsWorkbenchView: View {
                 afterValue: nil
             )
         )
+    }
+
+    private func unstageDelete(frame: RawTagInspectorFrame) {
+        stagedChanges.removeAll {
+            $0.kind == .delete
+                && $0.frameIdentifier == frame.frameIdentifier
+                && $0.occurrenceIndex == frame.occurrenceIndex
+        }
     }
 
     private func reload(track: Track) async {

@@ -113,19 +113,23 @@ public struct MobileEarMatchView: View {
     // MARK: - Safety Header
 
     private var safetyBanner: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: "shield.lefthalf.filled")
                 .foregroundStyle(palette.celadonHigh.color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("HARD-LIMITED ≤ −24.0 dBFS")
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-                    .foregroundStyle(palette.celadonHigh.color)
-                Text("All probe tones are mathematically capped at −24 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryInk.color)
-            }
+            Text("Safe Limit ≤ −24 dBFS")
+                .font(.system(.caption, design: .monospaced, weight: .bold))
+                .foregroundStyle(palette.celadonHigh.color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            MobileInfoPopoverButton(
+                title: "Safe Limit ≤ −24 dBFS",
+                message: "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.",
+                tint: palette.celadonHigh.color
+            )
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(
             RoundedRectangle(cornerRadius: 4)
@@ -137,8 +141,10 @@ public struct MobileEarMatchView: View {
 
     private var probeGeneratorCard: some View {
         instrumentCard(
-            title: "PSYCHOACOUSTIC PROBE GENERATOR",
-            trailing: formatFrequency(config.frequencyHz)
+            title: "PROBE GENERATOR",
+            trailing: formatFrequency(config.frequencyHz),
+            infoTitle: "Probe Generator",
+            infoMessage: "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 // 4 Probe Modes
@@ -213,11 +219,11 @@ public struct MobileEarMatchView: View {
                 // Output Level (-60 ... -24 dBFS)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Safe Probe Level")
+                        Text("Probe Level")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                         Spacer()
-                        Text(String(format: "%.1f dBFS (max −24.0)", config.levelDBFS))
+                        Text(String(format: "%.1f dBFS", config.levelDBFS))
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
                     }
@@ -295,11 +301,13 @@ public struct MobileEarMatchView: View {
 
     private var notchPinsCard: some View {
         instrumentCard(
-            title: "RESONANCE NOTCH PINS",
-            trailing: "\(pins.count) \(pins.count == 1 ? "PIN" : "PINS")"
+            title: "NOTCH PINS",
+            trailing: "\(pins.count) \(pins.count == 1 ? "PIN" : "PINS")",
+            infoTitle: "Notch Pins",
+            infoMessage: "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q."
         ) {
             if pins.isEmpty {
-                Text("Sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs)? Tap Drop Pin while auditioning to capture an exact parametric cut.")
+                Text("No pins yet — tap Drop Pin while auditioning.")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk.color)
             } else {
@@ -372,14 +380,16 @@ public struct MobileEarMatchView: View {
 
     private var exportAndApplyCard: some View {
         instrumentCard(
-            title: "EQUALIZERAPO EXPORT & APPLY",
-            trailing: playback.telemetry.outputRouteName
+            title: "ROUTE EQ & APO",
+            trailing: playback.telemetry.outputRouteName,
+            infoTitle: "Apply & Export EqualizerAPO",
+            infoMessage: "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Button {
                     applyPinsToCurrentEQ()
                 } label: {
-                    Label("Apply Pins to Current Route EQ", systemImage: "slider.horizontal.3")
+                    Label("Apply to Route EQ", systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.instrumentPaper.color)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -528,18 +538,31 @@ public struct MobileEarMatchView: View {
     private func instrumentCard<Content: View>(
         title: String,
         trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))

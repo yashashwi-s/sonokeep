@@ -1,6 +1,26 @@
 import SonoKeepCore
 import SwiftUI
 
+/// Reference-typed tracker kept outside `@State` so per-row `.onAppear`/`.onDisappear`
+/// during 120 Hz ProMotion scrolling never triggers a SwiftUI body invalidation.
+private final class ArtistVisibleIndexTracker {
+    private var indices = Set<Int>()
+
+    func insert(_ index: Int) -> Int? {
+        indices.insert(index)
+        return indices.min()
+    }
+
+    func remove(_ index: Int) -> Int? {
+        indices.remove(index)
+        return indices.min()
+    }
+
+    func reset() {
+        indices.removeAll(keepingCapacity: true)
+    }
+}
+
 /// Alphabetical list of library artists grouped by canonical Album Artist.
 public struct ArtistsListView: View {
     @ObservedObject private var store: MobileLibraryStore
@@ -10,9 +30,9 @@ public struct ArtistsListView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @Environment(\.mobileStudio) private var studio
     @State private var artistAnchors: [AlphabetIndexAnchor] = []
-    @State private var activeAlphabetLetter: String?
+    @State private var alphabetRailState = AlphabetRailState()
     @State private var pendingScrollArtistID: String?
-    @State private var visibleArtistIndices: Set<Int> = []
+    @State private var visibleTracker = ArtistVisibleIndexTracker()
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -34,11 +54,11 @@ public struct ArtistsListView: View {
         return result
     }
 
-    private func updateScrollActiveArtistLetter() {
-        guard let topIdx = visibleArtistIndices.min(), store.artists.indices.contains(topIdx) else { return }
+    private func updateScrollActiveArtistLetter(topIndex: Int?) {
+        guard let topIdx = topIndex, store.artists.indices.contains(topIdx) else { return }
         let letter = LibraryDatabase.alphabetBucket(for: store.artists[topIdx].name)
-        if activeAlphabetLetter != letter {
-            activeAlphabetLetter = letter
+        if alphabetRailState.activeLetter != letter {
+            alphabetRailState.activeLetter = letter
         }
     }
 
@@ -55,7 +75,8 @@ public struct ArtistsListView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             LazyVGrid(columns: iPadColumns, spacing: 24) {
-                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                                ForEach(store.artists.indices, id: \.self) { index in
+                                    let artist = store.artists[index]
                                     NavigationLink {
                                         ArtistDetailView(artistKey: artist.id, store: store)
                                     } label: {
@@ -89,12 +110,12 @@ public struct ArtistsListView: View {
                                     .mobilePointerHover(.lift)
                                     .id(artist.id)
                                     .onAppear {
-                                        visibleArtistIndices.insert(index)
-                                        updateScrollActiveArtistLetter()
+                                        let top = visibleTracker.insert(index)
+                                        updateScrollActiveArtistLetter(topIndex: top)
                                     }
                                     .onDisappear {
-                                        visibleArtistIndices.remove(index)
-                                        updateScrollActiveArtistLetter()
+                                        let top = visibleTracker.remove(index)
+                                        updateScrollActiveArtistLetter(topIndex: top)
                                     }
                                 }
                             }
@@ -105,9 +126,9 @@ public struct ArtistsListView: View {
                         if studio.value.showAlphabetIndex && !artistAnchors.isEmpty {
                             MobileAlphabetIndexRail(
                                 anchors: artistAnchors,
-                                activeLetter: activeAlphabetLetter
+                                railState: alphabetRailState
                             ) { anchor in
-                                activeAlphabetLetter = anchor.letter
+                                alphabetRailState.activeLetter = anchor.letter
                                 if store.artists.indices.contains(anchor.firstRowIndex) {
                                     proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
                                 }
@@ -123,7 +144,8 @@ public struct ArtistsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     HStack(spacing: 0) {
-                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                        List(store.artists.indices, id: \.self) { index in
+                            let artist = store.artists[index]
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
@@ -150,12 +172,12 @@ public struct ArtistsListView: View {
                             .mobilePointerHover(.highlight)
                             .id(artist.id)
                             .onAppear {
-                                visibleArtistIndices.insert(index)
-                                updateScrollActiveArtistLetter()
+                                let top = visibleTracker.insert(index)
+                                updateScrollActiveArtistLetter(topIndex: top)
                             }
                             .onDisappear {
-                                visibleArtistIndices.remove(index)
-                                updateScrollActiveArtistLetter()
+                                let top = visibleTracker.remove(index)
+                                updateScrollActiveArtistLetter(topIndex: top)
                             }
                         }
                         .listStyle(.plain)
@@ -165,9 +187,9 @@ public struct ArtistsListView: View {
                         if studio.value.showAlphabetIndex && !artistAnchors.isEmpty {
                             MobileAlphabetIndexRail(
                                 anchors: artistAnchors,
-                                activeLetter: activeAlphabetLetter
+                                railState: alphabetRailState
                             ) { anchor in
-                                activeAlphabetLetter = anchor.letter
+                                alphabetRailState.activeLetter = anchor.letter
                                 if store.artists.indices.contains(anchor.firstRowIndex) {
                                     proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
                                 }
@@ -201,9 +223,9 @@ public struct ArtistsListView: View {
                 if studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !artistAnchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: artistAnchors,
-                        activeLetter: activeAlphabetLetter
+                        railState: alphabetRailState
                     ) { anchor in
-                        activeAlphabetLetter = anchor.letter
+                        alphabetRailState.activeLetter = anchor.letter
                         if store.artists.indices.contains(anchor.firstRowIndex) {
                             pendingScrollArtistID = store.artists[anchor.firstRowIndex].id
                         }
@@ -217,9 +239,10 @@ public struct ArtistsListView: View {
                 Self.computeArtistAnchors(snapshot)
             }.value
             guard !Task.isCancelled else { return }
+            visibleTracker.reset()
             artistAnchors = computed
-            if activeAlphabetLetter == nil {
-                activeAlphabetLetter = computed.first?.letter
+            if alphabetRailState.activeLetter == nil {
+                alphabetRailState.activeLetter = computed.first?.letter
             }
         }
     }
@@ -236,6 +259,7 @@ public struct ArtistDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
+    @State private var cachedTopSongs: [Track] = []
 
     public init(artistKey: String, store: MobileLibraryStore) {
         self.artistKey = artistKey
@@ -282,6 +306,19 @@ public struct ArtistDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store)
+        .task(id: "\(artistKey)-\(store.searchIndexVersion)-\(store.lovedVersion)-\(store.playHistoryStats.totalPlays)") {
+            guard let currentArtist = artist else {
+                cachedTopSongs = []
+                return
+            }
+            let artistTracks = currentArtist.tracks
+            let computed = await Task.detached(priority: .userInitiated) {
+                Self.computeTopSongs(from: artistTracks)
+            }.value
+            if !Task.isCancelled {
+                cachedTopSongs = computed
+            }
+        }
     }
 
     private func iPadArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
@@ -312,7 +349,7 @@ public struct ArtistDetailView: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
 
-                let topSongs = topSongsFor(artist)
+                let topSongs = cachedTopSongs
                 if !topSongs.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Top Songs")
@@ -380,8 +417,9 @@ public struct ArtistDetailView: View {
                         .font(.title3.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
 
-                    VStack(spacing: 0) {
-                        ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
+                    LazyVStack(spacing: 0) {
+                        ForEach(artist.tracks.indices, id: \.self) { index in
+                            let track = artist.tracks[index]
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
@@ -412,7 +450,7 @@ public struct ArtistDetailView: View {
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             }
 
-            let topSongs = topSongsFor(artist)
+            let topSongs = cachedTopSongs
             if !topSongs.isEmpty {
                 Section("Top Songs") {
                     ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
@@ -469,9 +507,9 @@ public struct ArtistDetailView: View {
         .navigationTitle(artist.name)
     }
 
-    private func topSongsFor(_ artist: MobileArtistGroup) -> [Track] {
-        guard artist.tracks.count > 1 else { return [] }
-        let ranked = artist.tracks
+    private nonisolated static func computeTopSongs(from tracks: [Track]) -> [Track] {
+        guard tracks.count > 1 else { return [] }
+        let ranked = tracks
             .filter { $0.playCount > 0 || $0.isLoved || $0.rating >= 60 }
             .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
         return Array(ranked.prefix(5))
@@ -482,6 +520,8 @@ public struct ArtistDetailView: View {
             track: track,
             subtitle: track.album,
             showArtwork: false,
+            isPlayingThis: store.nowPlayingTrackID == track.id,
+            isPlaybackPlaying: store.isPlaybackPlaying,
             store: store,
             onPlay: { store.play(tracks: tracks, startingAt: index) },
             onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },

@@ -6,6 +6,8 @@ import SonoKeepCore
 /// Opt-in Preferences -> Integrations card allowing SonoKeep iPhone/iPad to control Mac playback over local Wi-Fi.
 public struct RemoteControlSettingsCard: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
     @ObservedObject private var coordinator = MacRemoteControlCoordinator.shared
 
     @State private var portText: String = "\(RemoteControlConstants.defaultPort)"
@@ -14,72 +16,31 @@ public struct RemoteControlSettingsCard: View {
     public init() {}
 
     public var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("iPhone & iPad Remote Control (SonoKeep Remote)")
-                            .font(.headline)
-                        Text("Control this Mac's bit-perfect playback, DAC volume, queue, and library search from SonoKeep on iPhone or iPad over local Wi-Fi. Strictly off by default.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    HStack(spacing: 6) {
+        SettingsSectionCard(title: "Remote Control & Living-Room Display") {
+            SettingsRow(
+                label: "SonoKeep Remote (iPhone & iPad)",
+                subtitle: "Control playback, DAC volume, queue, and library search over local Wi-Fi. Off by default."
+            ) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 5) {
                         Circle()
-                            .fill(coordinator.isRunning ? Color.green : Color.secondary.opacity(0.45))
-                            .frame(width: 8, height: 8)
+                            .fill(coordinator.isRunning ? palette.accent : palette.tertiaryInk.opacity(0.45))
+                            .frame(width: 7, height: 7)
                             .accessibilityHidden(true)
                         Text(coordinator.isRunning ? "Running" : "Off")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(coordinator.isRunning ? Color.primary : Color.secondary)
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
+                            .foregroundStyle(coordinator.isRunning ? palette.ink : palette.secondaryInk)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("SonoKeep Remote Server status: \(coordinator.isRunning ? "Running on port \(coordinator.activePort)" : "Off")")
-                }
-
-                HStack(spacing: 10) {
-                    Text("Port:")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("45340", text: $portText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 84)
-                        .disabled(coordinator.isRunning)
-                        .accessibilityLabel("Remote Control TCP port")
-
-                    Text("Pairing Token:")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(coordinator.activeToken)
-                        .font(.system(.caption, design: .monospaced).weight(.semibold))
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(coordinator.activeToken, forType: .string)
-                        appState.showToast("Remote Token Copied", detail: coordinator.activeToken)
-                    }
-                    .controlSize(.small)
-
-                    Button("Rotate") {
-                        coordinator.regenerateToken()
-                    }
-                    .controlSize(.small)
-                    .disabled(coordinator.isRunning)
-
-                    Spacer()
 
                     if coordinator.isRunning {
-                        Button("Stop Remote Server") {
+                        Button("Stop") {
                             coordinator.stop()
                         }
                         .controlSize(.small)
                     } else {
-                        Button("Enable Remote Control") {
+                        Button("Enable") {
                             let trimmed = portText.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard let port = UInt16(trimmed), port >= 1024 else {
                                 errorMessage = "Enter a valid TCP port between 1024 and 65535."
@@ -97,10 +58,62 @@ public struct RemoteControlSettingsCard: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonFillColor)
                         .controlSize(.small)
                     }
                 }
+            }
 
+            SettingsCardDivider()
+
+            SettingsRow(label: "Port & Pairing Token") {
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text("Port")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                        TextField("45340", text: $portText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 78)
+                            .disabled(coordinator.isRunning)
+                            .accessibilityLabel("Remote Control TCP port")
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(coordinator.activeToken)
+                            .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                            .textSelection(.enabled)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(palette.background, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 0.75)
+                            )
+
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(coordinator.activeToken, forType: .string)
+                            appState.showToast("Remote Token Copied", detail: coordinator.activeToken)
+                        }
+                        .controlSize(.small)
+
+                        Button("Rotate") {
+                            coordinator.regenerateToken()
+                        }
+                        .controlSize(.small)
+                        .disabled(coordinator.isRunning)
+                    }
+                }
+            }
+
+            SettingsCardDivider()
+
+            SettingsRow(
+                label: "Start automatically at launch",
+                subtitle: "Keep SonoKeep Remote available whenever SonoKeep opens."
+            ) {
                 Toggle("Start Remote Control automatically when SonoKeep launches", isOn: Binding(
                     get: { appState.preferences.remoteControlAutoStartEnabled },
                     set: { enabled in
@@ -111,34 +124,53 @@ public struct RemoteControlSettingsCard: View {
                         appState.savePreferences()
                     }
                 ))
-                .font(.caption)
-
-                if let status = coordinator.lastStatusMessage {
-                    Text("\(status) · Host: \(Host.current().localizedName ?? "This Mac")")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                if coordinator.isRunning, let launchURL = coordinator.livingRoomDisplayURL {
-                    Divider()
-                    livingRoomDisplayCard(
-                        launchURL: launchURL,
-                        displayURL: coordinator.livingRoomDisplayDisplayURL ?? launchURL
-                    )
-                }
+                .labelsHidden()
+                .toggleStyle(.switch)
             }
-            .padding(6)
-            .onAppear {
-                if !coordinator.isRunning {
-                    portText = "\(appState.preferences.remoteControlPort)"
-                } else if coordinator.activePort > 0 {
-                    portText = "\(coordinator.activePort)"
+
+            if let status = coordinator.lastStatusMessage {
+                SettingsCardDivider()
+                HStack(spacing: 6) {
+                    Text("\(status) · Host: \(Host.current().localizedName ?? "This Mac")")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+
+            if let errorMessage {
+                SettingsCardDivider()
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(palette.criticalTextColor)
+                    Text(errorMessage)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.criticalTextColor)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+
+            if coordinator.isRunning, let launchURL = coordinator.livingRoomDisplayURL {
+                SettingsCardDivider()
+                livingRoomDisplayCard(
+                    launchURL: launchURL,
+                    displayURL: coordinator.livingRoomDisplayDisplayURL ?? launchURL
+                )
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .id("Living-Room Display")
+            }
+        }
+        .onAppear {
+            if !coordinator.isRunning {
+                portText = "\(appState.preferences.remoteControlPort)"
+            } else if coordinator.activePort > 0 {
+                portText = "\(coordinator.activePort)"
             }
         }
     }
@@ -155,7 +187,7 @@ public struct RemoteControlSettingsCard: View {
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                            .stroke(palette.hairline, lineWidth: 1)
                     )
                     .accessibilityLabel("Living-Room Web Display QR code")
             }
@@ -163,23 +195,25 @@ public struct RemoteControlSettingsCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("Living-Room Display")
-                        .font(.subheadline.weight(.semibold))
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
                     Text("Free · Read-only")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                        .background(palette.background, in: Capsule())
+                        .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 0.75))
                 }
 
                 Text("Scan or open in any TV, iPad, or laptop browser on your Wi-Fi for full-screen album art, synced lyrics, signal path, and live LUFS.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(displayURL)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
                     .textSelection(.enabled)
 
                 HStack(spacing: 8) {
@@ -200,7 +234,6 @@ public struct RemoteControlSettingsCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, 2)
     }
 
     private static func makeQRCodeImage(from string: String, size: CGFloat) -> NSImage? {

@@ -58,10 +58,13 @@ struct StudioSegmentedControl<Option: Hashable>: View {
                         .font(.caption.weight(active ? .semibold : .medium))
                         .foregroundStyle(labelColor)
                         .lineLimit(1)
-                        .padding(.horizontal, equalWidth ? 4 : 9)
+                        .minimumScaleFactor(0.82)
+                        .allowsTightening(true)
+                        .padding(.horizontal, equalWidth ? 2 : 8)
                         .frame(maxWidth: equalWidth ? .infinity : nil)
                         .padding(.vertical, 5)
                         .background(bgColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? .isSelected : [])
@@ -82,6 +85,8 @@ struct StudioLook: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
     @State private var hex = ""
+    @State private var draggingCustomRGB: StudioSRGB? = nil
+    @State private var colorDragCommitTask: Task<Void, Never>? = nil
     @State private var themeAndInkExpanded = true
     @State private var artworkAndAtmosphereExpanded = true
     @State private var craft = false
@@ -116,8 +121,13 @@ struct StudioLook: View {
             HStack {
                 Spacer()
                 Button("Reset Look") {
+                    colorDragCommitTask?.cancel()
+                    colorDragCommitTask = nil
+                    draggingCustomRGB = nil
+                    hex = ""
                     state.editDetails {
                         $0.patch.appearance = .default
+                        $0.patch.activeStarterID = nil
                         $0.syncedArtworkFrame = .clean
                         $0.previewLabel = nil
                         $0.text = .standard
@@ -216,6 +226,15 @@ struct StudioLook: View {
             if state.studioAppearance.customFonts.isCustom { craft = true }
             if !state.studioAppearance.themeOverrides.isEmpty { inheritance = true }
         }
+        .onDisappear {
+            colorDragCommitTask?.cancel()
+            colorDragCommitTask = nil
+        }
+        .onChange(of: state.studioAppearance.accentSource) { _, newSource in
+            if let drag = draggingCustomRGB, newSource != .custom(hex: drag.hexString) {
+                draggingCustomRGB = nil
+            }
+        }
     }
 
     private func gallery(_ paid: Bool) -> some View {
@@ -246,6 +265,9 @@ struct StudioLook: View {
         let selected = a.accentSource == source
         let px = CGFloat(1.0 / max(1.0, displayScale))
         return Button {
+            colorDragCommitTask?.cancel()
+            colorDragCommitTask = nil
+            draggingCustomRGB = nil
             state.editLook(previewLabel: source.isStudioPass ? source.displayName : nil) {
                 $0.accentSource = source
             }
@@ -288,6 +310,19 @@ struct StudioLook: View {
         }
     }
 
+    private func scheduleBufferedCustomColor(_ rgb: StudioSRGB) {
+        draggingCustomRGB = rgb
+        hex = rgb.hexString
+        colorDragCommitTask?.cancel()
+        colorDragCommitTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            guard !Task.isCancelled else { return }
+            custom(rgb, remember: false)
+            draggingCustomRGB = nil
+            colorDragCommitTask = nil
+        }
+    }
+
     private var accents: some View {
         let rgb = roles(a.accentSource, dark).swatch
         let swatchColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
@@ -320,15 +355,30 @@ struct StudioLook: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(state.hasStudioPassEntitlement ? "Custom Color" : "Custom · Studio Pass").font(.caption.weight(.semibold)).foregroundStyle(p.secondaryInk)
                 HStack {
-                    ColorPicker("Custom Color", selection: Binding(get: { rgb.color }, set: { color in
-                        if let c = StudioSRGB(ns: NSColor(color)) { custom(c, remember: false); hex = c.hexString }
+                    ColorPicker("Custom Color", selection: Binding(get: { (draggingCustomRGB ?? rgb).color }, set: { color in
+                        if let c = StudioSRGB(ns: NSColor(color)) {
+                            scheduleBufferedCustomColor(c)
+                        }
                     }), supportsOpacity: false)
                     .labelsHidden()
                     TextField(rgb.hexString, text: $hex).font(.body.monospaced()).frame(width: 76)
                         .onChange(of: hex) { _, value in
-                            if let c = StudioSRGB(hex: value) { custom(c, remember: false) }
+                            guard draggingCustomRGB?.hexString != value else { return }
+                            if let c = StudioSRGB(hex: value) {
+                                colorDragCommitTask?.cancel()
+                                colorDragCommitTask = nil
+                                draggingCustomRGB = nil
+                                custom(c, remember: false)
+                            }
                         }
-                        .onSubmit { if let c = StudioSRGB(hex: hex) { custom(c, remember: true) } }
+                        .onSubmit {
+                            if let c = StudioSRGB(hex: hex) {
+                                colorDragCommitTask?.cancel()
+                                colorDragCommitTask = nil
+                                draggingCustomRGB = nil
+                                custom(c, remember: true)
+                            }
+                        }
                     Button("Copy Hex") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rgb.hexString, forType: .string) }
                         .buttonStyle(.plain)
                         .foregroundStyle(p.accentText)

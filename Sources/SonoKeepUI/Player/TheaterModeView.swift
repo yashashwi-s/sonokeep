@@ -24,6 +24,7 @@ struct TheaterModeView: View {
     @State private var lastInput = Date()
     @State private var pausedSync = false
     @State private var sleeve: NSImage?
+    @State private var loadedSleeveHash: String?
     @State private var showPracticePopover = false
     @FocusState private var focused: Bool
     private var listening: StudioListeningPreferences { state.studioListening }
@@ -94,13 +95,18 @@ struct TheaterModeView: View {
         }
         .task(id: track?.id) {
             pausedSync = false
-            sleeve = nil
-            guard let track else { return }
-            if let hash = track.artworkHash {
-                let image = await state.artworkCache.loadThumbnail(hash: hash, maxPixelSize: 1400, database: state.database, fallbackFilePath: track.filePath)
-                guard !Task.isCancelled else { return }
-                sleeve = image
+            guard let track, let hash = track.artworkHash, !hash.isEmpty else {
+                sleeve = nil
+                loadedSleeveHash = nil
+                return
             }
+            if hash == loadedSleeveHash && sleeve != nil {
+                return
+            }
+            let image = await state.artworkCache.loadThumbnail(hash: hash, maxPixelSize: 1400, database: state.database, fallbackFilePath: track.filePath)
+            guard !Task.isCancelled else { return }
+            sleeve = image
+            loadedSleeveHash = image != nil ? hash : nil
         }
     }
 
@@ -134,26 +140,11 @@ struct TheaterModeView: View {
             }
             Spacer(minLength: 4)
             if let sideLabel = state.activeAlbumSessionSideLabel {
-                let remText = state.activeAlbumSessionSideRemainingSeconds.map { " · \(HeardInFullIndexEntry.formatDuration($0)) left" } ?? ""
-                HStack(spacing: 6) {
-                    Text(sideLabel + remText)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(p.secondaryInk)
-                        .lineLimit(1)
-                    Button("End") {
-                        Task { _ = await state.endAlbumSession() }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(p.playerAccent)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(p.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(p.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Album Session \(sideLabel)\(remText)")
+                TheaterAlbumSessionPillView(
+                    sideLabel: sideLabel,
+                    progress: state.playbackProgress,
+                    onEnd: { Task { _ = await state.endAlbumSession() } }
+                )
             }
             Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
@@ -192,9 +183,9 @@ struct TheaterModeView: View {
                 Divider()
                 if listening.theaterStage == .lyricsCinema {
                     if state.studioAppearance.lyricsTreatment == .libretto {
-                        LibrettoView(progress: state.playbackProgress, paused: $pausedSync).id(track?.id)
+                        LibrettoView(progress: state.playbackProgress, paused: $pausedSync)
                     } else {
-                        CinemaLyrics(progress: state.playbackProgress, paused: $pausedSync).id(track?.id)
+                        CinemaLyrics(progress: state.playbackProgress, paused: $pausedSync)
                     }
                 } else {
                     ScrollView {
@@ -204,7 +195,7 @@ struct TheaterModeView: View {
                             Divider()
                             StudioUpNext()
                         }.padding()
-                    }.id(track?.album)
+                    }
                 }
             }.padding(.horizontal, 32).padding(.vertical, 12)
         case .hifiConsole:
@@ -590,13 +581,20 @@ struct TheaterModeView: View {
             if listening.theaterStage != .albumStage || stageStyle != .standard {
                 seekBar
             }
+            let hasLoopOrSaved = state.abLoop.pointASeconds != nil || state.abLoop.pointBSeconds != nil
             Button {
+                state.refreshPracticeLoopsForCurrentTrack()
                 showPracticePopover.toggle()
             } label: {
-                Image(systemName: "repeat")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(state.abLoop.isActive ? p.playerAccent : p.secondaryInk)
-                    .frame(width: 28, height: 28)
+                Text("A–B")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(hasLoopOrSaved ? p.playerAccent : p.secondaryInk)
+                    .padding(.horizontal, 6)
+                    .frame(height: 26)
+                    .background(
+                        hasLoopOrSaved ? p.accentSoftFill : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -613,19 +611,82 @@ struct TheaterModeView: View {
     }
 }
 
+private struct TheaterAlbumSessionPillView: View {
+    let sideLabel: String
+    @ObservedObject var progress: PlaybackProgressState
+    let onEnd: () -> Void
+    @Environment(\.skPalette) private var p
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let remText = progress.albumSessionSideRemainingSeconds.map { " · \(HeardInFullIndexEntry.formatDuration($0)) left" } ?? ""
+        HStack(spacing: 6) {
+            Text(sideLabel + remText)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(p.secondaryInk)
+                .lineLimit(1)
+            Button("End", action: onEnd)
+                .buttonStyle(.plain)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(p.playerAccent)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(p.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(p.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Album Session \(sideLabel)\(remText)")
+    }
+}
+
 struct StudioTransport: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
     var compact = false
+
+    private var liveRadio: Bool {
+        let radio = state.internetRadioPlayer
+        return !state.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+    }
+
+    private var skipDisabled: Bool {
+        state.currentTrack == nil || liveRadio || state.isABXBlindSessionActive
+    }
+
+    private var isEmptyUnplayable: Bool {
+        !liveRadio && !state.isABXBlindSessionActive
+            && state.currentTrack == nil && state.queueTrackIDs.isEmpty && state.shouldShowEmptyLibrary
+    }
+
     var body: some View {
         HStack(spacing: compact ? 10 : 20) {
             if !compact {
                 Button("Previous", systemImage: "backward.fill") { Task { await state.previousTrack() } }
+                    .foregroundStyle(skipDisabled ? p.tertiaryInk : p.ink)
+                    .disabled(skipDisabled)
             }
             let playing = state.playbackStatus == .playing
-            Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { state.togglePlayPause() }
-                .font(.title2).foregroundStyle(p.playerAccent)
+            Button(
+                liveRadio ? "Stop Internet Radio" : (playing ? "Pause" : "Play"),
+                systemImage: liveRadio ? "stop.fill" : (playing ? "pause.fill" : "play.fill")
+            ) {
+                if liveRadio {
+                    state.stopInternetRadio()
+                } else {
+                    state.togglePlayPause()
+                }
+            }
+            .font(.title2)
+            .foregroundStyle(isEmptyUnplayable ? p.tertiaryInk : p.playerAccent)
+            .disabled(isEmptyUnplayable)
             Button("Next", systemImage: "forward.fill") { Task { await state.nextTrack() } }
+                .foregroundStyle(skipDisabled ? p.tertiaryInk : p.ink)
+                .disabled(skipDisabled)
         }.labelStyle(.iconOnly).buttonStyle(.plain).font(.title3)
     }
 }
@@ -768,7 +829,6 @@ private struct TheaterWindow: NSViewRepresentable {
         var owner: TheaterWindow!
         weak var host: NSWindow?
         weak var responder: NSResponder?
-        var initialFrame = NSRect.zero
         var toolbar = false
         var title = NSWindow.TitleVisibility.visible
         var transparent = false
@@ -778,7 +838,6 @@ private struct TheaterWindow: NSViewRepresentable {
             guard let window, host == nil else { return }
             host = window
             responder = window.firstResponder
-            initialFrame = window.frame
             toolbar = window.toolbar?.isVisible ?? false
             title = window.titleVisibility
             transparent = window.titlebarAppearsTransparent
@@ -804,7 +863,6 @@ private struct TheaterWindow: NSViewRepresentable {
             host.titleVisibility = title
             host.titlebarAppearsTransparent = transparent
             host.toolbar?.isVisible = toolbar
-            if !entered && !host.styleMask.contains(.fullScreen) { host.setFrame(initialFrame, display: true) }
             if let responder { host.makeFirstResponder(responder) }
         }
     }

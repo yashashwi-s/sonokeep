@@ -46,6 +46,15 @@ public struct FoldersBrowserView: View {
     @AppStorage("audio.sonokeep.folders.browseMode.v1") private var browseModeRaw: String = MobileFolderBrowseMode.hierarchical.rawValue
     @AppStorage("audio.sonokeep.folders.sortOption.v1") private var sortOptionRaw: String = MobileFolderSortOption.name.rawValue
     @State private var searchText: String = ""
+    @State private var cachedFolders: [MobileFolderNode] = []
+    @State private var hasComputedFolders = false
+
+    private struct FolderQueryKey: Equatable {
+        let browseMode: MobileFolderBrowseMode
+        let sortOption: MobileFolderSortOption
+        let searchText: String
+        let version: Int
+    }
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -61,14 +70,29 @@ public struct FoldersBrowserView: View {
         nonmutating set { sortOptionRaw = newValue.rawValue }
     }
 
-    private var displayedFolders: [MobileFolderNode] {
+    private var folderQueryKey: FolderQueryKey {
+        FolderQueryKey(
+            browseMode: browseMode,
+            sortOption: sortOption,
+            searchText: searchText,
+            version: store.searchIndexVersion
+        )
+    }
+
+    private nonisolated static func computeFolders(
+        roots: [MobileFolderNode],
+        flattened: [MobileFolderNode]?,
+        browseMode: MobileFolderBrowseMode,
+        sortOption: MobileFolderSortOption,
+        searchText: String
+    ) -> [MobileFolderNode] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let base: [MobileFolderNode]
         if browseMode == .flat || !query.isEmpty {
-            let flattened = store.allFlattenedFolders()
+            let allFlat = flattened ?? roots
             let nonEmpty = browseMode == .flat
-                ? flattened.filter { !$0.tracks.isEmpty }
-                : flattened
+                ? allFlat.filter { !$0.tracks.isEmpty }
+                : allFlat
             if query.isEmpty {
                 base = nonEmpty
             } else {
@@ -78,7 +102,7 @@ public struct FoldersBrowserView: View {
                 }
             }
         } else {
-            base = store.folders
+            base = roots
         }
 
         switch sortOption {
@@ -92,10 +116,12 @@ public struct FoldersBrowserView: View {
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
         case .date:
-            var latestByPath: [String: Date] = [:]
+            var latestByPath: [String: Date] = Dictionary(minimumCapacity: base.count)
             for folder in base {
                 let sample = browseMode == .flat ? folder.tracks : folder.allTracksRecursive
-                latestByPath[folder.path] = sample.map(\.dateAdded).max() ?? .distantPast
+                var latest = Date.distantPast
+                for track in sample where track.dateAdded > latest { latest = track.dateAdded }
+                latestByPath[folder.path] = latest
             }
             return base.sorted { lhs, rhs in
                 let ld = latestByPath[lhs.path] ?? .distantPast
@@ -107,7 +133,7 @@ public struct FoldersBrowserView: View {
     }
 
     public var body: some View {
-        let visible = displayedFolders
+        let visible = cachedFolders
         Group {
             if store.folders.isEmpty {
                 ContentUnavailableView(
@@ -115,7 +141,7 @@ public struct FoldersBrowserView: View {
                     systemImage: "folder",
                     description: Text("Folders appear once local audio files are imported or linked.")
                 )
-            } else if visible.isEmpty {
+            } else if visible.isEmpty && hasComputedFolders {
                 ContentUnavailableView.search(text: searchText)
             } else {
                 List(visible) { folder in
@@ -133,6 +159,29 @@ public struct FoldersBrowserView: View {
         }
         .searchable(text: $searchText, prompt: "Search folders")
         .navigationTitle("Folders")
+        .task(id: folderQueryKey) {
+            let key = folderQueryKey
+            if !key.searchText.isEmpty && hasComputedFolders {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+            }
+            let roots = store.folders
+            let flattened: [MobileFolderNode]? = (key.browseMode == .flat || !key.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                ? store.allFlattenedFolders()
+                : nil
+            let computed = await Task.detached(priority: .userInitiated) {
+                Self.computeFolders(
+                    roots: roots,
+                    flattened: flattened,
+                    browseMode: key.browseMode,
+                    sortOption: key.sortOption,
+                    searchText: key.searchText
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedFolders = computed
+            hasComputedFolders = true
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
@@ -261,6 +310,8 @@ public struct FolderNodeDetailView: View {
                                     track: track,
                                     subtitle: "\(track.artistDisplay) · \(track.formatBadge)",
                                     showArtwork: true,
+                                    isPlayingThis: store.nowPlayingTrackID == track.id,
+                                    isPlaybackPlaying: store.isPlaybackPlaying,
                                     store: store,
                                     onPlay: { store.play(tracks: current.tracks, startingAt: index) },
                                     onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },

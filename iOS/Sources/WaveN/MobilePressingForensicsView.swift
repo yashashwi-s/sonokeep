@@ -84,7 +84,7 @@ public struct MobilePressingForensicsView: View {
             .mobilePresentationSizingPage()
         }
         .task {
-            seedDefaultTracks()
+            await seedDefaultTracks()
             await reloadLedger()
         }
     }
@@ -93,18 +93,16 @@ public struct MobilePressingForensicsView: View {
 
     private var binaryComparatorCard: some View {
         instrumentCard(
-            title: "BIT-EXACT PCM BINARY COMPARATOR",
-            trailing: alignOffset ? "FFT ALIGN ON" : "RAW OFFSET 0"
+            title: "BIT COMPARATOR",
+            trailing: alignOffset ? "FFT ALIGN" : "OFFSET 0",
+            infoTitle: "Bit-Exact PCM Comparator",
+            infoMessage: "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment."
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Compare two decoded PCM streams bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD decodes.")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryInk.color)
-
                 trackSlotButton(slot: .a, track: trackA)
                 trackSlotButton(slot: .b, track: trackB)
 
-                Toggle("Auto-align integer sample offset (FFT)", isOn: $alignOffset)
+                Toggle("Auto-align sample offset", isOn: $alignOffset)
                     .font(.subheadline)
                     .tint(palette.primaryInk.color)
 
@@ -177,8 +175,10 @@ public struct MobilePressingForensicsView: View {
 
     private var vaultIntegrityLedgerCard: some View {
         instrumentCard(
-            title: "VAULT INTEGRITY LEDGER",
-            trailing: "\(ledgerEntries.count) RECORDS"
+            title: "VAULT LEDGER",
+            trailing: "\(ledgerEntries.count) RECORDS",
+            infoTitle: "Vault Integrity Ledger",
+            infoMessage: "Stores cryptographic SHA-256 digests of both the raw file and decoded PCM stream in SQLite so future audits catch silent bit-rot or pressing swaps."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -225,7 +225,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if ledgerEntries.isEmpty {
-                    Text("No integrity verification rows recorded yet. Tap Verify to hash decoded PCM and file digests into the archival ledger.")
+                    Text("No verification records yet.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 } else {
@@ -384,13 +384,20 @@ public struct MobilePressingForensicsView: View {
 
     // MARK: - Actions
 
-    private func seedDefaultTracks() {
+    private func seedDefaultTracks() async {
         if trackA == nil {
             trackA = playback?.currentTrack ?? store.tracks.first
         }
         if trackB == nil, let a = trackA {
-            trackB = EditionMatcher.findCandidates(for: a, in: store.tracks).first?.track
-                ?? store.tracks.first(where: { $0.id != a.id })
+            let libraryTracks = store.tracks
+            let candidate = await Task.detached(priority: .utility) { () -> Track? in
+                guard !Task.isCancelled else { return nil }
+                return EditionMatcher.findCandidates(for: a, in: libraryTracks).first?.track
+                    ?? libraryTracks.first(where: { $0.id != a.id })
+            }.value
+            if !Task.isCancelled && trackB == nil {
+                trackB = candidate
+            }
         }
     }
 
@@ -530,18 +537,31 @@ public struct MobilePressingForensicsView: View {
     private func instrumentCard<Content: View>(
         title: String,
         trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))

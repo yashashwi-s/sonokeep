@@ -42,6 +42,8 @@ public enum MobileSongFilterOption: String, CaseIterable, Identifiable, Sendable
 }
 
 /// Keep expensive sorting off the main thread and independent of playback and selection updates.
+/// Uses a Schwartzian transform (precomputed sort keys) so `stripDiscSuffix` regex and artist
+/// resolution run O(N) instead of O(N log N) inside the comparator.
 struct SongListQuery: Hashable, Sendable {
     let filter: MobileSongFilterOption
     let sort: MobileSongSortOption
@@ -55,58 +57,146 @@ struct SongListQuery: Hashable, Sendable {
         case .loved: filtered = tracks.filter(\.isLoved)
         case .lossless: filtered = tracks.filter { $0.isLossless || $0.format.isLossless }
         }
-        // Reversing operands keeps ties stable. Negating a comparison incorrectly orders equal rows.
-        return filtered.sorted { ascending ? precedes($0, $1) : precedes($1, $0) }
-    }
-
-    private func precedes(_ lhs: Track, _ rhs: Track) -> Bool {
-        func tieBreak(_ a: Track, _ b: Track) -> Bool {
-            let titleCmp = a.displayTitle.localizedStandardCompare(b.displayTitle)
-            if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-            return a.id.uuidString < b.id.uuidString
-        }
+        guard filtered.count > 1 else { return filtered }
 
         switch sort {
         case .title:
-            let title = lhs.displayTitle.localizedStandardCompare(rhs.displayTitle)
-            if title != .orderedSame { return title == .orderedAscending }
-            let artist = lhs.artistDisplay.localizedStandardCompare(rhs.artistDisplay)
-            if artist != .orderedSame { return artist == .orderedAscending }
-            return lhs.id.uuidString < rhs.id.uuidString
-        case .artist:
-            let artist = lhs.artistDisplay.localizedStandardCompare(rhs.artistDisplay)
-            if artist != .orderedSame { return artist == .orderedAscending }
-            return tieBreak(lhs, rhs)
-        case .album:
-            let lBase = AlbumGrouper.stripDiscSuffix(from: lhs.album).baseTitle
-            let rBase = AlbumGrouper.stripDiscSuffix(from: rhs.album).baseTitle
-            let albumCmp = lBase.localizedStandardCompare(rBase)
-            if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
-            let lArtist = AlbumGrouper.resolvedAlbumArtist(for: lhs)
-            let rArtist = AlbumGrouper.resolvedAlbumArtist(for: rhs)
-            let artistCmp = lArtist.localizedStandardCompare(rArtist)
-            if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
-            let lDisc = (lhs.discNumber ?? 0) > 0 ? lhs.discNumber! : (AlbumGrouper.stripDiscSuffix(from: lhs.album).inferredDisc ?? 1)
-            let rDisc = (rhs.discNumber ?? 0) > 0 ? rhs.discNumber! : (AlbumGrouper.stripDiscSuffix(from: rhs.album).inferredDisc ?? 1)
-            if lDisc != rDisc { return lDisc < rDisc }
-            let lTrack = lhs.trackNumber ?? Int.max
-            let rTrack = rhs.trackNumber ?? Int.max
-            if lTrack != rTrack { return lTrack < rTrack }
-            return tieBreak(lhs, rhs)
-        case .recentlyAdded:
-            if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded < rhs.dateAdded }
-            return tieBreak(lhs, rhs)
-        case .mostPlayed:
-            if lhs.playCount != rhs.playCount { return lhs.playCount < rhs.playCount }
-            return tieBreak(lhs, rhs)
-        case .rating:
-            if lhs.rating != rhs.rating { return lhs.rating < rhs.rating }
-            return tieBreak(lhs, rhs)
-        case .duration:
-            if lhs.effectiveDurationSeconds != rhs.effectiveDurationSeconds {
-                return lhs.effectiveDurationSeconds < rhs.effectiveDurationSeconds
+            var keyed: [(title: String, artist: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.displayTitle, track.artistDisplay, track.id.uuidString, track))
             }
-            return tieBreak(lhs, rhs)
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                let title = a.title.localizedStandardCompare(b.title)
+                if title != .orderedSame { return title == .orderedAscending }
+                let artist = a.artist.localizedStandardCompare(b.artist)
+                if artist != .orderedSame { return artist == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .artist:
+            var keyed: [(artist: String, title: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.artistDisplay, track.displayTitle, track.id.uuidString, track))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                let artist = a.artist.localizedStandardCompare(b.artist)
+                if artist != .orderedSame { return artist == .orderedAscending }
+                let title = a.title.localizedStandardCompare(b.title)
+                if title != .orderedSame { return title == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .album:
+            struct AlbumSortKey {
+                let baseAlbum: String
+                let albumArtist: String
+                let disc: Int
+                let trackNum: Int
+                let title: String
+                let id: String
+                let track: Track
+            }
+            var keyed: [AlbumSortKey] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                let stripped = AlbumGrouper.stripDiscSuffix(from: track.album)
+                let disc = (track.discNumber ?? 0) > 0 ? track.discNumber! : (stripped.inferredDisc ?? 1)
+                keyed.append(AlbumSortKey(
+                    baseAlbum: stripped.baseTitle,
+                    albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track),
+                    disc: disc,
+                    trackNum: track.trackNumber ?? Int.max,
+                    title: track.displayTitle,
+                    id: track.id.uuidString,
+                    track: track
+                ))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                let albumCmp = a.baseAlbum.localizedStandardCompare(b.baseAlbum)
+                if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
+                let artistCmp = a.albumArtist.localizedStandardCompare(b.albumArtist)
+                if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
+                if a.disc != b.disc { return a.disc < b.disc }
+                if a.trackNum != b.trackNum { return a.trackNum < b.trackNum }
+                let titleCmp = a.title.localizedStandardCompare(b.title)
+                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .recentlyAdded:
+            var keyed: [(date: Date, title: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.dateAdded, track.displayTitle, track.id.uuidString, track))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                if a.date != b.date { return a.date < b.date }
+                let titleCmp = a.title.localizedStandardCompare(b.title)
+                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .mostPlayed:
+            var keyed: [(plays: Int, title: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.playCount, track.displayTitle, track.id.uuidString, track))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                if a.plays != b.plays { return a.plays < b.plays }
+                let titleCmp = a.title.localizedStandardCompare(b.title)
+                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .rating:
+            var keyed: [(rating: Int, title: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.rating, track.displayTitle, track.id.uuidString, track))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                if a.rating != b.rating { return a.rating < b.rating }
+                let titleCmp = a.title.localizedStandardCompare(b.title)
+                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
+
+        case .duration:
+            var keyed: [(duration: Double, title: String, id: String, track: Track)] = []
+            keyed.reserveCapacity(filtered.count)
+            for track in filtered {
+                keyed.append((track.effectiveDurationSeconds, track.displayTitle, track.id.uuidString, track))
+            }
+            keyed.sort { lhs, rhs in
+                let a = ascending ? lhs : rhs
+                let b = ascending ? rhs : lhs
+                if a.duration != b.duration { return a.duration < b.duration }
+                let titleCmp = a.title.localizedStandardCompare(b.title)
+                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
+                return a.id < b.id
+            }
+            return keyed.map(\.track)
         }
     }
 }
@@ -146,7 +236,7 @@ public struct SongsListView: View {
     @State private var loadedQuery: SongListQuery?
     @State private var selectedArtistFacet: String? = nil
     @State private var alphabetAnchors: [AlphabetIndexAnchor] = []
-    @State private var activeAlphabetLetter: String? = nil
+    @State private var alphabetRailState = AlphabetRailState()
     @State private var pendingScrollTrackID: UUID? = nil
     @State private var visibleTracker = MobileVisibleIndexTracker()
 
@@ -171,6 +261,19 @@ public struct SongsListView: View {
 
     public init(store: MobileLibraryStore) {
         self.store = store
+        let initialQuery = SongListQuery(
+            filter: .all,
+            sort: .title,
+            ascending: true,
+            version: store.searchIndexVersion
+        )
+        if let hit = store.cachedSongListResult, hit.query == initialQuery {
+            _displayedTracks = State(initialValue: hit.tracks)
+            _displayedIndexByID = State(initialValue: hit.indexByID)
+            _alphabetAnchors = State(initialValue: hit.anchors)
+            _loadedQuery = State(initialValue: hit.query)
+            _alphabetRailState = State(initialValue: AlphabetRailState(activeLetter: hit.anchors.first?.letter))
+        }
     }
 
     private var query: SongListQuery {
@@ -309,8 +412,8 @@ public struct SongsListView: View {
             value = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
         }
         let letter = LibraryDatabase.alphabetBucket(for: value)
-        if activeAlphabetLetter != letter {
-            activeAlphabetLetter = letter
+        if alphabetRailState.activeLetter != letter {
+            alphabetRailState.activeLetter = letter
         }
     }
 
@@ -416,9 +519,9 @@ public struct SongsListView: View {
                             if studio.value.showAlphabetIndex && !isSelecting && !effectiveAnchors.isEmpty {
                                 MobileAlphabetIndexRail(
                                     anchors: effectiveAnchors,
-                                    activeLetter: activeAlphabetLetter
+                                    railState: alphabetRailState
                                 ) { anchor in
-                                    activeAlphabetLetter = anchor.letter
+                                    alphabetRailState.activeLetter = anchor.letter
                                     if items.indices.contains(anchor.firstRowIndex) {
                                         proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                                     }
@@ -444,6 +547,21 @@ public struct SongsListView: View {
         .navigationTitle(navigationTitleText)
         .task(id: query) {
             let request = query
+            if let hit = store.cachedSongListResult, hit.query == request {
+                if loadedQuery != request {
+                    visibleTracker.reset()
+                    displayedTracks = hit.tracks
+                    displayedIndexByID = hit.indexByID
+                    alphabetAnchors = hit.anchors
+                    if let cur = alphabetRailState.activeLetter, !hit.anchors.contains(where: { $0.letter == cur }) {
+                        alphabetRailState.activeLetter = hit.anchors.first?.letter
+                    } else if alphabetRailState.activeLetter == nil {
+                        alphabetRailState.activeLetter = hit.anchors.first?.letter
+                    }
+                    loadedQuery = request
+                }
+                return
+            }
             let library = store.tracks
             let (updated, anchors, indexMap) = await Task.detached(priority: .userInitiated) {
                 let rows = request.rows(in: library)
@@ -454,14 +572,20 @@ public struct SongsListView: View {
                 return (rows, computedAnchors, map)
             }.value
             guard !Task.isCancelled else { return }
+            store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(
+                query: request,
+                tracks: updated,
+                indexByID: indexMap,
+                anchors: anchors
+            )
             visibleTracker.reset()
             displayedTracks = updated
             displayedIndexByID = indexMap
             alphabetAnchors = anchors
-            if let cur = activeAlphabetLetter, !anchors.contains(where: { $0.letter == cur }) {
-                activeAlphabetLetter = anchors.first?.letter
-            } else if activeAlphabetLetter == nil {
-                activeAlphabetLetter = anchors.first?.letter
+            if let cur = alphabetRailState.activeLetter, !anchors.contains(where: { $0.letter == cur }) {
+                alphabetRailState.activeLetter = anchors.first?.letter
+            } else if alphabetRailState.activeLetter == nil {
+                alphabetRailState.activeLetter = anchors.first?.letter
             }
             loadedQuery = request
             if !selectedTrackIDs.isEmpty {
@@ -486,9 +610,9 @@ public struct SongsListView: View {
                 if !isSelecting && studio.value.showAlphabetIndex && typeSize.isAccessibilitySize && !effectiveAnchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: effectiveAnchors,
-                        activeLetter: activeAlphabetLetter
+                        railState: alphabetRailState
                     ) { anchor in
-                        activeAlphabetLetter = anchor.letter
+                        alphabetRailState.activeLetter = anchor.letter
                         if items.indices.contains(anchor.firstRowIndex) {
                             pendingScrollTrackID = items[anchor.firstRowIndex].id
                         }
@@ -707,9 +831,9 @@ public struct SongsListView: View {
                 if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: anchors,
-                        activeLetter: activeAlphabetLetter
+                        railState: alphabetRailState
                     ) { anchor in
-                        activeAlphabetLetter = anchor.letter
+                        alphabetRailState.activeLetter = anchor.letter
                         if items.indices.contains(anchor.firstRowIndex) {
                             pendingScrollTrackID = items[anchor.firstRowIndex].id
                         }
@@ -778,9 +902,9 @@ public struct SongsListView: View {
                     if studio.value.showAlphabetIndex && !isSelecting && !anchors.isEmpty {
                         MobileAlphabetIndexRail(
                             anchors: anchors,
-                            activeLetter: activeAlphabetLetter
+                            railState: alphabetRailState
                         ) { anchor in
-                            activeAlphabetLetter = anchor.letter
+                            alphabetRailState.activeLetter = anchor.letter
                             if items.indices.contains(anchor.firstRowIndex) {
                                 proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                             }
@@ -961,7 +1085,6 @@ public struct SongsListView: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .mobileDraggableTracks(draggedTracks(for: track, in: items))
     }
 
     @ViewBuilder
@@ -1038,7 +1161,6 @@ public struct SongsListView: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .mobileDraggableTracks(draggedTracks(for: track, in: items))
     }
 
     @ViewBuilder
@@ -1049,7 +1171,6 @@ public struct SongsListView: View {
                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .contentShape(Rectangle())
-                .mobileDraggableTracks(draggedTracks(for: track, in: items))
 
             if !isSelecting {
                 songRowActionMenu(track: track, index: nil, list: items)

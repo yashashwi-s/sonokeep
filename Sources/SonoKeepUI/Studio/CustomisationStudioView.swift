@@ -33,22 +33,38 @@ struct CustomisationStudioView: View {
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
-                    Group {
-                        switch state.studioTab {
-                        case .look: StudioLook()
-                        case .layout: StudioArranger()
-                        case .modes: StudioModes()
-                        case .starters: starters
-                        case .profiles: StudioProfilesView()
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear
+                            .frame(height: 0)
+                            .id("studio-scroll-top")
+                        Group {
+                            switch state.studioTab {
+                            case .look: StudioLook()
+                            case .layout: StudioArranger()
+                            case .modes: StudioModes()
+                            case .starters: starters
+                            case .profiles: StudioProfilesView()
+                            }
                         }
-                    }.padding(14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .padding(.bottom, 18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                .id(state.studioTab)
                 .onAppear {
-                    if let anchor = initialScrollAnchor {
+                    if let anchor = initialScrollAnchor ?? state.studioInitialScrollAnchor {
                         DispatchQueue.main.async {
                             proxy.scrollTo(anchor, anchor: .bottom)
                         }
+                    }
+                }
+                .onChange(of: state.studioTab) { _, _ in
+                    proxy.scrollTo("studio-scroll-top", anchor: .top)
+                }
+                .onChange(of: state.studioInitialScrollAnchor) { _, anchor in
+                    guard let anchor else { return }
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(anchor, anchor: .bottom)
                     }
                 }
             }
@@ -154,7 +170,8 @@ struct CustomisationStudioView: View {
             text: state.studioText,
             density: state.studioDensity,
             columns: columns.isEmpty ? nil : columns,
-            name: document.name
+            name: document.name,
+            hasExplicitViewMode: true
         )
     }
 }
@@ -240,7 +257,7 @@ struct StudioProfilesView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(p.secondaryInk)
                 }
-                Text("Save your favorite looks and switch with one click. Profiles sync across paired Mac, iPhone, and iPad over local Wi-Fi — free for everyone.")
+                Text("Save favorite looks and sync them across paired Mac, iPhone, and iPad.")
                     .font(.caption)
                     .foregroundStyle(p.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)

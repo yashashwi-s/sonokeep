@@ -9,9 +9,36 @@ public struct ListeningJournalView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
+    private struct HistoryLoadKey: Equatable {
+        let count: Int
+        let latestID: UUID?
+    }
+
+    private struct JournalFilterKey: Equatable {
+        let historyRevision: Int
+        let searchQuery: String
+    }
+
     @State private var searchQuery: String = ""
     @State private var fullHistory: [PlayHistoryEntry] = []
     @State private var hasLoadedFullHistory: Bool = false
+    @State private var historyRevision: Int = 0
+    @State private var cachedSummary: ListeningJournalSummary = ListeningJournalSummary(
+        totalPlays: 0,
+        completedPlays: 0,
+        skippedPlays: 0,
+        totalListeningSeconds: 0,
+        currentStreakDays: 0,
+        longestStreakDays: 0,
+        peakHourOfDay: nil,
+        topArtist: nil,
+        topAlbum: nil,
+        activeDaysCount: 0
+    )
+    @State private var cachedSections: [ListeningJournalDaySection] = []
+    @State private var lastComputedSectionsRevision: Int = -1
+    @State private var lastComputedSectionsQuery: String = ""
+    @State private var playTask: Task<Void, Never>?
 
     public init() {}
 
@@ -19,19 +46,34 @@ public struct ListeningJournalView: View {
         hasLoadedFullHistory ? fullHistory : appState.playHistory
     }
 
-    private var filteredEntries: [PlayHistoryEntry] {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return activeHistory }
-        return activeHistory.filter { e in
-            e.trackTitle.lowercased().contains(q)
-                || e.artistDisplay.lowercased().contains(q)
-                || e.album.lowercased().contains(q)
+    private var historyLoadKey: HistoryLoadKey {
+        HistoryLoadKey(count: appState.playHistory.count, latestID: appState.playHistory.first?.id)
+    }
+
+    private var journalFilterKey: JournalFilterKey {
+        JournalFilterKey(historyRevision: historyRevision, searchQuery: searchQuery)
+    }
+
+    private nonisolated static func filterAndGroupSections(
+        history: [PlayHistoryEntry],
+        normalizedQuery: String
+    ) -> [ListeningJournalDaySection] {
+        let filtered: [PlayHistoryEntry]
+        if normalizedQuery.isEmpty {
+            filtered = history
+        } else {
+            filtered = history.filter { e in
+                e.trackTitle.lowercased().contains(normalizedQuery)
+                    || e.artistDisplay.lowercased().contains(normalizedQuery)
+                    || e.album.lowercased().contains(normalizedQuery)
+            }
         }
+        return ListeningJournalService.groupByDay(filtered)
     }
 
     public var body: some View {
-        let summary = ListeningJournalService.summarize(activeHistory)
-        let sections = ListeningJournalService.groupByDay(filteredEntries)
+        let summary = cachedSummary
+        let sections = cachedSections
 
         VStack(alignment: .leading, spacing: 8) {
             if !activeHistory.isEmpty {
@@ -64,7 +106,11 @@ public struct ListeningJournalView: View {
                 .padding(.top, 8)
             }
 
-            if sections.isEmpty {
+            if !hasLoadedFullHistory && sections.isEmpty {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if sections.isEmpty {
                 VStack(spacing: 6) {
                     Text(activeHistory.isEmpty ? "No Listening History" : "No Matching History")
                         .font(.subheadline)
@@ -121,8 +167,15 @@ public struct ListeningJournalView: View {
                                 .accessibilityElement(children: .combine)
                                 .accessibilityLabel("\(entry.trackTitle) by \(entry.artistDisplay)\(entry.completed ? "" : ", skipped")")
                                 .onTapGesture(count: 2) {
-                                    if let track {
-                                        Task { await appState.playTrack(track) }
+                                    playTask?.cancel()
+                                    let trackID = entry.trackID
+                                    playTask = Task {
+                                        if let resolved = appState.tracksByID[trackID] {
+                                            await appState.playTrack(resolved)
+                                        } else if let resolved = await appState.resolveFullTracks(ids: [trackID]).first {
+                                            guard !Task.isCancelled else { return }
+                                            await appState.playTrack(resolved)
+                                        }
                                     }
                                 }
                             }
@@ -141,11 +194,44 @@ public struct ListeningJournalView: View {
                 .listStyle(.inset)
             }
         }
-        .task(id: appState.playHistory.first?.id) {
-            let dbHistory = (try? await appState.database.fetchAllPlayHistory()) ?? appState.playHistory
+        .task(id: historyLoadKey) {
+            let fallback = appState.playHistory
+            let dbHistory = (try? await appState.database.fetchAllPlayHistory()) ?? fallback
+            guard !Task.isCancelled else { return }
+            let normalizedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let computed = await Task.detached(priority: .userInitiated) { () -> (ListeningJournalSummary, [ListeningJournalDaySection]) in
+                let summary = ListeningJournalService.summarize(dbHistory)
+                let sections = Self.filterAndGroupSections(history: dbHistory, normalizedQuery: normalizedQuery)
+                return (summary, sections)
+            }.value
             guard !Task.isCancelled else { return }
             fullHistory = dbHistory
+            cachedSummary = computed.0
+            cachedSections = computed.1
             hasLoadedFullHistory = true
+            historyRevision &+= 1
+            lastComputedSectionsRevision = historyRevision
+            lastComputedSectionsQuery = normalizedQuery
+        }
+        .task(id: journalFilterKey) {
+            guard hasLoadedFullHistory else { return }
+            let normalizedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if lastComputedSectionsRevision == historyRevision && lastComputedSectionsQuery == normalizedQuery {
+                return
+            }
+            let snapshot = fullHistory
+            let targetRevision = historyRevision
+            let sections = await Task.detached(priority: .userInitiated) { () -> [ListeningJournalDaySection] in
+                Self.filterAndGroupSections(history: snapshot, normalizedQuery: normalizedQuery)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedSections = sections
+            lastComputedSectionsRevision = targetRevision
+            lastComputedSectionsQuery = normalizedQuery
+        }
+        .onDisappear {
+            playTask?.cancel()
+            playTask = nil
         }
     }
 

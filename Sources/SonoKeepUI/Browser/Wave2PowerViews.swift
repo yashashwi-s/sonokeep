@@ -409,7 +409,8 @@ public struct AutoDJRulesPopoverView: View {
                 HStack {
                     Spacer()
                     Button("Open Weighted Mixer…") {
-                        appState.openWeightedMixer()
+                        appState.radioWorkspaceMode = .mixer
+                        appState.navigate(to: .radio)
                         onDismiss?()
                     }
                     .buttonStyle(.link)
@@ -1043,27 +1044,52 @@ public struct PlaybackSpeedPopoverView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private let presets: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+    @State private var draftSpeed: Double = 1.0
+    @State private var isDraggingSpeed: Bool = false
 
     public init() {}
 
+    private var displayedSpeed: Double {
+        isDraggingSpeed ? draftSpeed : appState.effectivePlaybackSpeedRate
+    }
+
+    private func formatSpeedBadge(_ rate: Double) -> String {
+        let rounded = (rate * 100.0).rounded() / 100.0
+        if abs(rounded - rounded.rounded()) < 0.005 {
+            return "\(Int(rounded.rounded()))×"
+        }
+        if abs(rounded * 10.0 - (rounded * 10.0).rounded()) < 0.01 {
+            return String(format: "%.1f×", rounded)
+        }
+        return String(format: "%.2f×", rounded)
+    }
+
     public var body: some View {
         let bypassReason = appState.playbackSpeedBypassExplanation
+        let badgeLabel = bypassReason != nil
+            ? "1× (Bypassed)"
+            : (isDraggingSpeed ? formatSpeedBadge(draftSpeed) : appState.formattedPlaybackSpeedBadge)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Playback Speed", systemImage: "gauge.with.needle")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 Spacer()
-                Text(bypassReason != nil ? "1× (Bypassed)" : appState.formattedPlaybackSpeedBadge)
+                Text(badgeLabel)
                     .font(SKTokens.monoCaption(textSize, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(appState.isPlaybackSpeedAltered ? palette.accentText : palette.secondaryInk)
+                    .foregroundStyle(
+                        (isDraggingSpeed ? abs(draftSpeed - 1.0) > 0.005 : appState.isPlaybackSpeedAltered)
+                            ? palette.accentText
+                            : palette.secondaryInk
+                    )
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(presets, id: \.self) { preset in
-                    let isSelected = abs(appState.effectivePlaybackSpeedRate - preset) < 0.01
+                    let isSelected = abs(displayedSpeed - preset) < 0.01
                     Button {
+                        draftSpeed = preset
                         appState.setPlaybackSpeedRate(preset)
                     } label: {
                         Text(formatPreset(preset))
@@ -1092,16 +1118,33 @@ public struct PlaybackSpeedPopoverView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Slider(
                     value: Binding(
-                        get: { appState.effectivePlaybackSpeedRate },
-                        set: { appState.setPlaybackSpeedRate($0) }
+                        get: { displayedSpeed },
+                        set: { raw in
+                            let snapped = max(0.5, min(2.0, (raw * 20.0).rounded() / 20.0))
+                            draftSpeed = snapped
+                            if isDraggingSpeed {
+                                // Live preview rate without writing preferences to disk on every drag tick.
+                                appState.playbackEngine.playbackSpeedRate = snapped
+                            } else {
+                                appState.setPlaybackSpeedRate(snapped)
+                            }
+                        }
                     ),
                     in: 0.5...2.0,
-                    step: 0.05
+                    step: 0.05,
+                    onEditingChanged: { editing in
+                        isDraggingSpeed = editing
+                        if editing {
+                            draftSpeed = appState.effectivePlaybackSpeedRate
+                        } else {
+                            appState.setPlaybackSpeedRate(draftSpeed)
+                        }
+                    }
                 )
                 .tint(palette.accent)
                 .disabled(bypassReason != nil)
                 .accessibilityLabel("Playback speed")
-                .accessibilityValue(bypassReason != nil ? "1× bypassed" : appState.formattedPlaybackSpeedBadge)
+                .accessibilityValue(bypassReason != nil ? "1× bypassed" : badgeLabel)
 
                 GeometryReader { geo in
                     let width = max(1, geo.size.width)
@@ -1153,6 +1196,7 @@ public struct PlaybackSpeedPopoverView: View {
             HStack {
                 Spacer()
                 Button("Reset to 1×") {
+                    draftSpeed = 1.0
                     appState.resetPlaybackSpeed()
                 }
                 .controlSize(.small)
@@ -1162,6 +1206,14 @@ public struct PlaybackSpeedPopoverView: View {
         .padding(14)
         .frame(width: 276)
         .background(palette.background)
+        .onAppear {
+            draftSpeed = appState.effectivePlaybackSpeedRate
+        }
+        .onChange(of: appState.effectivePlaybackSpeedRate) { _, newVal in
+            if !isDraggingSpeed {
+                draftSpeed = newVal
+            }
+        }
     }
 
     private func formatPreset(_ val: Double) -> String {
@@ -1215,6 +1267,11 @@ public struct BookmarksPopoverView: View {
         }
     }
 
+    private var canAddBookmarkAtCurrentPosition: Bool {
+        guard let current = appState.currentTrack else { return false }
+        return trackFilter == nil || trackFilter?.id == current.id
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !embedded {
@@ -1223,7 +1280,7 @@ public struct BookmarksPopoverView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     Spacer()
-                    if appState.currentTrack != nil {
+                    if canAddBookmarkAtCurrentPosition {
                         let popoverAddShortcut = appState.shortcutAssignment(for: .addBookmark).combo?.displayString
                         Button {
                             Task { _ = await appState.addBookmarkAtCurrentPosition() }
@@ -1264,7 +1321,7 @@ public struct BookmarksPopoverView: View {
                 )
 
                 let addShortcut = appState.shortcutAssignment(for: .addBookmark).combo?.displayString
-                if embedded && appState.currentTrack != nil {
+                if embedded && canAddBookmarkAtCurrentPosition {
                     Button {
                         Task { _ = await appState.addBookmarkAtCurrentPosition() }
                     } label: {
@@ -1389,6 +1446,7 @@ public struct BookmarkConfirmationBanner: View {
 
     @State private var isRenaming: Bool = false
     @State private var draftName: String = ""
+    @FocusState private var isRenameFieldFocused: Bool
 
     public init(bookmark: TrackBookmark) {
         self.bookmark = bookmark
@@ -1405,13 +1463,17 @@ public struct BookmarkConfirmationBanner: View {
                     .textFieldStyle(.roundedBorder)
                     .font(SKTokens.captionFont(textSize))
                     .frame(width: 170)
+                    .focused($isRenameFieldFocused)
                     .onSubmit { commitRename() }
 
                 Button("Save") { commitRename() }
                     .controlSize(.small)
-                Button("Cancel") { isRenaming = false }
-                    .controlSize(.small)
-                    .buttonStyle(.borderless)
+                Button("Cancel") {
+                    isRenameFieldFocused = false
+                    isRenaming = false
+                }
+                .controlSize(.small)
+                .buttonStyle(.borderless)
             } else {
                 Text("Saved \"\(bookmark.name)\" at \(bookmark.formattedTimestamp)")
                     .font(SKTokens.captionFont(textSize, weight: .medium))
@@ -1419,12 +1481,17 @@ public struct BookmarkConfirmationBanner: View {
                     .monospacedDigit()
 
                 Button("Rename") {
+                    appState.bookmarkConfirmationDismissTask?.cancel()
+                    appState.bookmarkConfirmationDismissTask = nil
                     draftName = bookmark.name
                     isRenaming = true
+                    isRenameFieldFocused = true
                 }
                 .controlSize(.small)
 
                 Button("Undo") {
+                    appState.bookmarkConfirmationDismissTask?.cancel()
+                    appState.bookmarkConfirmationDismissTask = nil
                     Task { await appState.deleteBookmark(id: bookmark.id, registerUndo: false) }
                 }
                 .controlSize(.small)
@@ -1432,6 +1499,8 @@ public struct BookmarkConfirmationBanner: View {
             }
 
             Button {
+                appState.bookmarkConfirmationDismissTask?.cancel()
+                appState.bookmarkConfirmationDismissTask = nil
                 appState.lastBookmarkConfirmation = nil
             } label: {
                 Image(systemName: "xmark")
@@ -1453,8 +1522,12 @@ public struct BookmarkConfirmationBanner: View {
 
     private func commitRename() {
         let name = draftName
+        isRenameFieldFocused = false
         isRenaming = false
-        Task { await appState.renameBookmark(id: bookmark.id, newName: name) }
+        Task {
+            await appState.renameBookmark(id: bookmark.id, newName: name)
+            appState.lastBookmarkConfirmation = nil
+        }
     }
 }
 

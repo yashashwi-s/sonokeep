@@ -184,6 +184,49 @@ public enum SpectralWaveformLayout: Sendable {
         return result
     }
 
+    /// Precomputed 256-entry IEC 61966-2-1 sRGB-to-linear LUT avoiding repeated `pow()` calls inside per-bar waveform loops.
+    private static let sRGBToLinearByteLUT: [Double] = (0..<256).map { byte in
+        let c = Double(byte) / 255.0
+        return c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    private static let lightPaperLuminance: Double = fastLuminance(WaveKReferencePalette.light.instrumentPaper)
+    private static let darkPaperLuminance: Double = fastLuminance(WaveKReferencePalette.dark.instrumentPaper)
+
+    @inline(__always)
+    private static func fastLuminance(_ color: StudioSRGB) -> Double {
+        0.2126 * sRGBToLinearByteLUT[Int(color.r)]
+            + 0.7152 * sRGBToLinearByteLUT[Int(color.g)]
+            + 0.0722 * sRGBToLinearByteLUT[Int(color.b)]
+    }
+
+    @inline(__always)
+    private static func fastContrastRatio(_ l1: Double, _ l2: Double) -> Double {
+        let lighter = max(l1, l2)
+        let darker = min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    @inline(__always)
+    private static func resolveLowHighColors(
+        ref: WaveKReferencePalette,
+        archivalPreset: StudioAccentPresetID?
+    ) -> (low: StudioSRGB, high: StudioSRGB) {
+        if let preset = archivalPreset, preset.isStudioPass {
+            switch preset {
+            case .oxblood, .terracotta, .rosewood, .plum, .copper:
+                return (ref.oxblood, ref.prussian)
+            case .prussianInk, .cobalt, .indigoCarbon, .machinedTitanium:
+                return (ref.terracottaLow, ref.prussian)
+            case .amber, .burnishedBrass, .sage, .pineSlate, .oliveDrab:
+                return (ref.terracottaLow, ref.celadonHigh)
+            default:
+                return (ref.terracottaLow, ref.celadonHigh)
+            }
+        }
+        return (ref.terracottaLow, ref.celadonHigh)
+    }
+
     /// Computes calibrated ink color from measured Low / Mid / High energy weights.
     ///
     /// - Free `.referenceSpectral` uses Terracotta (low), Primary Ink (mid), and Celadon (high).
@@ -202,39 +245,75 @@ public enum SpectralWaveformLayout: Sendable {
             return neutral
         }
 
-        let lowColor: StudioSRGB
-        let highColor: StudioSRGB
-        if let preset = archivalPreset, preset.isStudioPass {
-            switch preset {
-            case .oxblood, .terracotta, .rosewood, .plum, .copper:
-                lowColor = ref.oxblood
-                highColor = ref.prussian
-            case .prussianInk, .cobalt, .indigoCarbon, .machinedTitanium:
-                lowColor = ref.terracottaLow
-                highColor = ref.prussian
-            case .amber, .burnishedBrass, .sage, .pineSlate, .oliveDrab:
-                lowColor = ref.terracottaLow
-                highColor = ref.celadonHigh
-            default:
-                lowColor = ref.terracottaLow
-                highColor = ref.celadonHigh
-            }
-        } else {
-            lowColor = ref.terracottaLow
-            highColor = ref.celadonHigh
-        }
-
+        let (lowColor, highColor) = resolveLowHighColors(ref: ref, archivalPreset: archivalPreset)
         let w = bin.normalizedWeights
         let r = (Double(lowColor.r) * w.low + Double(neutral.r) * w.mid + Double(highColor.r) * w.high) / 255.0
         let g = (Double(lowColor.g) * w.low + Double(neutral.g) * w.mid + Double(highColor.g) * w.high) / 255.0
         let b = (Double(lowColor.b) * w.low + Double(neutral.b) * w.mid + Double(highColor.b) * w.high) / 255.0
         var blended = StudioSRGB(red: r, green: g, blue: b)
 
-        let surface = background ?? ref.instrumentPaper
-        if blended.contrastRatio(against: surface) < 3.0 {
+        let surfaceLum = background.map(fastLuminance) ?? (isDark ? darkPaperLuminance : lightPaperLuminance)
+        if fastContrastRatio(fastLuminance(blended), surfaceLum) < 3.0 {
             blended = blended.mixed(with: neutral, amount: 0.45)
         }
         return blended
+    }
+
+    /// Batch-resolves spectral bar colors with a single surface luminance calculation and
+    /// consecutive-bar color memoization to avoid redundant WCAG contrast checks across dense waveforms.
+    public static func inkColors(
+        for columns: [SpectralWaveformColumn],
+        isDark: Bool,
+        presentation: WaveformPresentation,
+        archivalPreset: StudioAccentPresetID? = nil,
+        background: StudioSRGB? = nil
+    ) -> [StudioSRGB] {
+        guard !columns.isEmpty else { return [] }
+        let ref = WaveKReferencePalette.resolved(isDark: isDark)
+        let neutral = ref.primaryInk
+        guard presentation == .referenceSpectral else {
+            return Array(repeating: neutral, count: columns.count)
+        }
+
+        let (lowColor, highColor) = resolveLowHighColors(ref: ref, archivalPreset: archivalPreset)
+        let surfaceLum = background.map(fastLuminance) ?? (isDark ? darkPaperLuminance : lightPaperLuminance)
+        let lowR = Double(lowColor.r), lowG = Double(lowColor.g), lowB = Double(lowColor.b)
+        let midR = Double(neutral.r), midG = Double(neutral.g), midB = Double(neutral.b)
+        let highR = Double(highColor.r), highG = Double(highColor.g), highB = Double(highColor.b)
+
+        var colors: [StudioSRGB] = []
+        colors.reserveCapacity(columns.count)
+        var lastRawKey: UInt32 = UInt32.max
+        var lastResolved = neutral
+
+        for column in columns {
+            let bin = column.bin
+            if bin.isSilent {
+                colors.append(neutral)
+                continue
+            }
+            let w = bin.normalizedWeights
+            let raw = StudioSRGB(
+                red: (lowR * w.low + midR * w.mid + highR * w.high) / 255.0,
+                green: (lowG * w.low + midG * w.mid + highG * w.high) / 255.0,
+                blue: (lowB * w.low + midB * w.mid + highB * w.high) / 255.0
+            )
+            let packed = (UInt32(raw.r) << 16) | (UInt32(raw.g) << 8) | UInt32(raw.b)
+            if packed == lastRawKey {
+                colors.append(lastResolved)
+                continue
+            }
+            let resolved: StudioSRGB
+            if fastContrastRatio(fastLuminance(raw), surfaceLum) < 3.0 {
+                resolved = raw.mixed(with: neutral, amount: 0.45)
+            } else {
+                resolved = raw
+            }
+            lastRawKey = packed
+            lastResolved = resolved
+            colors.append(resolved)
+        }
+        return colors
     }
 
     /// Computes the exact 4× horizontal magnifier slice of measured buckets around `progress` (`0...1`)

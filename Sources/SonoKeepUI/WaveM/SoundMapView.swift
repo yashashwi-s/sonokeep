@@ -162,14 +162,13 @@ struct SoundMapView: View {
                     Divider().frame(height: 14)
                     Stepper("\(model.count)", value: Binding(get: { model.count }, set: {
                         model.resize($0); model.solve(on: page)
-                    }), in: 2...50).monospacedDigit()
+                    }), in: max(2, model.pins.count)...50).monospacedDigit()
                     Button(musicText("map.add", "Add stop")) { adding = true }.popover(isPresented: $adding) { search }
                     Button(musicText("map.reverse", "Reverse")) {
                         model.reorder(Array(model.draft.orderedIDs.reversed()))
                     }.disabled(!model.canCommit)
                     Button(musicText("map.refit", "Refit")) { model.pan = .zero; model.zoom = 1; refit += 1 }
                     Toggle(musicText("map.literal", "Brightness × Energy"), isOn: $model.literal)
-                        .onChange(of: model.literal) { refit += 1 }
                     scanButton
                 }.padding(.vertical, 3)
             }
@@ -211,14 +210,17 @@ struct SoundMapView: View {
             runningOrder
             actions
         }
-        .task(id: "\(refit)-\(workspace.state.musicRoot.isAnalyzingSonicLibrary)") {
+        .task(id: "\(refit)-\(model.literal)-\(workspace.state.musicRoot.isAnalyzingSonicLibrary)") {
             guard !workspace.state.musicRoot.isAnalyzingSonicLibrary else { return }
             do {
-                let basis = refit == 0 ? model.map?.basis : nil
+                let basisMatchesMode = model.map?.basis.isLiteralBrightnessEnergy == model.literal
+                let basis = (refit == 0 && basisMatchesMode) ? model.map?.basis : nil
                 let loaded = try await LocalMapScan.build(workspace.state.database, basis: basis, literal: model.literal)
                 try Task.checkCancellation()
                 model.map = loaded
-                if refit > 0 && !model.stroke.isEmpty { model.reorder(model.draft.orderedIDs) }
+                if !model.stroke.isEmpty {
+                    model.solve(on: page, immediate: true)
+                }
             } catch SoundMapError.noCoverage { model.map = nil }
             catch { if !Task.isCancelled { page.message = error.localizedDescription } }
         }
@@ -253,6 +255,11 @@ struct SoundMapView: View {
             }
         }.frame(width: 320, height: 330).padding()
         .task(id: query) {
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled else { return }
+            }
             let rows = try? await workspace.state.database.searchTracks(query: query, limit: 100)
             if !Task.isCancelled { results = rows ?? [] }
         }
@@ -423,13 +430,17 @@ struct SoundMapView: View {
     }
 
     private var actions: some View {
-        HStack {
-            Button(musicText("map.listen", "Listen")) { listen() }
-                .disabled(page.selection == nil)
-                .onLongPressGesture(minimumDuration: 0.15, perform: listen, onPressingChanged: { down in
-                    if !down { workspace.stopPreview() }
-                })
-            Button(musicText("stop", "Stop")) { workspace.stopPreview() }
+        let isPreviewing = workspace.preview != nil
+        let trimmedPlaylistName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack {
+            Button(isPreviewing ? musicText("stop", "Stop") : musicText("map.listen", "Listen")) {
+                if isPreviewing {
+                    workspace.stopPreview()
+                } else {
+                    listen()
+                }
+            }
+            .disabled(page.selection == nil && !isPreviewing)
             Spacer()
             if model.solution?.isApproximate == true { Text(musicText("map.approx", "Approximate route")).font(.caption) }
             Group {
@@ -438,7 +449,14 @@ struct SoundMapView: View {
                     .popover(isPresented: $naming) {
                         HStack {
                             TextField(musicText("map.name", "Playlist name"), text: $name)
-                            Button(musicText("save", "Save")) { commit(.savePlaylist(name: name)) }.disabled(name.isEmpty)
+                                .onSubmit {
+                                    guard !trimmedPlaylistName.isEmpty else { return }
+                                    commit(.savePlaylist(name: trimmedPlaylistName))
+                                }
+                            Button(musicText("save", "Save")) {
+                                commit(.savePlaylist(name: trimmedPlaylistName))
+                            }
+                            .disabled(trimmedPlaylistName.isEmpty)
                         }.frame(width: 300).padding()
                     }
                 Button(musicText("map.play", "Play set")) { commit(.play) }.buttonStyle(.borderedProminent)
@@ -450,6 +468,11 @@ struct SoundMapView: View {
         guard let selection = page.selection else { return }
         workspace.stopPreview()
         workspace.preview = Task {
+            defer {
+                if !Task.isCancelled {
+                    workspace.preview = nil
+                }
+            }
             do { try await workspace.audition(selection) }
             catch { if !Task.isCancelled { page.message = error.localizedDescription } }
         }
@@ -459,8 +482,14 @@ struct SoundMapView: View {
         committing = true
         Task {
             defer { committing = false; naming = false }
-            do { try await workspace.commit(model.draft, action: action) }
-            catch { page.message = error.localizedDescription }
+            do {
+                try await workspace.commit(model.draft, action: action)
+                if case .savePlaylist = action {
+                    name = ""
+                }
+            } catch {
+                page.message = error.localizedDescription
+            }
         }
     }
 }

@@ -12,9 +12,11 @@ public struct MenuBarMiniPlayerView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
+    public let showOpenWindowButton: Bool
     public let onOpenMainWindow: (() -> Void)?
 
-    public init(onOpenMainWindow: (() -> Void)? = nil) {
+    public init(showOpenWindowButton: Bool = true, onOpenMainWindow: (() -> Void)? = nil) {
+        self.showOpenWindowButton = showOpenWindowButton
         self.onOpenMainWindow = onOpenMainWindow
     }
 
@@ -81,21 +83,12 @@ public struct MenuBarMiniPlayerView: View {
             }
 
             if let track = visibleTrack {
-                let music = harmonicMicroReadout(for: track)
-                let full = [albumSessionSideProgressLine, music].compactMap { $0 }.joined(separator: " · ")
-                let short = [appState.activeAlbumSessionSideLabel, music].compactMap { $0 }.joined(separator: " · ")
-                let format = PlayerIcons.compactFormatSummary(for: track)
-                ViewThatFits(in: .horizontal) {
-                    Text(full.isEmpty ? format : full).fixedSize()
-                    Text(short.isEmpty ? format : short)
-                }
-                .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .monospacedDigit()
-                .lineLimit(1)
-                .help(full.isEmpty ? format : full)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(full.isEmpty ? format : full)
+                MiniPlayerFormatReadoutView(
+                    track: track,
+                    progress: appState.playbackProgress,
+                    harmonicReadout: harmonicMicroReadout(for: track),
+                    activeSideLabel: appState.activeAlbumSessionSideLabel
+                )
             }
 
             // Isolated 5Hz Timeline Scrubber
@@ -134,7 +127,7 @@ public struct MenuBarMiniPlayerView: View {
                         if liveRadio {
                             Image(systemName: "stop.fill")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.playerAccent)
                         } else if appState.playbackStatus == .loading {
                             ProgressView()
                                 .controlSize(.small)
@@ -178,7 +171,7 @@ public struct MenuBarMiniPlayerView: View {
                     } label: {
                         Image(systemName: appState.stopAfterCurrent ? "stop.circle.fill" : "stop.circle")
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
-                            .foregroundStyle(appState.stopAfterCurrent ? palette.accent : palette.secondaryInk)
+                            .foregroundStyle(appState.stopAfterCurrent ? palette.playerAccent : palette.secondaryInk)
                             .frame(width: 22, height: 24)
                     }
                     .buttonStyle(.plain)
@@ -197,7 +190,7 @@ public struct MenuBarMiniPlayerView: View {
                     } label: {
                         Image(systemName: track.isLoved ? "heart.fill" : "heart")
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
-                            .foregroundStyle(track.isLoved ? palette.accent : palette.secondaryInk)
+                            .foregroundStyle(track.isLoved ? palette.playerAccent : palette.secondaryInk)
                     }
                     .buttonStyle(.plain)
                     .help(track.isLoved ? "Unlove Track" : "Love Track")
@@ -208,69 +201,77 @@ public struct MenuBarMiniPlayerView: View {
             // Dedicated In-App Volume (honors Exclusive Mode hardware lock + accurate muted VoiceOver)
             TransportAppVolumeControlView(showReadout: false, sliderWidth: 210)
 
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
+            if showOpenWindowButton {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
 
-            // Quick Output Device Menu + Open Window Button
-            HStack(spacing: 8) {
-                Menu {
-                    if let track = visibleTrack {
-                        let style = SignalQualityStyle.forBadge(appState.signalPath.badge, accent: palette.accent)
-                        Text(PlayerIcons.compactFormatSummary(for: track))
-                        Text("Signal Path · \(style.label)")
-                        Divider()
-                    }
-                    if appState.outputDevices.isEmpty {
-                        Text("No output devices")
-                    } else {
-                        Picker(
-                            "Output Device",
-                            selection: Binding<String?>(
-                                get: { appState.activeOutputDevice?.uid },
-                                set: { uid in
-                                    if let uid, let dev = appState.outputDevices.first(where: { $0.uid == uid }) {
-                                        appState.selectOutputDevice(dev)
-                                    }
-                                }
-                            )
-                        ) {
-                            ForEach(appState.outputDevices) { device in
-                                Text(device.name).tag(Optional(device.uid))
-                            }
+                // Quick Output Device Menu + Open Window Button
+                HStack(spacing: 8) {
+                    Menu {
+                        if let track = visibleTrack {
+                            let style = SignalQualityStyle.forBadge(appState.signalPath.badge, accent: palette.playerAccent)
+                            Text(PlayerIcons.compactFormatSummary(for: track))
+                            Text("Signal Path · \(style.label)")
+                            Divider()
                         }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
+                        if appState.outputDevices.isEmpty {
+                            Text("No output devices")
+                        } else {
+                            Picker(
+                                "Output Device",
+                                selection: Binding<String?>(
+                                    get: { appState.activeOutputDevice?.uid },
+                                    set: { uid in
+                                        if let uid, let dev = appState.outputDevices.first(where: { $0.uid == uid }) {
+                                            appState.selectOutputDevice(dev)
+                                        }
+                                    }
+                                )
+                            ) {
+                                ForEach(appState.outputDevices) { device in
+                                    Text(device.name).tag(Optional(device.uid))
+                                }
+                            }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
+                        }
+                        Divider()
+                        Button("Refresh Output Devices") {
+                            appState.refreshAudioDevices()
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                            Text(appState.activeOutputDevice?.name ?? "System Output")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.ink)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .frame(maxWidth: 132, alignment: .leading)
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                        Text(appState.activeOutputDevice?.name ?? "System Output")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .frame(maxWidth: 132, alignment: .leading)
-                }
-                .menuStyle(.borderlessButton)
-                .accessibilityLabel("Quick output device menu")
+                    .menuStyle(.borderlessButton)
+                    .accessibilityLabel("Quick output device menu")
 
-                Spacer(minLength: 4)
+                    Spacer(minLength: 4)
 
-                Button("Open Window") {
-                    if let onOpenMainWindow {
-                        onOpenMainWindow()
-                    } else {
-                        NSApp.activateAppCompat()
+                    Button("Open Window") {
+                        if let onOpenMainWindow {
+                            onOpenMainWindow()
+                        } else {
+                            NSApp.activateAppCompat()
+                        }
                     }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, showOpenWindowButton ? 12 : 10)
         .frame(width: 280)
         .background(palette.background)
     }
@@ -291,13 +292,39 @@ public struct MenuBarMiniPlayerView: View {
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+}
+
+private struct MiniPlayerFormatReadoutView: View {
+    let track: Track
+    @ObservedObject var progress: PlaybackProgressState
+    let harmonicReadout: String?
+    let activeSideLabel: String?
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
 
     private var albumSessionSideProgressLine: String? {
-        guard let side = appState.activeAlbumSessionSideLabel else { return nil }
-        if let rem = appState.activeAlbumSessionSideRemainingSeconds {
+        guard let side = activeSideLabel else { return nil }
+        if let rem = progress.albumSessionSideRemainingSeconds {
             return "\(side) · \(HeardInFullIndexEntry.formatDuration(rem)) left"
         }
         return side
+    }
+
+    var body: some View {
+        let full = [albumSessionSideProgressLine, harmonicReadout].compactMap { $0 }.joined(separator: " · ")
+        let short = [activeSideLabel, harmonicReadout].compactMap { $0 }.joined(separator: " · ")
+        let format = PlayerIcons.compactFormatSummary(for: track)
+        ViewThatFits(in: .horizontal) {
+            Text(full.isEmpty ? format : full).fixedSize()
+            Text(short.isEmpty ? format : short)
+        }
+        .font(SKTokens.monoCaption(textSize))
+        .foregroundStyle(palette.secondaryInk)
+        .monospacedDigit()
+        .lineLimit(1)
+        .help(full.isEmpty ? format : full)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(full.isEmpty ? format : full)
     }
 }
 
@@ -311,7 +338,42 @@ struct FloatingPlayerView: View {
     @State private var unlock = false
     var openLibrary: () -> Void
     private var mode: StudioListeningPreferences { state.studioListening }
-    private var track: Track? { state.currentTrack }
+
+    private var liveRadio: Bool {
+        let radio = state.internetRadioPlayer
+        return !state.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+    }
+
+    private var visibleTrack: Track? {
+        (state.isABXBlindSessionActive || liveRadio) ? nil : state.currentTrack
+    }
+
+    private var skipDisabled: Bool {
+        state.currentTrack == nil || liveRadio || state.isABXBlindSessionActive
+    }
+
+    private var isEmptyUnplayable: Bool {
+        !liveRadio && !state.isABXBlindSessionActive
+            && state.currentTrack == nil && state.queueTrackIDs.isEmpty && state.shouldShowEmptyLibrary
+    }
+
+    private var displayTitle: String {
+        if state.isABXBlindSessionActive { return "Double-Blind ABX" }
+        if liveRadio {
+            let radio = state.internetRadioPlayer
+            return radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? "Live Radio") : radio.liveTitle
+        }
+        return visibleTrack?.displayTitle ?? "SonoKeep"
+    }
+
+    private var displaySubtitle: String {
+        if state.isABXBlindSessionActive { return "Private Listening" }
+        if liveRadio {
+            let radio = state.internetRadioPlayer
+            return radio.liveArtist.isEmpty ? (radio.activeStation?.name ?? "Live Radio") : radio.liveArtist
+        }
+        return visibleTrack?.artistDisplay ?? "Not Playing"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -320,20 +382,43 @@ struct FloatingPlayerView: View {
             } else {
                 switch mode.miniPlayerStyle {
                 case .standard:
-                    MenuBarMiniPlayerView(onOpenMainWindow: openLibrary)
-                    HStack { pin; Spacer(); Button("Show Library", action: openLibrary); more }
-                        .padding(.horizontal, 12).frame(height: 30)
+                    VStack(spacing: 0) {
+                        MenuBarMiniPlayerView(showOpenWindowButton: false, onOpenMainWindow: openLibrary)
+                            .padding(.top, 4)
+                        Spacer(minLength: 0)
+                        Rectangle()
+                            .fill(p.hairline)
+                            .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
+                        HStack(spacing: 8) {
+                            pin
+                            outputDeviceMenu(compactIconOnly: true)
+                            Spacer()
+                            Button("Show Library", action: openLibrary)
+                                .font(.caption.weight(.medium))
+                            more
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                    }
+                    .frame(width: 280, height: 304)
                 case .microStrip:
                     GeometryReader { geo in
                         HStack(spacing: 9) {
                             cover(40)
-                            Text(track?.displayTitle ?? "SonoKeep").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(displayTitle).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                             if geo.size.width >= 292 {
                                 StudioTransport(compact: false)
                             } else {
                                 let playing = state.playbackStatus == .playing
-                                Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { state.togglePlayPause() }
-                                    .labelStyle(.iconOnly)
+                                Button(
+                                    liveRadio ? "Stop Internet Radio" : (playing ? "Pause" : "Play"),
+                                    systemImage: liveRadio ? "stop.fill" : (playing ? "pause.fill" : "play.fill")
+                                ) {
+                                    if liveRadio { state.stopInternetRadio() } else { state.togglePlayPause() }
+                                }
+                                .labelStyle(.iconOnly)
+                                .foregroundStyle(liveRadio ? p.playerAccent : (isEmptyUnplayable ? p.tertiaryInk : p.ink))
+                                .disabled(isEmptyUnplayable)
                             }
                             Button("Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
                                 state.listeningBinding(\.miniPlayerStyle).wrappedValue = .compactDeck
@@ -359,7 +444,13 @@ struct FloatingPlayerView: View {
             }
         }
         .foregroundStyle(p.ink).buttonStyle(.plain).background(p.background)
-        .sheet(isPresented: $unlock) { StudioPassSheet() }
+        .onAppear {
+            state.refreshAudioDevices()
+        }
+        .sheet(isPresented: $unlock) {
+            StudioPassSheet()
+                .skThemedPresentation(appState: state)
+        }
     }
 
     /// 52 pt full-width desktop-edge docked strip (Studio Pass A7).
@@ -367,11 +458,11 @@ struct FloatingPlayerView: View {
         HStack(spacing: 12) {
             cover(36)
             VStack(alignment: .leading, spacing: 1) {
-                Text(track?.displayTitle ?? "SonoKeep")
+                Text(displayTitle)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
-                Text(track?.artistDisplay ?? "Not Playing")
+                Text(displaySubtitle)
                     .font(.caption)
                     .foregroundStyle(p.secondaryInk)
                     .lineLimit(1)
@@ -382,8 +473,8 @@ struct FloatingPlayerView: View {
 
             MiniPlayerTimelineView(
                 progress: state.playbackProgress,
-                isIdle: track == nil,
-                fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0
+                isIdle: visibleTrack == nil,
+                fallbackDurationSeconds: visibleTrack?.effectiveDurationSeconds ?? 0
             ) { targetSeconds in
                 state.seek(to: targetSeconds)
             }
@@ -423,25 +514,90 @@ struct FloatingPlayerView: View {
             style: state.studioArtworkFrame,
             size: size,
             cleanCornerRadius: p.coverRadius,
-            artworkPrimaryColor: state.activeArtworkSeed?.primary
+            artworkPrimaryColor: visibleTrack == nil ? nil : state.activeArtworkSeed?.primary
         ) {
-            CachedArtworkView(
-                hash: track?.artworkHash,
-                fallbackPath: track?.filePath,
-                size: size,
-                cornerRadius: p.coverRadius,
-                isRawFrameContent: true
-            )
+            if state.isABXBlindSessionActive {
+                RoundedRectangle(cornerRadius: p.coverRadius, style: .continuous)
+                    .fill(p.surface)
+                    .frame(width: size, height: size)
+                    .overlay(
+                        Image(systemName: "ear.and.waveform")
+                            .font(.system(size: max(12, size * 0.34)))
+                            .foregroundStyle(p.playerAccent)
+                    )
+            } else if liveRadio {
+                RoundedRectangle(cornerRadius: p.coverRadius, style: .continuous)
+                    .fill(p.playerAccent.opacity(0.14))
+                    .frame(width: size, height: size)
+                    .overlay(
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.system(size: max(12, size * 0.34)))
+                            .foregroundStyle(p.playerAccent)
+                    )
+            } else {
+                CachedArtworkView(
+                    hash: visibleTrack?.artworkHash,
+                    fallbackPath: visibleTrack?.filePath,
+                    size: size,
+                    cornerRadius: p.coverRadius,
+                    isRawFrameContent: true
+                )
+            }
         }
     }
     private var pin: some View {
         Button("Always on Top", systemImage: mode.miniPlayerAlwaysOnTop ? "pin.fill" : "pin") { state.togglePin() }
             .labelStyle(.iconOnly).help("Always on Top")
     }
+    private func outputDeviceMenu(compactIconOnly: Bool) -> some View {
+        Menu {
+            if state.outputDevices.isEmpty {
+                Text("No output devices")
+            } else {
+                Picker(
+                    "Output Device",
+                    selection: Binding<String?>(
+                        get: { state.activeOutputDevice?.uid },
+                        set: { uid in
+                            if let uid, let dev = state.outputDevices.first(where: { $0.uid == uid }) {
+                                state.selectOutputDevice(dev)
+                            }
+                        }
+                    )
+                ) {
+                    ForEach(state.outputDevices) { device in
+                        Text(device.name).tag(Optional(device.uid))
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            Divider()
+            Button("Refresh Output Devices") {
+                state.refreshAudioDevices()
+            }
+        } label: {
+            if compactIconOnly {
+                Image(systemName: state.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker")
+                    .font(.caption)
+                    .foregroundStyle(p.secondaryInk)
+            } else {
+                Text(state.activeOutputDevice?.name ?? "System Output")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 165, alignment: .leading)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: compactIconOnly, vertical: true)
+        .help("Audio Output: \(state.activeOutputDevice?.name ?? "System Output")")
+        .accessibilityLabel("Output device menu")
+    }
     private var more: some View {
         Menu {
             Button("Show Library", action: openLibrary)
             Button("Next") { Task { await state.nextTrack() } }
+                .disabled(skipDisabled)
             Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
             Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
                 ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName).tag($0) }
@@ -459,9 +615,9 @@ struct FloatingPlayerView: View {
             HStack(spacing: 12) {
                 cover(90)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(track?.displayTitle ?? "SonoKeep").font(.headline)
-                    Text(track?.artistDisplay ?? "Not Playing").foregroundStyle(p.secondaryInk)
-                    if let track {
+                    Text(displayTitle).font(.headline)
+                    Text(displaySubtitle).foregroundStyle(p.secondaryInk)
+                    if let track = visibleTrack {
                         HStack {
                             PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 11) { value in
                                 Task { await state.setTrackRating(trackID: track.id, rating: value) }
@@ -469,13 +625,15 @@ struct FloatingPlayerView: View {
                             Spacer()
                             Button("Love", systemImage: track.isLoved ? "heart.fill" : "heart") {
                                 Task { await state.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
-                            }.labelStyle(.iconOnly).foregroundStyle(p.playerAccent)
+                            }
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(track.isLoved ? p.playerAccent : p.secondaryInk)
                         }
                     }
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
-            MiniPlayerTimelineView(progress: state.playbackProgress, isIdle: track == nil,
-                                   fallbackDurationSeconds: track?.effectiveDurationSeconds ?? 0, onSeek: { state.seek(to: $0) })
+            MiniPlayerTimelineView(progress: state.playbackProgress, isIdle: visibleTrack == nil,
+                                   fallbackDurationSeconds: visibleTrack?.effectiveDurationSeconds ?? 0, onSeek: { state.seek(to: $0) })
             HStack {
                 pin
                 Spacer()
@@ -485,14 +643,15 @@ struct FloatingPlayerView: View {
                     .labelStyle(.iconOnly).foregroundStyle(mode.miniPlayerShowQueue ? p.playerAccent : p.ink)
             }
             HStack {
-                Menu {
-                    ForEach(state.outputDevices) { device in Button(device.name) { state.selectOutputDevice(device) } }
-                } label: { Text(state.activeOutputDevice?.name ?? "System Output").lineLimit(1) }.menuStyle(.borderlessButton)
+                outputDeviceMenu(compactIconOnly: false)
                 Spacer()
                 Button("Show Library", action: openLibrary).fixedSize()
                 more
             }.font(.caption)
-        }.padding(.horizontal, 14).frame(width: 320, height: 224)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .frame(width: 320, height: 232)
     }
 }
 
@@ -570,6 +729,11 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         self.popover.behavior = .transient
         self.popover.animates = true
 
+        observePlaybackState()
+    }
+
+    private func ensurePopoverContentLoaded() {
+        guard popover.contentViewController == nil else { return }
         let hosting = NSHostingController(
             rootView: MenuBarMiniPlayerView(onOpenMainWindow: { [weak self] in
                 self?.closePopover()
@@ -579,10 +743,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             .skThemedPresentation(appState: appState)
         )
         hosting.sizingOptions = .preferredContentSize
-        self.popover.contentViewController = hosting
-        syncPopoverAppearance()
-
-        observePlaybackState()
+        popover.contentViewController = hosting
     }
 
     private func syncPopoverAppearance() {
@@ -592,6 +753,13 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             seed: appState.activeArtworkSeed
         )
         popover.appearance = SKTokens.nsAppearance(for: palette.preferredColorScheme)
+    }
+
+    private var isLiveRadioActive: Bool {
+        let radio = appState.internetRadioPlayer
+        return !appState.isABXBlindSessionActive
+            && radio.activeStation != nil
+            && (radio.isPlaying || radio.isBuffering)
     }
 
     /// Shows or removes the macOS menu-bar status item cleanly.
@@ -628,6 +796,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             setEnabled(true)
         }
         guard let button = statusItem?.button else { return }
+        ensurePopoverContentLoaded()
         syncPopoverAppearance()
         appState.refreshAudioDevices()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -660,15 +829,20 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         menu.delegate = self
 
+        let liveRadio = isLiveRadioActive
         let isPlaying = (appState.playbackStatus == .playing)
-        let hasCurrentTrack = (appState.currentTrack != nil)
+        let canSkip = appState.currentTrack != nil && !liveRadio && !appState.isABXBlindSessionActive
+        let isEmptyUnplayable = !liveRadio && !appState.isABXBlindSessionActive
+            && appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
 
+        let playPauseTitle = liveRadio ? "Stop Internet Radio" : (isPlaying ? "Pause" : "Play")
         let playPauseItem = NSMenuItem(
-            title: isPlaying ? "Pause" : "Play",
+            title: playPauseTitle,
             action: #selector(menuTogglePlayPause(_:)),
             keyEquivalent: ""
         )
         playPauseItem.target = self
+        playPauseItem.isEnabled = !isEmptyUnplayable
         menu.addItem(playPauseItem)
 
         let nextItem = NSMenuItem(
@@ -677,7 +851,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         nextItem.target = self
-        nextItem.isEnabled = hasCurrentTrack
+        nextItem.isEnabled = canSkip
         menu.addItem(nextItem)
 
         let previousItem = NSMenuItem(
@@ -686,7 +860,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         previousItem.target = self
-        previousItem.isEnabled = hasCurrentTrack
+        previousItem.isEnabled = canSkip
         menu.addItem(previousItem)
 
         menu.addItem(.separator())
@@ -719,7 +893,11 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     }
 
     @objc private func menuTogglePlayPause(_ sender: AnyObject?) {
-        appState.togglePlayPause()
+        if isLiveRadioActive {
+            appState.stopInternetRadio()
+        } else {
+            appState.togglePlayPause()
+        }
     }
 
     @objc private func menuNextTrack(_ sender: AnyObject?) {
@@ -743,12 +921,27 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     // MARK: - Live Status Item Icon & Tooltip Sync
 
     private func observePlaybackState() {
-        Publishers.CombineLatest(appState.$playbackStatus, appState.$currentTrack)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _, _ in
-                self?.updateStatusItemAppearance()
-            }
-            .store(in: &cancellables)
+        Publishers.CombineLatest4(
+            appState.$playbackStatus,
+            appState.$currentTrack,
+            appState.$isABXBlindSessionActive,
+            appState.internetRadioPlayer.$isPlaying
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _, _, _, _ in
+            self?.updateStatusItemAppearance()
+        }
+        .store(in: &cancellables)
+
+        Publishers.CombineLatest(
+            appState.internetRadioPlayer.$activeStation,
+            appState.internetRadioPlayer.$isBuffering
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _, _ in
+            self?.updateStatusItemAppearance()
+        }
+        .store(in: &cancellables)
 
         appState.$preferences
             .map(\.menuBarMiniPlayerEnabled)
@@ -763,6 +956,11 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         appState.$preferences
             .map(\.effectiveStudioAppearance)
             .removeDuplicates()
+            .map { _ in () }
+            .merge(
+                with: appState.$studioPreviewPatch.map { _ in () },
+                appState.$activeArtworkSeed.map { _ in () }
+            )
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.syncPopoverAppearance()
@@ -773,10 +971,15 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     private func updateStatusItemAppearance() {
         guard let button = statusItem?.button else { return }
 
-        let isPlaying = (appState.playbackStatus == .playing)
+        let liveRadio = isLiveRadioActive
+        let isPlaying = (appState.playbackStatus == .playing) || liveRadio
         let tooltip: String
         if appState.isABXBlindSessionActive {
             tooltip = "SonoKeep · Double-Blind ABX"
+        } else if liveRadio {
+            let radio = appState.internetRadioPlayer
+            let name = radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? "Internet Radio") : radio.liveTitle
+            tooltip = radio.isBuffering ? "SonoKeep (Buffering Radio): \(name)" : "SonoKeep (Live Radio): \(name)"
         } else {
             switch appState.playbackStatus {
             case .playing:
@@ -800,11 +1003,13 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
             }
         }
 
-        let image = Self.makeSonoKeepStatusIcon(isPlaying: isPlaying)
-        image.accessibilityDescription = tooltip
-        button.image = image
+        button.image = isPlaying ? Self.playingStatusIcon : Self.idleStatusIcon
+        button.setAccessibilityLabel(tooltip)
         button.toolTip = tooltip
     }
+
+    private static let idleStatusIcon: NSImage = makeSonoKeepStatusIcon(isPlaying: false)
+    private static let playingStatusIcon: NSImage = makeSonoKeepStatusIcon(isPlaying: true)
 
     /// Bespoke pixel-aligned 18×18pt macOS menu bar template icon echoing the SonoKeep
     /// archival sleeve + emerging master disc silhouette (never generic SF Symbols).
@@ -891,6 +1096,18 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                    NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () })
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.resizePanel() }
+            .store(in: &cancellables)
+
+        appState.$preferences
+            .map(\.effectiveStudioAppearance)
+            .removeDuplicates()
+            .map { _ in () }
+            .merge(
+                with: appState.$studioPreviewPatch.map { _ in () },
+                appState.$activeArtworkSeed.map { _ in () }
+            )
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncPanelAppearance() }
             .store(in: &cancellables)
     }
 
@@ -1023,10 +1240,10 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             let bar: CGFloat = appState.studioLocked && style.isStudioPass ? 28 : 0
             let drawer = style == .compactDeck && settings.miniPlayerShowQueue
             let width: CGFloat = style == .standard ? 280 : 320
-            let height: CGFloat = (style == .standard ? 278 : style == .microStrip ? 56 : 224) + bar
+            let contentHeight: CGFloat = (style == .standard ? 304 : style == .microStrip ? 56 : 232) + bar
             let strip = style == .microStrip
-            let minSize = NSSize(width: strip ? 260 : width, height: height + (drawer ? 120 : 0))
-            let maxSize = NSSize(width: width, height: height + (drawer ? 320 : 0))
+            let minSize = NSSize(width: strip ? 260 : width, height: contentHeight + (drawer ? 120 : 0))
+            let maxSize = NSSize(width: width, height: contentHeight + (drawer ? 320 : 0))
             let savedFloating = lastFloatingFrame ?? loadPersistedFloatingFrame()
             panel.contentMinSize = .zero
             panel.contentMaxSize = maxSize
@@ -1040,7 +1257,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                 strip: strip,
                 drawer: drawer,
                 width: width,
-                height: height,
+                height: contentHeight,
                 minSize: minSize,
                 maxSize: maxSize,
                 visible: visible
@@ -1080,7 +1297,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             targetPanel = existing
         } else {
             let newPanel = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 280, height: 248),
+                contentRect: NSRect(x: 0, y: 0, width: 280, height: 304),
                 styleMask: [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false

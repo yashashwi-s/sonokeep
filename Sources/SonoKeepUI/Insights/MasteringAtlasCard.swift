@@ -99,7 +99,7 @@ public struct MasteringAtlasCard: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-            } else if summary.shouldOfferMeasurement {
+            } else if summary.shouldOfferMeasurement || (plottedPoints.isEmpty && summary.missingTrackCount > 0) {
                 let measureLabel = summary.missingTrackCount == 1
                     ? "Measure Missing (1 track)"
                     : "Measure Missing (\(summary.missingTrackCount) tracks)"
@@ -144,81 +144,42 @@ public struct MasteringAtlasCard: View {
                 return topPad + CGFloat((drMax - clamped) / (drMax - drMin)) * plotH
             }
 
-            Canvas { context, _ in
-                // Horizontal DR grid hairlines
-                for dr in [4, 8, 12, 16, 20] {
-                    let y = yPos(Double(dr))
-                    var hline = Path()
-                    hline.move(to: CGPoint(x: leftPad, y: y))
-                    hline.addLine(to: CGPoint(x: leftPad + plotW, y: y))
-                    context.stroke(hline, with: .color(surface.hairline), lineWidth: px)
-                    context.draw(
-                        Text(verbatim: "DR\(dr)")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundColor(surface.secondaryInk),
-                        at: CGPoint(x: leftPad - 5, y: y),
-                        anchor: .trailing
-                    )
-                }
+            ZStack {
+                MasteringAtlasScatterCanvas(
+                    plottedPoints: plottedPoints,
+                    bands: bands,
+                    span: span,
+                    surface: surface,
+                    px: px
+                )
 
-                // Vertical year ticks
-                let yearStep = max(1, Int(((maxYear - minYear) / 6.0).rounded(.up)))
-                var yr = span.lowerBound
-                while yr <= span.upperBound {
-                    let x = xPos(yr)
-                    var vline = Path()
-                    vline.move(to: CGPoint(x: x, y: topPad))
-                    vline.addLine(to: CGPoint(x: x, y: topPad + plotH))
-                    context.stroke(vline, with: .color(surface.hairline.opacity(0.6)), lineWidth: px)
-                    context.draw(
-                        Text(verbatim: "\(yr)")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundColor(surface.secondaryInk),
-                        at: CGPoint(x: x, y: topPad + plotH + 11)
-                    )
-                    yr += yearStep
-                }
+                if let hit = hoveredPoint, let year = hit.year {
+                    let hx = xPos(year)
+                    let hy = yPos(hit.medianDR)
+                    let dotColor = hit.medianDR <= 6.0 ? surface.editionB : surface.primaryInk
+                    Canvas { ctx, size in
+                        var vHair = Path()
+                        vHair.move(to: CGPoint(x: hx, y: topPad))
+                        vHair.addLine(to: CGPoint(x: hx, y: topPad + plotH))
+                        ctx.stroke(vHair, with: .color(surface.accent.opacity(0.35)), lineWidth: px)
 
-                // 1. Q1–Q3 interquartile band (piecewise linear, zero smoothing)
-                if bands.count >= 2 {
-                    var iqr = Path()
-                    iqr.move(to: CGPoint(x: xPos(bands[0].year), y: yPos(bands[0].q3DR)))
-                    for band in bands.dropFirst() {
-                        iqr.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.q3DR)))
+                        var hHair = Path()
+                        hHair.move(to: CGPoint(x: leftPad, y: hy))
+                        hHair.addLine(to: CGPoint(x: leftPad + plotW, y: hy))
+                        ctx.stroke(hHair, with: .color(surface.accent.opacity(0.35)), lineWidth: px)
+
+                        let r: CGFloat = 3.5
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: hx - r, y: hy - r, width: r * 2, height: r * 2)),
+                            with: .color(dotColor)
+                        )
+                        ctx.stroke(
+                            Path(ellipseIn: CGRect(x: hx - r - 1.5, y: hy - r - 1.5, width: (r + 1.5) * 2, height: (r + 1.5) * 2)),
+                            with: .color(surface.accent),
+                            lineWidth: 1.25
+                        )
                     }
-                    for band in bands.reversed() {
-                        iqr.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.q1DR)))
-                    }
-                    iqr.closeSubpath()
-                    context.fill(iqr, with: .color(surface.tolerance.opacity(0.18)))
-                }
-
-                // 2. Album scatter dots (2 pt crisp ink dots)
-                for pt in plottedPoints {
-                    guard let year = pt.year else { continue }
-                    let x = xPos(year)
-                    let y = yPos(pt.medianDR)
-                    let isSelected = hoveredPoint?.id == pt.id
-                    let r: CGFloat = isSelected ? 3.2 : 1.5
-                    let dotColor = pt.medianDR <= 6.0 ? surface.editionB : surface.primaryInk
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                        with: .color(dotColor.opacity(isSelected ? 1.0 : 0.72))
-                    )
-                }
-
-                // 3. Per-year median hairline (piecewise linear, strictly honest statistics)
-                if bands.count >= 2 {
-                    var med = Path()
-                    med.move(to: CGPoint(x: xPos(bands[0].year), y: yPos(bands[0].medianDR)))
-                    for band in bands.dropFirst() {
-                        med.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.medianDR)))
-                    }
-                    context.stroke(med, with: .color(surface.accent), lineWidth: 1.5)
-                } else if let only = bands.first {
-                    let x = xPos(only.year)
-                    let y = yPos(only.medianDR)
-                    context.fill(Path(CGRect(x: x - 5, y: y - 1, width: 10, height: 2)), with: .color(surface.accent))
+                    .allowsHitTesting(false)
                 }
             }
             .contentShape(Rectangle())
@@ -236,7 +197,7 @@ public struct MasteringAtlasCard: View {
                         onSelectAlbum(hit)
                     } else {
                         appState.pendingAlbumSelection = PendingAlbumSelection(album: hit.title, albumArtist: hit.artist)
-                        appState.destination = .albums
+                        appState.navigate(to: .albums)
                     }
                 }
             }
@@ -301,16 +262,6 @@ public struct MasteringAtlasCard: View {
                 .font(.system(size: 12))
                 .foregroundStyle(surface.secondaryInk)
             Spacer()
-            if summary.missingTrackCount > 0 && !appState.isMeasuringMasteringAtlas {
-                let emptyMeasureLabel = summary.missingTrackCount == 1
-                    ? "Measure Missing (1 track)"
-                    : "Measure Missing (\(summary.missingTrackCount) tracks)"
-                Button(emptyMeasureLabel) {
-                    appState.measureMissingMasteringAtlasTracks()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
         }
         .padding(.vertical, 20)
     }
@@ -333,5 +284,113 @@ public struct MasteringAtlasCard: View {
                 .init(name: "Per-year median DR", isContinuous: true, points: medianPts)
             ]
         )
+    }
+}
+
+/// Cached scatter canvas isolated from `hoveredPoint` so pointer motion only redraws the hover reticle overlay.
+private struct MasteringAtlasScatterCanvas: View, Equatable {
+    let plottedPoints: [MasteringAtlasAlbumPoint]
+    let bands: [MasteringAtlasYearBand]
+    let span: ClosedRange<Int>
+    let surface: WaveLInstrumentSurface
+    let px: CGFloat
+
+    var body: some View {
+        let minYear = Double(span.lowerBound)
+        let maxYear = Double(max(span.lowerBound + 1, span.upperBound))
+        let drMin: Double = 2
+        let drMax: Double = 20
+
+        Canvas { context, size in
+            let leftPad: CGFloat = 34
+            let bottomPad: CGFloat = 20
+            let rightPad: CGFloat = 12
+            let topPad: CGFloat = 8
+            let plotW = max(1, size.width - leftPad - rightPad)
+            let plotH = max(1, size.height - topPad - bottomPad)
+
+            let xPos: (Int) -> CGFloat = { year in
+                leftPad + CGFloat((Double(year) - minYear) / (maxYear - minYear)) * plotW
+            }
+            let yPos: (Double) -> CGFloat = { dr in
+                let clamped = min(drMax, max(drMin, dr))
+                return topPad + CGFloat((drMax - clamped) / (drMax - drMin)) * plotH
+            }
+
+            // Horizontal DR grid hairlines
+            for dr in [4, 8, 12, 16, 20] {
+                let y = yPos(Double(dr))
+                var hline = Path()
+                hline.move(to: CGPoint(x: leftPad, y: y))
+                hline.addLine(to: CGPoint(x: leftPad + plotW, y: y))
+                context.stroke(hline, with: .color(surface.hairline), lineWidth: px)
+                context.draw(
+                    Text(verbatim: "DR\(dr)")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundColor(surface.secondaryInk),
+                    at: CGPoint(x: leftPad - 5, y: y),
+                    anchor: .trailing
+                )
+            }
+
+            // Vertical year ticks
+            let yearStep = max(1, Int(((maxYear - minYear) / 6.0).rounded(.up)))
+            var yr = span.lowerBound
+            while yr <= span.upperBound {
+                let x = xPos(yr)
+                var vline = Path()
+                vline.move(to: CGPoint(x: x, y: topPad))
+                vline.addLine(to: CGPoint(x: x, y: topPad + plotH))
+                context.stroke(vline, with: .color(surface.hairline.opacity(0.6)), lineWidth: px)
+                context.draw(
+                    Text(verbatim: "\(yr)")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundColor(surface.secondaryInk),
+                    at: CGPoint(x: x, y: topPad + plotH + 11)
+                )
+                yr += yearStep
+            }
+
+            // 1. Q1–Q3 interquartile band (piecewise linear, zero smoothing)
+            if bands.count >= 2 {
+                var iqr = Path()
+                iqr.move(to: CGPoint(x: xPos(bands[0].year), y: yPos(bands[0].q3DR)))
+                for band in bands.dropFirst() {
+                    iqr.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.q3DR)))
+                }
+                for band in bands.reversed() {
+                    iqr.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.q1DR)))
+                }
+                iqr.closeSubpath()
+                context.fill(iqr, with: .color(surface.tolerance.opacity(0.18)))
+            }
+
+            // 2. Album scatter dots (2 pt crisp ink dots)
+            for pt in plottedPoints {
+                guard let year = pt.year else { continue }
+                let x = xPos(year)
+                let y = yPos(pt.medianDR)
+                let r: CGFloat = 1.5
+                let dotColor = pt.medianDR <= 6.0 ? surface.editionB : surface.primaryInk
+                context.fill(
+                    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                    with: .color(dotColor.opacity(0.72))
+                )
+            }
+
+            // 3. Per-year median hairline (piecewise linear, strictly honest statistics)
+            if bands.count >= 2 {
+                var med = Path()
+                med.move(to: CGPoint(x: xPos(bands[0].year), y: yPos(bands[0].medianDR)))
+                for band in bands.dropFirst() {
+                    med.addLine(to: CGPoint(x: xPos(band.year), y: yPos(band.medianDR)))
+                }
+                context.stroke(med, with: .color(surface.accent), lineWidth: 1.5)
+            } else if let only = bands.first {
+                let x = xPos(only.year)
+                let y = yPos(only.medianDR)
+                context.fill(Path(CGRect(x: x - 5, y: y - 1, width: 10, height: 2)), with: .color(surface.accent))
+            }
+        }
     }
 }

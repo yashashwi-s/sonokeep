@@ -249,10 +249,11 @@ final class MobileAppContainer: ObservableObject {
         }
         if sharedDefaults.string(forKey: Self.widgetAccentDefaultsKey) != activeRaw {
             sharedDefaults.set(activeRaw, forKey: Self.widgetAccentDefaultsKey)
-            var snapshot = WidgetNowPlayingSnapshot.load()
-            snapshot.accentRawValue = activeRaw
-            snapshot.updatedAt = Date()
-            snapshot.savePreservingQueueIdentity()
+            let updatedAt = Date()
+            WidgetNowPlayingSnapshot.updatePreservingQueueIdentity { snapshot in
+                snapshot.accentRawValue = activeRaw
+                snapshot.updatedAt = updatedAt
+            }
         }
         if reloadTimelines && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             WidgetCenter.shared.reloadAllTimelines()

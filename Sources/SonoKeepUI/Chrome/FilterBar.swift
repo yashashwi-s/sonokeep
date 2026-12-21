@@ -117,7 +117,8 @@ public struct FilterBar: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 28)
+            .padding(.vertical, 2)
+            .frame(minHeight: 28)
             .background(palette.background)
 
             Rectangle()

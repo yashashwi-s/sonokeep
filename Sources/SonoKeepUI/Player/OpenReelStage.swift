@@ -55,14 +55,13 @@ struct OpenReelStage<Sleeve: View, Credits: View>: View {
             if side >= 280, deck >= 360 {
                 HStack(spacing: 40) {
                     sleeve(side)
-                    ReelClock(progress: state.playbackProgress,
+                    ReelClock(trackID: state.currentTrack?.id,
+                              progress: state.playbackProgress,
                               duration: state.currentTrack?.effectiveDurationSeconds ?? 0,
                               playing: state.playbackStatus == .playing,
                               visible: visible && inWindow, reduceMotion: reduceMotion,
                               rate: state.effectivePlaybackSpeedRate,
-                              sessionSideLabel: state.activeAlbumSessionSideLabel,
-                              sessionSideRemainingSeconds: state.activeAlbumSessionSideRemainingSeconds)
-                        .id(state.currentTrack?.id)
+                              sessionSideLabel: state.activeAlbumSessionSideLabel)
                         .frame(width: deck, height: deck * 304 / 480)
                 }
             } else {
@@ -78,6 +77,7 @@ struct OpenReelStage<Sleeve: View, Credits: View>: View {
 /// Use the absolute playback clock at every sample. Extrapolate only the brief gaps
 /// between engine updates, so seeks, changes of rate and A–B loops never accumulate drift.
 private struct ReelClock: View {
+    let trackID: UUID?
     let progress: PlaybackProgressState
     let duration: Double
     let playing: Bool
@@ -85,11 +85,11 @@ private struct ReelClock: View {
     let reduceMotion: Bool
     let rate: Double
     let sessionSideLabel: String?
-    let sessionSideRemainingSeconds: Double?
     @State private var anchor = Date()
     @State private var seconds = 0.0
     @State private var length = 0.0
     @State private var lastCounterUpdate = -Double.infinity
+    @State private var sessionSideRemainingSeconds: Double? = nil
 
     var body: some View {
         Group {
@@ -116,9 +116,20 @@ private struct ReelClock: View {
             anchor = Date()
         }
         .onReceive(progress.$durationSeconds) { length = $0 > 0 ? $0 : duration }
+        .onReceive(progress.$albumSessionSideRemainingSeconds) { remaining in
+            sessionSideRemainingSeconds = remaining
+        }
         .onChange(of: [visible, playing, reduceMotion], initial: true) { _, _ in
             seconds = progress.currentTimeSeconds
             length = progress.durationSeconds > 0 ? progress.durationSeconds : duration
+            sessionSideRemainingSeconds = progress.albumSessionSideRemainingSeconds
+            anchor = Date()
+        }
+        .onChange(of: trackID) { _, _ in
+            lastCounterUpdate = -Double.infinity
+            seconds = progress.currentTimeSeconds
+            length = progress.durationSeconds > 0 ? progress.durationSeconds : duration
+            sessionSideRemainingSeconds = progress.albumSessionSideRemainingSeconds
             anchor = Date()
         }
     }

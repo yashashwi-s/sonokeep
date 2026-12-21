@@ -16,8 +16,32 @@ public struct Wave4DSPLabView: View {
     @State private var selectedBandID: UUID? = nil
     @State private var curveTick: Int = 0
     @State private var pendingPersistTask: Task<Void, Never>? = nil
+    @State private var containerWidth: CGFloat = 900
+
+    // Buffered slider draft values during continuous drag (live-pushed to engine, persisted on release)
+    @State private var activeDragSliderID: String? = nil
+    @State private var draftConvWetDry: Double? = nil
+    @State private var draftConvGainDb: Double? = nil
+    @State private var draftHeadroomDb: Double? = nil
+    @State private var draftBalance: Double? = nil
+    @State private var draftStereoWidth: Double? = nil
+    @State private var draftMaxSweetFade: Double? = nil
+    @State private var draftSilenceThresholdDb: Double? = nil
+    @State private var draftMinSilenceGap: Double? = nil
 
     public init() {}
+
+    private var isProtectedOrBlind: Bool {
+        appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
+    }
+
+    private var maxParametricBands: Int {
+        EqualizerDSP.maxActiveBands - EqualizerDSP.graphicBandCount
+    }
+
+    private var isCompactLayout: Bool {
+        containerWidth < 760
+    }
 
     private var hairline: some View {
         Rectangle()
@@ -29,19 +53,30 @@ public struct Wave4DSPLabView: View {
         VStack(alignment: .leading, spacing: 20) {
             interactiveCurveSection
             hairline
-            HStack(alignment: .top, spacing: 20) {
-                convolutionCard
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                stereoMatrixCard
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if isCompactLayout {
+                VStack(alignment: .leading, spacing: 16) {
+                    convolutionCard
+                    stereoMatrixCard
+                }
+            } else {
+                HStack(alignment: .top, spacing: 20) {
+                    convolutionCard
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    stereoMatrixCard
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             hairline
             NightContourAndClippingPanel()
             hairline
             sweetFadesCard
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { containerWidth = width }
+        }
         .onDisappear {
             flushPendingPersist()
+            flushBufferedSliders()
         }
     }
 
@@ -49,18 +84,19 @@ public struct Wave4DSPLabView: View {
 
     private var interactiveCurveSection: some View {
         let bands = appState.playbackEngine.equalizer.parametricBands
+        let atBandCap = bands.count >= maxParametricBands
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Interactive Frequency Response")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Text("Combined 64-bit magnitude response across Graphic EQ, Parametric bands, and AutoEQ profile. Drag nodes to tune frequency and gain live.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
+            HStack(spacing: 8) {
+                Text("Frequency Response")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Frequency Response",
+                    message: "Combined 64-bit magnitude response across Graphic EQ, Parametric bands, and AutoEQ. Drag nodes to tune frequency and gain live."
+                )
                 Spacer()
                 Button("Add Peak Band") {
+                    guard !isProtectedOrBlind, bands.count < maxParametricBands else { return }
                     var updated = appState.playbackEngine.equalizer.parametricBands
                     let newBand = EQBand(frequencyHz: 1_000, gainDb: 0.0, q: 1.4, filterType: .peaking, isEnabled: true)
                     updated.append(newBand)
@@ -70,6 +106,7 @@ public struct Wave4DSPLabView: View {
                     curveTick &+= 1
                 }
                 .controlSize(.small)
+                .disabled(isProtectedOrBlind || atBandCap)
 
                 Button("Export EqualizerAPO…") {
                     appState.presentExportEqualizerAPOPanel()
@@ -93,57 +130,77 @@ public struct Wave4DSPLabView: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                    ForEach(Array(bands.enumerated()), id: \.element.id) { index, band in
-                        let pt = pointForBand(band, in: geo.size)
-                        let isSelected = selectedBandID == band.id
-                        Circle()
-                            .fill(band.isEnabled ? (isSelected ? palette.ink : palette.accent) : palette.tertiaryInk)
-                            .frame(width: isSelected ? 14 : 11, height: isSelected ? 14 : 11)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(palette.background, lineWidth: 2)
-                            )
-                            .position(pt)
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        selectedBandID = band.id
-                                        updateBandFromDrag(index: index, location: value.location, size: geo.size)
-                                    }
-                                    .onEnded { _ in
-                                        flushPendingPersist()
-                                    }
-                            )
-                            .help("\(Int(band.frequencyHz)) Hz · \(String(format: "%+.1f dB", band.gainDb)) · Q \(String(format: "%.2f", band.q))")
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Parametric band \(index + 1), \(band.filterType.rawValue)")
-                            .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz, \(String(format: "%+.1f decibels", band.gainDb)), Q \(String(format: "%.2f", band.q))")
-                            .accessibilityHint("Select to edit frequency, gain, and Q below, or adjust gain with arrow keys")
-                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityAction {
-                                selectedBandID = band.id
-                            }
-                            .accessibilityAdjustableAction { direction in
-                                selectedBandID = band.id
-                                let delta = direction == .increment ? 0.5 : -0.5
-                                mutateBand(index: index, immediatePersist: true) { b in
-                                    b.gainDb = max(-18.0, min(18.0, ((b.gainDb + delta) * 2.0).rounded() / 2.0))
+                    if !isProtectedOrBlind {
+                        ForEach(Array(bands.enumerated()), id: \.element.id) { index, band in
+                            let pt = pointForBand(band, in: geo.size)
+                            let isSelected = selectedBandID == band.id
+                            let usesGain = EQPlotGeometry.supportsGainAdjustment(band.filterType)
+                            Circle()
+                                .fill(band.isEnabled ? (isSelected ? palette.ink : palette.accent) : palette.tertiaryInk)
+                                .frame(width: isSelected ? 14 : 11, height: isSelected ? 14 : 11)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(palette.background, lineWidth: 2)
+                                )
+                                .position(pt)
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { value in
+                                            guard !isProtectedOrBlind else { return }
+                                            selectedBandID = band.id
+                                            updateBandFromDrag(index: index, location: value.location, size: geo.size)
+                                        }
+                                        .onEnded { _ in
+                                            flushPendingPersist()
+                                        }
+                                )
+                                .help("\(Int(band.frequencyHz)) Hz · \(usesGain ? String(format: "%+.1f dB", band.gainDb) : "Gain locked") · Q \(String(format: "%.2f", band.q))")
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Parametric band \(index + 1), \(filterDisplayName(band.filterType))")
+                                .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz, \(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "gain locked"), Q \(String(format: "%.2f", band.q))")
+                                .accessibilityHint("Select to edit frequency, gain, and Q below, or adjust gain with arrow keys")
+                                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                                .accessibilityAction {
+                                    selectedBandID = band.id
                                 }
-                            }
+                                .accessibilityAdjustableAction { direction in
+                                    guard !isProtectedOrBlind, usesGain else { return }
+                                    selectedBandID = band.id
+                                    let delta = direction == .increment ? 0.5 : -0.5
+                                    mutateBand(index: index, immediatePersist: true) { b in
+                                        b.gainDb = max(-18.0, min(18.0, ((b.gainDb + delta) * 2.0).rounded() / 2.0))
+                                    }
+                                }
+                        }
                     }
                 }
             }
             .frame(height: 175)
 
-            if let selectedID = selectedBandID,
+            if !isProtectedOrBlind,
+               let selectedID = selectedBandID,
                let idx = bands.firstIndex(where: { $0.id == selectedID }) {
                 selectedBandEditorBar(index: idx, band: bands[idx])
             }
         }
     }
 
+    private func filterDisplayName(_ type: EQFilterType) -> String {
+        switch type {
+        case .peaking: return "Peaking"
+        case .lowShelf: return "Low Shelf"
+        case .highShelf: return "High Shelf"
+        case .lowPass: return "Low Pass"
+        case .highPass: return "High Pass"
+        case .notch: return "Notch"
+        case .bandPass: return "Band Pass"
+        case .allPass: return "All Pass"
+        }
+    }
+
     private func selectedBandEditorBar(index: Int, band: EQBand) -> some View {
-        HStack(spacing: 10) {
+        let usesGain = EQPlotGeometry.supportsGainAdjustment(band.filterType)
+        return HStack(spacing: 10) {
             Text("Band \(index + 1)")
                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
@@ -155,12 +212,13 @@ public struct Wave4DSPLabView: View {
                 }
             )) {
                 ForEach(EQFilterType.allCases, id: \.self) { t in
-                    Text(t.rawValue.capitalized).tag(t)
+                    Text(filterDisplayName(t)).tag(t)
                 }
             }
             .labelsHidden()
             .frame(width: 104)
             .controlSize(.small)
+            .disabled(isProtectedOrBlind)
             .accessibilityLabel("Band \(index + 1) filter type")
 
             HStack(spacing: 4) {
@@ -180,6 +238,7 @@ public struct Wave4DSPLabView: View {
                 )
                 .frame(width: 82)
                 .controlSize(.small)
+                .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Band \(index + 1) frequency")
                 .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz")
                 Text("\(Int(band.frequencyHz.rounded())) Hz")
@@ -194,8 +253,9 @@ public struct Wave4DSPLabView: View {
                     .foregroundStyle(palette.secondaryInk)
                 Slider(
                     value: Binding(
-                        get: { band.gainDb },
+                        get: { usesGain ? band.gainDb : 0.0 },
                         set: { g in
+                            guard usesGain else { return }
                             let snapped = (g * 2.0).rounded() / 2.0
                             mutateBand(index: index) { $0.gainDb = snapped }
                         }
@@ -206,9 +266,11 @@ public struct Wave4DSPLabView: View {
                 )
                 .frame(width: 78)
                 .controlSize(.small)
+                .disabled(!usesGain || isProtectedOrBlind)
+                .opacity(usesGain ? 1.0 : 0.45)
                 .accessibilityLabel("Band \(index + 1) gain")
-                .accessibilityValue(String(format: "%+.1f decibels", band.gainDb))
-                Text(String(format: "%+.1f dB", band.gainDb))
+                .accessibilityValue(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "Gain locked")
+                Text(usesGain ? String(format: "%+.1f dB", band.gainDb) : "—")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .frame(width: 52, alignment: .trailing)
@@ -228,6 +290,7 @@ public struct Wave4DSPLabView: View {
                 )
                 .frame(width: 72)
                 .controlSize(.small)
+                .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Band \(index + 1) Q factor")
                 .accessibilityValue(String(format: "%.2f", band.q))
                 Text(String(format: "%.2f", band.q))
@@ -239,6 +302,7 @@ public struct Wave4DSPLabView: View {
             Spacer(minLength: 4)
 
             Button(role: .destructive) {
+                guard !isProtectedOrBlind else { return }
                 var updated = appState.playbackEngine.equalizer.parametricBands
                 guard index < updated.count else { return }
                 updated.remove(at: index)
@@ -250,6 +314,7 @@ public struct Wave4DSPLabView: View {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
+            .disabled(isProtectedOrBlind)
             .help("Remove selected parametric band")
             .accessibilityLabel("Remove band \(index + 1)")
         }
@@ -259,6 +324,7 @@ public struct Wave4DSPLabView: View {
     }
 
     private func mutateBand(index: Int, immediatePersist: Bool = false, _ transform: (inout EQBand) -> Void) {
+        guard !isProtectedOrBlind else { return }
         var updated = appState.playbackEngine.equalizer.parametricBands
         guard index < updated.count else { return }
         transform(&updated[index])
@@ -303,7 +369,9 @@ public struct Wave4DSPLabView: View {
         let gain = 18.0 - Double(ny) * 36.0
         mutateBand(index: index) { band in
             band.frequencyHz = min(20_000, max(20, freq.rounded()))
-            band.gainDb = (min(18.0, max(-18.0, gain)) * 2.0).rounded() / 2.0
+            if EQPlotGeometry.supportsGainAdjustment(band.filterType) {
+                band.gainDb = (min(18.0, max(-18.0, gain)) * 2.0).rounded() / 2.0
+            }
         }
     }
 
@@ -315,7 +383,8 @@ public struct Wave4DSPLabView: View {
         let minLog = log10(20.0)
         let maxLog = log10(20_000.0)
         let nx = (log10(max(20.0, min(20_000.0, band.frequencyHz))) - minLog) / (maxLog - minLog)
-        let ny = (18.0 - max(-18.0, min(18.0, band.gainDb))) / 36.0
+        let gainDb = EQPlotGeometry.supportsGainAdjustment(band.filterType) ? band.gainDb : 0.0
+        let ny = (18.0 - max(-18.0, min(18.0, gainDb))) / 36.0
         return CGPoint(x: padX + CGFloat(nx) * plotW, y: padY + CGFloat(ny) * plotH)
     }
 
@@ -374,13 +443,21 @@ public struct Wave4DSPLabView: View {
     private var convolutionCard: some View {
         let conv = appState.preferences.convolutionSettings
         let loaded = appState.playbackEngine.convolutionEngine.currentLoadedInfo
+        let wetDry = draftConvWetDry ?? conv.wetDryMix
+        let gainDb = draftConvGainDb ?? conv.gainDb
+        let convControlsDisabled = !conv.isEnabled || conv.impulseFilePath == nil || isProtectedOrBlind
+
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Convolution IR Engine", systemImage: "waveform.path.ecg")
+            HStack(spacing: 6) {
+                Label("Convolution IR", systemImage: "waveform.path.ecg")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Convolution IR",
+                    message: "Partitioned FFT FIR convolution for REW room correction, AutoEQ convolution WAVs, and headphone binaural impulse responses."
+                )
                 Spacer()
-                Toggle("Enable Convolution IR Engine", isOn: Binding(
+                Toggle("Enable Convolution IR", isOn: Binding(
                     get: { conv.isEnabled },
                     set: { newValue in
                         var updated = conv
@@ -391,25 +468,25 @@ public struct Wave4DSPLabView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .disabled(conv.impulseFilePath == nil)
-                .accessibilityLabel("Enable Convolution IR Engine")
+                .disabled(conv.impulseFilePath == nil || isProtectedOrBlind)
+                .accessibilityLabel("Enable Convolution IR")
             }
-
-            Text("Partitioned FFT FIR convolution for REW room correction, AutoEQ convolution WAVs, and headphone binaural impulse responses.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
 
             HStack(spacing: 8) {
                 Button("Load Impulse (.wav)…") {
                     appState.presentConvolutionImpulsePicker()
                 }
                 .controlSize(.small)
+                .disabled(isProtectedOrBlind)
 
                 if conv.impulseFilePath != nil {
                     Button("Clear") {
+                        draftConvWetDry = nil
+                        draftConvGainDb = nil
                         appState.clearConvolutionImpulse()
                     }
                     .controlSize(.small)
+                    .disabled(isProtectedOrBlind)
                 }
 
                 Spacer()
@@ -442,45 +519,76 @@ public struct Wave4DSPLabView: View {
                     Text("Wet / Dry Mix")
                         .font(SKTokens.captionFont(textSize))
                     Spacer()
-                    Text("\(Int((conv.wetDryMix * 100).rounded()))%")
+                    Text("\(Int((wetDry * 100).rounded()))%")
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 }
                 Slider(
                     value: Binding(
-                        get: { conv.wetDryMix },
+                        get: { wetDry },
                         set: { v in
-                            var updated = conv
-                            updated.wetDryMix = v
-                            appState.updateConvolutionSettings(updated)
+                            draftConvWetDry = v
+                            var live = appState.preferences.convolutionSettings
+                            live.wetDryMix = v
+                            if let draftGain = draftConvGainDb { live.gainDb = draftGain }
+                            appState.playbackEngine.convolutionEngine.updateSettings(live)
+                            if activeDragSliderID != "convWetDry" {
+                                commitConvolutionDraft()
+                            }
                         }
                     ),
-                    in: 0...1
+                    in: 0...1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "convWetDry"
+                        } else if activeDragSliderID == "convWetDry" {
+                            activeDragSliderID = nil
+                            commitConvolutionDraft()
+                        }
+                    }
                 )
                 .controlSize(.small)
+                .disabled(convControlsDisabled)
 
                 HStack {
                     Text("Output Trim")
                         .font(SKTokens.captionFont(textSize))
                     Spacer()
-                    Text(String(format: "%+.1f dB", conv.gainDb))
+                    Text(String(format: "%+.1f dB", gainDb))
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 }
                 Slider(
                     value: Binding(
-                        get: { conv.gainDb },
+                        get: { gainDb },
                         set: { v in
-                            var updated = conv
-                            updated.gainDb = (v * 2).rounded() / 2
-                            appState.updateConvolutionSettings(updated)
+                            let snapped = (v * 2).rounded() / 2
+                            draftConvGainDb = snapped
+                            var live = appState.preferences.convolutionSettings
+                            live.gainDb = snapped
+                            if let draftWet = draftConvWetDry { live.wetDryMix = draftWet }
+                            appState.playbackEngine.convolutionEngine.updateSettings(live)
+                            if activeDragSliderID != "convGain" {
+                                commitConvolutionDraft()
+                            }
                         }
                     ),
-                    in: -18...12
+                    in: -18...12,
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "convGain"
+                        } else if activeDragSliderID == "convGain" {
+                            activeDragSliderID = nil
+                            commitConvolutionDraft()
+                        }
+                    }
                 )
                 .controlSize(.small)
+                .disabled(convControlsDisabled)
 
-                Toggle("Auto-normalize IR energy (prevent clipping)", isOn: Binding(
+                Toggle("Auto-normalize IR", isOn: Binding(
                     get: { conv.autoNormalizeGain },
                     set: { v in
                         var updated = conv
@@ -489,7 +597,9 @@ public struct Wave4DSPLabView: View {
                     }
                 ))
                 .font(SKTokens.captionFont(textSize))
+                .disabled(convControlsDisabled)
             }
+            .opacity(convControlsDisabled ? 0.55 : 1.0)
         }
         .padding(14)
         .background(palette.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -503,19 +613,31 @@ public struct Wave4DSPLabView: View {
 
     private var stereoMatrixCard: some View {
         let m = appState.preferences.stereoMatrixSettings
+        let headroomDb = draftHeadroomDb ?? m.headroomDb
+        let balance = draftBalance ?? m.balance
+        let stereoWidth = draftStereoWidth ?? m.stereoWidth
+        let matrixDisabled = isProtectedOrBlind
+
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Stereo Matrix & Headroom", systemImage: "slider.horizontal.below.square.and.square.filled")
+            HStack(spacing: 6) {
+                Label("Stereo Matrix", systemImage: "slider.horizontal.below.square.and.square.filled")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Stereo Matrix",
+                    message: "Adjust digital headroom, channel balance, Mid/Side stereo width, mono downmix, channel swap, and polarity inversion."
+                )
                 Spacer()
                 Button("Reset") {
+                    draftHeadroomDb = nil
+                    draftBalance = nil
+                    draftStereoWidth = nil
                     appState.resetStereoMatrix()
                 }
                 .controlSize(.mini)
-                .disabled(!m.isEffectivelyActive)
+                .disabled(!m.isEffectivelyActive || matrixDisabled)
 
-                Toggle("Enable Stereo Matrix and Headroom", isOn: Binding(
+                Toggle("Enable Stereo Matrix", isOn: Binding(
                     get: { m.isEnabled },
                     set: { v in
                         var updated = m
@@ -526,76 +648,112 @@ public struct Wave4DSPLabView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .accessibilityLabel("Enable Stereo Matrix and Headroom")
+                .disabled(matrixDisabled)
+                .accessibilityLabel("Enable Stereo Matrix")
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Headroom Management")
+                    Text("Headroom")
                         .font(SKTokens.captionFont(textSize))
                     Spacer()
-                    Text(String(format: "%.1f dB", m.headroomDb))
+                    Text(String(format: "%.1f dB", headroomDb))
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 }
                 Slider(
                     value: Binding(
-                        get: { m.headroomDb },
+                        get: { headroomDb },
                         set: { v in
-                            var updated = m
-                            updated.headroomDb = (v * 2).rounded() / 2
-                            updated.isEnabled = true
-                            appState.updateStereoMatrixSettings(updated)
+                            let snapped = (v * 2).rounded() / 2
+                            draftHeadroomDb = snapped
+                            applyLiveStereoMatrixDraft()
+                            if activeDragSliderID != "matrixHeadroom" {
+                                commitStereoMatrixDraft()
+                            }
                         }
                     ),
-                    in: -12...0
+                    in: -12...0,
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "matrixHeadroom"
+                        } else if activeDragSliderID == "matrixHeadroom" {
+                            activeDragSliderID = nil
+                            commitStereoMatrixDraft()
+                        }
+                    }
                 )
                 .controlSize(.small)
+                .disabled(matrixDisabled)
 
                 HStack {
                     Text("Channel Balance")
                         .font(SKTokens.captionFont(textSize))
                     Spacer()
-                    Text(balanceLabel(m.balance))
+                    Text(balanceLabel(balance))
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 }
                 Slider(
                     value: Binding(
-                        get: { m.balance },
+                        get: { balance },
                         set: { v in
-                            var updated = m
-                            updated.balance = abs(v) < 0.03 ? 0.0 : v
-                            updated.isEnabled = true
-                            appState.updateStereoMatrixSettings(updated)
+                            let snapped = abs(v) < 0.03 ? 0.0 : v
+                            draftBalance = snapped
+                            applyLiveStereoMatrixDraft()
+                            if activeDragSliderID != "matrixBalance" {
+                                commitStereoMatrixDraft()
+                            }
                         }
                     ),
-                    in: -1...1
+                    in: -1...1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "matrixBalance"
+                        } else if activeDragSliderID == "matrixBalance" {
+                            activeDragSliderID = nil
+                            commitStereoMatrixDraft()
+                        }
+                    }
                 )
                 .controlSize(.small)
+                .disabled(matrixDisabled)
 
                 HStack {
-                    Text("Mid / Side Stereo Width")
+                    Text("Stereo Width")
                         .font(SKTokens.captionFont(textSize))
                     Spacer()
-                    Text("\(Int((m.stereoWidth * 100).rounded()))%")
+                    Text("\(Int((stereoWidth * 100).rounded()))%")
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 }
                 Slider(
                     value: Binding(
-                        get: { m.stereoWidth },
+                        get: { stereoWidth },
                         set: { v in
-                            var updated = m
-                            updated.stereoWidth = abs(v - 1.0) < 0.03 ? 1.0 : v
-                            updated.isEnabled = true
-                            appState.updateStereoMatrixSettings(updated)
+                            let snapped = abs(v - 1.0) < 0.03 ? 1.0 : v
+                            draftStereoWidth = snapped
+                            applyLiveStereoMatrixDraft()
+                            if activeDragSliderID != "matrixWidth" {
+                                commitStereoMatrixDraft()
+                            }
                         }
                     ),
-                    in: 0...1.5
+                    in: 0...1.5,
+                    onEditingChanged: { editing in
+                        if editing {
+                            activeDragSliderID = "matrixWidth"
+                        } else if activeDragSliderID == "matrixWidth" {
+                            activeDragSliderID = nil
+                            commitStereoMatrixDraft()
+                        }
+                    }
                 )
                 .controlSize(.small)
-                .disabled(m.monoDownmix)
+                .disabled(m.monoDownmix || matrixDisabled)
             }
 
             HStack(spacing: 14) {
@@ -619,9 +777,10 @@ public struct Wave4DSPLabView: View {
                 ))
             }
             .font(SKTokens.captionFont(textSize))
+            .disabled(matrixDisabled)
 
             HStack(spacing: 14) {
-                Toggle("Invert Polarity L (180°)", isOn: Binding(
+                Toggle("Invert L", isOn: Binding(
                     get: { m.invertPolarityLeft },
                     set: { v in
                         var updated = m
@@ -630,7 +789,7 @@ public struct Wave4DSPLabView: View {
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
-                Toggle("Invert Polarity R (180°)", isOn: Binding(
+                Toggle("Invert R", isOn: Binding(
                     get: { m.invertPolarityRight },
                     set: { v in
                         var updated = m
@@ -641,6 +800,7 @@ public struct Wave4DSPLabView: View {
                 ))
             }
             .font(SKTokens.captionFont(textSize))
+            .disabled(matrixDisabled)
         }
         .padding(14)
         .background(palette.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -654,115 +814,170 @@ public struct Wave4DSPLabView: View {
 
     private var sweetFadesCard: some View {
         let t = appState.preferences.transitionIntelligence
-        return VStack(alignment: .leading, spacing: 10) {
+        let minFadeBound = max(2.0, t.minSweetFadeSeconds)
+        let maxFadeBound = max(minFadeBound + 0.5, 10.0)
+        let maxSweetFade = max(t.minSweetFadeSeconds, draftMaxSweetFade ?? t.maxSweetFadeSeconds)
+        let silenceThresholdDb = draftSilenceThresholdDb ?? t.silenceThresholdDb
+        let minSilenceGap = draftMinSilenceGap ?? t.minSilenceGapSeconds
+
+        let sweetFadeColumn = VStack(alignment: .leading, spacing: 8) {
+            Toggle("Sweet Fades", isOn: Binding(
+                get: { t.sweetFadesEnabled },
+                set: { v in
+                    var updated = t
+                    updated.sweetFadesEnabled = v
+                    appState.updateTransitionIntelligence(updated)
+                }
+            ))
+            Toggle("Keep albums gapless", isOn: Binding(
+                get: { t.preserveGaplessAlbums },
+                set: { v in
+                    var updated = t
+                    updated.preserveGaplessAlbums = v
+                    appState.updateTransitionIntelligence(updated)
+                }
+            ))
+            .disabled(!t.sweetFadesEnabled)
+
             HStack {
-                Label("Sweet Fades & Silence Intelligence", systemImage: "waveform.badge.magnifyingglass")
+                Text("Fade Window")
+                    .font(SKTokens.captionFont(textSize))
+                Spacer()
+                Text(String(format: "%.1fs – %.1fs", t.minSweetFadeSeconds, maxSweetFade))
+                    .font(SKTokens.monoCaption(textSize))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            Slider(
+                value: Binding(
+                    get: { min(maxFadeBound, max(minFadeBound, maxSweetFade)) },
+                    set: { v in
+                        let snapped = max(t.minSweetFadeSeconds, (v * 2).rounded() / 2)
+                        draftMaxSweetFade = snapped
+                        applyLiveTransitionDraft()
+                        if activeDragSliderID != "sweetFadeMax" {
+                            commitTransitionDraft()
+                        }
+                    }
+                ),
+                in: minFadeBound...maxFadeBound,
+                onEditingChanged: { editing in
+                    if editing {
+                        activeDragSliderID = "sweetFadeMax"
+                    } else if activeDragSliderID == "sweetFadeMax" {
+                        activeDragSliderID = nil
+                        commitTransitionDraft()
+                    }
+                }
+            )
+            .controlSize(.small)
+            .disabled(!t.sweetFadesEnabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        let silenceColumn = VStack(alignment: .leading, spacing: 8) {
+            Toggle("Silence Trimmer", isOn: Binding(
+                get: { t.skipSilenceEnabled },
+                set: { v in
+                    var updated = t
+                    updated.skipSilenceEnabled = v
+                    appState.updateTransitionIntelligence(updated)
+                }
+            ))
+            HStack {
+                Text("Silence Threshold")
+                    .font(SKTokens.captionFont(textSize))
+                Spacer()
+                Text(String(format: "%.0f dBFS", silenceThresholdDb))
+                    .font(SKTokens.monoCaption(textSize))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            Slider(
+                value: Binding(
+                    get: { silenceThresholdDb },
+                    set: { v in
+                        let snapped = v.rounded()
+                        draftSilenceThresholdDb = snapped
+                        applyLiveTransitionDraft()
+                        if activeDragSliderID != "silenceThreshold" {
+                            commitTransitionDraft()
+                        }
+                    }
+                ),
+                in: -60 ... -28,
+                onEditingChanged: { editing in
+                    if editing {
+                        activeDragSliderID = "silenceThreshold"
+                    } else if activeDragSliderID == "silenceThreshold" {
+                        activeDragSliderID = nil
+                        commitTransitionDraft()
+                    }
+                }
+            )
+            .controlSize(.small)
+            .disabled(!t.skipSilenceEnabled)
+
+            HStack {
+                Text("Min Silence Gap")
+                    .font(SKTokens.captionFont(textSize))
+                Spacer()
+                Text(String(format: "%.1f s", minSilenceGap))
+                    .font(SKTokens.monoCaption(textSize))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk)
+            }
+            Slider(
+                value: Binding(
+                    get: { minSilenceGap },
+                    set: { v in
+                        let snapped = (v * 2).rounded() / 2
+                        draftMinSilenceGap = snapped
+                        applyLiveTransitionDraft()
+                        if activeDragSliderID != "minSilenceGap" {
+                            commitTransitionDraft()
+                        }
+                    }
+                ),
+                in: 0.5...6.0,
+                onEditingChanged: { editing in
+                    if editing {
+                        activeDragSliderID = "minSilenceGap"
+                    } else if activeDragSliderID == "minSilenceGap" {
+                        activeDragSliderID = nil
+                        commitTransitionDraft()
+                    }
+                }
+            )
+            .controlSize(.small)
+            .disabled(!t.skipSilenceEnabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Label("Sweet Fades", systemImage: "waveform.badge.magnifyingglass")
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Sweet Fades",
+                    message: "Analyzes track fade-out tails and silent lead-ins to smooth playlist transitions while keeping consecutive album tracks gapless."
+                )
                 Spacer()
             }
-            Text("Analyzes track fade-out tails and silent lead-ins to smooth playlist transitions while keeping consecutive album tracks 100% gapless.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
 
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Enable Sweet Fades (Loudness-Aware Transitions)", isOn: Binding(
-                        get: { t.sweetFadesEnabled },
-                        set: { v in
-                            var updated = t
-                            updated.sweetFadesEnabled = v
-                            appState.updateTransitionIntelligence(updated)
-                        }
-                    ))
-                    Toggle("Strictly preserve gapless album track boundaries", isOn: Binding(
-                        get: { t.preserveGaplessAlbums },
-                        set: { v in
-                            var updated = t
-                            updated.preserveGaplessAlbums = v
-                            appState.updateTransitionIntelligence(updated)
-                        }
-                    ))
-                    .disabled(!t.sweetFadesEnabled)
-
-                    HStack {
-                        Text("Fade Window")
-                            .font(SKTokens.captionFont(textSize))
-                        Spacer()
-                        Text(String(format: "%.1fs – %.1fs", t.minSweetFadeSeconds, t.maxSweetFadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
+            Group {
+                if isCompactLayout {
+                    VStack(alignment: .leading, spacing: 14) {
+                        sweetFadeColumn
+                        silenceColumn
                     }
-                    Slider(
-                        value: Binding(
-                            get: { t.maxSweetFadeSeconds },
-                            set: { v in
-                                var updated = t
-                                updated.maxSweetFadeSeconds = (v * 2).rounded() / 2
-                                appState.updateTransitionIntelligence(updated)
-                            }
-                        ),
-                        in: 2.0...10.0
-                    )
-                    .controlSize(.small)
-                    .disabled(!t.sweetFadesEnabled)
+                } else {
+                    HStack(alignment: .top, spacing: 24) {
+                        sweetFadeColumn
+                        silenceColumn
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Enable Silence Trimmer (Dead Air & Hidden Gaps)", isOn: Binding(
-                        get: { t.skipSilenceEnabled },
-                        set: { v in
-                            var updated = t
-                            updated.skipSilenceEnabled = v
-                            appState.updateTransitionIntelligence(updated)
-                        }
-                    ))
-                    HStack {
-                        Text("Silence Threshold")
-                            .font(SKTokens.captionFont(textSize))
-                        Spacer()
-                        Text(String(format: "%.0f dBFS", t.silenceThresholdDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { t.silenceThresholdDb },
-                            set: { v in
-                                var updated = t
-                                updated.silenceThresholdDb = v.rounded()
-                                appState.updateTransitionIntelligence(updated)
-                            }
-                        ),
-                        in: -60 ... -28
-                    )
-                    .controlSize(.small)
-                    .disabled(!t.skipSilenceEnabled)
-
-                    HStack {
-                        Text("Min Silence Gap")
-                            .font(SKTokens.captionFont(textSize))
-                        Spacer()
-                        Text(String(format: "%.1f s", t.minSilenceGapSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { t.minSilenceGapSeconds },
-                            set: { v in
-                                var updated = t
-                                updated.minSilenceGapSeconds = (v * 2).rounded() / 2
-                                appState.updateTransitionIntelligence(updated)
-                            }
-                        ),
-                        in: 0.5...6.0
-                    )
-                    .controlSize(.small)
-                    .disabled(!t.skipSilenceEnabled)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(SKTokens.captionFont(textSize))
         }
@@ -772,6 +987,75 @@ public struct Wave4DSPLabView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(palette.hairline, lineWidth: 1)
         )
+    }
+
+    // MARK: - Buffered Slider Helpers
+
+    private func commitConvolutionDraft() {
+        guard draftConvWetDry != nil || draftConvGainDb != nil else { return }
+        var updated = appState.preferences.convolutionSettings
+        if let v = draftConvWetDry { updated.wetDryMix = v }
+        if let v = draftConvGainDb { updated.gainDb = v }
+        draftConvWetDry = nil
+        draftConvGainDb = nil
+        appState.preferences.convolutionSettings = updated
+        appState.playbackEngine.convolutionEngine.updateSettings(updated)
+        appState.playbackEngine.refreshSignalPathForDSPLab()
+        appState.scheduleSavePreferences()
+    }
+
+    private func applyLiveStereoMatrixDraft() {
+        var live = appState.preferences.stereoMatrixSettings
+        if let v = draftHeadroomDb { live.headroomDb = v }
+        if let v = draftBalance { live.balance = v }
+        if let v = draftStereoWidth { live.stereoWidth = v }
+        live.isEnabled = true
+        appState.playbackEngine.stereoMatrixDSP.configure(live)
+    }
+
+    private func commitStereoMatrixDraft() {
+        guard draftHeadroomDb != nil || draftBalance != nil || draftStereoWidth != nil else { return }
+        var updated = appState.preferences.stereoMatrixSettings
+        if let v = draftHeadroomDb { updated.headroomDb = v }
+        if let v = draftBalance { updated.balance = v }
+        if let v = draftStereoWidth { updated.stereoWidth = v }
+        updated.isEnabled = true
+        draftHeadroomDb = nil
+        draftBalance = nil
+        draftStereoWidth = nil
+        appState.preferences.stereoMatrixSettings = updated
+        appState.playbackEngine.stereoMatrixDSP.configure(updated)
+        appState.playbackEngine.refreshSignalPathForDSPLab()
+        appState.scheduleSavePreferences()
+    }
+
+    private func applyLiveTransitionDraft() {
+        var live = appState.preferences.transitionIntelligence
+        if let v = draftMaxSweetFade { live.maxSweetFadeSeconds = max(live.minSweetFadeSeconds, v) }
+        if let v = draftSilenceThresholdDb { live.silenceThresholdDb = v }
+        if let v = draftMinSilenceGap { live.minSilenceGapSeconds = v }
+        appState.playbackEngine.transitionIntelligence = live
+    }
+
+    private func commitTransitionDraft() {
+        guard draftMaxSweetFade != nil || draftSilenceThresholdDb != nil || draftMinSilenceGap != nil else { return }
+        var updated = appState.preferences.transitionIntelligence
+        if let v = draftMaxSweetFade { updated.maxSweetFadeSeconds = max(updated.minSweetFadeSeconds, v) }
+        if let v = draftSilenceThresholdDb { updated.silenceThresholdDb = v }
+        if let v = draftMinSilenceGap { updated.minSilenceGapSeconds = v }
+        draftMaxSweetFade = nil
+        draftSilenceThresholdDb = nil
+        draftMinSilenceGap = nil
+        appState.preferences.transitionIntelligence = updated
+        appState.playbackEngine.transitionIntelligence = updated
+        appState.scheduleSavePreferences()
+    }
+
+    private func flushBufferedSliders() {
+        activeDragSliderID = nil
+        commitConvolutionDraft()
+        commitStereoMatrixDraft()
+        commitTransitionDraft()
     }
 
     private func balanceLabel(_ value: Double) -> String {

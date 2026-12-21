@@ -79,15 +79,15 @@ public struct PerRouteEQSheet: View {
                         AudioLabSections(controller: controller)
                     } else {
                         routeSection
-                        responseSection.id(profile)
+                        responseSection
                         if tab == .equalizer {
                             presetSection
                             ToneConsoleSection(controller: controller)
-                            graphicSection.id(profile)
+                            graphicSection
                             if selectedRoute.supportsHeadphoneDSP { headphoneSection }
                         } else {
                             presetSection
-                            parametricSection.id(profile)
+                            parametricSection
                         }
                         Section {
                             Button("Reset \(activeDeviceName ?? selectedRoute.displayName) to Flat", role: .destructive) {
@@ -97,7 +97,6 @@ public struct PerRouteEQSheet: View {
                     }
                 }
                 .mobileGroupedListSurface()
-                .id(tab)
             }
             .navigationTitle("Sound")
             .navigationBarTitleDisplayMode(.inline)
@@ -150,7 +149,7 @@ public struct PerRouteEQSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         comparison
-                        deck.id(profile)
+                        deck
                         addFilter
                     }
                     .padding(20)
@@ -283,12 +282,9 @@ public struct PerRouteEQSheet: View {
             ?? EQPreset.builtIn(id: currentSettings.presetID)?.name
             ?? (activeDeviceName ?? selectedRoute.displayName)
         let exportDoc = EqualizerAPOTransferDocument(
-            filename: exportName,
-            text: EqualizerAPOCodec.export(
-                name: exportName,
-                preampDb: currentSettings.preampDb,
-                bands: currentSettings.parametricBands
-            )
+            name: exportName,
+            preampDb: currentSettings.preampDb,
+            bands: currentSettings.parametricBands
         )
 
         return Section("Profile & Presets") {
@@ -345,7 +341,7 @@ public struct PerRouteEQSheet: View {
                 Button {
                     importingAPO = true
                 } label: {
-                    Label("Import EqualizerAPO .txt", systemImage: "doc.badge.plus")
+                    Label("Import APO .txt", systemImage: "doc.badge.plus")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
@@ -907,12 +903,18 @@ private struct EQResponseGraph: View {
 }
 
 private struct EqualizerAPOTransferDocument: Transferable {
-    let filename: String
-    let text: String
+    let name: String
+    let preampDb: Double
+    let bands: [EQBand]
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .plainText) { doc in
-            Data(doc.text.utf8)
+            let text = EqualizerAPOCodec.export(
+                name: doc.name,
+                preampDb: doc.preampDb,
+                bands: doc.bands
+            )
+            return Data(text.utf8)
         }
         .suggestedFileName("SonoKeep-EQ.txt")
     }
@@ -961,18 +963,28 @@ private struct ToneConsoleSection: View {
                 .disabled(!controller.toneConsoleSettings.isEffectivelyActive)
             }
         } header: {
-            Text("Tone Console")
-        } footer: {
-            Text("Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.")
+            HStack(spacing: 6) {
+                Text("Tone Console")
+                MobileInfoPopoverButton(
+                    title: "Tone Console",
+                    message: "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection."
+                )
+            }
         }
     }
 }
 
 private struct AudioLabSections: View {
     @ObservedObject var controller: MobilePlaybackController
+    @ObservedObject private var metersState: MobilePlaybackMetersState
     @State private var importing = false
     @State private var loading = false
     @State private var loadError: String?
+
+    init(controller: MobilePlaybackController) {
+        self.controller = controller
+        self._metersState = ObservedObject(wrappedValue: controller.metersState)
+    }
 
     var body: some View {
         clippingAndFineTrimSection
@@ -992,7 +1004,7 @@ private struct AudioLabSections: View {
     }
 
     private var clippingAndFineTrimSection: some View {
-        let metrics = controller.clippingMetrics
+        let metrics = metersState.clippingMetrics
         let hasClipped = metrics.clippedSampleCount > 0
         return Section {
             HStack(spacing: 10) {
@@ -1029,22 +1041,26 @@ private struct AudioLabSections: View {
                 .frame(minHeight: 44)
             }
 
-            SoundSlider("Fine Digital Trim (\(controller.telemetry.outputRouteName))",
+            SoundSlider("Fine Trim (\(controller.telemetry.outputRouteName))",
                         value: $controller.fineDigitalTrimDb,
                         in: -24...0, step: 0.5, format: formatDb)
         } header: {
-            Text("Clipping Guard & Per-DAC Fine Trim")
-        } footer: {
-            Text("Fine digital volume trim (-24 to 0 dB) is remembered per output device for sensitive IEMs and USB DACs.")
+            HStack(spacing: 6) {
+                Text("Clip Guard & Fine Trim")
+                MobileInfoPopoverButton(
+                    title: "Clip Guard & Fine Trim",
+                    message: "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs."
+                )
+            }
         }
     }
 
     private var nightContourSection: some View {
         let nc = controller.nightContourSettings
         return Section {
-            Toggle("Night Contour (ISO 226:2023)", isOn: $controller.nightContourSettings.isEnabled)
+            Toggle("Equal-Loudness Contour", isOn: $controller.nightContourSettings.isEnabled)
             if nc.isEnabled {
-                SoundSlider("Reference SPL Anchor",
+                SoundSlider("Reference SPL",
                             value: $controller.nightContourSettings.referenceSPLdB,
                             in: 65...90, step: 1,
                             format: { String(format: "%.0f dB SPL", $0) })
@@ -1060,9 +1076,13 @@ private struct AudioLabSections: View {
                 }
             }
         } header: {
-            Text("Night Contour")
-        } footer: {
-            Text("Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL.")
+            HStack(spacing: 6) {
+                Text("Night Contour")
+                MobileInfoPopoverButton(
+                    title: "Night Contour",
+                    message: "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL."
+                )
+            }
         }
     }
 
@@ -1087,7 +1107,7 @@ private struct AudioLabSections: View {
     private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
 
     private var convolution: some View {
-        Section("Convolution · Impulse Response") {
+        Section {
             Button { importing = true } label: {
                 Label(loading ? "Loading…" : "Load Impulse Response", systemImage: "folder")
                     .frame(minHeight: 44)
@@ -1128,6 +1148,14 @@ private struct AudioLabSections: View {
             Toggle("Auto-Normalize", isOn: $controller.convolutionSettings.autoNormalizeGain)
             if controller.convolutionSettings.impulseFilePath != nil {
                 Button("Clear Impulse Response", role: .destructive) { controller.clearImpulseResponse() }
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Text("Convolution IR")
+                MobileInfoPopoverButton(
+                    title: "Convolution IR",
+                    message: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling."
+                )
             }
         }
     }

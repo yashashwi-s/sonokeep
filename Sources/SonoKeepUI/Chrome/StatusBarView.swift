@@ -17,6 +17,8 @@ public struct StatusBarView: View {
         let virtualizedRevision: Int
         let libraryRevision: Int
         let hasFilters: Bool
+        let metadataPivotCount: Int
+        let extraFacetSelectionCount: Int
     }
 
     private var statsRefreshKey: StatsRefreshKey {
@@ -27,7 +29,9 @@ public struct StatusBarView: View {
             displayedRevision: appState.displayedTracksRevision,
             virtualizedRevision: appState.virtualizedQueryRevision,
             libraryRevision: appState.libraryDataRevision,
-            hasFilters: appState.hasActiveTrackFilters
+            hasFilters: appState.hasActiveTrackFilters,
+            metadataPivotCount: appState.metadataPivotFilters.count,
+            extraFacetSelectionCount: appState.extraFacetSelections.values.reduce(0) { $0 + $1.count }
         )
     }
 
@@ -90,20 +94,26 @@ public struct StatusBarView: View {
                         statusToggleButton(
                             symbol: "sidebar.leading",
                             label: nil,
-                            active: appState.studioSidebar,
-                            help: "Toggle Sidebar"
+                            active: appState.studioSidebar && !appState.isInNowPlaying,
+                            help: appState.isInNowPlaying ? "Sidebar unavailable in Now Playing" : "Toggle Sidebar",
+                            accessibilityLabel: "Toggle Sidebar"
                         ) {
                             appState.editDetails { $0.sidebar.toggle() }
                         }
+                        .disabled(appState.isInNowPlaying)
+                        .opacity(appState.isInNowPlaying ? 0.45 : 1.0)
 
                         if !collapseSwitches {
                             statusToggleButton(
                                 symbol: "infinity",
                                 label: "Auto-DJ",
                                 active: appState.isAutoDJActive,
-                                help: appState.isAutoDJActive ? "Auto-DJ Active (click to configure)" : "Open Auto-DJ & Queue"
+                                help: appState.isAutoDJActive ? "Auto-DJ Active (click to configure)" : "Open Auto-DJ & Queue",
+                                accessibilityLabel: "Auto-DJ and Queue",
+                                accessibilityValue: appState.isAutoDJActive ? "Active" : "Inactive",
+                                accessibilityHint: "Opens Queue and Auto-DJ controls"
                             ) {
-                                appState.destination = .playQueue
+                                appState.navigate(to: .playQueue)
                             }
 
                             statusToggleButton(
@@ -126,7 +136,7 @@ public struct StatusBarView: View {
                         } else {
                             Menu {
                                 Button(appState.isAutoDJActive ? "Auto-DJ: Active (Open)" : "Open Auto-DJ & Queue") {
-                                    appState.destination = .playQueue
+                                    appState.navigate(to: .playQueue)
                                 }
                                 Button("ReplayGain: \(replayGainShortLabel) (Cycle)") {
                                     cycleReplayGain()
@@ -155,9 +165,10 @@ public struct StatusBarView: View {
                             symbol: "sidebar.trailing",
                             label: nil,
                             active: !appState.studioWorkspace.rightPanelSlots.isEmpty,
-                            help: "Toggle Right Panel (⌥⌘I)"
+                            help: "Toggle Right Panel (⌥⌘I)",
+                            accessibilityLabel: "Toggle Right Panel"
                         ) {
-                            appState.toggleRightPanel()
+                            appState.toggleStudioRightPanel()
                         }
                     }
                 }
@@ -183,6 +194,9 @@ public struct StatusBarView: View {
         label: String?,
         active: Bool,
         help: String,
+        accessibilityLabel: String? = nil,
+        accessibilityValue: String? = nil,
+        accessibilityHint: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -202,7 +216,9 @@ public struct StatusBarView: View {
         }
         .buttonStyle(.plain)
         .help(help)
-        .accessibilityValue(active ? "On" : "Off")
+        .accessibilityLabel(accessibilityLabel ?? label ?? help)
+        .accessibilityValue(accessibilityValue ?? (active ? "On" : "Off"))
+        .accessibilityHint(accessibilityHint ?? "")
     }
 
     private var replayGainShortLabel: String {
@@ -247,6 +263,9 @@ public struct StatusBarView: View {
         var bits: [String] = []
         let query = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty { bits.append("Search · \(query)") }
+        for pivot in appState.metadataPivotFilters {
+            bits.append(pivot.chipLabel)
+        }
         for (field, values) in appState.columnBrowserSelections where !values.isEmpty {
             let preview = values.sorted().prefix(2).joined(separator: ", ")
             bits.append("\(field.displayName) · \(preview)")
@@ -264,8 +283,10 @@ public struct StatusBarView: View {
 
     private func clearActiveFilters() {
         appState.searchQuery = ""
-        appState.columnBrowserSelections.removeAll()
-        appState.extraFacetSelections.removeAll()
+        appState.clearColumnBrowserSelections()
+        if !appState.metadataPivotFilters.isEmpty {
+            appState.clearAllMetadataPivotFilters()
+        }
         appState.clearFocusFilter()
         appState.recomputeDisplayedTracks()
     }

@@ -789,13 +789,13 @@ public struct IPadNowPlayingSplitView<
             if let clock {
                 IPadClockScrubberView(
                     clock: clock,
+                    trackID: state.currentTrack?.id,
                     markers: practiceMarkers,
                     fallbackDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                     isDisabled: state.currentTrack == nil,
                     onSeek: actions.onSeek,
                     isScrubbing: $isScrubbing
                 )
-                .id(state.currentTrack?.id)
                 .onDisappear { isScrubbing = false }
             } else {
                 scrubberSection
@@ -2068,17 +2068,16 @@ public struct IPadDefaultLyricsPanel: View {
                     onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
                     onResetOffset: { controller.resetLyricsOffset() },
                     onOpenTapSync: { syncSource = .init(track: track, lyrics: lyrics, syncedLines: syncedLines) },
-                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay
+                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id
                 )
                 .sheet(item: $syncSource) { source in
                     MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
                 }
             } else {
                 LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
-                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay)
+                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id)
             }
         }
-        .id(track?.id)
     }
 }
 
@@ -2431,6 +2430,7 @@ private struct IPadPracticeMarkers {
 
 private struct IPadClockScrubberView: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let trackID: UUID?
     let markers: IPadPracticeMarkers
     let fallbackDuration: Double
     let isDisabled: Bool
@@ -2485,6 +2485,10 @@ private struct IPadClockScrubberView: View {
                     .font(MobileDesignTokens.timestampFont)
                     .foregroundStyle(palette.secondaryInk)
             }
+        }
+        .onChange(of: trackID) { _, _ in
+            isScrubbing = false
+            scrubbingTime = 0
         }
     }
 }

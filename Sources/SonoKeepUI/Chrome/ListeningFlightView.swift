@@ -11,6 +11,9 @@ struct ListeningFlightView: View {
     @State private var expanded = false
     @State private var selectedKey: String?
     @State private var scrub: Double?
+    @State private var isRetrying = false
+    @State private var isStartingPlayback = false
+    @State private var actionTask: Task<Void, Never>? = nil
     var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
     var surface: WaveLInstrumentSurface { .resolved(isDark: scheme == .dark) }
     var names: [String] {
@@ -39,7 +42,10 @@ struct ListeningFlightView: View {
                 }.frame(maxWidth: .infinity)
                 strip(pack)
                 HStack {
-                    Button(playTitle) { toggle() }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button(playTitle) { toggle() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(isStartingPlayback)
                     Spacer()
                     if model.comparing {
                         EditionRockerControl(position: model.index == 4 ? .b : .a,isSwitching: false,surface: surface) {
@@ -82,7 +88,16 @@ struct ListeningFlightView: View {
                 }
                 Text(musicText("flight.count", "3 sample albums · 7 tracks · Offline")).font(.caption)
             } else if model.phase == .failed {
-                Button(musicText("flight.retry", "Retry")) { Task { await model.prepare() } }
+                Button(musicText("flight.retry", "Retry")) {
+                    guard !isRetrying else { return }
+                    isRetrying = true
+                    actionTask?.cancel()
+                    actionTask = Task {
+                        defer { isRetrying = false }
+                        await model.prepare()
+                    }
+                }
+                .disabled(isRetrying)
             } else {
                 ProgressView().frame(maxWidth: .infinity,minHeight: 164)
             }
@@ -91,7 +106,11 @@ struct ListeningFlightView: View {
         .disabled(model.phase == .keeping)
         .tint(ink.terracottaLow.color)
         .task { await model.prepare() }
-        .onDisappear { model.cancel() }
+        .onDisappear {
+            actionTask?.cancel()
+            actionTask = nil
+            model.cancel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in model.pause() }
     }
 
@@ -102,17 +121,29 @@ struct ListeningFlightView: View {
     }
 
     private func toggle() {
-        if model.playing { model.pause() } else { Task { await model.start() } }
+        if model.playing {
+            model.pause()
+        } else {
+            guard !isStartingPlayback else { return }
+            isStartingPlayback = true
+            actionTask?.cancel()
+            actionTask = Task {
+                defer { isStartingPlayback = false }
+                await model.start()
+            }
+        }
     }
 
     private func menu(_ title: String, _ range: ClosedRange<Int>) -> some View {
         Menu(title) {
             ForEach(Array(range),id: \.self) { i in
-                Button(names[i]) {
-                    if i == 0 { model.select(model.index == 4 ? 4 : 0) }
-                    model.instrument = i
-                    selectedKey = nil
-                    expanded = true
+                if names.indices.contains(i) {
+                    Button(names[i]) {
+                        if i == 0 { model.select(model.index == 4 ? 4 : 0) }
+                        model.instrument = i
+                        selectedKey = nil
+                        expanded = true
+                    }
                 }
             }
             if range.contains(3) {
@@ -124,7 +155,8 @@ struct ListeningFlightView: View {
     }
 
     private func image(_ pack: ListeningFlight,_ index: Int) -> NSImage? {
-        model.images[pack.catalogue[index].artworkHash]
+        guard pack.catalogue.indices.contains(index) else { return nil }
+        return model.images[pack.catalogue[index].artworkHash]
     }
 
     private func jacket(_ pack: ListeningFlight, _ index: Int, _ label: String) -> some View {
@@ -174,11 +206,13 @@ struct ListeningFlightView: View {
     }
 
     @ViewBuilder private func instrument(_ pack: ListeningFlight) -> some View {
+        let instrumentTitle = names.indices.contains(model.instrument) ? names[model.instrument] : (names.first ?? "")
         VStack(alignment: .leading,spacing: 14) {
             HStack {
-                Text(names[model.instrument]).font(.title2.bold())
+                Text(instrumentTitle).font(.title2.bold())
                 Spacer()
                 Button(playTitle) { toggle() }
+                    .disabled(isStartingPlayback)
                 Button(musicText("done", "Done")) { expanded = false }
             }
             switch model.instrument {
@@ -199,9 +233,12 @@ struct ListeningFlightView: View {
                 } else { strip(pack) }
             case 2:
                 Text(String(format: "1 kHz    Q 1    %+.1f dB",model.gain)).monospacedDigit()
-                Slider(value: $model.gain,in: -12...0,step: 0.5).accessibilityLabel(names[2])
+                Slider(value: $model.gain,in: -12...0,step: 0.5).accessibilityLabel(names.indices.contains(2) ? names[2] : "Mastering EQ")
                 Toggle(musicText("flight.bypass", "Bypass"),isOn: $model.bypass)
-                Button(musicText("flight.reset", "Reset")) { model.gain = 0 }
+                Button(musicText("flight.reset", "Reset")) {
+                    model.gain = 0
+                    model.bypass = false
+                }
             case 3:
                 if let active = model.active {
                     Text(active.album).font(.title2)

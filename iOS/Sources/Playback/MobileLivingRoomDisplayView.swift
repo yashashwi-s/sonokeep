@@ -241,10 +241,10 @@ public struct MobileLivingRoomDisplayView: View {
                             compact: !isPad,
                             leading: true
                         )
-                        .id(track.id)
                     } else if hasLyrics {
                         LivingRoomLyricsRail(
                             clock: controller.clock,
+                            trackID: track.id,
                             lines: syncedLines,
                             plainText: plainLyricsText,
                             offset: controller.lyricsOffsetSeconds,
@@ -255,7 +255,6 @@ public struct MobileLivingRoomDisplayView: View {
                                 if controlsVisible { recordControlInteraction() }
                             }
                         )
-                        .id(track.id)
                     } else if showsControls {
                         LivingRoomTechnicalColophon(
                             track: track,
@@ -387,7 +386,6 @@ public struct MobileLivingRoomDisplayView: View {
                 palette: palette,
                 compact: compactHeight
             )
-            .id(track.id)
         } else if showLyrics, let plain = plainLyricsText {
             let firstLines = LibrettoLayout.stanzas(lines: [], plainText: plain)
                 .flatMap(\.lines)
@@ -1177,6 +1175,7 @@ private struct LivingRoomLiveMetersStrip: View {
 
 private struct LivingRoomLyricsRail: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let trackID: UUID
     let lines: [SyncedLyricLine]
     let plainText: String?
     let offset: Double
@@ -1218,6 +1217,10 @@ private struct LivingRoomLyricsRail: View {
                     scroll(to: next, proxy: proxy, animate: !reduceMotion)
                 }
                 .onChange(of: rows) { _, _ in
+                    scroll(to: active, proxy: proxy, animate: false)
+                }
+                .onChange(of: trackID) { _, _ in
+                    reloadRows()
                     scroll(to: active, proxy: proxy, animate: false)
                 }
             }

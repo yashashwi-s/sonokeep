@@ -15,6 +15,7 @@ public struct PlaybackSettingsView: View {
     public var onOpenAudioSettings: (() -> Void)?
 
     @State private var sliderSaveTask: Task<Void, Never>?
+    @State private var hasPendingSliderSave: Bool = false
 
     public init(onOpenAudioSettings: (() -> Void)? = nil) {
         self.onOpenAudioSettings = onOpenAudioSettings
@@ -173,10 +174,13 @@ public struct PlaybackSettingsView: View {
     }
 
     private func scheduleSliderSave() {
+        hasPendingSliderSave = true
         sliderSaveTask?.cancel()
         sliderSaveTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
+            hasPendingSliderSave = false
+            sliderSaveTask = nil
             appState.savePreferences()
         }
     }
@@ -184,6 +188,8 @@ public struct PlaybackSettingsView: View {
     private func flushSliderSave() {
         sliderSaveTask?.cancel()
         sliderSaveTask = nil
+        guard hasPendingSliderSave else { return }
+        hasPendingSliderSave = false
         appState.savePreferences()
     }
 }
@@ -280,6 +286,7 @@ public struct ShortcutsSettingsView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerSection
+                .id("Keyboard Shortcuts")
             Divider()
 
             if let errorMessage = appState.shortcutStatusError {
@@ -424,7 +431,7 @@ public struct ShortcutsSettingsView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 210)
+                .fixedSize(horizontal: true, vertical: false)
 
                 Button("Restore Defaults…") {
                     showRestoreDefaultsAlert = true
@@ -555,69 +562,81 @@ public struct ShortcutsSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                if isRecordingThis {
-                    stopRecording()
-                } else {
-                    startRecording(for: cmd)
-                }
-            } label: {
-                HStack(spacing: 5) {
+            HStack(spacing: 4) {
+                Button {
                     if isRecordingThis {
-                        Text("Press shortcut…")
-                            .font(SKTokens.captionFont(textSize, weight: .medium))
-                            .foregroundStyle(palette.accentText)
-                    } else if let combo = assignment.combo {
-                        Text(combo.displayString)
-                            .font(.caption.monospaced().weight(.medium))
-                            .foregroundStyle(hasConflict ? palette.criticalTextColor : palette.ink)
+                        stopRecording()
                     } else {
-                        Text("Record Shortcut")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
+                        startRecording(for: cmd)
                     }
-                    Spacer(minLength: 0)
-                    if !isRecordingThis && assignment.combo != nil {
+                } label: {
+                    HStack(spacing: 5) {
+                        if isRecordingThis {
+                            Text("Press shortcut…")
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.accentText)
+                        } else if let combo = assignment.combo {
+                            Text(combo.displayString)
+                                .font(.caption.monospaced().weight(.medium))
+                                .foregroundStyle(hasConflict ? palette.criticalTextColor : palette.ink)
+                        } else {
+                            Text("Record Shortcut")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(cmd.title) shortcut")
+                .accessibilityValue(isRecordingThis ? "Press shortcut" : (assignment.combo?.displayString ?? "Unassigned"))
+
+                if !isRecordingThis && assignment.combo != nil {
+                    Button {
+                        appState.clearShortcut(for: cmd)
+                    } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 10))
                             .foregroundStyle(palette.tertiaryInk)
-                            .onTapGesture {
-                                appState.clearShortcut(for: cmd)
-                            }
-                            .accessibilityLabel("Clear shortcut for \(cmd.title)")
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .help("Clear shortcut for \(cmd.title)")
+                    .accessibilityLabel("Clear shortcut for \(cmd.title)")
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .frame(width: 146, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(isRecordingThis ? palette.accentSoftFill : palette.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(
-                            isRecordingThis
-                                ? palette.accent
-                                : (hasConflict ? palette.criticalTextColor : palette.hairline),
-                            lineWidth: isRecordingThis || hasConflict ? 1.2 : SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
-                        )
-                )
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(cmd.title) shortcut")
-            .accessibilityValue(isRecordingThis ? "Press shortcut" : (assignment.combo?.displayString ?? "Unassigned"))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(width: 146, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isRecordingThis ? palette.accentSoftFill : palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(
+                        isRecordingThis
+                            ? palette.accent
+                            : (hasConflict ? palette.criticalTextColor : palette.hairline),
+                        lineWidth: isRecordingThis || hasConflict ? 1.2 : SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+                    )
+            )
 
             Menu {
                 Button {
                     _ = appState.updateShortcutScope(.app, for: cmd)
                 } label: {
-                    Label("App Only", systemImage: "macwindow")
+                    Label("App Only", systemImage: assignment.scope == .app ? "checkmark" : "macwindow")
                 }
                 Button {
                     _ = appState.updateShortcutScope(.global, for: cmd)
                 } label: {
-                    Label(cmd.supportsGlobalShortcut ? "Global (System-Wide)" : "Global (App Only)", systemImage: "globe")
+                    Label(
+                        cmd.supportsGlobalShortcut ? "Global (System-Wide)" : "Global (App Only)",
+                        systemImage: assignment.scope == .global ? "checkmark" : "globe"
+                    )
                 }
                 .disabled(!cmd.supportsGlobalShortcut)
             } label: {

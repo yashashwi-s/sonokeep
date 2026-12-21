@@ -5,6 +5,38 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
 
+/// Non-publishing artwork environment context so `CachedArtworkView` tiles never subscribe
+/// to global `AppState.objectWillChange` bursts during playback or library updates.
+public struct SonoKeepArtworkContext: Sendable {
+    public let cache: ArtworkImageCache
+    public let database: LibraryDatabase
+
+    public init(cache: ArtworkImageCache, database: LibraryDatabase) {
+        self.cache = cache
+        self.database = database
+    }
+}
+
+private struct SKArtworkContextKey: EnvironmentKey {
+    static let defaultValue: SonoKeepArtworkContext? = nil
+}
+
+private struct SKArtworkRevisionKey: EnvironmentKey {
+    static let defaultValue: Int = 0
+}
+
+public extension EnvironmentValues {
+    var skArtworkContext: SonoKeepArtworkContext? {
+        get { self[SKArtworkContextKey.self] }
+        set { self[SKArtworkContextKey.self] = newValue }
+    }
+
+    var skArtworkRevision: Int {
+        get { self[SKArtworkRevisionKey.self] }
+        set { self[SKArtworkRevisionKey.self] = newValue }
+    }
+}
+
 /// Bounded, Retina-downsampled artwork thumbnail cache using `NSCache`.
 /// Never triggers global `AppState.objectWillChange` storms, limits concurrent
 /// decodes, supports scroll-off cancellation, and caps resident memory.
@@ -12,8 +44,8 @@ import SonoKeepMetadata
 public final class ArtworkImageCache {
     private let thumbnailCache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 320
-        c.totalCostLimit = 48 * 1024 * 1024 // 48 MB hard cap
+        c.countLimit = 512
+        c.totalCostLimit = 80 * 1024 * 1024 // 80 MB hard cap (auto-evicted on system memory pressure)
         return c
     }()
 
@@ -87,8 +119,35 @@ public final class ArtworkImageCache {
     private let maxConcurrentLoads: Int = 6
     private var activeLoadCount: Int = 0
     private var slotWaiters: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)] = []
+    private var prefetchTasks: [(id: UUID, task: Task<Void, Never>)] = []
+    private static let maxTrackedPrefetchTasks: Int = 24
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
 
-    public init() {}
+    public init() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                self.handleMemoryPressure()
+            }
+        }
+        source.resume()
+        self.memoryPressureSource = source
+    }
+
+    deinit {
+        memoryPressureSource?.cancel()
+        for entry in prefetchTasks {
+            entry.task.cancel()
+        }
+    }
+
+    private func handleMemoryPressure() {
+        thumbnailCache.removeAllObjects()
+        rawDataCache.removeAllObjects()
+        edgeSampleCache.removeAllObjects()
+        edgeInkCache.removeAllObjects()
+    }
 
     public func cachedThumbnail(hash: String, maxPixelSize: Int) -> NSImage? {
         let key = cacheKey(hash: hash, maxPixelSize: maxPixelSize)
@@ -99,7 +158,7 @@ public final class ArtworkImageCache {
         rawDataCache.object(forKey: hash as NSString) as Data?
     }
 
-    private static let allBucketSizes: [Int] = [96, 192, 384, 640]
+    private static let allBucketSizes: [Int] = [64, 128, 256, 384, 512]
 
     public func store(hash: String, data: Data) {
         rawDataCache.setObject(data as NSData, forKey: hash as NSString, cost: data.count)
@@ -129,6 +188,10 @@ public final class ArtworkImageCache {
     }
 
     public func clear() {
+        for entry in prefetchTasks {
+            entry.task.cancel()
+        }
+        prefetchTasks.removeAll()
         for entry in inflightEntries.values {
             entry.task.cancel()
         }
@@ -173,11 +236,50 @@ public final class ArtworkImageCache {
     }
 
     private func releaseLoadSlot() {
-        if !slotWaiters.isEmpty {
-            let next = slotWaiters.removeFirst()
+        // LIFO favors newly-visible tiles on fast scroll while scrolled-off tiles cancel themselves.
+        if let next = slotWaiters.popLast() {
             next.continuation.resume(returning: true)
         } else {
             activeLoadCount = max(0, activeLoadCount - 1)
+        }
+    }
+
+    /// Warms thumbnail buckets ahead of scroll direction at utility priority without starving active visible loads.
+    public func prefetchThumbnails(hashes: [String], maxPixelSize: Int, database: LibraryDatabase) {
+        guard !hashes.isEmpty else { return }
+        let bucketPx = Self.bucketPixelSize(maxPixelSize)
+        var seen = Set<String>()
+        var pending: [String] = []
+        pending.reserveCapacity(min(hashes.count, Self.maxTrackedPrefetchTasks))
+        for hash in hashes where !hash.isEmpty {
+            guard seen.insert(hash).inserted else { continue }
+            let key = cacheKey(hash: hash, maxPixelSize: bucketPx)
+            if thumbnailCache.object(forKey: key as NSString) != nil || inflightEntries[key] != nil {
+                continue
+            }
+            pending.append(hash)
+        }
+        guard !pending.isEmpty else { return }
+
+        for hash in pending {
+            while prefetchTasks.count >= Self.maxTrackedPrefetchTasks {
+                let oldest = prefetchTasks.removeFirst()
+                oldest.task.cancel()
+            }
+            let taskID = UUID()
+            let task = Task(priority: .utility) { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                _ = await self.loadThumbnail(
+                    hash: hash,
+                    maxPixelSize: bucketPx,
+                    database: database,
+                    fallbackFilePath: nil,
+                    cacheRawData: false,
+                    computeEdgeSample: false
+                )
+                self.prefetchTasks.removeAll { $0.id == taskID }
+            }
+            prefetchTasks.append((id: taskID, task: task))
         }
     }
 
@@ -186,7 +288,8 @@ public final class ArtworkImageCache {
         maxPixelSize: Int,
         database: LibraryDatabase,
         fallbackFilePath: String? = nil,
-        cacheRawData: Bool = false
+        cacheRawData: Bool = false,
+        computeEdgeSample: Bool = false
     ) async -> NSImage? {
         let bucketPx = Self.bucketPixelSize(maxPixelSize)
         let key = cacheKey(hash: hash, maxPixelSize: bucketPx)
@@ -198,6 +301,7 @@ public final class ArtworkImageCache {
         if let existing = inflightEntries[key] {
             entry = existing
         } else {
+            let shouldComputeEdgeSample = computeEdgeSample
             let task = Task<SendableImageBox, Never> { [weak self] in
                 guard let self else { return SendableImageBox(image: nil) }
                 let acquired = await self.acquireLoadSlot()
@@ -233,7 +337,11 @@ public final class ArtworkImageCache {
 
                 let decodedBox: SendableImageBox = await Task.detached(priority: .utility) {
                     if Task.isCancelled { return SendableImageBox(image: nil) }
-                    return Self.downsampleImageWithEdgeSample(data: data, maxPixelSize: bucketPx)
+                    return Self.downsampleImageWithEdgeSample(
+                        data: data,
+                        maxPixelSize: bucketPx,
+                        computeEdgeSample: shouldComputeEdgeSample
+                    )
                 }.value
 
                 guard !Task.isCancelled, let image = decodedBox.image else { return SendableImageBox(image: nil) }
@@ -287,10 +395,11 @@ public final class ArtworkImageCache {
     }
 
     public nonisolated static func bucketPixelSize(_ px: Int) -> Int {
-        if px <= 96 { return 96 }
-        if px <= 192 { return 192 }
+        if px <= 64 { return 64 }
+        if px <= 128 { return 128 }
+        if px <= 256 { return 256 }
         if px <= 384 { return 384 }
-        return 640
+        return 512
     }
 
     // MARK: - Edge-Luminance Ink Sampling & Caching (Wave M §3.2)
@@ -301,7 +410,6 @@ public final class ArtworkImageCache {
 
     private func edgeInkResultKey(
         hash: String,
-        orientation: Int,
         recipeVersion: Int,
         canvasRGB: StudioSRGB,
         matteRGB: StudioSRGB,
@@ -309,11 +417,11 @@ public final class ArtworkImageCache {
         isNormalTextOverlay: Bool
     ) -> String {
         let hv = edgeInkVersionByHash[hash, default: 0]
-        return "\(hash)|o\(orientation)|v\(recipeVersion)|g\(globalEdgeInkVersion)|h\(hv)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
+        return "\(hash)|v\(recipeVersion)|g\(globalEdgeInkVersion)|h\(hv)|c\(canvasRGB.hexString)|m\(matteRGB.hexString)|\(overlayCorner.rawValue)|t\(isNormalTextOverlay ? 1 : 0)"
     }
 
-    /// Synchronous O(1) lookup for cached edge-ink analysis. Resolves `canvasRGB` and `matteRGB`
-    /// against the cached 48×48 oriented RGBA sample at presentation time without ever decoding an image.
+    /// Strictly O(1) read-only lookup for cached edge-ink analysis. Never runs pixel sampling
+    /// or image decoding synchronously on `@MainActor`.
     public func cachedEdgeInk(
         hash: String?,
         canvasRGB: StudioSRGB,
@@ -322,37 +430,20 @@ public final class ArtworkImageCache {
         isNormalTextOverlay: Bool = false
     ) -> ArtworkEdgeInkResult? {
         guard let hash, !hash.isEmpty else { return nil }
-        guard let sample = edgeSampleCache.object(forKey: edgeSampleKey(hash: hash) as NSString) else {
-            return nil
-        }
         let resolvedMatte = matteRGB ?? canvasRGB
         let key = edgeInkResultKey(
             hash: hash,
-            orientation: sample.orientation,
-            recipeVersion: sample.recipeVersion,
+            recipeVersion: ArtworkEdgeInk.recipeVersion,
             canvasRGB: canvasRGB,
             matteRGB: resolvedMatte,
             overlayCorner: overlayCorner,
             isNormalTextOverlay: isNormalTextOverlay
         )
-        if let hit = edgeInkCache.object(forKey: key as NSString) {
-            return hit.result
-        }
-        let computed = ArtworkEdgeInk.sample(
-            rgbaPixels: sample.rgba,
-            width: sample.width,
-            height: sample.height,
-            canvasRGB: canvasRGB,
-            overlayCorner: overlayCorner,
-            matteRGB: resolvedMatte,
-            isNormalTextOverlay: isNormalTextOverlay
-        )
-        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: key as NSString)
-        return computed
+        return edgeInkCache.object(forKey: key as NSString)?.result
     }
 
-    /// Ensures the 48×48 oriented edge sample is populated off-main from a cached/downsampled thumbnail
-    /// and returns the contrast recommendation for `(canvasRGB, matteRGB, overlayCorner)`.
+    /// Computes edge-ink contrast analysis off-main from a cached 48×48 RGBA edge sample or
+    /// downsampled thumbnail, then caches the result for O(1) synchronous reads via `cachedEdgeInk`.
     public func loadEdgeInk(
         hash: String?,
         fallbackFilePath: String? = nil,
@@ -361,72 +452,110 @@ public final class ArtworkImageCache {
         matteRGB: StudioSRGB? = nil,
         overlayCorner: ArtworkOverlayCorner = .bottomTrailing,
         isNormalTextOverlay: Bool = false,
-        preferredPixelSize: Int = 96
+        preferredPixelSize: Int = 128
     ) async -> ArtworkEdgeInkResult? {
         guard let hash, !hash.isEmpty else { return nil }
-        if let hit = cachedEdgeInk(
+        let resolvedMatte = matteRGB ?? canvasRGB
+        let resultKey = edgeInkResultKey(
             hash: hash,
+            recipeVersion: ArtworkEdgeInk.recipeVersion,
             canvasRGB: canvasRGB,
-            matteRGB: matteRGB,
+            matteRGB: resolvedMatte,
             overlayCorner: overlayCorner,
             isNormalTextOverlay: isNormalTextOverlay
-        ) {
-            return hit
+        )
+        if let hit = edgeInkCache.object(forKey: resultKey as NSString) {
+            return hit.result
         }
 
-        // Reuse an already-downsampled cached thumbnail when available, or join the caller's bucket decode off-main.
-        let smallImage: NSImage?
-        if let existing = Self.allBucketSizes.lazy.compactMap({ self.cachedThumbnail(hash: hash, maxPixelSize: $0) }).first {
-            smallImage = existing
-        } else {
-            smallImage = await loadThumbnail(
-                hash: hash,
-                maxPixelSize: preferredPixelSize,
-                database: database,
-                fallbackFilePath: fallbackFilePath,
-                cacheRawData: false
-            )
+        let sampleKey = edgeSampleKey(hash: hash)
+        var sampleBox = edgeSampleCache.object(forKey: sampleKey as NSString)
+
+        if sampleBox == nil {
+            // Reuse an already-downsampled cached thumbnail when available, or join/start a decode off-main.
+            let smallImage: NSImage?
+            if let existing = Self.allBucketSizes.lazy.compactMap({ self.cachedThumbnail(hash: hash, maxPixelSize: $0) }).first {
+                smallImage = existing
+            } else {
+                smallImage = await loadThumbnail(
+                    hash: hash,
+                    maxPixelSize: preferredPixelSize,
+                    database: database,
+                    fallbackFilePath: fallbackFilePath,
+                    cacheRawData: false,
+                    computeEdgeSample: true
+                )
+            }
+            guard !Task.isCancelled else { return nil }
+
+            sampleBox = edgeSampleCache.object(forKey: sampleKey as NSString)
+            if sampleBox == nil,
+               let image = smallImage,
+               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let extracted: (rgba: [UInt8], result: ArtworkEdgeInkResult)? = await Task.detached(priority: .utility) {
+                    if Task.isCancelled { return nil }
+                    guard let rgba = Self.extractOrientedEdgeSampleRGBA(from: cgImage) else { return nil }
+                    let side = ArtworkEdgeInk.sampleSidePixels
+                    let res = ArtworkEdgeInk.sample(
+                        rgbaPixels: rgba,
+                        width: side,
+                        height: side,
+                        canvasRGB: canvasRGB,
+                        overlayCorner: overlayCorner,
+                        matteRGB: resolvedMatte,
+                        isNormalTextOverlay: isNormalTextOverlay
+                    )
+                    return (rgba, res)
+                }.value
+
+                guard !Task.isCancelled, let extracted else { return nil }
+                let side = ArtworkEdgeInk.sampleSidePixels
+                let box = EdgeSampleBox(
+                    rgba: extracted.rgba,
+                    width: side,
+                    height: side,
+                    orientation: 1,
+                    recipeVersion: ArtworkEdgeInk.recipeVersion
+                )
+                edgeSampleCache.setObject(box, forKey: edgeSampleKey(hash: hash) as NSString, cost: extracted.rgba.count)
+                let currentResultKey = edgeInkResultKey(
+                    hash: hash,
+                    recipeVersion: ArtworkEdgeInk.recipeVersion,
+                    canvasRGB: canvasRGB,
+                    matteRGB: resolvedMatte,
+                    overlayCorner: overlayCorner,
+                    isNormalTextOverlay: isNormalTextOverlay
+                )
+                edgeInkCache.setObject(EdgeInkResultBox(result: extracted.result), forKey: currentResultKey as NSString)
+                return extracted.result
+            }
         }
 
-        if let hit = cachedEdgeInk(
-            hash: hash,
-            canvasRGB: canvasRGB,
-            matteRGB: matteRGB,
-            overlayCorner: overlayCorner,
-            isNormalTextOverlay: isNormalTextOverlay
-        ) {
-            return hit
-        }
-
-        guard !Task.isCancelled,
-              let image = smallImage,
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return nil
-        }
-
-        let rgba: [UInt8]? = await Task.detached(priority: .utility) {
+        guard !Task.isCancelled, let sample = sampleBox else { return nil }
+        let computed: ArtworkEdgeInkResult? = await Task.detached(priority: .utility) {
             if Task.isCancelled { return nil }
-            return Self.extractOrientedEdgeSampleRGBA(from: cgImage)
+            return ArtworkEdgeInk.sample(
+                rgbaPixels: sample.rgba,
+                width: sample.width,
+                height: sample.height,
+                canvasRGB: canvasRGB,
+                overlayCorner: overlayCorner,
+                matteRGB: resolvedMatte,
+                isNormalTextOverlay: isNormalTextOverlay
+            )
         }.value
 
-        guard !Task.isCancelled, let rgba else { return nil }
-        let side = ArtworkEdgeInk.sampleSidePixels
-        let box = EdgeSampleBox(
-            rgba: rgba,
-            width: side,
-            height: side,
-            orientation: 1,
-            recipeVersion: ArtworkEdgeInk.recipeVersion
-        )
-        edgeSampleCache.setObject(box, forKey: edgeSampleKey(hash: hash) as NSString, cost: rgba.count)
-
-        return cachedEdgeInk(
+        guard !Task.isCancelled, let computed else { return nil }
+        let currentResultKey = edgeInkResultKey(
             hash: hash,
+            recipeVersion: ArtworkEdgeInk.recipeVersion,
             canvasRGB: canvasRGB,
-            matteRGB: matteRGB,
+            matteRGB: resolvedMatte,
             overlayCorner: overlayCorner,
             isNormalTextOverlay: isNormalTextOverlay
         )
+        edgeInkCache.setObject(EdgeInkResultBox(result: computed), forKey: currentResultKey as NSString)
+        return computed
     }
 
     /// Deterministic edge-ink recommendation for a missing-artwork sleeve rendered on `matteRGB`.
@@ -472,16 +601,24 @@ public final class ArtworkImageCache {
 
     private nonisolated static func downsampleImageWithEdgeSample(
         data: Data,
-        maxPixelSize: Int
+        maxPixelSize: Int,
+        computeEdgeSample: Bool = false
     ) -> SendableImageBox {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             guard let fallback = NSImage(data: data) else { return SendableImageBox(image: nil) }
-            let rgba = fallback.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                .flatMap { extractOrientedEdgeSampleRGBA(from: $0) }
+            let rgba = computeEdgeSample
+                ? fallback.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    .flatMap { extractOrientedEdgeSampleRGBA(from: $0) }
+                : nil
             return SendableImageBox(image: fallback, edgeRGBA: rgba, orientation: 1)
         }
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let orientation = (props?[kCGImagePropertyOrientation] as? Int) ?? 1
+        let orientation: Int
+        if computeEdgeSample {
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            orientation = (props?[kCGImagePropertyOrientation] as? Int) ?? 1
+        } else {
+            orientation = 1
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
@@ -490,12 +627,14 @@ public final class ArtworkImageCache {
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             guard let fallback = NSImage(data: data) else { return SendableImageBox(image: nil) }
-            let rgba = fallback.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                .flatMap { extractOrientedEdgeSampleRGBA(from: $0) }
+            let rgba = computeEdgeSample
+                ? fallback.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    .flatMap { extractOrientedEdgeSampleRGBA(from: $0) }
+                : nil
             return SendableImageBox(image: fallback, edgeRGBA: rgba, orientation: orientation)
         }
         let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-        let rgba = extractOrientedEdgeSampleRGBA(from: cgImage)
+        let rgba = computeEdgeSample ? extractOrientedEdgeSampleRGBA(from: cgImage) : nil
         return SendableImageBox(image: image, edgeRGBA: rgba, orientation: orientation)
     }
 
@@ -562,9 +701,11 @@ public final class ArtworkImageCache {
     }
 }
 
-/// Lightweight, self-updating artwork thumbnail that never triggers global AppState re-renders.
+/// Lightweight, self-updating artwork thumbnail that reads non-publishing environment context
+/// so tiles never subscribe to global `AppState.objectWillChange` bursts.
 public struct CachedArtworkView: View {
-    @EnvironmentObject private var appState: AppState
+    @Environment(\.skArtworkContext) private var artworkContext
+    @Environment(\.skArtworkRevision) private var artworkRevision
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
     public let hash: String?
@@ -584,6 +725,7 @@ public struct CachedArtworkView: View {
         let hash: String?
         let bucketPx: Int
         let revision: Int
+        let databaseID: ObjectIdentifier?
     }
 
     public init(
@@ -609,19 +751,25 @@ public struct CachedArtworkView: View {
     }
 
     private var loadKey: LoadKey {
-        LoadKey(
+        let effectiveScale = max(1.0, displayScale)
+        return LoadKey(
             hash: hash,
-            bucketPx: ArtworkImageCache.bucketPixelSize(Int((size * 2).rounded())),
-            revision: appState.artworkCacheRevision
+            bucketPx: ArtworkImageCache.bucketPixelSize(Int((size * effectiveScale).rounded())),
+            revision: artworkRevision,
+            databaseID: artworkContext.map { ObjectIdentifier($0.database) }
         )
     }
 
     public var body: some View {
         let key = loadKey
-        let syncCached: NSImage? = hash.flatMap {
-            $0.isEmpty ? nil : appState.artworkCache.cachedThumbnail(hash: $0, maxPixelSize: key.bucketPx)
+        let syncCached: NSImage? = hash.flatMap { h in
+            guard !h.isEmpty, let ctx = artworkContext else { return nil }
+            return ctx.cache.cachedThumbnail(hash: h, maxPixelSize: key.bucketPx)
         }
-        let displayImage = (loadedKey == key ? image : nil) ?? syncCached
+        // Keep displaying existing `image` while `loadedKey?.hash == key.hash` to eliminate grey placeholder flashes on zoom/resize.
+        let displayImage: NSImage? = (loadedKey == key ? image : nil)
+            ?? syncCached
+            ?? (loadedKey?.hash == key.hash ? image : nil)
         let trimmedFallbackTitle = fallbackTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         let rawContent = ZStack {
@@ -630,12 +778,12 @@ public struct CachedArtworkView: View {
                     (matteColor ?? Color(nsColor: .quaternaryLabelColor).opacity(0.18))
                     Image(nsImage: displayImage)
                         .resizable()
-                        .interpolation(.high)
+                        .interpolation(.medium)
                         .aspectRatio(contentMode: .fit)
                 } else {
                     Image(nsImage: displayImage)
                         .resizable()
-                        .interpolation(.high)
+                        .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
                 }
             } else if !trimmedFallbackTitle.isEmpty {
@@ -672,20 +820,20 @@ public struct CachedArtworkView: View {
             }
         }
         .task(id: key) {
-            guard let hash, !hash.isEmpty else {
+            guard let hash, !hash.isEmpty, let ctx = artworkContext else {
                 image = nil
                 loadedKey = key
                 return
             }
             let px = key.bucketPx
-            if let hit = appState.artworkCache.cachedThumbnail(hash: hash, maxPixelSize: px) {
+            if let hit = ctx.cache.cachedThumbnail(hash: hash, maxPixelSize: px) {
                 image = hit
                 loadedKey = key
             } else {
-                let loaded = await appState.artworkCache.loadThumbnail(
+                let loaded = await ctx.cache.loadThumbnail(
                     hash: hash,
                     maxPixelSize: px,
-                    database: appState.database,
+                    database: ctx.database,
                     fallbackFilePath: fallbackPath,
                     cacheRawData: false
                 )

@@ -647,8 +647,14 @@ private struct PlaybackAlbumSwipeToggleRow: View {
 }
 
 private struct PlaybackHearingDoseSection: View {
-    @ObservedObject var controller: MobilePlaybackController
+    let controller: MobilePlaybackController
+    @ObservedObject private var metersState: MobilePlaybackMetersState
     @Environment(\.mobileThemePalette) private var palette
+
+    init(controller: MobilePlaybackController) {
+        self.controller = controller
+        self._metersState = ObservedObject(wrappedValue: controller.metersState)
+    }
 
     private func formattedMinutes(_ seconds: Double) -> String {
         let mins = Int((seconds / 60.0).rounded())
@@ -660,7 +666,7 @@ private struct PlaybackHearingDoseSection: View {
 
     var body: some View {
         Section {
-            if let dose = controller.todayHearingDose, dose.listeningSeconds > 0 {
+            if let dose = metersState.todayHearingDose, dose.listeningSeconds > 0 {
                 LabeledContent("Today's Listening") {
                     Text(formattedMinutes(dose.listeningSeconds))
                         .font(.subheadline.monospacedDigit())

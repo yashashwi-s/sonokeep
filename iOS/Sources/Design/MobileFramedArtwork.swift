@@ -392,7 +392,7 @@ public struct MobileFramedArtwork<Content: View>: View {
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
-                if let edgeInk {
+                if let edgeInk, edgeInk.anyEdgeNeedsRule {
                     Canvas { ctx, drawSize in
                         drawAdaptiveEdgeRules(
                             in: &ctx,
@@ -1245,19 +1245,17 @@ public struct MobileCatalogSleeveView: View {
             }
         }
         .task(id: currentImageTaskID) {
-            if let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) {
-                loadedImage = cached
-                loadedImageTaskID = currentImageTaskID
-                if let hit = cache.cachedEdgeInk(
+            if cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) != nil {
+                if cache.cachedEdgeInk(
                     forHash: artworkHash,
                     trackFilePath: trackFilePath,
                     canvasRGB: canvasRGB,
                     matteRGB: matteRGB,
                     overlayCorner: overlayCorner
-                ) {
-                    loadedEdgeInk = hit
-                    loadedEdgeInkKey = currentEdgeKey
-                } else if let sampled = await cache.loadEdgeInk(
+                ) != nil {
+                    return
+                }
+                if let sampled = await cache.loadEdgeInk(
                     artworkHash: artworkHash,
                     trackFilePath: trackFilePath,
                     canvasRGB: canvasRGB,
@@ -1282,15 +1280,14 @@ public struct MobileCatalogSleeveView: View {
             if image == nil {
                 loadedEdgeInk = missingFallbackInk
                 loadedEdgeInkKey = currentEdgeKey
-            } else if let hit = cache.cachedEdgeInk(
+            } else if cache.cachedEdgeInk(
                 forHash: artworkHash,
                 trackFilePath: trackFilePath,
                 canvasRGB: canvasRGB,
                 matteRGB: matteRGB,
                 overlayCorner: overlayCorner
-            ) {
-                loadedEdgeInk = hit
-                loadedEdgeInkKey = currentEdgeKey
+            ) != nil {
+                return
             } else if let sampled = await cache.loadEdgeInk(
                 artworkHash: artworkHash,
                 trackFilePath: trackFilePath,
@@ -1303,15 +1300,14 @@ public struct MobileCatalogSleeveView: View {
             }
         }
         .onChange(of: currentEdgeKey) { _, nextKey in
-            if let hit = cache.cachedEdgeInk(
+            if cache.cachedEdgeInk(
                 forHash: artworkHash,
                 trackFilePath: trackFilePath,
                 canvasRGB: canvasRGB,
                 matteRGB: matteRGB,
                 overlayCorner: overlayCorner
-            ) {
-                loadedEdgeInk = hit
-                loadedEdgeInkKey = nextKey
+            ) != nil {
+                return
             } else if loadedEdgeInkKey != nextKey {
                 loadedEdgeInk = nil
                 loadedEdgeInkKey = nil

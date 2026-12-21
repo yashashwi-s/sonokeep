@@ -79,7 +79,6 @@ struct JogDiscStage<Sleeve: View, Credits: View>: View {
             shortTermLUFS: activeFrame.isAvailable ? activeFrame.shortTermLUFS : nil,
             onSeek: onSeek
         )
-        .id(state.currentTrack?.id)
     }
 }
 
@@ -163,6 +162,13 @@ private struct JogDiscClock: View {
             length = next > 0 ? next : (track?.effectiveDurationSeconds ?? 0)
         }
         .onChange(of: [visible, playing, reduceMotion], initial: true) { _, _ in
+            seconds = progress.currentTimeSeconds
+            length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
+            anchor = Date()
+        }
+        .onChange(of: track?.id) { _, _ in
+            scrubPreviewSeconds = nil
+            lastCounterUpdate = -Double.infinity
             seconds = progress.currentTimeSeconds
             length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
             anchor = Date()

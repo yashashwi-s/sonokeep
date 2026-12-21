@@ -66,30 +66,87 @@ enum MobileArchiveIndex {
         let initial = snapshot()
         await publish(initial, !initial.pending.isEmpty)
         guard !initial.pending.isEmpty else { return }
+
+        struct PendingTarget: Sendable {
+            let hash: String
+            let artworkHash: String?
+            let filePath: String?
+            let persistable: Bool
+        }
+
+        var seenKeys = Set<String>()
+        var targets: [PendingTarget] = []
+        targets.reserveCapacity(initial.pending.count)
+        for album in initial.pending {
+            let h = key(album)
+            if signatures[h] == nil && seenKeys.insert(h).inserted {
+                targets.append(PendingTarget(
+                    hash: h,
+                    artworkHash: album.artworkHash,
+                    filePath: album.tracks.first?.filePath,
+                    persistable: hashes.contains(h)
+                ))
+            }
+        }
+        guard !targets.isEmpty else {
+            await publish(snapshot(), false)
+            return
+        }
+
         var batch: [ArtworkArchiveSignature] = []
+        var completed = 0
         var nextUpdate = 32
-        for (index, album) in initial.pending.enumerated() {
-            guard !Task.isCancelled else { return }
-            let hash = key(album)
-            if signatures[hash] == nil {
-                if let image = await cache.loadImage(artworkHash: album.artworkHash,
-                    trackFilePath: album.tracks.first?.filePath, maxPixelSize: 48)?.cgImage {
-                    let entry = ArtworkArchiveExtractor.extract(from: image, artworkHash: hash)
-                    signatures[hash] = entry
-                    if hashes.contains(hash) { batch.append(entry) }
-                } else {
-                    // Retry unavailable files after a later import or local sync.
-                    signatures[hash] = .missingArtwork(artworkHash: hash)
+        let maxConcurrent = 4
+
+        await withTaskGroup(of: (String, ArtworkArchiveSignature, Bool)?.self) { group in
+            var nextIndex = 0
+
+            func enqueueNext() {
+                guard nextIndex < targets.count, !Task.isCancelled else { return }
+                let target = targets[nextIndex]
+                nextIndex += 1
+                group.addTask {
+                    guard !Task.isCancelled else { return nil }
+                    if let image = await cache.loadImage(
+                        artworkHash: target.artworkHash,
+                        trackFilePath: target.filePath,
+                        maxPixelSize: 48
+                    )?.cgImage {
+                        let entry = ArtworkArchiveExtractor.extract(from: image, artworkHash: target.hash)
+                        return (target.hash, entry, target.persistable)
+                    } else {
+                        return (target.hash, .missingArtwork(artworkHash: target.hash), false)
+                    }
                 }
             }
-            let finished = index + 1 == initial.pending.count
-            if batch.count >= 32 || finished {
-                try? await database.upsertArtworkArchiveSignatures(batch)
-                batch.removeAll(keepingCapacity: true)
+
+            for _ in 0..<min(maxConcurrent, targets.count) {
+                enqueueNext()
             }
-            if finished || index + 1 == nextUpdate {
-                await publish(snapshot(), !finished)
-                nextUpdate *= 2
+
+            while let outcome = await group.next() {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return
+                }
+                if let (hash, entry, persistable) = outcome {
+                    signatures[hash] = entry
+                    if persistable {
+                        batch.append(entry)
+                    }
+                }
+                completed += 1
+                enqueueNext()
+
+                let finished = completed == targets.count
+                if batch.count >= 32 || (finished && !batch.isEmpty) {
+                    try? await database.upsertArtworkArchiveSignatures(batch)
+                    batch.removeAll(keepingCapacity: true)
+                }
+                if finished || completed == nextUpdate {
+                    await publish(snapshot(), !finished)
+                    nextUpdate *= 2
+                }
             }
         }
     }
@@ -125,15 +182,35 @@ struct MobileChromaticArchive: View {
         GeometryReader { geometry in
             let columns = columns(for: geometry.size.width - margin * 2)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    wallSection(wall.sleeves, columns: columns)
+                LazyVGrid(columns: columns, spacing: gap) {
+                    Section {
+                        ForEach(wall.sleeves) { album in
+                            wallCell(album)
+                        }
+                    }
                     if !wall.pending.isEmpty {
-                        Text("Indexing artwork").font(.caption).padding(.vertical, 10)
-                        wallSection(wall.pending, columns: columns)
+                        Section {
+                            ForEach(wall.pending) { album in
+                                wallCell(album)
+                            }
+                        } header: {
+                            Text("Indexing artwork")
+                                .font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 10)
+                        }
                     }
                     if !wall.missing.isEmpty {
-                        Text("Missing artwork").font(.headline).padding(.vertical, 12)
-                        wallSection(wall.missing, columns: columns)
+                        Section {
+                            ForEach(wall.missing) { album in
+                                wallCell(album)
+                            }
+                        } header: {
+                            Text("Missing artwork")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 12)
+                        }
                     }
                 }
                 .padding(.horizontal, margin)
@@ -210,51 +287,37 @@ struct MobileChromaticArchive: View {
         }
     }
 
-    private func wallSection(_ items: [GroupedAlbum], columns: [GridItem]) -> some View {
-        LazyVGrid(columns: columns, spacing: gap) {
-            ForEach(items) { album in
-                wallCell(album)
-            }
-        }
-    }
-
     private func wallCell(_ album: GroupedAlbum) -> some View {
         let selected = selection == album.id
         let thumbSize: CGFloat = wide ? 112 : 88
         let hairline: CGFloat = 1 / max(1, scale)
-        let liftY: CGFloat = (selected && !reduceMotion) ? -3 : 0
-        return Button {
-            if selected {
-                destination = album.id
-            } else {
-                selection = album.id
-                browsing = true
-            }
-        } label: {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { thumbnail(album, size: thumbSize) }
-                .clipped()
-                .overlay {
-                    if selected {
-                        Rectangle()
-                            .strokeBorder(Color.white, lineWidth: 2)
-                            .overlay(Rectangle().strokeBorder(Color.black, lineWidth: hairline))
-                    }
+        return ChromaticWallCell(
+            albumID: album.id,
+            title: album.title,
+            albumArtist: album.albumArtist,
+            artworkHash: album.artworkHash,
+            firstTrackPath: album.tracks.first?.filePath,
+            selected: selected,
+            thumbSize: thumbSize,
+            hairline: hairline,
+            reduceMotion: reduceMotion,
+            cache: store.artworkCache,
+            onTap: {
+                if selected {
+                    destination = album.id
+                } else {
+                    selection = album.id
+                    browsing = true
                 }
-                .offset(y: liftY)
-                .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.16), value: selected)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+            },
+            onPlay: { store.playAlbum(album) },
+            onAddToQueue: { store.addToQueue(album.tracks) },
+            onOpenAlbum: { destination = album.id },
+            onReverseSleeve: { reverse = album }
+        )
+        .equatable()
         .focused($focused, equals: album.id)
         .zIndex(selected ? 1 : 0)
-        .accessibilityLabel(Text("\(album.title), \(album.albumArtist)"))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityAction(named: "Play") { store.playAlbum(album) }
-        .accessibilityAction(named: "Add to Queue") { store.addToQueue(album.tracks) }
-        .accessibilityAction(named: "Open Album") { destination = album.id }
-        .accessibilityAction(named: "Reverse Sleeve") { reverse = album }
     }
 
     private func thumbnail(_ album: GroupedAlbum, size: CGFloat) -> some View {
@@ -299,5 +362,72 @@ struct MobileChromaticArchive: View {
             Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(Text(title))
+    }
+}
+
+private struct ChromaticWallCell: View, Equatable {
+    let albumID: String
+    let title: String
+    let albumArtist: String
+    let artworkHash: String?
+    let firstTrackPath: String?
+    let selected: Bool
+    let thumbSize: CGFloat
+    let hairline: CGFloat
+    let reduceMotion: Bool
+    let cache: MobileArtworkCache
+    let onTap: () -> Void
+    let onPlay: () -> Void
+    let onAddToQueue: () -> Void
+    let onOpenAlbum: () -> Void
+    let onReverseSleeve: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.albumID == rhs.albumID
+            && lhs.title == rhs.title
+            && lhs.albumArtist == rhs.albumArtist
+            && lhs.artworkHash == rhs.artworkHash
+            && lhs.firstTrackPath == rhs.firstTrackPath
+            && lhs.selected == rhs.selected
+            && lhs.thumbSize == rhs.thumbSize
+            && lhs.hairline == rhs.hairline
+            && lhs.reduceMotion == rhs.reduceMotion
+    }
+
+    var body: some View {
+        let liftY: CGFloat = (selected && !reduceMotion) ? -3 : 0
+        Button(action: onTap) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    MobileArtworkImage(
+                        artworkHash: artworkHash,
+                        trackFilePath: firstTrackPath,
+                        size: thumbSize,
+                        cornerRadius: 0,
+                        cache: cache,
+                        showsBorder: false
+                    )
+                    .accessibilityHidden(true)
+                }
+                .clipped()
+                .overlay {
+                    if selected {
+                        Rectangle()
+                            .strokeBorder(Color.white, lineWidth: 2)
+                            .overlay(Rectangle().strokeBorder(Color.black, lineWidth: hairline))
+                    }
+                }
+                .offset(y: liftY)
+                .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.16), value: selected)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(title), \(albumArtist)"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: "Play", onPlay)
+        .accessibilityAction(named: "Add to Queue", onAddToQueue)
+        .accessibilityAction(named: "Open Album", onOpenAlbum)
+        .accessibilityAction(named: "Reverse Sleeve", onReverseSleeve)
     }
 }

@@ -92,6 +92,7 @@ struct RehearsalView: View {
     var deck: RehearsalDeck { page.deck }
     var engine: AudioPlaybackEngine { workspace.state.playbackEngine }
     @State private var draggingEnd: Bool?
+    @State private var driveApplyTask: Task<Void, Never>? = nil
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var body: some View {
@@ -163,41 +164,73 @@ struct RehearsalView: View {
         .onReceive(engine.$armedPracticeLoop) { loop in
             if deck.armed, loop?.trackID != page.track?.id { deck.armed = false; deck.pass = nil }
         }
+        .onChange(of: deck.drive) { _, _ in
+            if let track = page.track {
+                scheduleReapplyDriveIfArmed(track)
+            }
+        }
+        .onDisappear {
+            driveApplyTask?.cancel()
+            driveApplyTask = nil
+        }
+    }
+
+    private func scheduleReapplyDriveIfArmed(_ track: Track) {
+        guard deck.armed, !deck.ramp, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        let requested = deck.drive
+        driveApplyTask?.cancel()
+        driveApplyTask = Task {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            guard !Task.isCancelled, deck.armed, !deck.ramp, engine.currentTrack?.id == track.id else { return }
+            do {
+                let applied = try await engine.applyDrive(requested)
+                if !Task.isCancelled {
+                    deck.applied = applied
+                }
+            } catch {
+                if !Task.isCancelled {
+                    page.message = error.localizedDescription
+                }
+            }
+        }
     }
 
     private func calipers(_ track: Track) -> some View {
-        let duration = max(0.001,track.effectiveDurationSeconds)
-        let position = deck.position ?? (workspace.state.currentTrack?.id == track.id ? workspace.state.currentTimeSeconds : nil)
+        let duration = max(0.001, track.effectiveDurationSeconds)
         return GeometryReader { proxy in
-            let width = max(1,proxy.size.width)
+            let width = max(1, proxy.size.width)
             ZStack {
                 if let envelope = deck.waveform {
-                    MusicSpectrum(envelope: envelope, dark: ink == .dark).padding(.vertical,34)
+                    MusicSpectrum(envelope: envelope, dark: ink == .dark).padding(.vertical, 34)
                 }
                 Canvas { c, size in
                     for i in 0...50 {
-                        let x = width*CGFloat(i)/50
-                        let big = i%5 == 0
+                        let x = width * CGFloat(i) / 50
+                        let big = i % 5 == 0
                         let h: CGFloat = big ? 14 : 6
-                        c.fill(Path(CGRect(x: x,y: 0,width: 0.75,height: h)), with: .color(ink.secondaryInk.color))
+                        c.fill(Path(CGRect(x: x, y: 0, width: 0.75, height: h)), with: .color(ink.secondaryInk.color))
                         if big {
-                            let text = Text(String(format: "%.2f",duration*Double(i)/50)).font(.caption.monospacedDigit())
-                            c.draw(text, at: .init(x:x,y:23), anchor: i == 0 ? .leading : i == 50 ? .trailing : .center)
+                            let text = Text(String(format: "%.2f", duration * Double(i) / 50)).font(.caption.monospacedDigit())
+                            c.draw(text, at: .init(x: x, y: 23), anchor: i == 0 ? .leading : i == 50 ? .trailing : .center)
                         }
                     }
-                    for end in [false,true] {
-                        let x = width*(end ? deck.b : deck.a)/duration
+                    for end in [false, true] {
+                        let x = width * (end ? deck.b : deck.a) / duration
                         var jaw = Path()
-                        jaw.move(to: .init(x: x,y: 0)); jaw.addLine(to: .init(x: x,y: size.height-3))
-                        jaw.addLine(to: .init(x: x+(end ? -22 : 22),y: size.height-3))
+                        jaw.move(to: .init(x: x, y: 0)); jaw.addLine(to: .init(x: x, y: size.height - 3))
+                        jaw.addLine(to: .init(x: x + (end ? -22 : 22), y: size.height - 3))
                         c.stroke(jaw, with: .color(ink.celadonHigh.color), lineWidth: 3)
-                        c.draw(Text(end ? "B" : "A").bold(), at: .init(x:x+(end ? -11 : 11),y:size.height-16))
-                    }
-                    if let position {
-                        c.fill(Path(CGRect(x: width*position/duration,y: 32,width: 2,height: size.height-64)),
-                               with: .color(ink.terracottaLow.color))
+                        c.draw(Text(end ? "B" : "A").bold(), at: .init(x: x + (end ? -11 : 11), y: size.height - 16))
                     }
                 }
+                RehearsalPlayheadOverlay(
+                    playbackProgress: workspace.state.playbackProgress,
+                    trackID: track.id,
+                    currentTrackID: workspace.state.currentTrack?.id,
+                    overridePosition: deck.position,
+                    duration: duration,
+                    ink: ink
+                )
             }.contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                 let t = duration*v.location.x/width
@@ -228,8 +261,20 @@ struct RehearsalView: View {
     }
 
     private func endpoint(_ end: Bool, _ track: Track) -> some View {
-        HStack(spacing: 4) {
-            Button(end ? "B" : "A") { deck.targetB = end }
+        let isTargeted = (deck.targetB == end)
+        return HStack(spacing: 4) {
+            Button {
+                deck.targetB = end
+            } label: {
+                Text(end ? "B" : "A")
+                    .font(.system(size: 12, weight: isTargeted ? .bold : .medium, design: .monospaced))
+                    .frame(width: 22, height: 22)
+                    .foregroundStyle(isTargeted ? ink.instrumentPaper.color : ink.primaryInk.color)
+                    .background(isTargeted ? ink.primaryInk.color : Color.clear)
+                    .overlay(Rectangle().stroke(isTargeted ? ink.primaryInk.color : ink.secondaryInk.color.opacity(0.75), lineWidth: 0.75))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isTargeted ? .isSelected : [])
             TextField("", value: Binding(get: { end ? deck.b : deck.a }, set: {
                 deck.adjust($0, end: end, duration: track.effectiveDurationSeconds); changed(track)
             }), format: .number.precision(.fractionLength(3))).frame(width: 82)
@@ -331,12 +376,17 @@ struct RehearsalView: View {
             }
             Spacer()
             Button(musicText("deck.restore", "Restore playback")) {
+                guard !deck.loading else { return }
+                deck.loading = true
                 Task {
+                    defer { deck.loading = false }
                     await engine.restorePracticePlayback()
                     deck.drive = .unity; deck.applied = nil; deck.pass = nil; deck.armed = false; deck.ramp = false
                 }
             }
+            .disabled(deck.loading)
             Button(musicText("deck.start", "Start loop")) {
+                guard !deck.loading else { return }
                 Task {
                     deck.loading = true
                     defer { deck.loading = false }
@@ -350,5 +400,29 @@ struct RehearsalView: View {
                 }
             }.buttonStyle(.borderedProminent).disabled(deck.loading || deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
         }
+    }
+}
+
+/// Isolated 5 Hz playback position observer so the Rehearsal caliper playhead moves smoothly during playback.
+private struct RehearsalPlayheadOverlay: View {
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    let trackID: UUID
+    let currentTrackID: UUID?
+    let overridePosition: Double?
+    let duration: Double
+    let ink: WaveKReferencePalette
+
+    var body: some View {
+        let position = overridePosition ?? (currentTrackID == trackID ? playbackProgress.currentTimeSeconds : nil)
+        GeometryReader { proxy in
+            if let position {
+                let frac = max(0.0, min(1.0, position / max(0.001, duration)))
+                Rectangle()
+                    .fill(ink.terracottaLow.color)
+                    .frame(width: 2, height: max(0, proxy.size.height - 64))
+                    .offset(x: proxy.size.width * frac, y: 32)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

@@ -17,6 +17,7 @@ public struct AutoEQBrowserSheet: View {
     @State private var results: [AutoEQCatalogEntry] = []
     @State private var totalCount: Int = 0
     @State private var suggestedMatch: AutoEQCatalogEntry? = nil
+    @State private var hasLoadedResults: Bool = false
 
     public init(
         selectedProfileID: String?,
@@ -43,18 +44,35 @@ public struct AutoEQBrowserSheet: View {
         }
         .frame(minWidth: 540, idealWidth: 600, minHeight: 480, idealHeight: 560)
         .background(palette.background)
-        .onAppear {
-            totalCount = AutoEQCatalog.shared.count
-            if let name = connectedDeviceName, !name.isEmpty {
-                suggestedMatch = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name)
+        .task(id: connectedDeviceName) {
+            let deviceName = connectedDeviceName
+            let metadata = await Task.detached(priority: .userInitiated) { () -> (Int, AutoEQCatalogEntry?) in
+                let count = AutoEQCatalog.shared.count
+                let match: AutoEQCatalogEntry?
+                if let name = deviceName, !name.isEmpty {
+                    match = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name)
+                } else {
+                    match = nil
+                }
+                return (count, match)
+            }.value
+            guard !Task.isCancelled else { return }
+            totalCount = metadata.0
+            suggestedMatch = metadata.1
+        }
+        .task(id: "\(query)|\(formFactor?.rawValue ?? "all")") {
+            let currentQuery = query
+            let currentFactor = formFactor
+            if hasLoadedResults && !currentQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled else { return }
             }
-            refreshResults()
-        }
-        .onChange(of: query) { _, _ in
-            refreshResults()
-        }
-        .onChange(of: formFactor) { _, _ in
-            refreshResults()
+            let found = await Task.detached(priority: .userInitiated) {
+                AutoEQCatalog.shared.search(query: currentQuery, formFactor: currentFactor, limit: 120)
+            }.value
+            guard !Task.isCancelled else { return }
+            results = found
+            hasLoadedResults = true
         }
     }
 
@@ -179,7 +197,12 @@ public struct AutoEQBrowserSheet: View {
     private var resultsList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-                if results.isEmpty {
+                if !hasLoadedResults {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                } else if results.isEmpty {
                     VStack(spacing: 6) {
                         Text("No matching AutoEQ profiles")
                             .font(SKTokens.bodyFont(textSize, weight: .semibold))
@@ -248,9 +271,5 @@ public struct AutoEQBrowserSheet: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-
-    private func refreshResults() {
-        results = AutoEQCatalog.shared.search(query: query, formFactor: formFactor, limit: 120)
     }
 }

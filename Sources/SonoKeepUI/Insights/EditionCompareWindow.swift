@@ -73,6 +73,8 @@ public struct EditionCompareView: View {
 
     public let isSnapshotMode: Bool
     @State private var showUnlockSheet: Bool = false
+    @State private var candidates: [EditionCandidate] = []
+    @State private var windowWidth: CGFloat = 1080
 
     public init(isSnapshotMode: Bool = false) {
         self.isSnapshotMode = isSnapshotMode
@@ -85,9 +87,12 @@ public struct EditionCompareView: View {
         WaveLInstrumentSurface.resolved(isDark: colorScheme == .dark, treatment: treatment)
     }
 
-    private var candidates: [EditionCandidate] {
-        guard let trackA = state.trackA else { return [] }
-        return appState.findEditionCandidates(for: trackA)
+    private var isPairBusy: Bool {
+        state.isAnalyzing || state.isSwitching
+    }
+
+    private var canAuditionPair: Bool {
+        !isPairBusy && state.trackA != nil && state.trackB != nil
     }
 
     public var body: some View {
@@ -121,16 +126,29 @@ public struct EditionCompareView: View {
         }
         .background(surface.paper)
         .foregroundStyle(surface.primaryInk)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { windowWidth = width }
+        }
+        .task(id: "\(state.trackA?.id.uuidString ?? "none")|\(appState.libraryDataRevision)") {
+            guard let trackA = state.trackA else {
+                candidates = []
+                return
+            }
+            candidates = appState.findEditionCandidates(for: trackA)
+        }
         .focusable()
         .onKeyPress(characters: CharacterSet(charactersIn: "aA")) { _ in
+            guard canAuditionPair else { return .handled }
             Task { await appState.auditionEditionCompare(.a) }
             return .handled
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "bB")) { _ in
+            guard canAuditionPair else { return .handled }
             Task { await appState.auditionEditionCompare(.b) }
             return .handled
         }
         .onKeyPress(.tab) {
+            guard canAuditionPair else { return .handled }
             Task { await appState.auditionEditionCompare(state.activePosition.toggled) }
             return .handled
         }
@@ -200,12 +218,14 @@ public struct EditionCompareView: View {
 
                     if let a = state.trackA, let b = state.trackB {
                         Button {
+                            guard !isPairBusy else { return }
                             Task { await appState.analyzeEditionPair(trackA: b, trackB: a) }
                         } label: {
                             Label("Swap A/B", systemImage: "arrow.left.arrow.right")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isPairBusy)
                     }
 
                     if let a = state.trackA {
@@ -214,6 +234,7 @@ public struct EditionCompareView: View {
                                 Section("Detected Editions") {
                                     ForEach(candidates) { cand in
                                         Button("\(cand.track.displayTitle) · \(Self.technicalFormatString(cand.track)) (\(cand.confidence.displayName))") {
+                                            guard !isPairBusy else { return }
                                             Task { await appState.analyzeEditionPair(trackA: a, trackB: cand.track) }
                                         }
                                     }
@@ -224,6 +245,7 @@ public struct EditionCompareView: View {
                                 Section("Library Tracks") {
                                     ForEach(Array(others)) { track in
                                         Button("\(track.displayTitle) — \(track.artistDisplay) (\(Self.technicalFormatString(track)))") {
+                                            guard !isPairBusy else { return }
                                             Task { await appState.analyzeEditionPair(trackA: a, trackB: track) }
                                         }
                                     }
@@ -232,6 +254,7 @@ public struct EditionCompareView: View {
                         }
                         .controlSize(.small)
                         .fixedSize()
+                        .disabled(isPairBusy)
                     }
                 }
             }
@@ -323,7 +346,7 @@ public struct EditionCompareView: View {
                 verdictStrip(diff.verdicts)
             }
 
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize || (!isSnapshotMode && windowWidth < 820) {
                 VStack(spacing: 12) {
                     LoudnessTimelinePanel(
                         fingerprintA: fpA,
@@ -382,6 +405,7 @@ public struct EditionCompareView: View {
                 alignment: state.effectiveAlignment,
                 surface: surface,
                 onScrubToTimeA: { secondsA in
+                    guard canAuditionPair else { return }
                     Task { await appState.auditionEditionCompare(state.activePosition, atPositionASeconds: secondsA) }
                 }
             )

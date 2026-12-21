@@ -10,6 +10,9 @@ public final class PlaybackProgressState: ObservableObject {
     @Published public var currentTimeSeconds: Double = 0
     @Published public var durationSeconds: Double = 0
     @Published public var currentWaveform: [Float] = []
+    @Published public var clippingMetrics: ClippingMetrics = .zero
+    @Published public var albumSessionSideRemainingSeconds: Double? = nil
+    @Published public var todayHearingDose: HearingDoseDailyRecord? = nil
 
     @Published public private(set) var spectralWaveformEnvelope: WaveformEnvelope?
     private(set) var spectralTrackID: UUID?

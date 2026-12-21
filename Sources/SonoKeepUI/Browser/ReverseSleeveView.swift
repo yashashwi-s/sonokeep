@@ -4,6 +4,7 @@ import SonoKeepCore
 
 /// The small cover stays in the grid so closing the print returns to the same focus and scroll anchor.
 struct ReverseSleeveButton: View {
+    @EnvironmentObject private var appState: AppState
     let album: AlbumSummaryCardModel
     let tracks: [Track]
     @State private var presented = false
@@ -27,7 +28,10 @@ struct ReverseSleeveButton: View {
                 .background(.regularMaterial, in: Circle())
         }
         .buttonStyle(.plain).help("Reverse Sleeve").padding(5)
-        .sheet(isPresented: $presented) { ReverseSleeveSheet(album: album, tracks: tracks) }
+        .sheet(isPresented: $presented) {
+            ReverseSleeveSheet(album: album, tracks: tracks)
+                .skThemedPresentation(appState: appState)
+        }
     }
 }
 
@@ -81,24 +85,29 @@ struct ReverseSleeveSheet: View {
     var body: some View {
         let side = min(480, max(300, (NSScreen.main?.visibleFrame.height ?? 700) - 160))
         VStack(spacing: 12) {
-            HStack {
-                Button { reversed.toggle() } label: {
-                    if let track = document?.discs.first?.tracks.first?.track {
-                    Button(musicText("deck.gatefold", "Gatefold")) {
-                        dismiss()
-                        state.openMusic(.rehearsal, track: track, gatefold: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    flipAndGatefoldButtons
+                    Spacer(minLength: 8)
+                    if reversed {
+                        ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
+                            .labelsHidden().frame(maxWidth: 205)
+                    }
+                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        flipAndGatefoldButtons
+                        Spacer(minLength: 8)
+                        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                    }
+                    if reversed {
+                        ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
+                            .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                if reversed { Label("Front Cover", systemImage: "arrow.triangle.2.circlepath") }
-                    else { Label("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath") }
-                }
-                Spacer()
-                if reversed {
-                    ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
-                        .labelsHidden().frame(maxWidth: 205)
-                }
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }.controlSize(.small)
+            }
+            .controlSize(.small)
             ReverseSleeveFlipContainer(reversed: reversed) {
                 CachedArtworkView(hash: album.artworkHash, fallbackPath: tracks.first?.filePath,
                                   size: side, cornerRadius: 0)
@@ -119,6 +128,23 @@ struct ReverseSleeveSheet: View {
             await Task.yield()
             reversed = true
             await load()
+        }
+    }
+
+    @ViewBuilder
+    private var flipAndGatefoldButtons: some View {
+        Button { reversed.toggle() } label: {
+            if reversed {
+                Label("Front Cover", systemImage: "arrow.triangle.2.circlepath")
+            } else {
+                Label("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+        if let track = document?.discs.first?.tracks.first?.track {
+            Button(musicText("deck.gatefold", "Gatefold")) {
+                dismiss()
+                state.openMusic(.rehearsal, track: track, gatefold: true)
+            }
         }
     }
 
@@ -178,6 +204,7 @@ struct ReverseSleeveView: View {
     @Environment(\.displayScale) private var scale
     @Environment(\.dismiss) private var dismiss
     @State private var comparing = false
+    @State private var playTask: Task<Void, Never>?
     let document: AlbumLinerDocument
     let treatment: StudioLinerTreatment
 
@@ -242,6 +269,10 @@ struct ReverseSleeveView: View {
         }
         .foregroundStyle(ink).background(paper)
         .sheet(isPresented: $comparing) { editions }
+        .onDisappear {
+            playTask?.cancel()
+            playTask = nil
+        }
     }
 
     private func follow(_ name: String) {
@@ -255,7 +286,11 @@ struct ReverseSleeveView: View {
         return Button {
             let ordered = document.discs.flatMap(\.tracks).map(\.track)
             guard let index = ordered.firstIndex(where: { $0.id == track.id }) else { return }
-            Task { await state.playTracks(ordered, startAt: index) }
+            playTask?.cancel()
+            playTask = Task { @MainActor in
+                guard !Task.isCancelled else { return }
+                await state.playTracks(ordered, startAt: index)
+            }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text((track.trackNumber ?? track.cueTrackNumber).map(String.init) ?? "")

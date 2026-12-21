@@ -83,9 +83,7 @@ public struct MobileArtworkImage: View {
             }
         }
         .task(id: currentTaskID) {
-            if let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) {
-                loadedImage = cached
-                loadedTaskID = currentTaskID
+            if cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) != nil {
                 return
             }
             let image = await cache.loadImage(

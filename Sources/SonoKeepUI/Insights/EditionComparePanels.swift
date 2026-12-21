@@ -351,17 +351,20 @@ public struct EditionRockerControl: View {
                     .offset(x: metrics.thumbOriginX(for: position))
                     .animation(springAnim, value: position)
 
-                // Crisp printed A | B labels
+                // Crisp printed A | B labels (pure visual halves; outer gesture owns hit-testing to avoid double-firing)
                 HStack(spacing: 0) {
                     rockerHalf(.a)
                     rockerHalf(.b)
                 }
             }
             .frame(width: metrics.width, height: metrics.height)
+            .opacity(isSwitching ? 0.72 : 1.0)
             .contentShape(Rectangle())
+            .allowsHitTesting(!isSwitching)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onEnded { value in
+                        guard !isSwitching else { return }
                         let chosen = metrics.position(forTouchX: value.location.x)
                         onSelect(chosen)
                     }
@@ -371,6 +374,7 @@ public struct EditionRockerControl: View {
             .accessibilityValue(isSwitching ? "Switching to Edition \(position.label)" : "Edition \(position.label)")
             .accessibilityHint("Toggle between loudness-matched Edition A and Edition B")
             .accessibilityAdjustableAction { direction in
+                guard !isSwitching else { return }
                 switch direction {
                 case .increment: onSelect(.b)
                 case .decrement: onSelect(.a)
@@ -393,16 +397,11 @@ public struct EditionRockerControl: View {
     private func rockerHalf(_ slot: EditionRockerPosition) -> some View {
         let isActive = position == slot
         let label = differentiateWithoutColor && slot == .b ? "B·" : slot.label
-        return Button {
-            onSelect(slot)
-        } label: {
-            Text(label)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(isActive ? surface.paper : surface.primaryInk)
-                .frame(width: metrics.width / 2, height: metrics.height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        return Text(label)
+            .font(.system(size: 12, weight: .bold, design: .monospaced))
+            .foregroundStyle(isActive ? surface.paper : surface.primaryInk)
+            .frame(width: metrics.width / 2, height: metrics.height)
+            .allowsHitTesting(false)
     }
 }
 
@@ -1079,6 +1078,11 @@ public struct AlignedSpectralComparePanel: View {
 
     @State private var scrubFractionA: Double = 0.25
     @State private var isHovering: Bool = false
+    @State private var stripWidth: CGFloat = 480
+    @State private var cachedColsA: [SpectralWaveformColumn] = []
+    @State private var cachedColsB: [SpectralWaveformColumn] = []
+    @State private var cachedHasRMSA: Bool = false
+    @State private var cachedHasRMSB: Bool = false
 
     public init(
         fingerprintA: MasterFingerprint,
@@ -1119,9 +1123,33 @@ public struct AlignedSpectralComparePanel: View {
         return env.map { min(1.0, max(0.0, $0 * inv)) }
     }
 
-    public var body: some View {
+    private var binCacheKey: String {
+        let wBucket = Int((max(120, stripWidth) / 8.0).rounded())
+        return "\(wBucket)|\(Int(displayScale * 10))|\(waveformA?.peaks.count ?? 0)|\(waveformB?.peaks.count ?? 0)|\(fingerprintA.alignmentEnvelope100Hz.count)|\(fingerprintB.alignmentEnvelope100Hz.count)"
+    }
+
+    private func recomputeCachedColumns(width: CGFloat, printStyle: SpectralWaveformPrint) {
         let peaksA = resolvedPeaks(waveform: waveformA, fingerprint: fingerprintA)
         let peaksB = resolvedPeaks(waveform: waveformB, fingerprint: fingerprintB)
+        let plotW = max(120, width - 22)
+        let colCount = max(32, Int(plotW / max(1.5, printStyle.pitch)))
+        cachedColsA = SpectralWaveformLayout.columns(
+            peaks: peaksA,
+            rms: waveformA?.rms ?? [],
+            spectralBins: waveformA?.spectralBins,
+            targetColumns: colCount
+        )
+        cachedColsB = SpectralWaveformLayout.columns(
+            peaks: peaksB,
+            rms: waveformB?.rms ?? [],
+            spectralBins: waveformB?.spectralBins,
+            targetColumns: colCount
+        )
+        cachedHasRMSA = (waveformA?.rms.count == peaksA.count)
+        cachedHasRMSB = (waveformB?.rms.count == peaksB.count)
+    }
+
+    public var body: some View {
         let printStyle = SpectralWaveformPrint(
             scale: displayScale,
             dark: surface.isDarkSurface,
@@ -1131,7 +1159,7 @@ public struct AlignedSpectralComparePanel: View {
 
         EditionComparePanelCard(
             indexTag: "05",
-            title: "Aligned K1 Spectral Strips & Shared Scrub Loupe",
+            title: "Aligned K1 Spectral Strips",
             surface: surface,
             trailing: {
                 Text("A \(WaveformSeekbarView.formatTimestamp(timeA))  ↔  B \(WaveformSeekbarView.formatTimestamp(timeB))")
@@ -1141,55 +1169,36 @@ public struct AlignedSpectralComparePanel: View {
             }
         ) {
             GeometryReader { geo in
-                let width = max(120, geo.size.width)
-                let colCount = max(32, Int(width / max(1.5, printStyle.pitch)))
-                let colsA = SpectralWaveformLayout.columns(
-                    peaks: peaksA,
-                    rms: waveformA?.rms ?? [],
-                    spectralBins: waveformA?.spectralBins,
-                    targetColumns: colCount
-                )
-                let colsB = SpectralWaveformLayout.columns(
-                    peaks: peaksB,
-                    rms: waveformB?.rms ?? [],
-                    spectralBins: waveformB?.spectralBins,
-                    targetColumns: colCount
-                )
+                let labelGutter: CGFloat = 22
+                let waveformWidth = max(1, geo.size.width - labelGutter)
 
                 VStack(spacing: 6) {
-                    stripRow(label: "A", ink: surface.editionA, columns: colsA, progress: scrubFractionA, hasRMS: waveformA?.rms.count == peaksA.count, printStyle: printStyle)
-                    stripRow(label: "B", ink: surface.editionB, columns: colsB, progress: scrubFractionB, hasRMS: waveformB?.rms.count == peaksB.count, printStyle: printStyle)
-
-                    if isHovering, !peaksA.isEmpty, !peaksB.isEmpty {
-                        HStack(spacing: 10) {
-                            SpectralScrubLoupe(
-                                peaks: peaksA,
-                                rms: waveformA?.rms ?? [],
-                                bins: waveformA?.spectralBins,
-                                progress: scrubFractionA,
-                                duration: durationA,
-                                timelineWidth: width,
-                                printStyle: printStyle
-                            )
-                            SpectralScrubLoupe(
-                                peaks: peaksB,
-                                rms: waveformB?.rms ?? [],
-                                bins: waveformB?.spectralBins,
-                                progress: scrubFractionB,
-                                duration: durationB,
-                                timelineWidth: width,
-                                printStyle: printStyle
-                            )
-                            Spacer()
-                        }
-                    }
+                    stripRow(
+                        label: "A",
+                        ink: surface.editionA,
+                        columns: cachedColsA,
+                        progress: scrubFractionA,
+                        isHovering: isHovering,
+                        hasRMS: cachedHasRMSA,
+                        printStyle: printStyle
+                    )
+                    stripRow(
+                        label: "B",
+                        ink: surface.editionB,
+                        columns: cachedColsB,
+                        progress: scrubFractionB,
+                        isHovering: isHovering,
+                        hasRMS: cachedHasRMSB,
+                        printStyle: printStyle
+                    )
                 }
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let loc):
                         isHovering = true
-                        scrubFractionA = min(1.0, max(0.0, Double(loc.x / width)))
+                        let relX = loc.x - labelGutter
+                        scrubFractionA = min(1.0, max(0.0, Double(relX / waveformWidth)))
                     case .ended:
                         isHovering = false
                     }
@@ -1197,15 +1206,25 @@ public struct AlignedSpectralComparePanel: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
-                            scrubFractionA = min(1.0, max(0.0, Double(value.location.x / width)))
+                            let relX = value.location.x - labelGutter
+                            scrubFractionA = min(1.0, max(0.0, Double(relX / waveformWidth)))
                         }
                         .onEnded { value in
-                            scrubFractionA = min(1.0, max(0.0, Double(value.location.x / width)))
+                            let relX = value.location.x - labelGutter
+                            scrubFractionA = min(1.0, max(0.0, Double(relX / waveformWidth)))
                             onScrubToTimeA(timeA)
                         }
                 )
             }
-            .frame(height: isHovering ? 156 : 82)
+            .frame(height: 82)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                if w > 0, abs(w - stripWidth) >= 4 {
+                    stripWidth = w
+                }
+            }
+            .task(id: binCacheKey) {
+                recomputeCachedColumns(width: stripWidth, printStyle: printStyle)
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Aligned Spectral Waveform Strips")
             .accessibilityValue("Edition A at \(WaveformSeekbarView.formatTimestamp(timeA)), Edition B at \(WaveformSeekbarView.formatTimestamp(timeB))")
@@ -1222,6 +1241,7 @@ public struct AlignedSpectralComparePanel: View {
         ink: Color,
         columns: [SpectralWaveformColumn],
         progress: Double,
+        isHovering: Bool,
         hasRMS: Bool,
         printStyle: SpectralWaveformPrint
     ) -> some View {
@@ -1231,18 +1251,44 @@ public struct AlignedSpectralComparePanel: View {
                 .foregroundStyle(ink)
                 .frame(width: 14, alignment: .leading)
 
-            Canvas { context, size in
-                if columns.isEmpty {
-                    var mid = Path()
-                    mid.move(to: CGPoint(x: 0, y: size.height * 0.5))
-                    mid.addLine(to: CGPoint(x: size.width, y: size.height * 0.5))
-                    context.stroke(mid, with: .color(surface.hairline), lineWidth: 1)
-                } else {
-                    printStyle.draw(columns, in: &context, size: size, progress: progress, measuredRMS: hasRMS)
+            ZStack(alignment: .leading) {
+                StaticSpectralStripCanvas(
+                    columns: columns,
+                    hasRMS: hasRMS,
+                    hairline: surface.hairline,
+                    printStyle: printStyle
+                )
+                GeometryReader { proxy in
+                    let x = max(0, min(proxy.size.width, CGFloat(progress) * proxy.size.width))
+                    Rectangle()
+                        .fill(isHovering ? surface.accent : ink.opacity(0.85))
+                        .frame(width: isHovering ? 1.5 : 1.0, height: proxy.size.height)
+                        .offset(x: x)
                 }
+                .allowsHitTesting(false)
             }
             .frame(height: 34)
             .background(surface.panelFill.opacity(0.45))
+        }
+    }
+}
+
+private struct StaticSpectralStripCanvas: View {
+    let columns: [SpectralWaveformColumn]
+    let hasRMS: Bool
+    let hairline: Color
+    let printStyle: SpectralWaveformPrint
+
+    var body: some View {
+        Canvas { context, size in
+            if columns.isEmpty {
+                var mid = Path()
+                mid.move(to: CGPoint(x: 0, y: size.height * 0.5))
+                mid.addLine(to: CGPoint(x: size.width, y: size.height * 0.5))
+                context.stroke(mid, with: .color(hairline), lineWidth: 1)
+            } else {
+                printStyle.draw(columns, in: &context, size: size, progress: 0.0, measuredRMS: hasRMS)
+            }
         }
     }
 }

@@ -19,6 +19,7 @@ public struct CommandPaletteView: View {
     @State private var selectedIndex: Int = 0
     @State private var baseCandidates: [ResolvedEntry] = []
     @State private var entries: [ResolvedEntry] = []
+    @State private var hasLoadedEntries: Bool = false
     @State private var trackSearchTask: Task<Void, Never>?
     @FocusState private var isQueryFocused: Bool
 
@@ -66,6 +67,7 @@ public struct CommandPaletteView: View {
             selectedIndex = 0
             isQueryFocused = true
             refreshResults(for: query)
+            hasLoadedEntries = true
         }
         .onDisappear {
             trackSearchTask?.cancel()
@@ -147,7 +149,10 @@ public struct CommandPaletteView: View {
 
     private var resultsList: some View {
         Group {
-            if entries.isEmpty {
+            if !hasLoadedEntries {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 140)
+            } else if entries.isEmpty {
                 VStack(spacing: 6) {
                     Text("No matching commands, playlists, or tracks")
                         .font(SKTokens.bodyFont(textSize))
@@ -428,10 +433,18 @@ public struct CommandPaletteView: View {
         return prefixMatches + substringMatches.prefix(remaining)
     }
 
+    private func dynamicShortcutHint(_ command: SonoKeepCommandID) -> String? {
+        let assignment = appState.shortcutAssignment(for: command)
+        return assignment.combo?.displayString
+    }
+
     // MARK: - Candidate Builder
 
     private func buildCandidates() -> [ResolvedEntry] {
         var list: [ResolvedEntry] = []
+        let hasCurrentTrack = (appState.currentTrack != nil)
+        let hasSelectionOrTrack = (!appState.selectedTracks.isEmpty || hasCurrentTrack)
+        let hasLibraryTracks = !appState.shouldShowEmptyLibrary
 
         for surface in MusicSurface.allCases {
             list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-" + surface.rawValue,
@@ -451,28 +464,28 @@ public struct CommandPaletteView: View {
 
         let destinations: [(SidebarDestination, String, String, String, String?)] = [
             (.home, "Home / Listen Now", "Customizable local listening hub, instant mixes & forgotten gems", "house", nil),
-            (.allTracks, "All Tracks", "Main track library", "music.note.list", "⌥⌘1"),
+            (.allTracks, "All Tracks", "Main track library", "music.note.list", dynamicShortcutHint(.goToAllTracks)),
             (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock", "⌥⌘2"),
-            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack", "⌥⌘3"),
-            (.artists, "Artists", "Artist browser", "music.mic", "⌥⌘4"),
+            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack", dynamicShortcutHint(.goToAlbums)),
+            (.artists, "Artists", "Artist browser", "music.mic", dynamicShortcutHint(.goToArtists)),
             (.genres, "Genres", "Browse by genre", "guitars", "⌥⌘5"),
             (.classical, "Classical", "Composers, works, conductors, and movements", "music.quarternote.3", "⌥⌘6"),
-            (.inbox, "Go to Inbox", "Review and file staged albums into library", "tray", "⌥⌘7"),
+            (.inbox, "Go to Inbox", "Review and file staged albums into library", "tray", dynamicShortcutHint(.goToInbox)),
             (.radio, "Go to Radio", "Sonic Radio and metadata stations", "dot.radiowaves.left.and.right", "⌥⌘8"),
             (.insights(.overview), "Go to Insights", "Collection Insights and Year in Review", "chart.bar.xaxis", "⌥⌘9"),
             (.insights(.yearInReview), "Year in Review", "Local listening report and export card", "calendar.badge.clock", nil),
-            (.folders, "Folders", "Filesystem folder hierarchy", "folder", nil),
+            (.folders, "Folders", "Filesystem folder hierarchy", "folder", dynamicShortcutHint(.goToFolders)),
             (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar", nil),
             (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker", nil),
-            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag", "⇧⌘T"),
-            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "checkmark.seal", "⇧⌘H"),
+            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag", dynamicShortcutHint(.openTagWorkbench)),
+            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "checkmark.seal", dynamicShortcutHint(.openLibraryHealth)),
             (.duplicateFinder, "Duplicates", "Quality matrix duplicate review", "doc.on.doc", nil),
             (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark", nil),
             (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function", nil),
             (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "arrow.triangle.2.circlepath", nil),
             (.importExport, "Import & Export", "Import wizard, incremental re-import, CSV/JSON, and M3U8", "arrow.left.arrow.right.square", nil),
-            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3", "⇧⌘E"),
-            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent", "⌥⌘U")
+            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3", dynamicShortcutHint(.openEqualizer)),
+            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent", dynamicShortcutHint(.showQueue))
         ]
 
         for (dest, title, sub, icon, hint) in destinations {
@@ -480,7 +493,7 @@ public struct CommandPaletteView: View {
                 item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: "View", systemImage: icon, shortcutHint: hint),
                 score: 0
             ) {
-                appState.destination = dest
+                appState.navigate(to: dest)
             })
         }
 
@@ -496,9 +509,9 @@ public struct CommandPaletteView: View {
             score: 0
         ) {
             if let deviceID = appState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
-                appState.destination = .device(deviceID)
+                appState.navigate(to: .device(deviceID))
             } else {
-                appState.destination = .devices
+                appState.navigate(to: .devices)
             }
         })
 
@@ -568,18 +581,20 @@ public struct CommandPaletteView: View {
             appState.openPressingForensics()
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-waven-annotated-folio",
-                title: "Annotated Folio (Track Marginalia)",
-                subtitle: "Time-coded listening notes, PDF booklet page anchors & Markdown/JSON export",
-                category: "Inspect",
-                systemImage: "book.pages"
-            ),
-            score: 0
-        ) {
-            appState.openAnnotatedFolio()
-        })
+        if hasCurrentTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-waven-annotated-folio",
+                    title: "Annotated Folio (Track Marginalia)",
+                    subtitle: "Time-coded listening notes, PDF booklet page anchors & Markdown/JSON export",
+                    category: "Inspect",
+                    systemImage: "book.pages"
+                ),
+                score: 0
+            ) {
+                appState.openAnnotatedFolio()
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
@@ -659,18 +674,20 @@ public struct CommandPaletteView: View {
             appState.openListeningJournal()
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-open-lyrics-sync-studio",
-                title: "Synchronized Lyrics Studio (.lrc)",
-                subtitle: "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
-                category: "Inspect",
-                systemImage: "text.quote"
-            ),
-            score: 0
-        ) {
-            appState.openLyricsSyncStudio()
-        })
+        if hasSelectionOrTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-open-lyrics-sync-studio",
+                    title: "Synchronized Lyrics Studio (.lrc)",
+                    subtitle: "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
+                    category: "Inspect",
+                    systemImage: "text.quote"
+                ),
+                score: 0
+            ) {
+                appState.openLyricsSyncStudio()
+            })
+        }
 
         // P1-29: context-scoped v2 shortcuts in Command Palette with shortcutHint (Opus §10)
         list.append(ResolvedEntry(
@@ -761,13 +778,21 @@ public struct CommandPaletteView: View {
             })
         }
 
-        // Unified Workspace Layouts (Built-in ^⌘1-4 + User Saved Layouts)
+        // Unified Workspace Layouts (Built-in + User Saved Layouts)
         let activeLayoutID = appState.effectiveActiveLayoutID
         for layout in appState.savedLayouts {
             let isActive = (layout.id == activeLayoutID)
             let shortcutHint: String?
             if let kind = layout.builtInKind {
-                shortcutHint = "⌃⌘\(kind.shortcutDigit)"
+                let cmd: SonoKeepCommandID = {
+                    switch kind.shortcutDigit {
+                    case 1: return .switchLayout1
+                    case 2: return .switchLayout2
+                    case 3: return .switchLayout3
+                    default: return .switchLayout4
+                    }
+                }()
+                shortcutHint = dynamicShortcutHint(cmd)
             } else {
                 shortcutHint = isActive ? "Active" : nil
             }
@@ -842,7 +867,9 @@ public struct CommandPaletteView: View {
         })
 
         for mode in RightPanelMode.allCases {
-            let isCurrent = (appState.rightPanel == mode)
+            let isCurrent = (mode == .none)
+                ? !appState.isRightPanelVisible
+                : (appState.studioWorkspace.panelMode == mode)
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-right-panel-\(mode.rawValue)",
@@ -854,12 +881,12 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.setRightPanel(mode)
+                appState.setStudioRightPanel(mode)
             })
         }
 
         for density in SKRowDensity.allCases {
-            let isCurrent = (appState.preferences.rowDensity == density)
+            let isCurrent = (appState.studioDensity == density)
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-row-density-\(density.rawValue)",
@@ -871,111 +898,121 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.setRowDensity(density)
+                appState.setStudioRowDensity(density)
             })
         }
 
         // v2 Opus §10 Quick Actions
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-spectrogram",
-                title: "Show Spectrogram",
-                subtitle: "Inspect spectral cutoff and integrity verdict",
-                category: "Inspect",
-                systemImage: "waveform.path.ecg",
-                shortcutHint: "⇧⌘Y"
-            ),
-            score: 0
-        ) {
-            appState.openSpectrogram()
-        })
+        if hasSelectionOrTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-spectrogram",
+                    title: "Show Spectrogram",
+                    subtitle: "Inspect spectral cutoff and integrity verdict",
+                    category: "Inspect",
+                    systemImage: "waveform.path.ecg",
+                    shortcutHint: "⇧⌘Y"
+                ),
+                score: 0
+            ) {
+                appState.openSpectrogram()
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-play-random-album",
-                title: "Play Random Album",
-                subtitle: "Start an album session from a random album in the current view",
-                category: "Playback",
-                systemImage: "die.face.5",
-                shortcutHint: "⌥⌘R"
-            ),
-            score: 0
-        ) {
-            Task { _ = await appState.playRandomAlbum(unheardOnly: false) }
-        })
+        if hasLibraryTracks {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-play-random-album",
+                    title: "Play Random Album",
+                    subtitle: "Start an album session from a random album in the current view",
+                    category: "Playback",
+                    systemImage: "die.face.5",
+                    shortcutHint: "⌥⌘R"
+                ),
+                score: 0
+            ) {
+                Task { _ = await appState.playRandomAlbum(unheardOnly: false) }
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-play-random-unheard-album",
-                title: "Play Random Unheard Album",
-                subtitle: "Pick an unplayed album from the current view and play it front-to-back",
-                category: "Playback",
-                systemImage: "sparkles"
-            ),
-            score: 0
-        ) {
-            Task { _ = await appState.playRandomAlbum(unheardOnly: true) }
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-play-random-unheard-album",
+                    title: "Play Random Unheard Album",
+                    subtitle: "Pick an unplayed album from the current view and play it front-to-back",
+                    category: "Playback",
+                    systemImage: "sparkles"
+                ),
+                score: 0
+            ) {
+                Task { _ = await appState.playRandomAlbum(unheardOnly: true) }
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-needle-drop",
-                title: appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)",
-                subtitle: "Quick-audition queue tracks at 25% for 15 seconds each",
-                category: "Playback",
-                systemImage: "record.circle",
-                shortcutHint: appState.isNeedleDropActive ? "ON" : nil
-            ),
-            score: 0
-        ) {
-            if appState.isNeedleDropActive {
-                appState.stopNeedleDrop()
-            } else {
-                Task { await appState.startNeedleDrop() }
-            }
-        })
+        if hasLibraryTracks || appState.isNeedleDropActive {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-needle-drop",
+                    title: appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)",
+                    subtitle: "Quick-audition queue tracks at 25% for 15 seconds each",
+                    category: "Playback",
+                    systemImage: "record.circle",
+                    shortcutHint: appState.isNeedleDropActive ? "ON" : nil
+                ),
+                score: 0
+            ) {
+                if appState.isNeedleDropActive {
+                    appState.stopNeedleDrop()
+                } else {
+                    Task { await appState.startNeedleDrop() }
+                }
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-copy-track-info",
-                title: "Copy Track Info",
-                subtitle: "Copy formatted Artist – Title [Format · DR] for selected or playing track",
-                category: "Action",
-                systemImage: "doc.on.clipboard",
-                shortcutHint: "⇧⌘C"
-            ),
-            score: 0
-        ) {
-            appState.copyTrackInfo(format: .artistTitleSpec)
-        })
+        if hasSelectionOrTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-copy-track-info",
+                    title: "Copy Track Info",
+                    subtitle: "Copy formatted Artist – Title [Format · DR] for selected or playing track",
+                    category: "Action",
+                    systemImage: "doc.on.clipboard",
+                    shortcutHint: "⇧⌘C"
+                ),
+                score: 0
+            ) {
+                appState.copyTrackInfo(format: .artistTitleSpec)
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-start-radio",
-                title: "Start Radio from Selection",
-                subtitle: "Seed Sonic or Metadata Radio from selected or playing track",
-                category: "Listen",
-                systemImage: "dot.radiowaves.left.and.right",
-                shortcutHint: "⇧⌥⌘R"
-            ),
-            score: 0
-        ) {
-            appState.startRadio()
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-start-radio",
+                    title: "Start Radio from Selection",
+                    subtitle: "Seed Sonic or Metadata Radio from selected or playing track",
+                    category: "Listen",
+                    systemImage: "dot.radiowaves.left.and.right",
+                    shortcutHint: "⇧⌥⌘R"
+                ),
+                score: 0
+            ) {
+                appState.startRadio()
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-open-booklet",
-                title: "Open Digital Booklet",
-                subtitle: "Open PDF booklet and folder scans in dedicated window",
-                category: "Inspect",
-                systemImage: "book",
-                shortcutHint: "⌥⌘B"
-            ),
-            score: 0
-        ) {
-            _ = appState.openBooklet()
-        })
+        if appState.hasBookletForCurrentSelection {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-open-booklet",
+                    title: "Open Digital Booklet",
+                    subtitle: "Open PDF booklet and folder scans in dedicated window",
+                    category: "Inspect",
+                    systemImage: "book",
+                    shortcutHint: "⌥⌘B"
+                ),
+                score: 0
+            ) {
+                _ = appState.openBooklet()
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
@@ -984,7 +1021,7 @@ public struct CommandPaletteView: View {
                 subtitle: "Switch CoreAudio DAC or AirPlay output",
                 category: "Playback",
                 systemImage: "airplayaudio",
-                shortcutHint: "⌥⌘O"
+                shortcutHint: dynamicShortcutHint(.openAudioOutput)
             ),
             score: 0
         ) {
@@ -999,7 +1036,7 @@ public struct CommandPaletteView: View {
                 subtitle: "Increase in-app playback volume",
                 category: "Playback",
                 systemImage: "speaker.plus",
-                shortcutHint: "⌘↑"
+                shortcutHint: dynamicShortcutHint(.volumeUp)
             ),
             score: 0
         ) {
@@ -1014,7 +1051,7 @@ public struct CommandPaletteView: View {
                 subtitle: "Decrease in-app playback volume",
                 category: "Playback",
                 systemImage: "speaker.minus",
-                shortcutHint: "⌘↓"
+                shortcutHint: dynamicShortcutHint(.volumeDown)
             ),
             score: 0
         ) {
@@ -1033,7 +1070,7 @@ public struct CommandPaletteView: View {
             ),
             score: 0
         ) {
-            appState.increaseTextSize()
+            appState.increaseStudioTextSize()
         })
 
         list.append(ResolvedEntry(
@@ -1047,124 +1084,135 @@ public struct CommandPaletteView: View {
             ),
             score: 0
         ) {
-            appState.decreaseTextSize()
+            appState.decreaseStudioTextSize()
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-restart-track",
-                title: "Restart Track",
-                subtitle: "Clear saved resume position and start from 0:00",
-                category: "Playback",
-                systemImage: "backward.end"
-            ),
-            score: 0
-        ) {
-            Task { await appState.restartCurrentTrack() }
-        })
+        if hasCurrentTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-restart-track",
+                    title: "Restart Track",
+                    subtitle: "Clear saved resume position and start from 0:00",
+                    category: "Playback",
+                    systemImage: "backward.end"
+                ),
+                score: 0
+            ) {
+                Task { await appState.restartCurrentTrack() }
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-export-yir-card",
-                title: "Export Year in Review Card",
-                subtitle: "Render local Story, Square, or Wide PNG summary",
-                category: "Insights",
-                systemImage: "square.and.arrow.up",
-                shortcutHint: "⌘E"
-            ),
-            score: 0
-        ) {
-            appState.destination = .insights(.yearInReview)
-            let state = appState
-            Task { @MainActor in
-                await state.ensureAllTracksHydratedIfNeeded()
-                let year = Calendar.current.component(.year, from: Date())
-                let fallbackEvents = state.playHistory
-                let events = (try? await state.database.fetchPlayHistory(limit: 500_000)) ?? fallbackEvents
-                let tracksSnapshot = state.allTracks
-                let report = await Task.detached(priority: .userInitiated) {
-                    YearInReviewService().computeReport(
-                        year: year,
-                        playEvents: events,
-                        libraryTracks: tracksSnapshot
-                    )
-                }.value
-                state.activeSheet = .yearInReviewExport(
-                    report: report,
-                    bitPerfectPercent: state.bitPerfectPlaybackPercent
+        if let readyReport = appState.latestYearInReviewReport,
+           YearInReviewGate.isUnlocked(report: readyReport) {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-export-yir-card",
+                    title: "Export Year in Review Card",
+                    subtitle: "Render local Story, Square, or Wide PNG summary",
+                    category: "Insights",
+                    systemImage: "square.and.arrow.up",
+                    shortcutHint: "⌘E"
+                ),
+                score: 0
+            ) {
+                appState.navigate(to: .insights(.yearInReview))
+                appState.activeSheet = .yearInReviewExport(
+                    report: readyReport,
+                    bitPerfectPercent: appState.recordedBitPerfectPercentForYear(readyReport.year) ?? 0
                 )
-            }
-        })
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-playpause",
-                title: appState.playbackStatus == .playing ? "Pause Playback" : "Play / Resume Playback",
-                subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Play selected or first track",
-                category: "Playback",
-                systemImage: appState.playbackStatus == .playing ? "pause.fill" : "play.fill"
-            ),
-            score: 0
-        ) {
-            appState.togglePlayPause()
-        })
+        if hasLibraryTracks || hasCurrentTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-playpause",
+                    title: appState.playbackStatus == .playing ? "Pause Playback" : "Play / Resume Playback",
+                    subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Play selected or first track",
+                    category: "Playback",
+                    systemImage: appState.playbackStatus == .playing ? "pause.fill" : "play.fill",
+                    shortcutHint: dynamicShortcutHint(.playPause)
+                ),
+                score: 0
+            ) {
+                appState.togglePlayPause()
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(id: "cmd-next", title: "Next Track", subtitle: "Advance queue", category: "Playback", systemImage: "forward.end.fill"),
-            score: 0
-        ) {
-            Task { await appState.nextTrack() }
-        })
+        if hasCurrentTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-next",
+                    title: "Next Track",
+                    subtitle: "Advance queue",
+                    category: "Playback",
+                    systemImage: "forward.end.fill",
+                    shortcutHint: dynamicShortcutHint(.nextTrack)
+                ),
+                score: 0
+            ) {
+                Task { await appState.nextTrack() }
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(id: "cmd-prev", title: "Previous Track", subtitle: "Restart or previous track", category: "Playback", systemImage: "backward.end.fill"),
-            score: 0
-        ) {
-            Task { await appState.previousTrack() }
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-prev",
+                    title: "Previous Track",
+                    subtitle: "Restart or previous track",
+                    category: "Playback",
+                    systemImage: "backward.end.fill",
+                    shortcutHint: dynamicShortcutHint(.previousTrack)
+                ),
+                score: 0
+            ) {
+                Task { await appState.previousTrack() }
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-stop-after",
-                title: appState.stopAfterCurrent ? "Disable Stop After Current Track" : "Stop After Current Track",
-                subtitle: "Stop playback when the current track ends",
-                category: "Playback",
-                systemImage: "stop.circle",
-                shortcutHint: appState.stopAfterCurrent ? "ON" : nil
-            ),
-            score: 0
-        ) {
-            appState.stopAfterCurrent.toggle()
-            appState.showToast(appState.stopAfterCurrent ? "Stop After Current Enabled" : "Stop After Current Disabled")
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-stop-after",
+                    title: appState.stopAfterCurrent ? "Disable Stop After Current Track" : "Stop After Current Track",
+                    subtitle: "Stop playback when the current track ends",
+                    category: "Playback",
+                    systemImage: "stop.circle",
+                    shortcutHint: appState.stopAfterCurrent ? "ON" : dynamicShortcutHint(.stopAfterCurrent)
+                ),
+                score: 0
+            ) {
+                appState.stopAfterCurrent.toggle()
+                appState.showToast(appState.stopAfterCurrent ? "Stop After Current Enabled" : "Stop After Current Disabled")
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-stop-after-album",
-                title: appState.stopAfterCurrentAlbum ? "Disable Stop After Current Album" : "Stop After Current Album",
-                subtitle: "Stop playback after the last track of the current album",
-                category: "Playback",
-                systemImage: "stop.circle.fill",
-                shortcutHint: appState.stopAfterCurrentAlbum ? "ON" : nil
-            ),
-            score: 0
-        ) {
-            appState.stopAfterCurrentAlbum.toggle()
-            appState.showToast(appState.stopAfterCurrentAlbum ? "Stop After Current Album Enabled" : "Stop After Current Album Disabled")
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-stop-after-album",
+                    title: appState.stopAfterCurrentAlbum ? "Disable Stop After Current Album" : "Stop After Current Album",
+                    subtitle: "Stop playback after the last track of the current album",
+                    category: "Playback",
+                    systemImage: "stop.circle.fill",
+                    shortcutHint: appState.stopAfterCurrentAlbum ? "ON" : nil
+                ),
+                score: 0
+            ) {
+                appState.stopAfterCurrentAlbum.toggle()
+                appState.showToast(appState.stopAfterCurrentAlbum ? "Stop After Current Album Enabled" : "Stop After Current Album Disabled")
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-fade-out-stop",
-                title: "Fade Out & Stop (3s)",
-                subtitle: "Smoothly ramp down volume over 3 seconds and stop playback",
-                category: "Playback",
-                systemImage: "speaker.wave.1"
-            ),
-            score: 0
-        ) {
-            appState.fadeOutAndStop(seconds: 3.0)
-        })
+        if appState.playbackStatus == .playing {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-fade-out-stop",
+                    title: "Fade Out & Stop (3s)",
+                    subtitle: "Smoothly ramp down volume over 3 seconds and stop playback",
+                    category: "Playback",
+                    systemImage: "speaker.wave.1"
+                ),
+                score: 0
+            ) {
+                appState.fadeOutAndStop(seconds: 3.0)
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
@@ -1223,44 +1271,46 @@ public struct CommandPaletteView: View {
             appState.showToast("Shuffle Mode", detail: appState.shuffleMode.rawValue.capitalized)
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-autodj-never",
-                title: "Auto-DJ: Never Played Mix",
-                subtitle: "Queue unplayed tracks",
-                category: "Auto-DJ",
-                systemImage: "waveform.path"
-            ),
-            score: 0
-        ) {
-            Task { await appState.startAutoDJ(seed: .neverPlayed) }
-        })
+        if hasLibraryTracks {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-autodj-never",
+                    title: "Auto-DJ: Never Played Mix",
+                    subtitle: "Queue unplayed tracks",
+                    category: "Auto-DJ",
+                    systemImage: "waveform.path"
+                ),
+                score: 0
+            ) {
+                Task { await appState.startAutoDJ(seed: .neverPlayed) }
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-autodj-forgotten",
-                title: "Auto-DJ: Forgotten Favorites Mix",
-                subtitle: "Queue highly rated tracks not heard recently",
-                category: "Auto-DJ",
-                systemImage: "heart"
-            ),
-            score: 0
-        ) {
-            Task { await appState.startAutoDJ(seed: .forgottenFavorites) }
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-autodj-forgotten",
+                    title: "Auto-DJ: Forgotten Favorites Mix",
+                    subtitle: "Queue highly rated tracks not heard recently",
+                    category: "Auto-DJ",
+                    systemImage: "heart"
+                ),
+                score: 0
+            ) {
+                Task { await appState.startAutoDJ(seed: .forgottenFavorites) }
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "cmd-autodj-hires",
-                title: "Auto-DJ: Hi-Res Discovery Mix",
-                subtitle: "Queue Hi-Res PCM, DSD, and lossless tracks",
-                category: "Auto-DJ",
-                systemImage: "hifispeaker"
-            ),
-            score: 0
-        ) {
-            Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "cmd-autodj-hires",
+                    title: "Auto-DJ: Hi-Res Discovery Mix",
+                    subtitle: "Queue Hi-Res PCM, DSD, and lossless tracks",
+                    category: "Auto-DJ",
+                    systemImage: "hifispeaker"
+                ),
+                score: 0
+            ) {
+                Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
@@ -1268,7 +1318,8 @@ public struct CommandPaletteView: View {
                 title: "Toggle Mini Player",
                 subtitle: "Show or hide compact player window",
                 category: "Playback",
-                systemImage: "pip"
+                systemImage: "pip",
+                shortcutHint: dynamicShortcutHint(.toggleMiniPlayer)
             ),
             score: 0
         ) {
@@ -1286,7 +1337,7 @@ public struct CommandPaletteView: View {
             score: 0
         ) {
             appState.runHealthScan()
-            appState.destination = .libraryHealth
+            appState.navigate(to: .libraryHealth)
         })
 
         list.append(ResolvedEntry(
@@ -1349,29 +1400,30 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-toggle-browser",
-                title: appState.showColumnBrowser ? "Hide Column Browser" : "Show Column Browser",
+                title: appState.studioFilters ? "Hide Column Browser" : "Show Column Browser",
                 subtitle: "Toggle cascading column browser panes",
                 category: "Action",
-                systemImage: "rectangle.split.3x1"
+                systemImage: "rectangle.split.3x1",
+                shortcutHint: dynamicShortcutHint(.toggleColumnBrowser)
             ),
             score: 0
         ) {
-            appState.showColumnBrowser.toggle()
-            appState.persistActiveLayoutEdits()
+            appState.toggleStudioColumnBrowser()
         })
 
+        let inspectorActive = appState.studioWorkspace.hasInspectorTab
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-toggle-inspector",
-                title: appState.showInspector ? "Hide Inspector" : "Show Inspector",
+                title: inspectorActive ? "Hide Inspector" : "Show Inspector",
                 subtitle: "Toggle right-hand inspector drawer",
                 category: "Action",
-                systemImage: "sidebar.trailing"
+                systemImage: "sidebar.trailing",
+                shortcutHint: dynamicShortcutHint(.toggleRightPanel)
             ),
             score: 0
         ) {
-            appState.showInspector.toggle()
-            appState.persistActiveLayoutEdits()
+            appState.setStudioRightPanel(inspectorActive ? .none : .artworkInspector)
         })
 
         list.append(ResolvedEntry(
@@ -1395,7 +1447,7 @@ public struct CommandPaletteView: View {
                 subtitle: "Open an independent library browsing tab",
                 category: "Action",
                 systemImage: "plus.square.on.square",
-                shortcutHint: "⌘T"
+                shortcutHint: dynamicShortcutHint(.newWorkspaceTab)
             ),
             score: 0
         ) {
@@ -1412,72 +1464,74 @@ public struct CommandPaletteView: View {
             ),
             score: 0
         ) {
-            appState.destination = .tagWorkbench
             appState.workbenchTab = .actionGroups
+            appState.navigate(to: .tagWorkbench)
         })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-reveal-current",
-                title: "Go to Current Track",
-                subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Jump to active playing track",
-                category: "Playback",
-                systemImage: "scope",
-                shortcutHint: "⌘L"
-            ),
-            score: 0
-        ) {
-            if let track = appState.currentTrack {
-                appState.selectedTrackIDs = [track.id]
+        if let currentTrack = appState.currentTrack {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-reveal-current",
+                    title: "Go to Current Track",
+                    subtitle: "\(currentTrack.displayTitle) · \(currentTrack.artistDisplay)",
+                    category: "Playback",
+                    systemImage: "scope",
+                    shortcutHint: dynamicShortcutHint(.revealCurrentTrack)
+                ),
+                score: 0
+            ) {
+                appState.selectedTrackIDs = [currentTrack.id]
                 NotificationCenter.default.post(
                     name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
-                    object: track.id,
-                    userInfo: ["trackID": track.id, "stateID": ObjectIdentifier(appState)]
+                    object: currentTrack.id,
+                    userInfo: ["trackID": currentTrack.id, "stateID": ObjectIdentifier(appState)]
                 )
-            }
-        })
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-loop-a",
-                title: "Set Loop Point A",
-                subtitle: "Mark A-B loop start at current playhead",
-                category: "Playback",
-                systemImage: "arrow.right.to.line",
-                shortcutHint: "["
-            ),
-            score: 0
-        ) {
-            appState.setLoopPointA()
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-loop-a",
+                    title: "Set Loop Point A",
+                    subtitle: "Mark A-B loop start at current playhead",
+                    category: "Playback",
+                    systemImage: "arrow.right.to.line",
+                    shortcutHint: "["
+                ),
+                score: 0
+            ) {
+                appState.setLoopPointA()
+            })
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-loop-b",
-                title: "Set Loop Point B",
-                subtitle: "Mark A-B loop end at current playhead",
-                category: "Playback",
-                systemImage: "arrow.left.to.line",
-                shortcutHint: "]"
-            ),
-            score: 0
-        ) {
-            appState.setLoopPointB()
-        })
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-loop-b",
+                    title: "Set Loop Point B",
+                    subtitle: "Mark A-B loop end at current playhead",
+                    category: "Playback",
+                    systemImage: "arrow.left.to.line",
+                    shortcutHint: "]"
+                ),
+                score: 0
+            ) {
+                appState.setLoopPointB()
+            })
+        }
 
-        list.append(ResolvedEntry(
-            item: CommandPaletteItem(
-                id: "act-loop-clear",
-                title: "Clear A-B Loop",
-                subtitle: "Remove active A-B loop points",
-                category: "Playback",
-                systemImage: "xmark.circle",
-                shortcutHint: "\\"
-            ),
-            score: 0
-        ) {
-            appState.clearABLoop()
-        })
+        if appState.abLoop.pointASeconds != nil || appState.abLoop.pointBSeconds != nil {
+            list.append(ResolvedEntry(
+                item: CommandPaletteItem(
+                    id: "act-loop-clear",
+                    title: "Clear A-B Loop",
+                    subtitle: "Remove active A-B loop points",
+                    category: "Playback",
+                    systemImage: "xmark.circle",
+                    shortcutHint: "\\"
+                ),
+                score: 0
+            ) {
+                appState.clearABLoop()
+            })
+        }
 
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
@@ -1503,7 +1557,7 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.destination = .smartPlaylist(sp.id)
+                appState.navigate(to: .smartPlaylist(sp.id))
             })
         }
 
@@ -1518,7 +1572,7 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                appState.destination = .manualPlaylist(mp.id)
+                appState.navigate(to: .manualPlaylist(mp.id))
             })
         }
 

@@ -44,6 +44,7 @@ public struct FolderTreeView: View {
     @State private var folderFilter: String = ""
     @State private var selectedFolderPath: String?
     @State private var includeSubfolders: Bool = true
+    @State private var hasLoadedOnce: Bool = false
 
     @State private var baseOutlineRoots: [FolderOutlineItem] = []
     @State private var filteredOutlineRoots: [FolderOutlineItem] = []
@@ -51,6 +52,7 @@ public struct FolderTreeView: View {
     @State private var activeFolderTracksRevision: Int = 0
     @State private var activeFolderDuration: Double = 0
     @State private var filterTask: Task<Void, Never>?
+    @State private var playTask: Task<Void, Never>?
 
     public init() {}
 
@@ -59,7 +61,10 @@ public struct FolderTreeView: View {
     }
 
     private var resolvedActivePath: String? {
-        selectedFolderPath ?? filteredOutlineRoots.first?.path
+        if let sel = selectedFolderPath, Self.findNode(path: sel, in: filteredOutlineRoots) != nil {
+            return sel
+        }
+        return filteredOutlineRoots.first?.path
     }
 
     private var folderTracksKey: FolderTracksKey {
@@ -104,7 +109,17 @@ public struct FolderTreeView: View {
 
                 Divider()
 
-                if filteredOutlineRoots.isEmpty {
+                if !hasLoadedOnce || (filteredOutlineRoots.isEmpty && appState.isHydratingLargeLibrary) {
+                    VStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Loading folders…")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.surface)
+                } else if filteredOutlineRoots.isEmpty {
                     let isFiltered = !folderFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     VStack(spacing: 8) {
                         Image(systemName: isFiltered ? "magnifyingglass" : "folder")
@@ -155,7 +170,7 @@ public struct FolderTreeView: View {
                             .contextMenu {
                                 Button("Play Folder") {
                                     collectFolderTracksAsync(in: node.path) { t in
-                                        Task { await appState.playTracks(t) }
+                                        playTracksGuarded(t)
                                     }
                                 }
                                 Button("Play Next") {
@@ -197,60 +212,25 @@ public struct FolderTreeView: View {
                 let activeNodeIsOffline = Self.findNode(path: activePath, in: filteredOutlineRoots)?.isOffline ?? false
 
                 VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        Image(systemName: activeNodeIsOffline ? "externaldrive.badge.xmark" : "folder")
-                            .font(.system(size: 15))
-                            .foregroundStyle(palette.secondaryInk)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(folderURL.lastPathComponent.isEmpty ? activePath : folderURL.lastPathComponent)
-                                .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                                .foregroundStyle(palette.ink)
-                                .lineLimit(1)
-                            Text(activePath)
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-
-                        Spacer()
-
-                        Text("\(activeFolderTracks.count) track\(activeFolderTracks.count == 1 ? "" : "s") · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
-                            .font(SKTokens.captionFont(textSize).monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
-
-                        Toggle("Subfolders", isOn: $includeSubfolders)
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            .font(SKTokens.captionFont(textSize))
-
-                        Button {
-                            Task { await appState.playTracks(activeFolderTracks) }
-                        } label: {
-                            Label("Play", systemImage: "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-                        .disabled(activeFolderTracks.isEmpty)
-
-                        Button {
-                            FinderIntegration.revealInFinder(urls: [folderURL])
-                        } label: {
-                            Label("Reveal in Finder", systemImage: "arrow.up.forward.app")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(activeNodeIsOffline)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(palette.background)
+                    folderDetailHeader(
+                        activePath: activePath,
+                        folderURL: folderURL,
+                        isOffline: activeNodeIsOffline
+                    )
 
                     Divider()
                     TrackTableView(tracks: activeFolderTracks, customTracksRevision: activeFolderTracksRevision)
                 }
+            } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.regular)
+                    Text("Loading folders…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
             } else {
                 let isFiltered = !folderFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 VStack(spacing: 8) {
@@ -280,34 +260,126 @@ public struct FolderTreeView: View {
             }
             rebuildActiveFolderTracks()
         }
-        .onChange(of: appState.pendingFolderPath) { newPath in
+        .task {
+            if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
+                await appState.ensureAllTracksHydratedIfNeeded()
+                guard !Task.isCancelled else { return }
+                rebuildFolderTree()
+                rebuildActiveFolderTracks()
+            }
+        }
+        .onChange(of: appState.pendingFolderPath) { _, newPath in
             if let newPath {
                 selectedFolderPath = newPath
                 appState.pendingFolderPath = nil
             }
         }
-        .onChange(of: tracksToken) { _ in
+        .onChange(of: tracksToken) { _, _ in
             rebuildFolderTree()
         }
-        .onChange(of: appState.sources.count) { _ in
+        .onChange(of: appState.sources.count) { _, _ in
             rebuildFolderTree()
         }
-        .onChange(of: folderFilter) { _ in
+        .onChange(of: folderFilter) { _, _ in
             applyFolderFilter()
         }
-        .onChange(of: folderTracksKey) { _ in
+        .onChange(of: folderTracksKey) { _, _ in
             rebuildActiveFolderTracks()
         }
         .onDisappear {
             filterTask?.cancel()
             filterTask = nil
+            playTask?.cancel()
+            playTask = nil
         }
+    }
+
+    private func playTracksGuarded(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        playTask?.cancel()
+        playTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            await appState.playTracks(tracks)
+        }
+    }
+
+    private func folderDetailHeader(activePath: String, folderURL: URL, isOffline: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                folderTitleBlock(activePath: activePath, folderURL: folderURL, isOffline: isOffline)
+                Spacer(minLength: 8)
+                folderActionsBlock(folderURL: folderURL, isOffline: isOffline)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                folderTitleBlock(activePath: activePath, folderURL: folderURL, isOffline: isOffline)
+                folderActionsBlock(folderURL: folderURL, isOffline: isOffline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(palette.background)
+    }
+
+    private func folderTitleBlock(activePath: String, folderURL: URL, isOffline: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: isOffline ? "externaldrive.badge.xmark" : "folder")
+                .font(.system(size: 15))
+                .foregroundStyle(palette.secondaryInk)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(folderURL.lastPathComponent.isEmpty ? activePath : folderURL.lastPathComponent)
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Text(activePath)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+    }
+
+    private func folderActionsBlock(folderURL: URL, isOffline: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text("\(activeFolderTracks.count) track\(activeFolderTracks.count == 1 ? "" : "s") · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
+                .font(SKTokens.captionFont(textSize).monospacedDigit())
+                .foregroundStyle(palette.secondaryInk)
+                .lineLimit(1)
+
+            Toggle("Subfolders", isOn: $includeSubfolders)
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .font(SKTokens.captionFont(textSize))
+
+            Button {
+                playTracksGuarded(activeFolderTracks)
+            } label: {
+                Label("Play", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+            .disabled(activeFolderTracks.isEmpty)
+
+            Button {
+                FinderIntegration.revealInFinder(urls: [folderURL])
+            } label: {
+                Label("Reveal in Finder", systemImage: "arrow.up.forward.app")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(isOffline)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Cached Tree & Track Filtering
 
     private func rebuildFolderTree() {
         baseOutlineRoots = appState.folderTree.map(FolderOutlineItem.init(from:))
+        hasLoadedOnce = true
         applyFolderFilter()
     }
 
@@ -317,6 +389,10 @@ public struct FolderTreeView: View {
             filteredOutlineRoots = baseOutlineRoots
         } else {
             filteredOutlineRoots = baseOutlineRoots.compactMap { Self.filterTree($0, matching: needle) }
+        }
+        if let sel = selectedFolderPath,
+           Self.findNode(path: sel, in: filteredOutlineRoots) == nil {
+            selectedFolderPath = filteredOutlineRoots.first?.path
         }
     }
 

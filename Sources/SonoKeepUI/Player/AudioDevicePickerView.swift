@@ -31,6 +31,7 @@ public struct AirPlayRoutePickerButton: NSViewRepresentable {
 /// Starts Bonjour/SSDP discovery strictly on appear and stops it on disappear.
 public struct AudioDevicePickerView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -573,7 +574,8 @@ public struct AudioDevicePickerView: View {
                     HStack {
                         Spacer()
                         Button("Open EQ & DSP…") {
-                            appState.destination = .eqAndDSP
+                            dismiss()
+                            appState.navigate(to: .eqAndDSP)
                         }
                         .buttonStyle(.link)
                         .font(SKTokens.captionFont(textSize))

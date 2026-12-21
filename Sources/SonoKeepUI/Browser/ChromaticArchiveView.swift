@@ -45,6 +45,22 @@ struct ChromaticArchiveView: View {
     @State private var browsing = false
     @State private var pending: ArchiveOrder?
     @State private var cacheFailed = false
+    @State private var orderRevision: Int = 0
+    @State private var actionTask: Task<Void, Never>?
+    @State private var prefetchTracker = ChromaticArchivePrefetchTracker()
+
+    private struct ArchiveIndexKey: Equatable {
+        let loadGeneration: UInt64
+        let albumCount: Int
+    }
+
+    private func runAction(_ operation: @escaping @MainActor () async -> Void) {
+        actionTask?.cancel()
+        actionTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
+    }
 
     private var featured: AlbumSummaryCardModel? {
         if let hover { return hover }
@@ -78,7 +94,7 @@ struct ChromaticArchiveView: View {
                         hover = nil
                         if let id { proxy.scrollTo(id) }
                     }
-                    .onChange(of: order.albums, initial: true) { _, _ in
+                    .onChange(of: orderRevision, initial: true) { _, _ in
                         if let selectedID { proxy.scrollTo(selectedID, anchor: .center) }
                     }
                     .background(ListeningScrollMonitor { browsing = true })
@@ -87,15 +103,33 @@ struct ChromaticArchiveView: View {
             Rectangle().fill(palette.hairline).frame(height: 1 / scale)
             rail
         }
-        .task(id: model.albums) { await index(model.albums) }
+        .task(id: ArchiveIndexKey(loadGeneration: model.loadGeneration, albumCount: model.albums.count)) {
+            prefetchTracker.reset()
+            await index(model.albums)
+        }
+        .onDisappear {
+            actionTask?.cancel()
+            actionTask = nil
+        }
     }
 
     private func section(_ range: Range<Int>, columns: [GridItem], widths: [CGFloat], gap: CGFloat) -> some View {
-        LazyVGrid(columns: columns, spacing: gap) {
+        let tileHeight = widths.first ?? width
+        return LazyVGrid(columns: columns, spacing: gap) {
             ForEach(order.albums[range]) { album in
                 let index = order.indices[album.id] ?? range.lowerBound
                 let tileWidth = widths[(index - range.lowerBound) % columns.count]
-                tile(album, width: tileWidth, height: widths[0]).id(album.id)
+                tile(album, width: tileWidth, height: tileHeight)
+                    .id(album.id)
+                    .onAppear {
+                        prefetchTracker.noteAppear(
+                            index: index,
+                            albums: order.albums,
+                            columnCount: columns.count,
+                            tileHeight: tileHeight,
+                            appState: state
+                        )
+                    }
             }
         }
     }
@@ -130,7 +164,7 @@ struct ChromaticArchiveView: View {
         .accessibilityLabel(album.accessibilityLabel())
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Reverse Sleeve") { flip(album) }
-        .accessibilityAction(named: "Play") { Task { await model.playAlbum(album, appState: state) } }
+        .accessibilityAction(named: "Play") { runAction { await model.playAlbum(album, appState: state) } }
     }
 
     private var rail: some View {
@@ -143,9 +177,11 @@ struct ChromaticArchiveView: View {
                     Text(album.displayArtist)
                     Text(spec(for: album)).font(.caption.monospacedDigit())
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                .task(id: album) {
-                    representative = nil
-                    guard let id = album.representativeTrackID ?? album.trackIDs.first else { return }
+                .task(id: album.id) {
+                    guard let id = album.representativeTrackID ?? album.trackIDs.first else {
+                        representative = nil
+                        return
+                    }
                     if let track = state.tracksByID[id] { representative = track; return }
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                     let track = try? await state.database.fetchTrack(id: id)
@@ -154,11 +190,11 @@ struct ChromaticArchiveView: View {
                 Group {
                     Button("Play", systemImage: "play.fill") {
                         select(album)
-                        Task { await model.playAlbum(album, appState: state) }
+                        runAction { await model.playAlbum(album, appState: state) }
                     }.help("Play")
                     Button("Add to Queue", systemImage: "text.append") {
                         select(album)
-                        Task { await model.queueAlbum(album, appState: state) }
+                        runAction { await model.queueAlbum(album, appState: state) }
                     }.help("Add to Queue")
                     Button("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath") {
                         flip(album)
@@ -173,6 +209,7 @@ struct ChromaticArchiveView: View {
             if let pending {
                 Button("Refresh Colours", systemImage: "arrow.clockwise") {
                     order = pending
+                    orderRevision &+= 1
                     self.pending = nil
                 }.labelStyle(.iconOnly).help("Refresh Colours")
             }
@@ -230,6 +267,7 @@ struct ChromaticArchiveView: View {
         }.value
         guard !Task.isCancelled else { return }
         order = initial
+        orderRevision &+= 1
         if let selectedID, initial.indices[selectedID] == nil { self.selectedID = nil }
         let missing = jobs.filter { signatures[$0.0] == nil }
         guard !missing.isEmpty else { return }
@@ -263,6 +301,49 @@ struct ChromaticArchiveView: View {
             ArchiveOrder.sorted(albums, by: signatures)
         }.value
         guard !Task.isCancelled else { return }
-        if browsing || hover != nil { pending = updated } else { order = updated }
+        if browsing || hover != nil {
+            pending = updated
+        } else {
+            order = updated
+            orderRevision &+= 1
+        }
+    }
+}
+
+@MainActor
+private final class ChromaticArchivePrefetchTracker {
+    private var lastPrefetchHighIndex: Int = -1
+
+    func reset() {
+        lastPrefetchHighIndex = -1
+    }
+
+    func noteAppear(
+        index: Int,
+        albums: [AlbumSummaryCardModel],
+        columnCount: Int,
+        tileHeight: CGFloat,
+        appState: AppState
+    ) {
+        let lookaheadCount = max(1, columnCount) * 2
+        let prefetchStart = index + 1
+        let prefetchEnd = min(albums.count, prefetchStart + lookaheadCount)
+        guard prefetchEnd > lastPrefetchHighIndex, prefetchStart < prefetchEnd else { return }
+        let effectiveStart = max(prefetchStart, lastPrefetchHighIndex)
+        lastPrefetchHighIndex = prefetchEnd
+        var hashes: [String] = []
+        hashes.reserveCapacity(prefetchEnd - effectiveStart)
+        for i in effectiveStart..<prefetchEnd {
+            if let h = albums[i].artworkHash, !h.isEmpty {
+                hashes.append(h)
+            }
+        }
+        if !hashes.isEmpty {
+            appState.artworkCache.prefetchThumbnails(
+                hashes: hashes,
+                maxPixelSize: Int((tileHeight * 2).rounded()),
+                database: appState.database
+            )
+        }
     }
 }

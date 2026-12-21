@@ -82,19 +82,42 @@ struct SessionLinesView: View {
     let ink: WaveKReferencePalette
     var journey: CreditJourney { page.lines }
     var colors: [Color] { [ink.prussian.color, ink.terracottaLow.color, ink.celadonHigh.color, ink.oxblood.color] }
+    @State private var viewWidth: CGFloat = 900
+    @State private var isFollowingThread: Bool = false
+
+    private func laneColor(_ index: Int) -> Color {
+        guard !colors.isEmpty else { return ink.primaryInk.color }
+        return colors[abs(index) % colors.count]
+    }
 
     var body: some View {
         @Bindable var journey = journey
+        let searchFields = HStack(spacing: 8) {
+            TextField(musicText("lines.from", "Credit"), text: $journey.start)
+            Image(systemName: "arrow.right")
+            TextField(musicText("lines.to", "Destination credit"), text: $journey.target)
+            Button(musicText("lines.trace", "Trace")) { search() }
+        }
+        let searchToggles = HStack(spacing: 12) {
+            Toggle(musicText("lines.strict", "Same track only"), isOn: $journey.strict)
+            Toggle(musicText("lines.publication", "Shared label"), isOn: $journey.labels).disabled(journey.strict)
+            Toggle(musicText("lines.text", "Itinerary"), isOn: $journey.itinerary)
+        }
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                TextField(musicText("lines.from", "Credit"), text: $journey.start)
-                Image(systemName: "arrow.right")
-                TextField(musicText("lines.to", "Destination credit"), text: $journey.target)
-                Button(musicText("lines.trace", "Trace")) { search() }
-                Toggle(musicText("lines.strict", "Same track only"), isOn: $journey.strict)
-                Toggle(musicText("lines.publication", "Shared label"), isOn: $journey.labels).disabled(journey.strict)
-                Toggle(musicText("lines.text", "Itinerary"), isOn: $journey.itinerary)
-            }.onSubmit { search() }
+            Group {
+                if viewWidth < 760 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        searchFields
+                        searchToggles
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        searchFields
+                        searchToggles
+                    }
+                }
+            }
+            .onSubmit { search() }
             if journey.working {
                 HStack {
                     Text(musicText("lines.partial", "Indexing credits"))
@@ -108,11 +131,15 @@ struct SessionLinesView: View {
                         search()
                     }
                 }
-                HStack {
-                    ForEach(result.recurringContributors, id: \.entity) { credit in
-                        Button("\(credit.entity.displayName) · \(credit.sharedTrackCount)") {
-                            journey.target = credit.entity.displayName
-                            search()
+                if !result.recurringContributors.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(result.recurringContributors, id: \.entity) { credit in
+                                Button("\(credit.entity.displayName) · \(credit.sharedTrackCount)") {
+                                    journey.target = credit.entity.displayName
+                                    search()
+                                }
+                            }
                         }
                     }
                 }
@@ -127,15 +154,24 @@ struct SessionLinesView: View {
             Spacer(minLength: 0)
             HStack {
                 Button(musicText("lines.follow", "Follow Thread")) {
+                    guard !isFollowingThread else { return }
+                    isFollowingThread = true
                     Task {
+                        defer { isFollowingThread = false }
                         do { try await workspace.commit(journey.witnesses, action: .play) }
                         catch { page.message = error.localizedDescription }
                     }
-                }.buttonStyle(.borderedProminent)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isFollowingThread || journey.witnesses.orderedIDs.isEmpty)
                 Button(musicText("lines.send", "Send witnesses to Sound Map")) {
                     workspace.show(.init(surface: .map, selection: page.selection, draft: journey.witnesses))
                 }
-            }.disabled(journey.witnesses.orderedIDs.isEmpty)
+                .disabled(journey.witnesses.orderedIDs.isEmpty)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+            if w > 0 { viewWidth = w }
         }
         .onChange(of: journey.strict) { search() }
         .onChange(of: journey.labels) { search() }
@@ -194,7 +230,7 @@ struct SessionLinesView: View {
                         ZStack(alignment: .topLeading) {
                             ForEach(plan.lanes, id: \.laneIndex) { lane in
                                 Text(lane.entity.displayName).font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(colors[lane.laneIndex]).lineLimit(2)
+                                    .foregroundStyle(laneColor(lane.laneIndex)).lineLimit(2)
                                     .frame(width: leading-12, alignment: .leading).position(x: leading/2, y: lane.y)
                             }
                         }.frame(width: leading)
@@ -206,6 +242,7 @@ struct SessionLinesView: View {
                             }
                             ForEach(plan.stops, id: \.routeOrderNumber) { stop in
                                 let i = stop.routeOrderNumber-1
+                                let colWidth = plan.columns.indices.contains(stop.columnIndex) ? plan.columns[stop.columnIndex].width : 120.0
                                 Button { choose(i) } label: {
                                     VStack(spacing: 2) {
                                         Text("\(i+1)")
@@ -220,7 +257,7 @@ struct SessionLinesView: View {
                                             .padding(.vertical, 1.5)
                                             .background(ink.instrumentPaper.color)
                                     }
-                                    .frame(width: min(164,plan.columns[stop.columnIndex].width*factor-4), height: 56)
+                                    .frame(width: min(164, max(44, colWidth*factor-4)), height: 56)
                                     .contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityLabel(caption(stop)).id(i)
                                 .position(x: stop.position.x*factor, y: stop.position.y)
@@ -244,7 +281,7 @@ struct SessionLinesView: View {
             var path = Path()
             path.addLines(segment.points.map { CGPoint(x: $0.x*scale, y: $0.y) })
             let style = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round, dash: segment.isDashed ? [6,6] : [])
-            c.stroke(path, with: .color(colors[segment.laneIndex]), style: style)
+            c.stroke(path, with: .color(laneColor(segment.laneIndex)), style: style)
         }
         for bridge in plan.bridges {
             let x = bridge.point.x*scale, y = bridge.point.y
@@ -261,12 +298,12 @@ struct SessionLinesView: View {
                 clipped.clip(to: Path(gap))
                 var path = Path()
                 path.addLines(over.points.map { CGPoint(x: $0.x*scale,y: $0.y) })
-                clipped.stroke(path, with: .color(colors[bridge.overLaneIndex]), lineWidth: 3)
+                clipped.stroke(path, with: .color(laneColor(bridge.overLaneIndex)), lineWidth: 3)
             }
         }
         for stop in plan.stops {
             let p = CGPoint(x: stop.position.x*scale, y: stop.position.y)
-            let color = colors[stop.laneIndex]
+            let color = laneColor(stop.laneIndex)
             let ring = Path(ellipseIn: CGRect(x: p.x-8,y: p.y-8,width: 16,height: 16))
             c.fill(ring, with: .color(paper))
             if stop.marker == .splitSemicircles {
@@ -275,7 +312,7 @@ struct SessionLinesView: View {
                     arc.addArc(center: CGPoint(x: p.x+sign*2,y: p.y), radius: 7,
                                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: sign < 0)
                     let lane = sign < 0 ? stop.laneIndex : (stop.secondaryLaneIndex ?? stop.laneIndex)
-                    c.stroke(arc, with: .color(colors[lane]), lineWidth: 3)
+                    c.stroke(arc, with: .color(laneColor(lane)), lineWidth: 3)
                 }
             } else {
                 c.stroke(ring, with: .color(color), style: StrokeStyle(lineWidth: 2.5, dash: stop.marker == .publicationDash ? [4,3] : []))
@@ -302,9 +339,9 @@ struct SessionLinesView: View {
                 let p = CGPoint(x: end.x * scale, y: end.y)
                 let cap = Path(ellipseIn: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11))
                 c.fill(cap, with: .color(paper))
-                c.stroke(cap, with: .color(colors[segment.laneIndex]), lineWidth: 2.5)
+                c.stroke(cap, with: .color(laneColor(segment.laneIndex)), lineWidth: 2.5)
                 let dot = Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4))
-                c.fill(dot, with: .color(colors[segment.laneIndex]))
+                c.fill(dot, with: .color(laneColor(segment.laneIndex)))
             }
         }
     }

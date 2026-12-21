@@ -651,8 +651,9 @@ extension EnvironmentValues {
 struct StudioSceneModifier: ViewModifier {
     @ObservedObject var library: MobileLibraryStore
     @ObservedObject var store: SupporterStoreManager
-    @ObservedObject var playback: MobilePlaybackController
+    let playback: MobilePlaybackController
     @State private var studio = MobileAppearanceCoordinator()
+    @State private var artworkSeed: ArtworkColorSeed?
     @SceneStorage("mobile.studio.window.v1") private var window: Data?
     @AppStorage("mobile.studio.preferences.v1") private var committed: Data?
 
@@ -693,7 +694,14 @@ struct StudioSceneModifier: ViewModifier {
                 studio.reconcile(owned)
                 publishWidgetSkinDefaults(settings: studio.saved, owned: owned, reloadTimelines: true)
             }
-            .onChange(of: playback.artworkSeed, initial: true) { _, seed in studio.seed = seed }
+            .onReceive(playback.$artworkSeed) { seed in
+                if artworkSeed != seed {
+                    artworkSeed = seed
+                }
+                if studio.seed != seed {
+                    studio.seed = seed
+                }
+            }
     }
 
     private func publishWidgetSkinDefaults(settings: MobileStudioSettings, owned: Bool, reloadTimelines: Bool) {

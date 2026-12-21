@@ -164,7 +164,7 @@ public struct AutoEQStatusPillView: View {
                     Button("Configure Routing…") {
                         showPopover = false
                         appState.eqConsoleTab = .routing
-                        appState.destination = .eqAndDSP
+                        appState.navigate(to: .eqAndDSP)
                     }
                     .controlSize(.small)
                 }
@@ -221,6 +221,9 @@ public struct AudioUnitsChainView: View {
     /// Optional render-test override only when explicitly supplied; nil reads live engine protected-output status.
     public let previewProtectedBypassReason: String?
     @State private var draggedSlotID: UUID? = nil
+    @State private var isMutatingChain: Bool = false
+    @State private var draftWetBySlot: [UUID: Double] = [:]
+    @State private var wetCommitTasks: [UUID: Task<Void, Never>] = [:]
 
     public init(previewProtectedBypassReason: String? = nil) {
         self.previewProtectedBypassReason = previewProtectedBypassReason
@@ -228,6 +231,34 @@ public struct AudioUnitsChainView: View {
 
     private var effectiveBypassReason: String? {
         previewProtectedBypassReason ?? appState.playbackEngine.audioUnitsBypassReason
+    }
+
+    private var isABXLocked: Bool {
+        appState.isABXBlindSessionActive
+    }
+
+    private func runChainMutation(_ work: @escaping @MainActor () async -> Void) {
+        guard !isMutatingChain, !isABXLocked else { return }
+        isMutatingChain = true
+        Task {
+            defer { isMutatingChain = false }
+            await work()
+        }
+    }
+
+    private func scheduleWetCommit(slotID: UUID, percent: Double, immediate: Bool) {
+        wetCommitTasks[slotID]?.cancel()
+        wetCommitTasks[slotID] = Task { @MainActor in
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            await appState.setAudioUnitWetPercent(id: slotID, percent: percent)
+            if immediate {
+                draftWetBySlot.removeValue(forKey: slotID)
+            }
+            wetCommitTasks.removeValue(forKey: slotID)
+        }
     }
 
     private var totalLatencyMs: Double {
@@ -254,9 +285,15 @@ public struct AudioUnitsChainView: View {
             // Top bar: status summary, master bypass, and Add Audio Unit button
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Audio Units Effect Chain")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
+                    HStack(spacing: 6) {
+                        Text("Audio Units")
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                        InfoPopoverButton(
+                            title: "Audio Units",
+                            message: "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass."
+                        )
+                    }
                     Text(chainStatusSummary)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
@@ -271,6 +308,7 @@ public struct AudioUnitsChainView: View {
                 .toggleStyle(SKAccessibleSwitchToggleStyle())
                 .font(SKTokens.captionFont(textSize, weight: .medium))
                 .foregroundStyle(palette.ink)
+                .disabled(isABXLocked)
                 .accessibilityLabel("Master Bypass all Audio Units")
 
                 Button {
@@ -283,6 +321,7 @@ public struct AudioUnitsChainView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .disabled(isABXLocked || isMutatingChain)
             }
 
             // Single persistent contextual bypass banner during Exclusive Output or DSD playback
@@ -351,32 +390,35 @@ public struct AudioUnitsChainView: View {
                                     .background(RoundedRectangle(cornerRadius: 6).fill(palette.surface))
                             }
                             .dropDestination(for: String.self) { items, _ in
-                                guard let droppedStr = items.first,
+                                guard !isMutatingChain, !isABXLocked,
+                                      let droppedStr = items.first,
                                       let sourceID = UUID(uuidString: droppedStr),
                                       let fromIdx = appState.audioUnitSlots.firstIndex(where: { $0.id == sourceID }),
                                       fromIdx != index else { return false }
                                 let destIdx = fromIdx < index ? index + 1 : index
-                                Task { await appState.moveAudioUnits(from: IndexSet(integer: fromIdx), to: destIdx) }
+                                runChainMutation {
+                                    await appState.moveAudioUnits(from: IndexSet(integer: fromIdx), to: destIdx)
+                                }
                                 return true
                             }
                     }
                 }
             }
 
-            // Footer: latency readout & hosting note
+            // Footer: latency readout
             HStack(spacing: 12) {
                 Text(String(format: "Combined chain latency: %.1f ms (%d samples)", totalLatencyMs, totalLatencySamples))
                     .font(SKTokens.monoCaption(textSize))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                Text("Order runs top to bottom. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
             }
             .padding(.top, 2)
+        }
+        .onDisappear {
+            for (_, task) in wetCommitTasks { task.cancel() }
+            wetCommitTasks.removeAll()
+            draftWetBySlot.removeAll()
         }
         .sheet(isPresented: $appState.showAudioUnitPickerSheet) {
             AudioUnitPickerSheetView()
@@ -424,6 +466,7 @@ public struct AudioUnitsChainView: View {
                     appState.showAudioUnitPickerSheet = true
                 }
                 .controlSize(.small)
+                .disabled(isABXLocked || isMutatingChain)
             }
         }
         .padding(16)
@@ -438,7 +481,8 @@ public struct AudioUnitsChainView: View {
     }
 
     private func audioUnitRow(slot: AudioUnitChainSlot, index: Int, total: Int) -> some View {
-        let isEffectivelyBypassed = appState.audioUnitMasterBypass || effectiveBypassReason != nil || slot.isBypassed || slot.status.isFailed
+        let isEffectivelyBypassed = appState.audioUnitMasterBypass || effectiveBypassReason != nil || isABXLocked || slot.isBypassed || slot.status.isFailed
+        let displayedWet = draftWetBySlot[slot.id] ?? slot.wetPercent
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -458,12 +502,14 @@ public struct AudioUnitsChainView: View {
                 Toggle("", isOn: Binding(
                     get: { !slot.isBypassed && !slot.status.isFailed },
                     set: { _ in
-                        Task { await appState.toggleAudioUnitBypass(id: slot.id) }
+                        runChainMutation {
+                            await appState.toggleAudioUnitBypass(id: slot.id)
+                        }
                     }
                 ))
                 .labelsHidden()
                 .toggleStyle(SKAccessibleSwitchToggleStyle())
-                .disabled(slot.status.isFailed || effectiveBypassReason != nil)
+                .disabled(slot.status.isFailed || effectiveBypassReason != nil || isABXLocked || isMutatingChain)
                 .accessibilityLabel("Enable \(slot.descriptor.name)")
 
                 // Plugin identity
@@ -512,19 +558,25 @@ public struct AudioUnitsChainView: View {
                             .foregroundStyle(palette.secondaryInk)
                         Slider(
                             value: Binding(
-                                get: { slot.wetPercent },
+                                get: { displayedWet },
                                 set: { pct in
-                                    Task { await appState.setAudioUnitWetPercent(id: slot.id, percent: pct) }
+                                    draftWetBySlot[slot.id] = pct
+                                    scheduleWetCommit(slotID: slot.id, percent: pct, immediate: false)
                                 }
                             ),
                             in: 0...100,
-                            step: 5
+                            step: 5,
+                            onEditingChanged: { editing in
+                                if !editing, let finalPct = draftWetBySlot[slot.id] {
+                                    scheduleWetCommit(slotID: slot.id, percent: finalPct, immediate: true)
+                                }
+                            }
                         )
                         .controlSize(.small)
                         .frame(width: 84)
                         .disabled(isEffectivelyBypassed)
                         .accessibilityLabel("\(slot.descriptor.name) wet mix")
-                        Text("\(Int(slot.wetPercent.rounded()))%")
+                        Text("\(Int(displayedWet.rounded()))%")
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -542,34 +594,46 @@ public struct AudioUnitsChainView: View {
                     appState.openAudioUnitEditorWindow(slotID: slot.id)
                 }
                 .controlSize(.small)
-                .disabled(slot.status.isFailed)
+                .disabled(slot.status.isFailed || isABXLocked)
 
                 // More menu (Move Up/Down, Retry, Remove)
                 Menu {
                     Button("Open Editor") {
                         appState.openAudioUnitEditorWindow(slotID: slot.id)
                     }
-                    .disabled(slot.status.isFailed)
+                    .disabled(slot.status.isFailed || isABXLocked)
 
                     if index > 0 {
                         Button("Move Up") {
-                            Task { await appState.moveAudioUnits(from: IndexSet(integer: index), to: index - 1) }
+                            runChainMutation {
+                                await appState.moveAudioUnits(from: IndexSet(integer: index), to: index - 1)
+                            }
                         }
+                        .disabled(isMutatingChain || isABXLocked)
                     }
                     if index < total - 1 {
                         Button("Move Down") {
-                            Task { await appState.moveAudioUnits(from: IndexSet(integer: index), to: index + 2) }
+                            runChainMutation {
+                                await appState.moveAudioUnits(from: IndexSet(integer: index), to: index + 2)
+                            }
                         }
+                        .disabled(isMutatingChain || isABXLocked)
                     }
                     if slot.status.isFailed || slot.failureCount > 0 {
                         Button("Retry Plugin") {
-                            Task { await appState.retryAudioUnit(id: slot.id) }
+                            runChainMutation {
+                                await appState.retryAudioUnit(id: slot.id)
+                            }
                         }
+                        .disabled(isMutatingChain || isABXLocked)
                     }
                     Divider()
                     Button("Remove", role: .destructive) {
-                        Task { await appState.removeAudioUnit(id: slot.id) }
+                        runChainMutation {
+                            await appState.removeAudioUnit(id: slot.id)
+                        }
                     }
+                    .disabled(isMutatingChain || isABXLocked)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.body)
@@ -594,13 +658,19 @@ public struct AudioUnitsChainView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
                     Button("Retry") {
-                        Task { await appState.retryAudioUnit(id: slot.id) }
+                        runChainMutation {
+                            await appState.retryAudioUnit(id: slot.id)
+                        }
                     }
                     .controlSize(.small)
+                    .disabled(isMutatingChain || isABXLocked)
                     Button("Remove", role: .destructive) {
-                        Task { await appState.removeAudioUnit(id: slot.id) }
+                        runChainMutation {
+                            await appState.removeAudioUnit(id: slot.id)
+                        }
                     }
                     .controlSize(.small)
+                    .disabled(isMutatingChain || isABXLocked)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
@@ -635,6 +705,7 @@ public struct AudioUnitPickerSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var query: String = ""
+    @State private var addingComponentID: AudioUnitComponentDescriptor.ID? = nil
 
     public init() {}
 
@@ -754,14 +825,17 @@ public struct AudioUnitPickerSheetView: View {
                                                 }
                                             }
                                             Spacer()
-                                            Button("Add") {
+                                            Button(addingComponentID == comp.id ? "Adding…" : "Add") {
+                                                guard addingComponentID == nil else { return }
+                                                addingComponentID = comp.id
                                                 Task {
+                                                    defer { addingComponentID = nil }
                                                     await appState.addAudioUnit(comp)
                                                     dismiss()
                                                 }
                                             }
                                             .controlSize(.small)
-                                            .disabled(!comp.isCompatible)
+                                            .disabled(!comp.isCompatible || addingComponentID != nil)
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 8)
@@ -942,15 +1016,14 @@ public struct AutoEQRoutingView: View {
 
             // Section 1: Output Devices (Priority 1)
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Output Devices (Priority 1)")
-                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                        Text("Explicit device profiles take priority over genre rules unless set to Defer to Genre.")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
+                HStack(spacing: 6) {
+                    Text("Output Devices")
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    InfoPopoverButton(
+                        title: "Output Devices (Priority 1)",
+                        message: "Explicit output device profiles take priority over genre rules unless set to Defer to Genre."
+                    )
                     Spacer()
                 }
 
@@ -974,13 +1047,15 @@ public struct AutoEQRoutingView: View {
 
             // Section 2: Genres (Priority 2, ordered list)
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Genres (Priority 2)")
+                HStack(spacing: 6) {
+                    Text("Genres")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("For multi-genre tracks, the first matching enabled rule in this order wins.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    InfoPopoverButton(
+                        title: "Genres (Priority 2)",
+                        message: "For multi-genre tracks, the first matching enabled rule in visible order wins. Drag rows to reorder priority."
+                    )
+                    Spacer()
                 }
 
                 if routing.genreRules.isEmpty {
@@ -1042,15 +1117,17 @@ public struct AutoEQRoutingView: View {
 
             Divider()
 
-            // Section 3: Manual Fallback Preset (Priority 3) + Distinct Headphone Correction note
+            // Section 3: Manual Fallback Preset (Priority 3)
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Manual Fallback Preset (Priority 3)")
+                HStack(spacing: 6) {
+                    Text("Manual Fallback")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Used whenever no explicit device or genre rule matches. Automated routing never overwrites this preset.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    InfoPopoverButton(
+                        title: "Manual Fallback (Priority 3)",
+                        message: "Used whenever no explicit device or genre rule matches. Automated routing never overwrites this preset, and AutoEQ Headphone Correction always stays independent."
+                    )
+                    Spacer()
                 }
 
                 HStack(spacing: 12) {
@@ -1080,6 +1157,7 @@ public struct AutoEQRoutingView: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(width: 170)
+                    .disabled(!routing.manualFallbackEQEnabled)
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.surface))
@@ -1088,30 +1166,31 @@ public struct AutoEQRoutingView: View {
                         .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 )
 
-                HStack(spacing: 8) {
-                    Image(systemName: "headphones")
-                        .font(.caption)
-                        .foregroundStyle(palette.accentText)
-                    Text(headphoneDistinctionSummary)
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                if let hp = appState.playbackEngine.equalizer.headphoneProfile {
+                    HStack(spacing: 6) {
+                        Image(systemName: "headphones")
+                            .font(.caption)
+                            .foregroundStyle(palette.accentText)
+                        Text("Active Headphone AutoEQ: \(hp.name)")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(.top, 2)
             }
         }
         .onAppear {
-            if !appState.eqPresets.contains(where: { $0.id == newGenrePresetID }),
-               let first = appState.eqPresets.first {
-                newGenrePresetID = first.id
-            }
+            syncNewGenrePresetSelection()
+        }
+        .onChange(of: appState.eqPresets.map(\.id)) { _, _ in
+            syncNewGenrePresetSelection()
         }
     }
 
-    private var headphoneDistinctionSummary: String {
-        if let hp = appState.playbackEngine.equalizer.headphoneProfile {
-            return "Headphone Correction (\(hp.name)) runs as a separate hardware compensation stage and is never replaced by genre or device tonal presets."
+    private func syncNewGenrePresetSelection() {
+        if !appState.eqPresets.contains(where: { $0.id == newGenrePresetID }) {
+            newGenrePresetID = appState.eqPresets.first?.id ?? "flat"
         }
-        return "Headphone Correction (AutoEQ) runs as a separate hardware compensation stage in the Equalizer tab and stays independent from genre or device tonal presets."
     }
 
     private func addNewGenreRule() {
@@ -1258,6 +1337,7 @@ public struct AutoEQRoutingView: View {
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 150)
+            .disabled(!rule.isEnabled)
 
             HStack(spacing: 2) {
                 Button {

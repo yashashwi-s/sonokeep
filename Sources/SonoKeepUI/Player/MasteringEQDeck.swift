@@ -82,6 +82,8 @@ struct MasteringEQDeck: View {
     @State private var snapshot = EQResponseSnapshot.flat()
     @State private var filter: [Double] = []
     @State private var startBand: EQBand?
+    @State private var dragNormalizedX: Double?
+    @State private var dragNormalizedY: Double?
     @State private var startTransaction: EQEditTransactionIdentity?
     @State private var draft: [EQBand]?
     @State private var previewTask: Task<Void, Never>?
@@ -162,7 +164,7 @@ struct MasteringEQDeck: View {
         }
         .controlSize(.small).font(.system(size: 11, weight: .medium))
         .foregroundStyle(ref.primaryInk.color)
-        .frame(minWidth: expanded ? 720 : 420, maxWidth: .infinity)
+        .frame(minWidth: 420, maxWidth: .infinity)
         .background(ref.instrumentPaper.color)
         .overlay(Rectangle().strokeBorder(focused ? ref.terracottaLow.color : ref.secondaryInk.color, lineWidth: 1 / scale))
         .task(id: config) {
@@ -256,6 +258,8 @@ struct MasteringEQDeck: View {
                 if Plot.supportsGainAdjustment(band.filterType) { edit(id) { $0.gainDb = 0 } }
             } else {
                 startBand = band
+                dragNormalizedX = Plot.normalizedX(forFrequencyHz: band.frequencyHz)
+                dragNormalizedY = Plot.normalizedY(forGainDb: band.gainDb)
                 startTransaction = transactionIdentity
             }
         } else if clicks == 2, rect.contains(point),
@@ -268,7 +272,7 @@ struct MasteringEQDeck: View {
         }
     }
 
-    private func drag(_ delta: CGSize, _ fine: Bool, _ rect: CGRect) {
+    private func drag(_ step: CGSize, _ fine: Bool, _ rect: CGRect) {
         guard let band = startBand,
               startTransaction == transactionIdentity,
               !protected,
@@ -277,12 +281,16 @@ struct MasteringEQDeck: View {
             return
         }
         let factor = fine ? 0.1 : 1.0
-        let x = Plot.normalizedX(forFrequencyHz: band.frequencyHz) + factor * delta.width / rect.width
+        let baseX = dragNormalizedX ?? Plot.normalizedX(forFrequencyHz: band.frequencyHz)
+        let nextX = max(0.0, min(1.0, baseX + factor * step.width / rect.width))
+        dragNormalizedX = nextX
         var next = bands
-        next[i].frequencyHz = Plot.frequencyHz(forNormalizedX: x, sampleRate: rate)
+        next[i].frequencyHz = Plot.frequencyHz(forNormalizedX: nextX, sampleRate: rate)
         if Plot.supportsGainAdjustment(band.filterType) {
-            let y = Plot.normalizedY(forGainDb: band.gainDb) + factor * delta.height / rect.height
-            next[i].gainDb = Plot.gainDb(forNormalizedY: y)
+            let baseY = dragNormalizedY ?? Plot.normalizedY(forGainDb: band.gainDb)
+            let nextY = max(0.0, min(1.0, baseY + factor * step.height / rect.height))
+            dragNormalizedY = nextY
+            next[i].gainDb = Plot.gainDb(forNormalizedY: nextY)
         }
         preview(next)
     }
@@ -351,6 +359,8 @@ struct MasteringEQDeck: View {
         previewTask = nil
         wheelTask = nil
         startBand = nil
+        dragNormalizedX = nil
+        dragNormalizedY = nil
         startTransaction = nil
         draft = nil
     }
@@ -424,18 +434,21 @@ private struct EQPointerSurface: NSViewRepresentable {
 
     final class Surface: NSView {
         var events: EQPointerSurface?
-        var origin = CGPoint.zero
+        var lastPoint = CGPoint.zero
         var commands: [EQMenuCommand] = []
         override var isFlipped: Bool { true }
 
         override func mouseDown(with event: NSEvent) {
             if event.modifierFlags.contains(.control) { rightMouseDown(with: event); return }
-            origin = convert(event.locationInWindow, from: nil)
-            events?.down(origin, event.clickCount)
+            let point = convert(event.locationInWindow, from: nil)
+            lastPoint = point
+            events?.down(point, event.clickCount)
         }
         override func mouseDragged(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
-            events?.drag(CGSize(width: point.x - origin.x, height: point.y - origin.y), event.modifierFlags.contains(.shift))
+            let step = CGSize(width: point.x - lastPoint.x, height: point.y - lastPoint.y)
+            lastPoint = point
+            events?.drag(step, event.modifierFlags.contains(.shift))
         }
         override func mouseUp(with event: NSEvent) { events?.up() }
         override func scrollWheel(with event: NSEvent) {
@@ -455,7 +468,10 @@ private struct EQPointerSurface: NSViewRepresentable {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
             commands.removeAll()
         }
-        @objc private func performCommand(_ item: NSMenuItem) { commands[item.tag].action() }
+        @objc private func performCommand(_ item: NSMenuItem) {
+            guard commands.indices.contains(item.tag) else { return }
+            commands[item.tag].action()
+        }
     }
 }
 

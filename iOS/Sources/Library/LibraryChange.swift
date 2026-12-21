@@ -212,7 +212,7 @@ struct MobilePlayShuffleBar: View {
 
 struct MobileTrackActionsMenuContent: View {
     let track: Track
-    @ObservedObject var store: MobileLibraryStore
+    let store: MobileLibraryStore
     let onPlay: (() -> Void)?
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
@@ -274,7 +274,9 @@ struct MobileRichTrackRow: View {
     let track: Track
     let subtitle: String
     let showArtwork: Bool
-    @ObservedObject var store: MobileLibraryStore
+    let isPlayingThis: Bool
+    let isPlaybackPlaying: Bool
+    let store: MobileLibraryStore
     let onPlay: () -> Void
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
@@ -287,6 +289,8 @@ struct MobileRichTrackRow: View {
         track: Track,
         subtitle: String? = nil,
         showArtwork: Bool = true,
+        isPlayingThis: Bool? = nil,
+        isPlaybackPlaying: Bool? = nil,
         store: MobileLibraryStore,
         onPlay: @escaping () -> Void,
         onAddToPlaylist: @escaping ([UUID]) -> Void,
@@ -296,6 +300,8 @@ struct MobileRichTrackRow: View {
         self.track = track
         self.subtitle = subtitle ?? track.artistDisplay
         self.showArtwork = showArtwork
+        self.isPlayingThis = isPlayingThis ?? (store.nowPlayingTrackID == track.id)
+        self.isPlaybackPlaying = isPlaybackPlaying ?? store.isPlaybackPlaying
         self.store = store
         self.onPlay = onPlay
         self.onAddToPlaylist = onAddToPlaylist
@@ -304,7 +310,6 @@ struct MobileRichTrackRow: View {
     }
 
     var body: some View {
-        let isPlayingThis = store.nowPlayingTrackID == track.id
         HStack(spacing: 8) {
             Button(action: onPlay) {
                 HStack(spacing: 12) {
@@ -323,14 +328,14 @@ struct MobileRichTrackRow: View {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(Color.black.opacity(0.45))
                                     .frame(width: 44, height: 44)
-                                Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                                Image(systemName: isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.white)
                             }
                         }
                         .accessibilityHidden(true)
                     } else if isPlayingThis {
-                        Image(systemName: store.isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
+                        Image(systemName: isPlaybackPlaying ? "waveform" : "speaker.wave.2.fill")
                             .font(.caption)
                             .foregroundStyle(palette.accentColor)
                             .frame(width: 18)
@@ -372,7 +377,7 @@ struct MobileRichTrackRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
+            .accessibilityValue(isPlayingThis ? (isPlaybackPlaying ? "Playing" : "Paused") : "")
             .accessibilityHint("Plays this song")
 
             Menu {

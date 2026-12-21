@@ -754,21 +754,21 @@ private struct NowPlayingStage: View {
             guard let track = controller.currentTrack else { return }
             syncSource = .init(track: track, lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics)
         }
-        .id(currentTrackIdentity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func controls(_ track: Track, compact: Bool) -> some View {
         VStack(spacing: compact ? 6 : 14) {
             NowPlayingScrubberView(
-                clock: controller.clock, fallbackDuration: track.effectiveDurationSeconds,
+                clock: controller.clock,
+                trackIdentity: "\(controller.currentQueueIndex)-\(track.id.uuidString)",
+                fallbackDuration: track.effectiveDurationSeconds,
                 playbackRate: controller.playbackRate, isLooping: controller.isABLoopActive,
                 abLoopStart: controller.abLoopStartSeconds, abLoopEnd: controller.abLoopEndSeconds,
                 bookmarkPositions: controller.currentTrackBookmarks.map(\.positionSeconds),
                 onPractice: { showingPractice = true },
                 onSeek: { controller.seek(to: $0) }
             )
-            .id("\(controller.currentQueueIndex)-\(track.id.uuidString)")
             transportAndUtility(compact: compact)
         }
         .frame(maxWidth: 430)
@@ -1480,6 +1480,7 @@ private struct NowPlayingSleepTimerButton: View {
 /// Scrubber isolated onto `MobilePlaybackClock` so 10 Hz playback updates never re-render parent chrome.
 private struct NowPlayingScrubberView: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let trackIdentity: String
     let fallbackDuration: Double
     let playbackRate: Double
     let isLooping: Bool
@@ -1574,11 +1575,18 @@ private struct NowPlayingScrubberView: View {
                 .accessibilityHint("Tap to toggle remaining time and total duration")
             }
         }
+        .onChange(of: trackIdentity) { _, _ in
+            isScrubbing = false
+            scrubTime = 0.0
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = max(0, Int(seconds.rounded(.down)))
-        return String(format: "%d:%02d", total / 60, total % 60)
+        let mins = total / 60
+        let secs = total % 60
+        return secs < 10 ? "\(mins):0\(secs)" : "\(mins):\(secs)"
     }
 
     private func formatSpokenTime(_ seconds: Double) -> String {
@@ -1602,7 +1610,8 @@ private struct NowPlayingLiveLyricsView: View {
             onResetOffset: { controller.resetLyricsOffset() },
             onOpenTapSync: onOpenTapSync,
             trackTitle: controller.currentTrack?.displayTitle,
-            trackArtist: controller.currentTrack?.artistDisplay
+            trackArtist: controller.currentTrack?.artistDisplay,
+            trackID: controller.currentTrack?.id
         )
     }
 }

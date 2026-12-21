@@ -596,17 +596,20 @@ public struct PlayQueueView: View {
     private struct QueueEntry: Identifiable, Equatable {
         let id: UUID
         let trackID: UUID
+        var index: Int
     }
 
     @State private var activeTab: QueueTab = .upNext
     @State private var handledJournalNonce: UInt64 = 0
     @State private var queueEntries: [QueueEntry] = []
+    @State private var cachedQueueTotalDuration: Double = 0
     @State private var selectedEntryID: UUID?
     @State private var showSavePlaylistPopover: Bool = false
     @State private var showSaveSessionPopover: Bool = false
     @State private var showClearQueueConfirmation: Bool = false
     @State private var newPlaylistName: String = ""
     @State private var newSessionName: String = ""
+    @State private var jumpTask: Task<Void, Never>?
 
     public init() {}
 
@@ -617,10 +620,6 @@ public struct PlayQueueView: View {
             return max(0, total - cur - 1)
         }
         return total
-    }
-
-    private var queueTotalDuration: Double {
-        appState.queueTrackIDs.compactMap { appState.queuedTrack(for: $0)?.effectiveDurationSeconds }.reduce(0, +)
     }
 
     public var body: some View {
@@ -644,12 +643,22 @@ public struct PlayQueueView: View {
             }
             Task { await appState.refreshSavedListeningSessions() }
         }
+        .onDisappear {
+            jumpTask?.cancel()
+            jumpTask = nil
+        }
         .onChange(of: appState.openListeningJournalNonce) { _, newValue in
             handledJournalNonce = newValue
             activeTab = .history
         }
-        .onChange(of: appState.queueTrackIDs) { newIDs in
+        .onChange(of: appState.queueTrackIDs) { _, newIDs in
             syncQueueEntries(from: newIDs)
+        }
+        .onChange(of: appState.queueTracksByID.count) { _, _ in
+            recomputeQueueTotalDuration(for: appState.queueTrackIDs)
+        }
+        .onChange(of: appState.libraryDataRevision) { _, _ in
+            recomputeQueueTotalDuration(for: appState.queueTrackIDs)
         }
         .alert("Clear Play Queue?", isPresented: $showClearQueueConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -661,9 +670,27 @@ public struct PlayQueueView: View {
         }
     }
 
+    private func reindexQueueEntries() {
+        for idx in queueEntries.indices where queueEntries[idx].index != idx {
+            queueEntries[idx].index = idx
+        }
+    }
+
+    private func recomputeQueueTotalDuration(for trackIDs: [UUID]) {
+        var total: Double = 0
+        for tid in trackIDs {
+            if let track = appState.queuedTrack(for: tid) {
+                total += track.effectiveDurationSeconds
+            }
+        }
+        cachedQueueTotalDuration = total
+    }
+
     private func syncQueueEntries(from newTrackIDs: [UUID]) {
+        recomputeQueueTotalDuration(for: newTrackIDs)
         // If local .onMove already reordered queueEntries in lockstep, preserve exact identities
         if queueEntries.count == newTrackIDs.count && zip(queueEntries, newTrackIDs).allSatisfy({ $0.trackID == $1 }) {
+            reindexQueueEntries()
             return
         }
         // Reconcile while preserving stable wrapper IDs for unchanged occurrences
@@ -673,16 +700,38 @@ public struct PlayQueueView: View {
         }
         var rebuilt: [QueueEntry] = []
         rebuilt.reserveCapacity(newTrackIDs.count)
-        for tid in newTrackIDs {
+        for (idx, tid) in newTrackIDs.enumerated() {
             if var existingIDs = buckets[tid], !existingIDs.isEmpty {
                 let reusedID = existingIDs.removeFirst()
                 buckets[tid] = existingIDs
-                rebuilt.append(QueueEntry(id: reusedID, trackID: tid))
+                rebuilt.append(QueueEntry(id: reusedID, trackID: tid, index: idx))
             } else {
-                rebuilt.append(QueueEntry(id: UUID(), trackID: tid))
+                rebuilt.append(QueueEntry(id: UUID(), trackID: tid, index: idx))
             }
         }
         queueEntries = rebuilt
+    }
+
+    private func jumpToQueueIndexGuarded(_ index: Int) {
+        jumpTask?.cancel()
+        jumpTask = Task {
+            guard !Task.isCancelled else { return }
+            await appState.jumpToQueueIndex(index)
+        }
+    }
+
+    private func commitSaveSession() {
+        let trimmed = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        showSaveSessionPopover = false
+        Task { _ = await appState.saveCurrentQueueAsSession(name: trimmed) }
+    }
+
+    private func commitSavePlaylist() {
+        let trimmed = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        showSavePlaylistPopover = false
+        Task { await appState.saveQueueAsPlaylist(name: trimmed) }
     }
 
     private var headerBar: some View {
@@ -691,7 +740,7 @@ public struct PlayQueueView: View {
                 Text(activeTab == .upNext ? "Play Queue" : "Listening History")
                     .font(.subheadline.weight(.semibold))
                 Text(activeTab == .upNext
-                     ? "\(upcomingQueueCount) upcoming · \(appState.queueTrackIDs.count) total \(appState.queueTrackIDs.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(queueTotalDuration))"
+                     ? "\(upcomingQueueCount) upcoming · \(appState.queueTrackIDs.count) total \(appState.queueTrackIDs.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))"
                      : "\(appState.playHistory.count) \(appState.playHistory.count == 1 ? "event" : "events")")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -725,10 +774,12 @@ public struct PlayQueueView: View {
                 Toggle("Stop After Current", isOn: $appState.stopAfterCurrent)
                     .toggleStyle(.checkbox)
                     .font(.caption)
+                    .disabled(appState.currentTrack == nil)
 
                 Toggle("Stop After Album", isOn: $appState.stopAfterCurrentAlbum)
                     .toggleStyle(.checkbox)
                     .font(.caption)
+                    .disabled(appState.currentTrack == nil)
 
                 Spacer()
 
@@ -801,19 +852,19 @@ public struct PlayQueueView: View {
                         TextField("Session Name", text: $newSessionName)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 230)
+                            .onSubmit { commitSaveSession() }
                         HStack {
                             Spacer()
                             Button("Cancel") { showSaveSessionPopover = false }
                                 .controlSize(.small)
+                                .keyboardShortcut(.cancelAction)
                             Button("Save Session") {
-                                let trimmed = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                showSaveSessionPopover = false
-                                Task { _ = await appState.saveCurrentQueueAsSession(name: trimmed) }
+                                commitSaveSession()
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(palette.buttonTint)
                             .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
                             .disabled(newSessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -835,19 +886,19 @@ public struct PlayQueueView: View {
                         TextField("Playlist Name", text: $newPlaylistName)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 220)
+                            .onSubmit { commitSavePlaylist() }
                         HStack {
                             Spacer()
                             Button("Cancel") { showSavePlaylistPopover = false }
                                 .controlSize(.small)
+                                .keyboardShortcut(.cancelAction)
                             Button("Save") {
-                                let trimmed = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                showSavePlaylistPopover = false
-                                Task { await appState.saveQueueAsPlaylist(name: trimmed) }
+                                commitSavePlaylist()
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(palette.buttonTint)
                             .controlSize(.small)
+                            .keyboardShortcut(.defaultAction)
                             .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -892,7 +943,7 @@ public struct PlayQueueView: View {
             } else {
                 List(selection: $selectedEntryID) {
                     ForEach(queueEntries) { entry in
-                        let idx = queueEntries.firstIndex(where: { $0.id == entry.id }) ?? 0
+                        let idx = entry.index
                         let track = appState.queuedTrack(for: entry.trackID)
                         let isCurrent = appState.queueCurrentIndex == idx
                         let subtitle = [track?.artistDisplay, track?.album]
@@ -978,18 +1029,19 @@ public struct PlayQueueView: View {
                         .onTapGesture {
                             selectedEntryID = entry.id
                             if NSApp.currentEvent?.clickCount == 2 {
-                                Task { await appState.jumpToQueueIndex(idx) }
+                                jumpToQueueIndexGuarded(idx)
                             }
                         }
                         .contextMenu {
                             Button("Play Now") {
-                                Task { await appState.jumpToQueueIndex(idx) }
+                                jumpToQueueIndexGuarded(idx)
                             }
                             Divider()
                             Button("Move Up") {
                                 guard idx > 0 else { return }
                                 let src = IndexSet(integer: idx)
                                 queueEntries.move(fromOffsets: src, toOffset: idx - 1)
+                                reindexQueueEntries()
                                 appState.moveQueueItems(from: src, to: idx - 1)
                             }
                             .disabled(idx <= 0)
@@ -997,6 +1049,7 @@ public struct PlayQueueView: View {
                                 guard idx + 1 < queueEntries.count else { return }
                                 let src = IndexSet(integer: idx)
                                 queueEntries.move(fromOffsets: src, toOffset: idx + 2)
+                                reindexQueueEntries()
                                 appState.moveQueueItems(from: src, to: idx + 2)
                             }
                             .disabled(idx + 1 >= queueEntries.count)
@@ -1012,21 +1065,22 @@ public struct PlayQueueView: View {
                     }
                     .onMove { source, destination in
                         queueEntries.move(fromOffsets: source, toOffset: destination)
+                        reindexQueueEntries()
                         appState.moveQueueItems(from: source, to: destination)
                     }
                 }
                 .listStyle(.inset)
                 .onKeyPressIfAvailable(.return) {
                     if let selID = selectedEntryID,
-                       let idx = queueEntries.firstIndex(where: { $0.id == selID }) {
-                        Task { await appState.jumpToQueueIndex(idx) }
+                       let idx = queueEntries.first(where: { $0.id == selID })?.index {
+                        jumpToQueueIndexGuarded(idx)
                         return .handled
                     }
                     return .ignored
                 }
                 .onDeleteCommand {
                     if let selID = selectedEntryID,
-                       let idx = queueEntries.firstIndex(where: { $0.id == selID }) {
+                       let idx = queueEntries.first(where: { $0.id == selID })?.index {
                         appState.removeQueueItem(at: idx)
                         selectedEntryID = nil
                     }

@@ -33,6 +33,8 @@ public struct ClassicalBrowserView: View {
     @State private var composerFilter: String = ""
     @State private var selectedComposer: String?
     @State private var selectedRecordingID: String?
+    @State private var hasLoadedOnce: Bool = false
+    @State private var isLoadingSampleLibrary: Bool = false
 
     @State private var allComposers: [ComposerEntry] = []
     @State private var filteredComposers: [ComposerEntry] = []
@@ -42,6 +44,8 @@ public struct ClassicalBrowserView: View {
     @State private var activeRecording: RecordingRowModel?
     @State private var activeMovements: [Track] = []
     @State private var indexTask: Task<Void, Never>?
+    @State private var movementsTask: Task<Void, Never>?
+    @State private var actionTask: Task<Void, Never>?
 
     public init() {}
 
@@ -51,22 +55,32 @@ public struct ClassicalBrowserView: View {
 
     public var body: some View {
         Group {
-            if allComposers.isEmpty {
+            if (!hasLoadedOnce || appState.isHydratingLargeLibrary) && allComposers.isEmpty {
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.regular)
+                    Text("Loading classical works…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.background)
+            } else if allComposers.isEmpty {
                 emptyClassicalState
             } else {
                 HSplitView {
                     // Pane 1: Composers
                     composerListPane
-                        .frame(minWidth: 195, idealWidth: 230, maxWidth: 295)
+                        .frame(minWidth: 160, idealWidth: 220, maxWidth: 295)
 
                     // Pane 2: Works & Recordings
                     worksAndRecordingsPane
-                        .frame(minWidth: 250, idealWidth: 320, maxWidth: 430)
+                        .frame(minWidth: 190, idealWidth: 280, maxWidth: 420)
 
                     // Pane 3: Movements Detail
                     if let recording = activeRecording {
                         movementsDetailPane(recording: recording)
-                            .frame(minWidth: 320, maxWidth: .infinity)
+                            .frame(minWidth: 260, maxWidth: .infinity)
                     } else if filteredComposers.isEmpty && !composerFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "magnifyingglass")
@@ -96,15 +110,26 @@ public struct ClassicalBrowserView: View {
         .onAppear {
             rebuildClassicalIndex()
         }
-        .onChange(of: tracksToken) { _ in
+        .task {
+            if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
+                await appState.ensureAllTracksHydratedIfNeeded()
+                guard !Task.isCancelled else { return }
+                rebuildClassicalIndex()
+            }
+        }
+        .onChange(of: tracksToken) { _, _ in
             rebuildClassicalIndex()
         }
-        .onChange(of: composerFilter) { _ in
+        .onChange(of: composerFilter) { _, _ in
             applyComposerFilter()
         }
         .onDisappear {
             indexTask?.cancel()
             indexTask = nil
+            movementsTask?.cancel()
+            movementsTask = nil
+            actionTask?.cancel()
+            actionTask = nil
         }
     }
 
@@ -184,14 +209,16 @@ public struct ClassicalBrowserView: View {
                     )
                     .contextMenu {
                         Button("Play Composer") {
-                            let tracks = composerTracks(for: comp.name)
-                            Task { await appState.playTracks(tracks) }
+                            let ids = composerTrackIDs(for: comp.name)
+                            runTracksAction(ids: ids) { await appState.playTracks($0) }
                         }
                         Button("Play Next") {
-                            appState.playNext(composerTracks(for: comp.name))
+                            let ids = composerTrackIDs(for: comp.name)
+                            runTracksAction(ids: ids) { appState.playNext($0) }
                         }
                         Button("Add to Queue") {
-                            appState.appendToQueue(composerTracks(for: comp.name))
+                            let ids = composerTrackIDs(for: comp.name)
+                            runTracksAction(ids: ids) { appState.appendToQueue($0) }
                         }
                     }
                     .tag(comp.name)
@@ -203,7 +230,7 @@ public struct ClassicalBrowserView: View {
         }
     }
 
-    private func composerTracks(for composerName: String) -> [Track] {
+    private func composerTrackIDs(for composerName: String) -> [UUID] {
         let groups = workGroupsByComposer[composerName] ?? []
         var ids: [UUID] = []
         var seen = Set<UUID>()
@@ -214,7 +241,24 @@ public struct ClassicalBrowserView: View {
                 }
             }
         }
-        return ids.compactMap { appState.tracksByID[$0] }
+        return ids
+    }
+
+    private func resolveTracks(ids: [UUID]) async -> [Track] {
+        guard !ids.isEmpty else { return [] }
+        let cached = ids.compactMap { appState.tracksByID[$0] }
+        if cached.count == ids.count { return cached }
+        let resolved = await appState.resolveFullTracks(ids: ids)
+        return resolved.isEmpty ? cached : resolved
+    }
+
+    private func runTracksAction(ids: [UUID], perform: @escaping @MainActor ([Track]) async -> Void) {
+        actionTask?.cancel()
+        actionTask = Task { @MainActor in
+            let tracks = await resolveTracks(ids: ids)
+            guard !Task.isCancelled, !tracks.isEmpty else { return }
+            await perform(tracks)
+        }
     }
 
     // MARK: - Pane 2: Works & Recordings
@@ -307,22 +351,18 @@ public struct ClassicalBrowserView: View {
             selectedRecordingID = row.id
             refreshActiveRecording()
             if NSApp.currentEvent?.clickCount == 2 {
-                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                Task { await appState.playTracks(recTracks) }
+                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
             }
         }
         .contextMenu {
             Button("Play Recording") {
-                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                Task { await appState.playTracks(recTracks) }
+                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
             }
             Button("Play Next") {
-                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                appState.playNext(recTracks)
+                runTracksAction(ids: rec.trackIDs) { appState.playNext($0) }
             }
             Button("Add to Queue") {
-                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                appState.appendToQueue(recTracks)
+                runTracksAction(ids: rec.trackIDs) { appState.appendToQueue($0) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -333,15 +373,13 @@ public struct ClassicalBrowserView: View {
             refreshActiveRecording()
         }
         .accessibilityAction(named: "Play Recording") {
-            let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-            Task { await appState.playTracks(recTracks) }
+            runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
         }
         .focusable()
         .onKeyPressIfAvailable(.return) {
             selectedRecordingID = row.id
             refreshActiveRecording()
-            let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-            Task { await appState.playTracks(recTracks) }
+            runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
             return .handled
         }
         .onKeyPressIfAvailable(.space) {
@@ -353,8 +391,7 @@ public struct ClassicalBrowserView: View {
             if let currentID = appState.currentTrack?.id, rec.trackIDs.contains(currentID) {
                 appState.togglePlayPause()
             } else {
-                let recTracks = rec.trackIDs.compactMap { appState.tracksByID[$0] }
-                Task { await appState.playTracks(recTracks) }
+                runTracksAction(ids: rec.trackIDs) { await appState.playTracks($0) }
             }
             return .handled
         }
@@ -366,76 +403,94 @@ public struct ClassicalBrowserView: View {
         let summary = recording.summary
 
         return VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                CachedArtworkView(
-                    hash: recording.artworkHash,
-                    fallbackPath: recording.fallbackFilePath,
-                    size: 78,
-                    cornerRadius: SKTokens.artworkRadius
-                )
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    CachedArtworkView(
+                        hash: recording.artworkHash,
+                        fallbackPath: recording.fallbackFilePath,
+                        size: 72,
+                        cornerRadius: SKTokens.artworkRadius
+                    )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(summary.composer)
-                        .font(SKTokens.captionFont(textSize, weight: .medium))
-                        .foregroundStyle(palette.secondaryInk)
-                    Text(summary.work)
-                        .font(.system(size: max(14, textSize.bodyFontSize + 1), weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(2)
-
-                    let ensemble = [summary.conductor, summary.orchestra].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !ensemble.isEmpty {
-                        Text(ensemble)
-                            .font(SKTokens.bodyFont(textSize))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(summary.composer)
+                            .font(SKTokens.captionFont(textSize, weight: .medium))
                             .foregroundStyle(palette.secondaryInk)
-                    }
+                            .lineLimit(1)
+                        Text(summary.work)
+                            .font(.system(size: max(14, textSize.bodyFontSize + 1), weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(2)
 
-                    HStack(spacing: 5) {
-                        if !summary.album.isEmpty {
-                            Text(summary.album)
+                        let ensemble = [summary.conductor, summary.orchestra].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !ensemble.isEmpty {
+                            Text(ensemble)
+                                .font(SKTokens.bodyFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
+                        }
+
+                        HStack(spacing: 5) {
+                            if !summary.album.isEmpty {
+                                Text(summary.album)
+                                    .lineLimit(1)
+                                Text("·")
+                            }
+                            Text("\(activeMovements.count) \(activeMovements.count == 1 ? "movement" : "movements")").monospacedDigit()
                             Text("·")
+                            Text(SonoKeepFormatters.duration(summary.totalDurationSeconds)).monospacedDigit()
+                            if recording.isHiRes {
+                                Text("·")
+                                Text("Hi-Res")
+                            }
                         }
-                        Text("\(activeMovements.count) \(activeMovements.count == 1 ? "movement" : "movements")").monospacedDigit()
-                        Text("·")
-                        Text(SonoKeepFormatters.duration(summary.totalDurationSeconds)).monospacedDigit()
-                        if recording.isHiRes {
-                            Text("·")
-                            Text("Hi-Res")
-                        }
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
                     }
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-
-                    HStack(spacing: 6) {
-                        Button {
-                            Task { await appState.playTracks(activeMovements) }
-                        } label: {
-                            Label("Play Work", systemImage: "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-
-                        Button {
-                            appState.playNext(activeMovements)
-                        } label: {
-                            Label("Play Next", systemImage: "text.insert")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-
-                        Button {
-                            appState.appendToQueue(activeMovements)
-                        } label: {
-                            Label("Queue", systemImage: "text.badge.plus")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                    .padding(.top, 4)
+                    Spacer(minLength: 0)
                 }
-                Spacer()
+
+                HStack(spacing: 6) {
+                    Button {
+                        if !activeMovements.isEmpty {
+                            actionTask?.cancel()
+                            let snapshot = activeMovements
+                            actionTask = Task { await appState.playTracks(snapshot) }
+                        } else {
+                            runTracksAction(ids: summary.trackIDs) { await appState.playTracks($0) }
+                        }
+                    } label: {
+                        Label("Play Work", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+
+                    Button {
+                        if !activeMovements.isEmpty {
+                            appState.playNext(activeMovements)
+                        } else {
+                            runTracksAction(ids: summary.trackIDs) { appState.playNext($0) }
+                        }
+                    } label: {
+                        Label("Play Next", systemImage: "text.insert")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button {
+                        if !activeMovements.isEmpty {
+                            appState.appendToQueue(activeMovements)
+                        } else {
+                            runTracksAction(ids: summary.trackIDs) { appState.appendToQueue($0) }
+                        }
+                    } label: {
+                        Label("Queue", systemImage: "text.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
             }
             .padding(12)
             .background(palette.background)
@@ -586,12 +641,19 @@ public struct ClassicalBrowserView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 if appState.shouldShowEmptyLibrary {
-                    Button("Load Sample Library") {
-                        Task { await appState.loadDemoLibrary() }
+                    Button(isLoadingSampleLibrary ? "Loading Sample Library…" : "Load Sample Library") {
+                        guard !isLoadingSampleLibrary else { return }
+                        isLoadingSampleLibrary = true
+                        actionTask?.cancel()
+                        actionTask = Task { @MainActor in
+                            defer { isLoadingSampleLibrary = false }
+                            await appState.loadDemoLibrary()
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
                     .controlSize(.small)
+                    .disabled(isLoadingSampleLibrary || appState.isScanning)
                 }
             }
         }
@@ -613,6 +675,7 @@ public struct ClassicalBrowserView: View {
             let (composers, groupsMap) = Self.buildClassicalIndex(baseWorks: baseWorks, displayedTracks: displayed, tracksByID: byID)
             self.allComposers = composers
             self.workGroupsByComposer = groupsMap
+            self.hasLoadedOnce = true
             applyComposerFilter()
             return
         }
@@ -623,6 +686,7 @@ public struct ClassicalBrowserView: View {
             await MainActor.run {
                 self.allComposers = composers
                 self.workGroupsByComposer = groupsMap
+                self.hasLoadedOnce = true
                 self.applyComposerFilter()
             }
         }
@@ -751,6 +815,8 @@ public struct ClassicalBrowserView: View {
     }
 
     private func refreshActiveRecording() {
+        movementsTask?.cancel()
+        movementsTask = nil
         let flat = activeWorkGroups.flatMap(\.recordings)
         let resolved: RecordingRowModel?
         if let selID = selectedRecordingID, let match = flat.first(where: { $0.id == selID }) {
@@ -760,7 +826,19 @@ public struct ClassicalBrowserView: View {
         }
         activeRecording = resolved
         if let resolved {
-            activeMovements = resolved.summary.trackIDs.compactMap { appState.tracksByID[$0] }
+            let cached = resolved.summary.trackIDs.compactMap { appState.tracksByID[$0] }
+            activeMovements = cached
+            if cached.count < resolved.summary.trackIDs.count {
+                let targetRecID = resolved.id
+                let ids = resolved.summary.trackIDs
+                movementsTask = Task { @MainActor in
+                    let full = await appState.resolveFullTracks(ids: ids)
+                    guard !Task.isCancelled, self.activeRecording?.id == targetRecID else { return }
+                    if !full.isEmpty {
+                        self.activeMovements = full
+                    }
+                }
+            }
         } else {
             activeMovements = []
         }

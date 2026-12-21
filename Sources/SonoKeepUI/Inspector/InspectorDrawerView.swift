@@ -118,8 +118,48 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         let opName = targetTracks.count == 1
             ? "Inspector Edit (\(targetTracks[0].displayTitle))"
             : "Inspector Batch Edit (\(targetTracks.count) tracks)"
-        let (updated, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
-        return (updated, opName)
+        var (updatedTracks, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
+
+        // When a mixed multi-value field has BOTH removals and additions in the same save,
+        // `changes` carried `.remove(removed)` first; apply `.add(added)` as the follow-up pass.
+        var followUpAdditions = BatchTagChange()
+        var hasFollowUpAdditions = false
+        for (key, setter) in [
+            ("artists", { (c: inout BatchTagChange, vals: [String]) in c.artists = .add(vals) }),
+            ("albumArtists", { (c: inout BatchTagChange, vals: [String]) in c.albumArtists = .add(vals) }),
+            ("genres", { (c: inout BatchTagChange, vals: [String]) in c.genres = .add(vals) }),
+            ("composers", { (c: inout BatchTagChange, vals: [String]) in c.composers = .add(vals) }),
+            ("conductors", { (c: inout BatchTagChange, vals: [String]) in c.conductors = .add(vals) }),
+            ("performers", { (c: inout BatchTagChange, vals: [String]) in c.performers = .add(vals) }),
+            ("moods", { (c: inout BatchTagChange, vals: [String]) in c.moods = .add(vals) })
+        ] {
+            if dirtyFields.contains(key),
+               mixedFields.contains(key),
+               !replacedMultiFields.contains(key),
+               let removed = removedMultiValues[key], !removed.isEmpty,
+               let added = addedMultiValues[key], !added.isEmpty {
+                setter(&followUpAdditions, added)
+                hasFollowUpAdditions = true
+            }
+        }
+        if hasFollowUpAdditions {
+            (updatedTracks, _) = TagWorkbench.batchEdit(tracks: updatedTracks, changes: followUpAdditions, operationName: opName)
+        }
+
+        for i in updatedTracks.indices {
+            if dirtyFields.contains("trackNumber") && trackNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackNumber = nil }
+            if dirtyFields.contains("trackTotal") && trackTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackTotal = nil }
+            if dirtyFields.contains("discNumber") && discNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].discNumber = nil }
+            if dirtyFields.contains("discTotal") && discTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].discTotal = nil }
+            if dirtyFields.contains("year") && year.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].year = nil }
+            if dirtyFields.contains("originalYear") && originalYear.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].originalYear = nil }
+            if dirtyFields.contains("bpm") && bpm.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].bpm = nil }
+            if dirtyFields.contains("movementNumber") && movementNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].movementNumber = nil }
+            if dirtyFields.contains("movementTotal") && movementTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].movementTotal = nil }
+            if dirtyFields.contains("isLoved") { updatedTracks[i].isLoved = isLoved }
+        }
+
+        return (updatedTracks, opName)
     }
 
     static func empty(for tracks: [Track]) -> InspectorTagsDraftSnapshot {
@@ -238,25 +278,21 @@ public struct InspectorDrawerView: View {
         appState.selectedTrackIDs.isEmpty && appState.currentTrack != nil
     }
 
-    private var primaryTrack: Track? {
-        inspectedTracks.first
-    }
-
-    private var lyricsTargetTrack: Track? {
+    private func resolvedLyricsTarget(from tracks: [Track]) -> Track? {
         if lyricsFollowSelection {
-            return primaryTrack ?? appState.currentTrack
+            return tracks.first ?? appState.currentTrack
         }
-        return appState.currentTrack ?? primaryTrack
+        return appState.currentTrack ?? tracks.first
     }
 
-    private var headerTracks: [Track] {
+    private func resolvedHeaderTracks(from tracks: [Track], lyricsTarget: Track?) -> [Track] {
         if appState.inspectorTab == .tags, let held = heldTagTracks, !held.isEmpty {
             return held
         }
-        if appState.inspectorTab == .lyrics, let target = lyricsTargetTrack {
+        if appState.inspectorTab == .lyrics, let target = lyricsTarget {
             return [target]
         }
-        return inspectedTracks
+        return tracks
     }
 
     private var isHeaderHoldingEdits: Bool {
@@ -269,14 +305,6 @@ public struct InspectorDrawerView: View {
             return true
         }
         return isShowingNowPlayingFallback
-    }
-
-    private var cueOnly: Bool {
-        !headerTracks.isEmpty && headerTracks.allSatisfy { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-    }
-
-    private var hasAnyCueSubtrack: Bool {
-        headerTracks.contains(where: { $0.cueSheetPath != nil || $0.cueTrackNumber != nil })
     }
 
     private var inspectorTabSelection: Binding<InspectorTab> {
@@ -293,9 +321,8 @@ public struct InspectorDrawerView: View {
         )
     }
 
-    private var inspectorTabPicker: some View {
-        let isDisabled = inspectedTracks.isEmpty && heldTagTracks == nil
-        return HStack(spacing: 2) {
+    private func inspectorTabPicker(isDisabled: Bool) -> some View {
+        HStack(spacing: 2) {
             ForEach(InspectorTab.allCases) { tab in
                 inspectorTabButton(for: tab)
             }
@@ -333,12 +360,18 @@ public struct InspectorDrawerView: View {
     }
 
     public var body: some View {
+        let tracks = inspectedTracks
+        let primary = tracks.first
+        let lyricsTarget = resolvedLyricsTarget(from: tracks)
+        let header = resolvedHeaderTracks(from: tracks, lyricsTarget: lyricsTarget)
+        let tabsDisabled = tracks.isEmpty && (heldTagTracks?.isEmpty ?? true)
+
         VStack(spacing: 0) {
-            inspectorTabPicker
+            inspectorTabPicker(isDisabled: tabsDisabled)
 
             Divider()
 
-            if headerTracks.isEmpty {
+            if header.isEmpty {
                 SonoKeepUnavailableView(
                     "No Selection",
                     systemImage: "info.circle",
@@ -346,10 +379,10 @@ public struct InspectorDrawerView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                selectionHeader
+                selectionHeader(for: header)
                 Divider()
 
-                if let primary = primaryTrack {
+                if let primary {
                     InspectorAlbumNotesSection(track: primary)
                     Divider()
                 }
@@ -357,23 +390,23 @@ public struct InspectorDrawerView: View {
                 switch appState.inspectorTab {
                 case .tags:
                     InspectorTagsEditorTab(
-                        tracks: inspectedTracks,
+                        tracks: tracks,
                         heldTracksForHeader: $heldTagTracks,
                         draftCoordinator: tagsDraftCoordinator
                     )
 
                 case .artwork:
-                    if let primary = primaryTrack {
-                        InspectorArtworkTab(tracks: inspectedTracks, primaryTrack: primary)
+                    if let primary {
+                        InspectorArtworkTab(tracks: tracks, primaryTrack: primary)
                     }
 
                 case .lyrics:
-                    if let target = lyricsTargetTrack {
+                    if let target = lyricsTarget {
                         InspectorLyricsTab(track: target, followSelection: $lyricsFollowSelection)
                     }
 
                 case .details:
-                    InspectorDetailsAndQualityTab(primaryTrack: primaryTrack)
+                    InspectorDetailsAndQualityTab(primaryTrack: primary)
                 }
             }
         }
@@ -412,7 +445,7 @@ public struct InspectorDrawerView: View {
             // C4: Library switched across primary/secondary windows — discard stale Inspector tag drafts without popping prompts.
             allowLeaveWithoutPrompt = true
             pendingUnsavedAction = nil
-            heldTagTracks = []
+            heldTagTracks = nil
             tagsDraftCoordinator.discard()
             appState.hasUnsavedInspectorChanges = false
             Task { @MainActor in
@@ -526,8 +559,10 @@ public struct InspectorDrawerView: View {
         }
     }
 
-    private var selectionHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func selectionHeader(for headerTracks: [Track]) -> some View {
+        let cueOnly = !headerTracks.isEmpty && headerTracks.allSatisfy { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let hasAnyCueSubtrack = headerTracks.contains(where: { $0.cueSheetPath != nil || $0.cueTrackNumber != nil })
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let track = headerTracks.first {
                     CachedArtworkView(
@@ -1123,7 +1158,7 @@ private struct InspectorTagsEditorTab: View {
 
     private func captureDraftSnapshot() -> InspectorTagsDraftSnapshot {
         InspectorTagsDraftSnapshot(
-            heldTracks: heldTracks,
+            heldTracks: activeTracks,
             dirtyFields: dirtyFields,
             mixedFields: mixedFields,
             addedMultiValues: addedMultiValues,
@@ -1243,6 +1278,7 @@ private struct InspectorTagsEditorTab: View {
         let isLovedMixed = mixedFields.contains("isLoved") && !dirtyFields.contains("isLoved")
         let allSkipped = !statsTracks.isEmpty && statsTracks.allSatisfy(\.isSkippedInAutomation)
         let anySkipped = statsTracks.contains(where: \.isSkippedInAutomation)
+        let isSkippedMixed = anySkipped && !allSkipped
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -1310,10 +1346,16 @@ private struct InspectorTagsEditorTab: View {
                             Text("Skip in Automation")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(palette.ink)
+                            if isSkippedMixed {
+                                Text("(Mixed)")
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.tertiaryInk)
+                            }
                         }
                     }
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
+                    .accessibilityValue(isSkippedMixed ? "Mixed" : (allSkipped ? "On" : "Off"))
 
                     Text("Skipped in Shuffle and Auto-DJ. You can still play this track manually.")
                         .font(.caption2)
@@ -1517,122 +1559,10 @@ private struct InspectorTagsEditorTab: View {
         }
     }
 
-    // MARK: - Commit Only Dirty Fields
-
-    private func multiOp(_ key: String, current: [String]) -> MultiValueOperation {
-        if !mixedFields.contains(key) || replacedMultiFields.contains(key) {
-            return .replace(current)
-        }
-        if let removed = removedMultiValues[key], !removed.isEmpty {
-            return .remove(removed)
-        }
-        if let added = addedMultiValues[key], !added.isEmpty {
-            return .add(added)
-        }
-        return .replace(current)
-    }
+    // MARK: - Commit Only Dirty Fields (Single Shared Payload Builder)
 
     private func buildCommitPayload() -> (tracks: [Track], operationName: String)? {
-        let targetTracks = activeTracks.map { appState.tracksByID[$0.id] ?? $0 }
-        guard !dirtyFields.isEmpty, !targetTracks.isEmpty else { return nil }
-
-        var changes = BatchTagChange()
-        if dirtyFields.contains("title") { changes.title = title }
-        if dirtyFields.contains("album") { changes.album = album }
-        if dirtyFields.contains("artists") { changes.artists = multiOp("artists", current: artists) }
-        if dirtyFields.contains("albumArtists") { changes.albumArtists = multiOp("albumArtists", current: albumArtists) }
-        if dirtyFields.contains("genres") { changes.genres = multiOp("genres", current: genres) }
-        if dirtyFields.contains("composers") { changes.composers = multiOp("composers", current: composers) }
-        if dirtyFields.contains("conductors") { changes.conductors = multiOp("conductors", current: conductors) }
-        if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
-        if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
-
-        if dirtyFields.contains("trackNumber"), let n = Int(trackNumber.trimmingCharacters(in: .whitespaces)) { changes.trackNumber = n }
-        if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
-        if dirtyFields.contains("discNumber"), let n = Int(discNumber.trimmingCharacters(in: .whitespaces)) { changes.discNumber = n }
-        if dirtyFields.contains("discTotal"), let n = Int(discTotal.trimmingCharacters(in: .whitespaces)) { changes.discTotal = n }
-        if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces)) { changes.year = n }
-        if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces)) { changes.originalYear = n }
-        if dirtyFields.contains("bpm"), let n = Int(bpm.trimmingCharacters(in: .whitespaces)) { changes.bpm = n }
-
-        if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
-        if dirtyFields.contains("grouping") { changes.grouping = grouping }
-        if dirtyFields.contains("comment") { changes.comment = comment }
-        if dirtyFields.contains("recordLabel") { changes.recordLabel = recordLabel }
-        if dirtyFields.contains("catalogNumber") { changes.catalogNumber = catalogNumber }
-        if dirtyFields.contains("musicalKey") { changes.musicalKey = musicalKey }
-        if dirtyFields.contains("isCompilation") { changes.isCompilation = isCompilation }
-        if dirtyFields.contains("isGapless") { changes.isGapless = isGapless }
-
-        if dirtyFields.contains("work") { changes.work = work }
-        if dirtyFields.contains("movement") { changes.movement = movement }
-        if dirtyFields.contains("movementNumber"), let n = Int(movementNumber.trimmingCharacters(in: .whitespaces)) { changes.movementNumber = n }
-        if dirtyFields.contains("movementTotal"), let n = Int(movementTotal.trimmingCharacters(in: .whitespaces)) { changes.movementTotal = n }
-        if dirtyFields.contains("orchestra") { changes.orchestra = orchestra }
-
-        if dirtyFields.contains("sortTitle") { changes.sortTitle = sortTitle }
-        if dirtyFields.contains("sortArtist") { changes.sortArtist = sortArtist }
-        if dirtyFields.contains("sortAlbum") { changes.sortAlbum = sortAlbum }
-        if dirtyFields.contains("sortAlbumArtist") { changes.sortAlbumArtist = sortAlbumArtist }
-        if dirtyFields.contains("sortComposer") { changes.sortComposer = sortComposer }
-        if dirtyFields.contains("rating") { changes.rating = rating }
-
-        for row in customRows where dirtyFields.contains("custom:\(row.key)") {
-            let parts = row.value.components(separatedBy: ";")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            changes.customFields[row.key] = .replace(parts)
-        }
-        for key in removedCustomKeys {
-            changes.customFields[key] = .replace([])
-        }
-
-        let opName = targetTracks.count == 1
-            ? "Inspector Edit (\(targetTracks[0].displayTitle))"
-            : "Inspector Batch Edit (\(targetTracks.count) tracks)"
-
-        var (updatedTracks, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
-
-        // When a mixed multi-value field has BOTH removals and additions in the same save,
-        // `changes` carried `.remove(removed)` first; apply `.add(added)` as the follow-up pass.
-        var followUpAdditions = BatchTagChange()
-        var hasFollowUpAdditions = false
-        for (key, setter) in [
-            ("artists", { (c: inout BatchTagChange, vals: [String]) in c.artists = .add(vals) }),
-            ("albumArtists", { (c: inout BatchTagChange, vals: [String]) in c.albumArtists = .add(vals) }),
-            ("genres", { (c: inout BatchTagChange, vals: [String]) in c.genres = .add(vals) }),
-            ("composers", { (c: inout BatchTagChange, vals: [String]) in c.composers = .add(vals) }),
-            ("conductors", { (c: inout BatchTagChange, vals: [String]) in c.conductors = .add(vals) }),
-            ("performers", { (c: inout BatchTagChange, vals: [String]) in c.performers = .add(vals) }),
-            ("moods", { (c: inout BatchTagChange, vals: [String]) in c.moods = .add(vals) })
-        ] {
-            if dirtyFields.contains(key),
-               mixedFields.contains(key),
-               !replacedMultiFields.contains(key),
-               let removed = removedMultiValues[key], !removed.isEmpty,
-               let added = addedMultiValues[key], !added.isEmpty {
-                setter(&followUpAdditions, added)
-                hasFollowUpAdditions = true
-            }
-        }
-        if hasFollowUpAdditions {
-            (updatedTracks, _) = TagWorkbench.batchEdit(tracks: updatedTracks, changes: followUpAdditions, operationName: opName)
-        }
-
-        for i in updatedTracks.indices {
-            if dirtyFields.contains("trackNumber") && trackNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackNumber = nil }
-            if dirtyFields.contains("trackTotal") && trackTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].trackTotal = nil }
-            if dirtyFields.contains("discNumber") && discNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].discNumber = nil }
-            if dirtyFields.contains("discTotal") && discTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].discTotal = nil }
-            if dirtyFields.contains("year") && year.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].year = nil }
-            if dirtyFields.contains("originalYear") && originalYear.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].originalYear = nil }
-            if dirtyFields.contains("bpm") && bpm.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].bpm = nil }
-            if dirtyFields.contains("movementNumber") && movementNumber.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].movementNumber = nil }
-            if dirtyFields.contains("movementTotal") && movementTotal.trimmingCharacters(in: .whitespaces).isEmpty { updatedTracks[i].movementTotal = nil }
-            if dirtyFields.contains("isLoved") { updatedTracks[i].isLoved = isLoved }
-        }
-
-        return (updatedTracks, opName)
+        captureDraftSnapshot().buildCommitPayload(tracksByID: appState.tracksByID)
     }
 
     @discardableResult
@@ -1747,32 +1677,46 @@ private struct MultiValueChipEditor: View {
                 }
             }
 
-            HStack(spacing: 4) {
-                TextField(
-                    isMixed && !isReplacingAll ? "Add to all \(trackCount) tracks…" : "Add \(title.lowercased())…",
-                    text: $draftInput
-                )
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .accessibilityLabel(isMixed && !isReplacingAll ? "Add \(title.lowercased()) to all tracks" : "Add \(title.lowercased())")
-                .onSubmit { addDraft() }
-
-                if isMixed && !isReplacingAll {
-                    Button("Add to all") {
-                        addDraft()
-                    }
-                    .buttonStyle(.bordered)
+            if isMixed && !isReplacingAll {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField(
+                        "Add to all \(trackCount) tracks…",
+                        text: $draftInput
+                    )
+                    .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-                    .disabled(parsedDraftParts.isEmpty)
-                    .help("Add without removing unique \(title.lowercased()) on individual tracks")
+                    .accessibilityLabel("Add \(title.lowercased()) to all tracks")
+                    .onSubmit { addDraft() }
 
-                    Button("Replace all") {
-                        replaceAllFromDraft()
+                    HStack(spacing: 4) {
+                        Button("Add to all") {
+                            addDraft()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(parsedDraftParts.isEmpty)
+                        .help("Add without removing unique \(title.lowercased()) on individual tracks")
+
+                        Button("Replace all") {
+                            replaceAllFromDraft()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Replace \(title.lowercased()) across all \(trackCount) selected tracks")
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.bordered)
+                }
+            } else {
+                HStack(spacing: 4) {
+                    TextField(
+                        "Add \(title.lowercased())…",
+                        text: $draftInput
+                    )
+                    .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-                    .help("Replace \(title.lowercased()) across all \(trackCount) selected tracks")
-                } else {
+                    .accessibilityLabel("Add \(title.lowercased())")
+                    .onSubmit { addDraft() }
+
                     Button {
                         addDraft()
                     } label: {
@@ -1827,6 +1771,8 @@ private struct InspectorArtworkTab: View {
     // so multi-page .booklet artworks are preserved instead of overwritten in a dictionary!
     @State private var allArtworks: [EmbeddedArtwork] = []
     @State private var pageIndexByKind: [ArtworkKind: Int] = [:]
+    @State private var decodedArtworkImage: NSImage? = nil
+    @State private var hasBookletForAlbum: Bool = false
     @State private var resizeMaxDim: Int = 1000
     @State private var isWorking: Bool = false
     @State private var isDropTargeted: Bool = false
@@ -1871,10 +1817,28 @@ private struct InspectorArtworkTab: View {
         return activeArtwork != nil
     }
 
-    private var hasBookletForAlbum: Bool {
-        guard !primaryTrack.filePath.isEmpty else { return false }
-        let dir = URL(fileURLWithPath: primaryTrack.filePath).deletingLastPathComponent()
-        return DigitalBookletItemLoader.hasBookletContent(in: dir)
+    private var extractedFilename: String {
+        let stem = selectedKind == .frontCover ? "cover" : selectedKind.rawValue
+        let mime = (activeArtwork?.mimeType ?? "image/jpeg").lowercased()
+        let ext: String
+        if mime.contains("png") {
+            ext = "png"
+        } else if mime.contains("webp") {
+            ext = "webp"
+        } else if mime.contains("gif") {
+            ext = "gif"
+        } else {
+            ext = "jpg"
+        }
+        return "\(stem).\(ext)"
+    }
+
+    private var activeArtworkDecodeKey: String {
+        guard let art = activeArtwork else {
+            return "none|\(selectedKind.rawValue)|\(currentPageOffset)"
+        }
+        let prefixHex = art.data.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return "\(primaryTrack.id.uuidString)|\(selectedKind.rawValue)|\(currentPageOffset)|\(art.data.count)|\(prefixHex)"
     }
 
     var body: some View {
@@ -1909,7 +1873,7 @@ private struct InspectorArtworkTab: View {
                         .fill(palette.surface)
                         .aspectRatio(1, contentMode: .fit)
 
-                    if let art = activeArtwork, let img = NSImage(data: art.data) {
+                    if let img = decodedArtworkImage {
                         Image(nsImage: img)
                             .resizable()
                             .scaledToFit()
@@ -2078,7 +2042,7 @@ private struct InspectorArtworkTab: View {
                             : "Preview and fetch artwork from Cover Art Archive"
                     )
 
-                    Button("Extract to Folder (cover.jpg)") {
+                    Button("Extract to Folder (\(extractedFilename))") {
                         requestExtractToFolder()
                     }
                     .buttonStyle(.bordered)
@@ -2159,6 +2123,30 @@ private struct InspectorArtworkTab: View {
         }
         .onChange(of: primaryTrack.artworkHash) { _, _ in Task { await loadArtworks() } }
         .onChange(of: appState.artworkCacheRevision) { _, _ in Task { await loadArtworks() } }
+        .task(id: activeArtworkDecodeKey) {
+            guard let data = activeArtwork?.data else {
+                decodedArtworkImage = nil
+                return
+            }
+            let image = await Task.detached(priority: .userInitiated) {
+                NSImage(data: data)
+            }.value
+            guard !Task.isCancelled else { return }
+            decodedArtworkImage = image
+        }
+        .task(id: primaryTrack.filePath) {
+            let path = primaryTrack.filePath
+            guard !path.isEmpty else {
+                hasBookletForAlbum = false
+                return
+            }
+            let exists = await Task.detached(priority: .utility) {
+                let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
+                return DigitalBookletItemLoader.hasBookletContent(in: dir)
+            }.value
+            guard !Task.isCancelled else { return }
+            hasBookletForAlbum = exists
+        }
     }
 
     private var resolutionMetaBar: some View {
@@ -2383,13 +2371,18 @@ private struct InspectorArtworkTab: View {
             }
 
             let manifest = try await appState.coverArtClient.fetchManifest(releaseMBID: mbid)
-            let chosenItem = manifest.images(of: selectedKind).first
-                ?? (selectedKind == .frontCover ? manifest.frontCover : nil)
-                ?? (selectedKind == .backCover ? manifest.backCover : nil)
-                ?? manifest.images.first
+            let chosenItem: CoverArtItem?
+            switch selectedKind {
+            case .frontCover:
+                chosenItem = manifest.images(of: .frontCover).first ?? manifest.frontCover ?? manifest.images.first
+            case .backCover:
+                chosenItem = manifest.images(of: .backCover).first ?? manifest.backCover
+            default:
+                chosenItem = manifest.images(of: selectedKind).first
+            }
 
             guard let item = chosenItem else {
-                statusText = "Cover Art Archive has no images for release \(mbid)."
+                statusText = "Cover Art Archive has no \(selectedKind.displayName.lowercased()) image for release \(mbid)."
                 return
             }
 
@@ -2414,14 +2407,7 @@ private struct InspectorArtworkTab: View {
         }
         let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
         let dir = audioURL.deletingLastPathComponent()
-        let stem = selectedKind == .frontCover ? "cover" : selectedKind.rawValue
-        let ext: String = {
-            let mime = (activeArtwork?.mimeType ?? "image/jpeg").lowercased()
-            if mime.contains("png") { return "png" }
-            if mime.contains("webp") { return "webp" }
-            return "jpg"
-        }()
-        let targetURL = dir.appendingPathComponent("\(stem).\(ext)")
+        let targetURL = dir.appendingPathComponent(extractedFilename)
         if FileManager.default.fileExists(atPath: targetURL.path) {
             pendingExtractFilename = targetURL.lastPathComponent
             showExtractOverwriteConfirmation = true
@@ -2845,40 +2831,42 @@ internal struct InspectorLyricsTab: View {
                 lyricsEditorView
             }
 
-            Divider()
+            if !liveOnly {
+                Divider()
 
-            HStack(spacing: 6) {
-                Button("Save .lrc") {
-                    requestSaveSidecarFile()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(maxWidth: .infinity)
-                .disabled(isLibraryOnly || !hasEditedLyricsContent)
-                .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Save sidecar lyrics file next to the audio file")
+                HStack(spacing: 6) {
+                    Button("Save .lrc") {
+                        requestSaveSidecarFile()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .disabled(isLibraryOnly || !hasEditedLyricsContent)
+                    .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Save sidecar lyrics file next to the audio file")
 
-                Button {
-                    if !hasEditedLyricsContent && trackHadExistingLyrics {
-                        showEraseLyricsConfirmation = true
-                    } else {
-                        Task { await embedLyricsIntoTag() }
+                    Button {
+                        if !hasEditedLyricsContent && trackHadExistingLyrics {
+                            showEraseLyricsConfirmation = true
+                        } else {
+                            Task { await embedLyricsIntoTag() }
+                        }
+                    } label: {
+                        if isSaving {
+                            ProgressView().controlSize(.small)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            Text("Embed in Tag")
+                                .frame(maxWidth: .infinity)
+                        }
                     }
-                } label: {
-                    if isSaving {
-                        ProgressView().controlSize(.small)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Text("Embed in Tag")
-                            .frame(maxWidth: .infinity)
-                    }
+                    .buttonStyle(StudioPrimaryButton())
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+                    .disabled(isSaving || (!hasEditedLyricsContent && !trackHadExistingLyrics))
                 }
-                .buttonStyle(StudioPrimaryButton())
-                .tint(palette.buttonTint)
-                .controlSize(.small)
-                .disabled(isSaving || (!hasEditedLyricsContent && !trackHadExistingLyrics))
+                .padding(8)
+                .background(palette.surface)
             }
-            .padding(8)
-            .background(palette.surface)
         }
         .confirmationDialog(
             "Overwrite existing \(pendingSidecarFilename)?",
@@ -2930,6 +2918,7 @@ internal struct InspectorLyricsTab: View {
                 statusText = "Saved synced .lrc sidecar"
             }
             .environmentObject(appState)
+            .skThemedPresentation(appState: appState)
         }
     }
 
@@ -2944,21 +2933,44 @@ internal struct InspectorLyricsTab: View {
             .padding(.top, 6)
 
             if editSyncedTab {
-                HStack(spacing: 4) {
-                    Text("Shift:")
-                        .font(.caption2)
-                        .foregroundStyle(palette.secondaryInk)
-                    shiftButton("-0.5s", delta: -0.5)
-                    shiftButton("-0.1s", delta: -0.1)
-                    shiftButton("+0.1s", delta: 0.1)
-                    shiftButton("+0.5s", delta: 0.5)
-                    Spacer()
-                    Button("→ Plain") {
-                        plainText = LyricsManager.stripTimestamps(from: syncedLRCText)
-                        editSyncedTab = false
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        Text("Shift:")
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryInk)
+                        shiftButton("-0.5s", delta: -0.5)
+                        shiftButton("-0.1s", delta: -0.1)
+                        shiftButton("+0.1s", delta: 0.1)
+                        shiftButton("+0.5s", delta: 0.5)
+                        Spacer()
+                        Button("→ Plain") {
+                            plainText = LyricsManager.stripTimestamps(from: syncedLRCText)
+                            editSyncedTab = false
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 4) {
+                            Text("Shift:")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk)
+                            Spacer()
+                            Button("→ Plain") {
+                                plainText = LyricsManager.stripTimestamps(from: syncedLRCText)
+                                editSyncedTab = false
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                        HStack(spacing: 4) {
+                            shiftButton("-0.5s", delta: -0.5)
+                            shiftButton("-0.1s", delta: -0.1)
+                            shiftButton("+0.1s", delta: 0.1)
+                            shiftButton("+0.5s", delta: 0.5)
+                        }
+                    }
                 }
                 .padding(.horizontal, 10)
 
@@ -3260,10 +3272,18 @@ private struct InspectorDetailsAndQualityTab: View {
         let isPlayingThisTrack = (appState.currentTrack?.id == track.id && appState.playbackStatus == .playing)
         let signalPathText: String = {
             if isPlayingThisTrack {
-                if appState.signalPath.badge == .bitPerfect || appState.signalPath.isExclusiveMode {
-                    return "Bit-perfect"
+                switch appState.signalPath.badge {
+                case .bitPerfect:
+                    return appState.signalPath.isDoPActive ? "Bit-perfect (DoP)" : "Bit-perfect"
+                case .lossless:
+                    return "Lossless"
+                case .enhanced:
+                    return appState.signalPath.isResampling ? "Enhanced (Resampled)" : "Enhanced (DSP)"
+                case .resampled:
+                    return "Resampled"
+                case .lossy:
+                    return "Lossy"
                 }
-                return "Resampled"
             }
             return track.isLossless ? "Bit-perfect eligible" : "Lossy source"
         }()

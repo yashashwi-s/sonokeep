@@ -309,8 +309,22 @@ public struct AlbumDetailView: View {
             albumNote = await store.albumNotesStore.note(for: album)
             await reloadPhysicalEditions(for: album)
             guard !Task.isCancelled, let firstTrack = album.tracks.first else { return }
-            credits = store.creditsReport(for: firstTrack)
-            hasAlternateEditions = !EditionMatcher.findCandidates(for: firstTrack, in: store.tracks).isEmpty
+            let libraryTracks = store.tracks
+            let worker = Task.detached(priority: .utility) { () -> (CreditsConnectionReport?, Bool) in
+                guard !Task.isCancelled else { return (nil, false) }
+                let report = CreditsGraphEngine.explore(for: firstTrack, in: libraryTracks, maxPerSection: 12)
+                guard !Task.isCancelled else { return (nil, false) }
+                let hasAlternates = !EditionMatcher.findCandidates(for: firstTrack, in: libraryTracks).isEmpty
+                return (report, hasAlternates)
+            }
+            let (computedCredits, computedAlternates) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, let computedCredits else { return }
+            credits = computedCredits
+            hasAlternateEditions = computedAlternates
         }
     }
 

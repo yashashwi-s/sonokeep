@@ -1143,6 +1143,7 @@ extension AppState {
             filterTask?.cancel(); filterTask = nil
             searchDebounceTask?.cancel(); searchDebounceTask = nil
             sessionStatePersistTask?.cancel(); sessionStatePersistTask = nil
+            debouncedSavePreferencesTask?.cancel(); debouncedSavePreferencesTask = nil
             preferencesPersistTask?.cancel(); preferencesPersistTask = nil
             folderWatcher.stopAll()
 
@@ -1159,6 +1160,13 @@ extension AppState {
             self.safeTagWriter = SafeTagWriter(snapshotDirectory: newSnapshotsDir, backupRawFiles: false)
             self.isUsingInMemoryDatabase = false
             self.unmigratedLegacyCredentials = destLegacyCredentials
+            self.lastSavedCredentialValues = captureSyncedCredentialSnapshot(
+                from: destPrefs,
+                excludingFailedKeys: Set(destLegacyCredentials.keys)
+            )
+            self.bookletAvailabilityCache.removeAll()
+            self.bookletAvailabilityOrder.removeAll()
+            self.bookletProbeInFlightPaths.removeAll()
             self.databaseOpenError = nil
 
             // Reset ephemeral view & selection state cleanly

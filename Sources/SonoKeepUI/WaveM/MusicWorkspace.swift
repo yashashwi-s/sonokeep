@@ -49,14 +49,28 @@ final class MusicPage {
 
     func hydrate(_ db: LibraryDatabase) async {
         guard let id = selection?.trackID, track?.id != id else { return }
-        track = nil
-        art = nil
         do {
             guard let item = try await db.fetchTrack(id: id) else { throw MusicWorkspaceError.unavailable }
             guard !Task.isCancelled, selection?.trackID == id else { return }
+            let previousHash = track?.artworkHash
             track = item
-            if let hash = item.artworkHash, let data = try await db.fetchArtwork(hash: hash)?.data,
-               !Task.isCancelled, selection?.trackID == id { art = NSImage(data: data) }
+            if let hash = item.artworkHash {
+                if hash != previousHash || art == nil {
+                    if let data = try await db.fetchArtwork(hash: hash)?.data,
+                       !Task.isCancelled, selection?.trackID == id {
+                        let decoded = await Task.detached(priority: .userInitiated) {
+                            NSImage(data: data)
+                        }.value
+                        if !Task.isCancelled, selection?.trackID == id {
+                            art = decoded
+                        }
+                    } else if !Task.isCancelled, selection?.trackID == id {
+                        art = nil
+                    }
+                }
+            } else {
+                art = nil
+            }
         } catch {
             if !Task.isCancelled, selection?.trackID == id { message = error.localizedDescription }
         }

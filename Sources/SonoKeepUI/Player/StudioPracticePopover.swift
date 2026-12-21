@@ -99,6 +99,15 @@ public struct StudioPracticePopover: View {
             }
 
             Button(MusicSurface.rehearsal.musicTitle) {
+                if appState.theaterPresented {
+                    appState.theaterPresented = false
+                }
+                if appState.destination == .theater {
+                    appState.closeEmbeddedTheater()
+                }
+                if appState.isInNowPlaying {
+                    appState.exitNowPlaying()
+                }
                 if let track = currentTrack, let a = pointA, let b = pointB, b > a {
                     let selection = MusicSelection(libraryID: appState.musicRoot.musicLibraryID,trackID: track.id,mediaRange: a..<b)
                     appState.musicWorkspace.show(.init(surface: .rehearsal, selection: selection))

@@ -17,6 +17,9 @@ public struct EarMatchAndToneConsoleView: View {
     @State private var pinNoteDraft: String = ""
     @State private var pinGainDraft: Double = -3.0
     @State private var pinQDraft: Double = 5.0
+    @State private var containerWidth: CGFloat = 900
+    @State private var draftToneSettings: ToneConsoleSettings? = nil
+    @State private var activeToneSliderID: String? = nil
 
     public enum Section: String, CaseIterable, Identifiable {
         case toneConsole = "Tone Console"
@@ -25,6 +28,10 @@ public struct EarMatchAndToneConsoleView: View {
     }
 
     public init() {}
+
+    private var isProtectedOrBlind: Bool {
+        appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
+    }
 
     private var hairlineHeight: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
@@ -36,40 +43,56 @@ public struct EarMatchAndToneConsoleView: View {
             .frame(height: hairlineHeight)
     }
 
+    private var sectionPicker: some View {
+        Picker("EQ Tool", selection: $activeSection) {
+            ForEach(Section.allCases) { sec in
+                Text(sec.rawValue).tag(sec)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(width: 260)
+    }
+
+    private var apoToolbarButtons: some View {
+        HStack(spacing: 8) {
+            Button("Import APO .txt…") {
+                appState.presentImportEqualizerAPOPanel()
+            }
+            .controlSize(.small)
+            .disabled(isProtectedOrBlind)
+
+            Button("Paste APO…") {
+                pastedAPOText = NSPasteboard.general.string(forType: .string) ?? ""
+                showPasteAPOSheet = true
+            }
+            .controlSize(.small)
+            .disabled(isProtectedOrBlind)
+
+            Button("Export APO .txt…") {
+                exportAPOFile(
+                    text: appState.exportCurrentEQAsEqualizerAPOCodecText(),
+                    suggestedName: "\(appState.activeEQPreset.name) ParametricEQ.txt"
+                )
+            }
+            .controlSize(.small)
+        }
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Picker("EQ Tool", selection: $activeSection) {
-                    ForEach(Section.allCases) { sec in
-                        Text(sec.rawValue).tag(sec)
-                    }
+            if containerWidth < 680 {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionPicker
+                    apoToolbarButtons
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 260)
-
-                Spacer()
-
-                // EqualizerAPO .txt Import / Paste / Export Bar
-                Button("Import APO .txt…") {
-                    appState.presentImportEqualizerAPOPanel()
+            } else {
+                HStack(spacing: 10) {
+                    sectionPicker
+                    Spacer()
+                    apoToolbarButtons
                 }
-                .controlSize(.small)
-
-                Button("Paste APO…") {
-                    pastedAPOText = NSPasteboard.general.string(forType: .string) ?? ""
-                    showPasteAPOSheet = true
-                }
-                .controlSize(.small)
-
-                Button("Export APO .txt…") {
-                    exportAPOFile(
-                        text: appState.exportCurrentEQAsEqualizerAPOCodecText(),
-                        suggestedName: "\(appState.activeEQPreset.name) ParametricEQ.txt"
-                    )
-                }
-                .controlSize(.small)
             }
 
             switch activeSection {
@@ -80,56 +103,75 @@ public struct EarMatchAndToneConsoleView: View {
                     pinNoteDraft: $pinNoteDraft,
                     pinGainDraft: $pinGainDraft,
                     pinQDraft: $pinQDraft,
+                    containerWidth: containerWidth,
                     onExportAPO: { text in
                         exportAPOFile(text: text, suggestedName: "SonoKeep-EarMatch-Notches.txt")
                     }
                 )
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { containerWidth = width }
+        }
         .onChange(of: activeSection) { oldSection, newSection in
+            flushToneDraftIfNeeded()
             if oldSection == .earMatch && newSection != .earMatch {
                 appState.stopEarMatchProbe()
             }
         }
         .onDisappear {
+            flushToneDraftIfNeeded()
             appState.stopEarMatchProbe()
         }
         .sheet(isPresented: $showPasteAPOSheet) {
-            pasteAPOSheet
-                .skThemedPresentation(appState: appState)
+            PasteAPOSheetView(
+                pastedAPOText: $pastedAPOText,
+                isPresented: $showPasteAPOSheet,
+                hairlineHeight: hairlineHeight
+            )
+            .environmentObject(appState)
+            .skThemedPresentation(appState: appState)
         }
     }
 
     // MARK: - Tone Console (6 Human-Language Mastering Macro Sliders)
 
     private var toneConsoleView: some View {
-        var previewSettings = appState.toneConsoleSettings
+        let isLocked = isProtectedOrBlind
+        let activeTone = draftToneSettings ?? appState.toneConsoleSettings
+        var previewSettings = activeTone
         previewSettings.isEnabled = true
         let previewBands = ToneConsoleMapper.parametricBands(for: previewSettings)
         let recPreamp = ToneConsoleMapper.recommendedPreampDb(for: previewSettings)
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Musical Tone Console")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Text("Six perceptual mastering macros mapped transparently to 64-bit shelves and peaking biquads with automatic peak headroom protection.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
+            HStack(spacing: 8) {
+                Text("Tone Console")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Tone Console",
+                    message: "Six perceptual mastering macros mapped transparently to 64-bit shelves and peaking biquads with automatic peak headroom protection."
+                )
                 Spacer()
                 Button("Reset Flat") {
+                    guard !isLocked else { return }
+                    draftToneSettings = nil
+                    activeToneSliderID = nil
                     appState.updateToneConsoleSettings(.flat)
                 }
                 .controlSize(.small)
+                .disabled(isLocked)
 
-                Button("Apply to Parametric EQ") {
+                Button("Apply to EQ") {
+                    guard !isLocked else { return }
+                    flushToneDraftIfNeeded()
                     appState.applyToneConsoleToParametricEQ()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.buttonTint)
                 .controlSize(.small)
+                .disabled(isLocked)
             }
 
             LazyVGrid(
@@ -140,82 +182,70 @@ public struct EarMatchAndToneConsoleView: View {
                 spacing: 10
             ) {
                 toneMacroSlider(
+                    id: "subBass",
                     title: "Sub-Bass",
                     frequencyBadge: "55 Hz Shelf",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.subBass },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.subBass = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.subBass },
+                        set: { v in mutateToneMacro(id: "subBass") { $0.subBass = v } }
                     ),
-                    gainMultiplier: 0.6
+                    gainMultiplier: 0.6,
+                    isLocked: isLocked
                 )
                 toneMacroSlider(
+                    id: "warmth",
                     title: "Warmth",
                     frequencyBadge: "180 Hz Peak",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.warmth },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.warmth = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.warmth },
+                        set: { v in mutateToneMacro(id: "warmth") { $0.warmth = v } }
                     ),
-                    gainMultiplier: 0.6
+                    gainMultiplier: 0.6,
+                    isLocked: isLocked
                 )
                 toneMacroSlider(
+                    id: "vocalPresence",
                     title: "Vocal Presence",
                     frequencyBadge: "2.4 kHz Peak",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.vocalPresence },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.vocalPresence = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.vocalPresence },
+                        set: { v in mutateToneMacro(id: "vocalPresence") { $0.vocalPresence = v } }
                     ),
-                    gainMultiplier: 0.6
+                    gainMultiplier: 0.6,
+                    isLocked: isLocked
                 )
                 toneMacroSlider(
+                    id: "sibilanceDeEss",
                     title: "Sibilance De-Ess",
                     frequencyBadge: "6.8 kHz Q2.8",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.sibilanceDeEss },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.sibilanceDeEss = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.sibilanceDeEss },
+                        set: { v in mutateToneMacro(id: "sibilanceDeEss") { $0.sibilanceDeEss = v } }
                     ),
-                    gainMultiplier: -0.6
+                    gainMultiplier: -0.6,
+                    isLocked: isLocked
                 )
                 toneMacroSlider(
+                    id: "trebleSparkle",
                     title: "Treble Sparkle",
                     frequencyBadge: "9.5 kHz Peak",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.trebleSparkle },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.trebleSparkle = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.trebleSparkle },
+                        set: { v in mutateToneMacro(id: "trebleSparkle") { $0.trebleSparkle = v } }
                     ),
-                    gainMultiplier: 0.6
+                    gainMultiplier: 0.6,
+                    isLocked: isLocked
                 )
                 toneMacroSlider(
+                    id: "air",
                     title: "Air",
                     frequencyBadge: "14.5 kHz Shelf",
                     value: Binding(
-                        get: { appState.toneConsoleSettings.air },
-                        set: { v in
-                            var s = appState.toneConsoleSettings
-                            s.air = v
-                            appState.updateToneConsoleSettings(s)
-                        }
+                        get: { activeTone.air },
+                        set: { v in mutateToneMacro(id: "air") { $0.air = v } }
                     ),
-                    gainMultiplier: 0.6
+                    gainMultiplier: 0.6,
+                    isLocked: isLocked
                 )
             }
 
@@ -256,11 +286,30 @@ public struct EarMatchAndToneConsoleView: View {
         }
     }
 
+    private func mutateToneMacro(id: String, _ transform: (inout ToneConsoleSettings) -> Void) {
+        guard !isProtectedOrBlind else { return }
+        var next = draftToneSettings ?? appState.toneConsoleSettings
+        transform(&next)
+        draftToneSettings = next
+        if activeToneSliderID != id {
+            flushToneDraftIfNeeded()
+        }
+    }
+
+    private func flushToneDraftIfNeeded() {
+        activeToneSliderID = nil
+        guard let draft = draftToneSettings else { return }
+        draftToneSettings = nil
+        appState.updateToneConsoleSettings(draft)
+    }
+
     private func toneMacroSlider(
+        id: String,
         title: String,
         frequencyBadge: String,
         value: Binding<Double>,
-        gainMultiplier: Double
+        gainMultiplier: Double,
+        isLocked: Bool
     ) -> some View {
         let resultingDb = value.wrappedValue * gainMultiplier
         return VStack(alignment: .leading, spacing: 4) {
@@ -273,6 +322,7 @@ public struct EarMatchAndToneConsoleView: View {
                     .foregroundStyle(palette.tertiaryInk)
                 Spacer()
                 Button {
+                    guard !isLocked else { return }
                     value.wrappedValue = 0.0
                 } label: {
                     Text(String(format: "%+.1f dB", resultingDb))
@@ -281,12 +331,25 @@ public struct EarMatchAndToneConsoleView: View {
                         .foregroundStyle(abs(value.wrappedValue) > 0.05 ? palette.accentText : palette.secondaryInk)
                 }
                 .buttonStyle(.plain)
+                .disabled(isLocked)
                 .help("Click to reset \(title) to 0.0 dB")
             }
-            Slider(value: value, in: -10.0...10.0, step: 0.5)
-                .controlSize(.small)
-                .accessibilityLabel(title)
-                .accessibilityValue(String(format: "%+.1f decibels", resultingDb))
+            Slider(
+                value: value,
+                in: -10.0...10.0,
+                step: 0.5,
+                onEditingChanged: { editing in
+                    if editing {
+                        activeToneSliderID = id
+                    } else if activeToneSliderID == id {
+                        flushToneDraftIfNeeded()
+                    }
+                }
+            )
+            .controlSize(.small)
+            .disabled(isLocked)
+            .accessibilityLabel(title)
+            .accessibilityValue(String(format: "%+.1f decibels", resultingDb))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -295,50 +358,6 @@ public struct EarMatchAndToneConsoleView: View {
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
         )
-    }
-
-    // MARK: - Paste APO Sheet
-
-    private var pasteAPOSheet: some View {
-        let preview = EqualizerAPOCodec.parse(pastedAPOText)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Paste EqualizerAPO / AutoEQ / Squiglink Profile")
-                .font(.headline)
-                .foregroundStyle(palette.ink)
-            Text("Paste `Preamp:` and `Filter:` (or `GraphicEQ:`) lines directly from AutoEQ, Squiglink, or Peace EQ.")
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(palette.secondaryInk)
-            TextEditor(text: $pastedAPOText)
-                .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 180)
-                .overlay(
-                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                        .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
-                )
-            HStack {
-                Text(
-                    preview.bands.isEmpty
-                        ? "No valid Filter lines detected yet."
-                        : "Parsed: \(preview.name) · \(preview.bands.count) bands · Preamp \(String(format: "%.2f dB", preview.preampDb))"
-                )
-                .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(preview.bands.isEmpty ? palette.tertiaryInk : palette.accentText)
-                Spacer()
-                Button("Cancel") { showPasteAPOSheet = false }
-                    .keyboardShortcut(.cancelAction)
-                Button("Import & Apply") {
-                    _ = appState.importEqualizerAPOText(pastedAPOText)
-                    showPasteAPOSheet = false
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .disabled(preview.bands.isEmpty)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 520)
-        .background(palette.background)
     }
 
     private func exportAPOFile(text: String, suggestedName: String) {
@@ -356,6 +375,78 @@ public struct EarMatchAndToneConsoleView: View {
     }
 }
 
+private struct PasteAPOSheetView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    @Binding var pastedAPOText: String
+    @Binding var isPresented: Bool
+    let hairlineHeight: CGFloat
+
+    @State private var parsedPreview: EqualizerAPOParsedProfile? = nil
+
+    var body: some View {
+        let bandsCount = parsedPreview?.bands.count ?? 0
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Paste EqualizerAPO Profile")
+                .font(.headline)
+                .foregroundStyle(palette.ink)
+            Text("Paste Preamp and Filter (or GraphicEQ) lines from AutoEQ, Squiglink, or Peace EQ.")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+            TextEditor(text: $pastedAPOText)
+                .font(.system(.caption, design: .monospaced))
+                .frame(minHeight: 180)
+                .overlay(
+                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
+                )
+            HStack {
+                if let preview = parsedPreview, !preview.bands.isEmpty {
+                    Text("Parsed: \(preview.name) · \(preview.bands.count) bands · Preamp \(String(format: "%.2f dB", preview.preampDb))")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.accentText)
+                } else {
+                    Text("No valid Filter lines detected yet.")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                }
+                Spacer()
+                Button("Cancel") { isPresented = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Import & Apply") {
+                    let parsed = appState.importEqualizerAPOText(pastedAPOText)
+                    if !parsed.bands.isEmpty {
+                        isPresented = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
+                .disabled(bandsCount == 0)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 520)
+        .background(palette.background)
+        .task(id: pastedAPOText) {
+            let text = pastedAPOText
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parsedPreview = nil
+                return
+            }
+            try? await Task.sleep(nanoseconds: 90_000_000)
+            guard !Task.isCancelled else { return }
+            let parsed = await Task.detached(priority: .userInitiated) {
+                EqualizerAPOCodec.parse(text)
+            }.value
+            guard !Task.isCancelled else { return }
+            parsedPreview = parsed
+        }
+    }
+}
+
 // MARK: - Ear-Match Psychoacoustic Sweep Bench
 
 public struct EarMatchBenchView: View {
@@ -367,14 +458,23 @@ public struct EarMatchBenchView: View {
     @Binding var pinNoteDraft: String
     @Binding var pinGainDraft: Double
     @Binding var pinQDraft: Double
+    var containerWidth: CGFloat = 900
     let onExportAPO: (String) -> Void
 
     @State private var auditionTask: Task<Void, Never>? = nil
+    @State private var activeProbeSliderID: String? = nil
+    @State private var draftFrequencyHz: Double? = nil
+    @State private var draftLevelDBFS: Double? = nil
+    @State private var draftBalance: Double? = nil
 
     private static let quickFrequenciesHz: [Double] = [60, 250, 1_000, 3_500, 6_500, 8_000, 12_000]
 
     private var hairlineHeight: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+    }
+
+    private var isProtectedOrBlind: Bool {
+        appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
     }
 
     private func modeLabel(_ mode: EarMatchMode) -> String {
@@ -388,18 +488,20 @@ public struct EarMatchBenchView: View {
 
     public var body: some View {
         let cfg = appState.earMatchProbeConfig
-        let isProtected = appState.playbackEngine.protectedOutputDSPStatus.isBypassed
+        let freqHz = draftFrequencyHz ?? cfg.frequencyHz
+        let levelDBFS = draftLevelDBFS ?? cfg.levelDBFS
+        let balance = draftBalance ?? cfg.balance
+        let isLocked = isProtectedOrBlind
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ear-Match Psychoacoustic Sweep Bench")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                    Text("Locate ear-canal resonance peaks, channel imbalance, and sub-bass seal roll-off using raised-cosine click-free diagnostic tones.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
+            HStack(spacing: 6) {
+                Text("Ear-Match Bench")
+                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                InfoPopoverButton(
+                    title: "Ear-Match Bench",
+                    message: "Locate ear-canal resonance peaks, channel imbalance, and sub-bass seal roll-off using raised-cosine click-free diagnostic tones."
+                )
                 Spacer()
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.shield")
@@ -442,6 +544,7 @@ public struct EarMatchBenchView: View {
                     .controlSize(.small)
                 } else {
                     Button {
+                        flushProbeDrafts()
                         auditionTask?.cancel()
                         auditionTask = Task {
                             await appState.previewEarMatchProbe()
@@ -452,7 +555,7 @@ public struct EarMatchBenchView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
                     .controlSize(.small)
-                    .disabled(isProtected)
+                    .disabled(isLocked)
                 }
             }
 
@@ -464,18 +567,29 @@ public struct EarMatchBenchView: View {
                         .frame(width: 72, alignment: .leading)
                     Slider(
                         value: Binding(
-                            get: { log10(max(20.0, min(20_000.0, cfg.frequencyHz))) },
+                            get: { log10(max(20.0, min(20_000.0, freqHz))) },
                             set: { logVal in
-                                appState.earMatchProbeConfig.frequencyHz = min(20_000.0, max(20.0, pow(10.0, logVal).rounded()))
+                                let hz = min(20_000.0, max(20.0, pow(10.0, logVal).rounded()))
+                                draftFrequencyHz = hz
+                                if activeProbeSliderID != "probeFreq" {
+                                    flushProbeDrafts()
+                                }
                             }
                         ),
-                        in: log10(20.0)...log10(20_000.0)
+                        in: log10(20.0)...log10(20_000.0),
+                        onEditingChanged: { editing in
+                            if editing {
+                                activeProbeSliderID = "probeFreq"
+                            } else if activeProbeSliderID == "probeFreq" {
+                                flushProbeDrafts()
+                            }
+                        }
                     )
                     .controlSize(.small)
                     .accessibilityLabel("EarMatch probe frequency")
-                    .accessibilityValue("\(Int(cfg.frequencyHz.rounded())) Hertz")
+                    .accessibilityValue("\(Int(freqHz.rounded())) Hertz")
 
-                    Text("\(Int(cfg.frequencyHz.rounded())) Hz")
+                    Text("\(Int(freqHz.rounded())) Hz")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .monospacedDigit()
                         .frame(width: 72, alignment: .trailing)
@@ -487,6 +601,7 @@ public struct EarMatchBenchView: View {
                         .foregroundStyle(palette.tertiaryInk)
                     ForEach(Self.quickFrequenciesHz, id: \.self) { hz in
                         Button(hz >= 1000 ? "\(String(format: "%g", hz / 1000.0))k" : "\(Int(hz))") {
+                            draftFrequencyHz = nil
                             appState.earMatchProbeConfig.frequencyHz = hz
                         }
                         .buttonStyle(.bordered)
@@ -495,45 +610,79 @@ public struct EarMatchBenchView: View {
                     Spacer()
                 }
 
-                HStack(spacing: 16) {
-                    HStack(spacing: 8) {
-                        Text("Level")
-                            .font(SKTokens.captionFont(textSize))
-                        Slider(
-                            value: Binding(
-                                get: { cfg.levelDBFS },
-                                set: { appState.earMatchProbeConfig.levelDBFS = $0 }
-                            ),
-                            in: EarMatchProbeConfig.minLevelDBFS...EarMatchProbeConfig.maxSafeLevelDBFS,
-                            step: 1.0
-                        )
-                        .controlSize(.small)
-                        .frame(width: 110)
-                        Text(String(format: "%.0f dBFS", cfg.levelDBFS))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .frame(width: 62, alignment: .trailing)
-                    }
+                let levelControl = HStack(spacing: 8) {
+                    Text("Level")
+                        .font(SKTokens.captionFont(textSize))
+                    Slider(
+                        value: Binding(
+                            get: { levelDBFS },
+                            set: { v in
+                                draftLevelDBFS = v
+                                if activeProbeSliderID != "probeLevel" {
+                                    flushProbeDrafts()
+                                }
+                            }
+                        ),
+                        in: EarMatchProbeConfig.minLevelDBFS...EarMatchProbeConfig.maxSafeLevelDBFS,
+                        step: 1.0,
+                        onEditingChanged: { editing in
+                            if editing {
+                                activeProbeSliderID = "probeLevel"
+                            } else if activeProbeSliderID == "probeLevel" {
+                                flushProbeDrafts()
+                            }
+                        }
+                    )
+                    .controlSize(.small)
+                    .frame(width: 110)
+                    Text(String(format: "%.0f dBFS", levelDBFS))
+                        .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
+                        .frame(width: 62, alignment: .trailing)
+                }
 
-                    HStack(spacing: 8) {
-                        Text("L/R Balance")
-                            .font(SKTokens.captionFont(textSize))
-                        Slider(
-                            value: Binding(
-                                get: { cfg.balance },
-                                set: { appState.earMatchProbeConfig.balance = ($0 * 20.0).rounded() / 20.0 }
-                            ),
-                            in: -1.0...1.0,
-                            step: 0.05
-                        )
-                        .controlSize(.small)
-                        .frame(width: 110)
-                        Text(balanceText(cfg.balance))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .frame(width: 56, alignment: .trailing)
+                let balanceControl = HStack(spacing: 8) {
+                    Text("L/R Balance")
+                        .font(SKTokens.captionFont(textSize))
+                    Slider(
+                        value: Binding(
+                            get: { balance },
+                            set: { v in
+                                draftBalance = (v * 20.0).rounded() / 20.0
+                                if activeProbeSliderID != "probeBalance" {
+                                    flushProbeDrafts()
+                                }
+                            }
+                        ),
+                        in: -1.0...1.0,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if editing {
+                                activeProbeSliderID = "probeBalance"
+                            } else if activeProbeSliderID == "probeBalance" {
+                                flushProbeDrafts()
+                            }
+                        }
+                    )
+                    .controlSize(.small)
+                    .frame(width: 110)
+                    Text(balanceText(balance))
+                        .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
+                        .frame(width: 56, alignment: .trailing)
+                }
+
+                if containerWidth < 560 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        levelControl
+                        balanceControl
                     }
-                    Spacer()
+                } else {
+                    HStack(spacing: 16) {
+                        levelControl
+                        balanceControl
+                        Spacer()
+                    }
                 }
             }
             .padding(10)
@@ -543,12 +692,8 @@ public struct EarMatchBenchView: View {
                     .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
             )
 
-            // Drop Resonance Notch Pin Row
-            HStack(spacing: 8) {
-                TextField("Note (e.g. Right ear sibilance peak)", text: $pinNoteDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-
+            // Drop Resonance Notch Pin Row (wraps cleanly on narrow widths)
+            let pinControls = HStack(spacing: 8) {
                 Stepper(String(format: "Gain %.1f dB", pinGainDraft), value: $pinGainDraft, in: -12.0...6.0, step: 0.5)
                     .font(SKTokens.monoCaption(textSize))
                     .controlSize(.small)
@@ -557,9 +702,10 @@ public struct EarMatchBenchView: View {
                     .font(SKTokens.monoCaption(textSize))
                     .controlSize(.small)
 
-                Button("Drop Resonance Notch Pin") {
+                Button("Drop Pin") {
+                    flushProbeDrafts()
                     appState.dropEarMatchNotchPin(
-                        frequencyHz: cfg.frequencyHz,
+                        frequencyHz: appState.earMatchProbeConfig.frequencyHz,
                         gainDb: pinGainDraft,
                         q: pinQDraft,
                         note: pinNoteDraft
@@ -567,6 +713,22 @@ public struct EarMatchBenchView: View {
                     pinNoteDraft = ""
                 }
                 .controlSize(.small)
+            }
+
+            if containerWidth < 680 {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Note (e.g. Right ear sibilance peak)", text: $pinNoteDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                    pinControls
+                }
+            } else {
+                HStack(spacing: 8) {
+                    TextField("Note (e.g. Right ear sibilance peak)", text: $pinNoteDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                    pinControls
+                }
             }
 
             // Pinned Notches List + Apply / Export Actions
@@ -602,12 +764,13 @@ public struct EarMatchBenchView: View {
                     }
 
                     HStack(spacing: 8) {
-                        Button("Apply Notches to Parametric EQ") {
+                        Button("Apply to EQ") {
                             appState.applyEarMatchNotchesToParametricEQ()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(palette.buttonTint)
                         .controlSize(.small)
+                        .disabled(isLocked)
 
                         Button("Export APO .txt…") {
                             onExportAPO(appState.exportEarMatchNotchesAsAPO())
@@ -628,9 +791,26 @@ public struct EarMatchBenchView: View {
             }
         }
         .onDisappear {
+            flushProbeDrafts()
             auditionTask?.cancel()
             auditionTask = nil
             appState.stopEarMatchProbe()
+        }
+    }
+
+    private func flushProbeDrafts() {
+        activeProbeSliderID = nil
+        if let f = draftFrequencyHz {
+            appState.earMatchProbeConfig.frequencyHz = f
+            draftFrequencyHz = nil
+        }
+        if let l = draftLevelDBFS {
+            appState.earMatchProbeConfig.levelDBFS = l
+            draftLevelDBFS = nil
+        }
+        if let b = draftBalance {
+            appState.earMatchProbeConfig.balance = b
+            draftBalance = nil
         }
     }
 

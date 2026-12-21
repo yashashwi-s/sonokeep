@@ -33,6 +33,7 @@ public struct PressingForensicsView: View {
     @State private var isComparing: Bool = false
     @State private var compareResult: BinaryPCMCompareResult? = nil
     @State private var compareError: String? = nil
+    @State private var compareTask: Task<Void, Never>? = nil
 
     // Vault Ledger Filter
     @State private var ledgerStatusFilter: VaultVerificationStatus? = nil
@@ -40,6 +41,7 @@ public struct PressingForensicsView: View {
     // Multi-Pressing Dossier State
     @State private var selectedAlbumBaseKey: String = ""
     @State private var loadedPhysicalEditions: [PhysicalEdition] = []
+    @State private var multiPressingGroups: [PressingGroup] = []
 
     public init() {}
 
@@ -58,17 +60,24 @@ public struct PressingForensicsView: View {
             .filter { !$0.isOffline && !$0.filePath.isEmpty }
     }
 
+    private func resolveTrack(id: UUID) -> Track? {
+        appState.queuedTrack(for: id)
+            ?? appState.allTracks.first(where: { $0.id == id })
+            ?? appState.displayedTracks.first(where: { $0.id == id })
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             // Header
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pressing Forensics & Archival Vault")
+                HStack(spacing: 6) {
+                    Text("Pressing Forensics")
                         .font(.headline)
                         .foregroundStyle(palette.ink)
-                    Text("Bit-exact decoded PCM comparison, cryptographic SHA-256 decode ledger, and multi-pressing mastering dossier.")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    InfoPopoverButton(
+                        title: "Pressing Forensics",
+                        message: "Bit-exact decoded PCM comparison, cryptographic SHA-256 decode ledger, and multi-pressing mastering dossier."
+                    )
                 }
 
                 Spacer()
@@ -115,6 +124,34 @@ public struct PressingForensicsView: View {
         .task {
             await bootstrapForensicsState()
         }
+        .task(id: appState.libraryDataRevision) {
+            let tracks = onlineLocalTracks
+            let groups = await Task.detached(priority: .utility) {
+                Self.computeMultiPressingGroups(from: tracks)
+            }.value
+            guard !Task.isCancelled else { return }
+            multiPressingGroups = groups
+            if selectedAlbumBaseKey.isEmpty, let firstGroup = groups.first {
+                selectedAlbumBaseKey = firstGroup.baseKey
+            }
+        }
+        .onChange(of: trackAID) { _, _ in invalidateComparison() }
+        .onChange(of: trackBID) { _, _ in invalidateComparison() }
+        .onChange(of: customURLA) { _, _ in invalidateComparison() }
+        .onChange(of: customURLB) { _, _ in invalidateComparison() }
+        .onChange(of: alignSampleOffset) { _, _ in invalidateComparison() }
+        .onDisappear {
+            compareTask?.cancel()
+            compareTask = nil
+        }
+    }
+
+    private func invalidateComparison() {
+        compareTask?.cancel()
+        compareTask = nil
+        isComparing = false
+        compareResult = nil
+        compareError = nil
     }
 
     private func bootstrapForensicsState() async {
@@ -142,8 +179,8 @@ public struct PressingForensicsView: View {
     // MARK: - 1. Bit-Exact PCM Binary Comparator
 
     private var bitComparatorTab: some View {
-        let resolvedURLA = customURLA ?? trackAID.flatMap { appState.queuedTrack(for: $0) }.map { URL(fileURLWithPath: $0.filePath) }
-        let resolvedURLB = customURLB ?? trackBID.flatMap { appState.queuedTrack(for: $0) }.map { URL(fileURLWithPath: $0.filePath) }
+        let resolvedURLA = customURLA ?? trackAID.flatMap { resolveTrack(id: $0) }.map { URL(fileURLWithPath: $0.filePath) }
+        let resolvedURLB = customURLB ?? trackBID.flatMap { resolveTrack(id: $0) }.map { URL(fileURLWithPath: $0.filePath) }
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 16) {
@@ -160,7 +197,7 @@ public struct PressingForensicsView: View {
             }
 
             HStack(spacing: 12) {
-                Toggle("Align sample-offset lag via FFT cross-correlation", isOn: $alignSampleOffset)
+                Toggle("Auto-align sample offset", isOn: $alignSampleOffset)
                     .toggleStyle(.checkbox)
                     .font(SKTokens.captionFont(textSize))
 
@@ -236,9 +273,18 @@ public struct PressingForensicsView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
+                let pickerTracks: [Track] = {
+                    var list = Array(onlineLocalTracks.prefix(500))
+                    if let selectedID = selectedTrackID.wrappedValue,
+                       !list.contains(where: { $0.id == selectedID }),
+                       let resolved = resolveTrack(id: selectedID) {
+                        list.insert(resolved, at: 0)
+                    }
+                    return list
+                }()
                 Picker(label, selection: selectedTrackID) {
                     Text("Select a library track…").tag(UUID?.none)
-                    ForEach(onlineLocalTracks.prefix(500)) { track in
+                    ForEach(pickerTracks) { track in
                         Text("\(track.artistDisplay) — \(track.displayTitle) [\(track.formatBadge)]")
                             .tag(Optional(track.id))
                     }
@@ -337,21 +383,26 @@ public struct PressingForensicsView: View {
     }
 
     private func runBitComparison(urlA: URL, urlB: URL) {
+        compareTask?.cancel()
         isComparing = true
         compareError = nil
         compareResult = nil
         let align = alignSampleOffset
-        Task {
+        compareTask = Task {
             do {
                 let res = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlB, alignOffset: align)
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     compareResult = res
                     isComparing = false
+                    compareTask = nil
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     compareError = error.localizedDescription
                     isComparing = false
+                    compareTask = nil
                 }
             }
         }
@@ -394,7 +445,7 @@ public struct PressingForensicsView: View {
                             Text("Verifying \(p.completed)/\(p.total)…")
                         }
                     } else {
-                        Label("Verify Vault (Decode & SHA-256)", systemImage: "checkmark.shield")
+                        Label("Verify Vault", systemImage: "checkmark.shield")
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -499,13 +550,18 @@ public struct PressingForensicsView: View {
 
     // MARK: - 3. Multi-Pressing Swiss-Grid Dossier
 
-    private struct PressingGroup: Identifiable {
+    private struct PressingGroup: Identifiable, Sendable {
         let baseKey: String
         let displayTitle: String
         let artist: String
         let editions: [GroupedAlbum]
         var id: String { baseKey }
     }
+
+    private static let editionSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"\s*[\(\[](?:deluxe|expanded|remaster(?:ed)?|anniversary|special|collector'?s?|super deluxe|bonus|mono|stereo|sacd|mfsl|mofi|uhqcd|shm-cd|japan(?:ese)?|24[- ]?bit|hi[- ]?res|edition|version|\d{4}\s+remaster)[^\)\]]*[\)\]]"#,
+        options: [.caseInsensitive]
+    )
 
     private static func editionBaseKey(for track: Track) -> String {
         let artistNorm = AlbumGrouper.normalizeGroupingToken(track.albumArtistDisplay)
@@ -515,27 +571,26 @@ public struct PressingForensicsView: View {
 
     private static func stripEditionSuffix(_ raw: String) -> String {
         var s = raw
-        let pattern = #"\s*[\(\[](?:deluxe|expanded|remaster(?:ed)?|anniversary|special|collector'?s?|super deluxe|bonus|mono|stereo|sacd|mfsl|mofi|uhqcd|shm-cd|japan(?:ese)?|24[- ]?bit|hi[- ]?res|edition|version|\d{4}\s+remaster)[^\)\]]*[\)\]]"#
-        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+        if let regex = editionSuffixRegex {
             let range = NSRange(s.startIndex..<s.endIndex, in: s)
             s = regex.stringByReplacingMatches(in: s, range: range, withTemplate: "")
         }
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var multiPressingGroups: [PressingGroup] {
-        let grouped = AlbumGrouper.group(tracks: onlineLocalTracks)
+    private static func computeMultiPressingGroups(from tracks: [Track]) -> [PressingGroup] {
+        let grouped = AlbumGrouper.group(tracks: tracks)
         var byBase: [String: [GroupedAlbum]] = [:]
         var order: [String] = []
         for album in grouped {
             guard let first = album.tracks.first else { continue }
-            let key = Self.editionBaseKey(for: first)
+            let key = editionBaseKey(for: first)
             if byBase[key] == nil { order.append(key) }
             byBase[key, default: []].append(album)
         }
         let allGroups: [PressingGroup] = order.compactMap { key in
             guard let eds = byBase[key], let first = eds.first else { return nil }
-            let cleanTitle = Self.stripEditionSuffix(first.title)
+            let cleanTitle = stripEditionSuffix(first.title)
             return PressingGroup(
                 baseKey: key,
                 displayTitle: cleanTitle.isEmpty ? first.title : cleanTitle,

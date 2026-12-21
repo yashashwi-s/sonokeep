@@ -317,6 +317,7 @@ struct StudioCustomFontsEditor: View {
         }
         .popover(item: $editingRole, arrowEdge: .leading) { role in
             fontPickerPopover(for: role)
+                .skThemedPresentation(appState: state)
         }
     }
 
@@ -405,6 +406,7 @@ struct StudioCustomFontsEditor: View {
                         Spacer()
                         if currentFamily == nil { Image(systemName: "checkmark") }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -418,6 +420,7 @@ struct StudioCustomFontsEditor: View {
                             Spacer()
                             if currentFamily == family { Image(systemName: "checkmark") }
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -429,11 +432,18 @@ struct StudioCustomFontsEditor: View {
     }
 
     private func assignFamily(_ family: String?, for role: FontRoleKind) {
+        let supported = Self.supportedWeights(for: family)
         state.editLook { look in
+            func apply(to spec: inout StudioFontRoleSpec) {
+                spec.familyName = family
+                if !supported.contains(spec.weight) {
+                    spec.weight = supported.first ?? .regular
+                }
+            }
             switch role {
-            case .headings: look.customFonts.headings.familyName = family
-            case .body: look.customFonts.body.familyName = family
-            case .technical: look.customFonts.technical.familyName = family
+            case .headings: apply(to: &look.customFonts.headings)
+            case .body: apply(to: &look.customFonts.body)
+            case .technical: apply(to: &look.customFonts.technical)
             }
         }
     }
@@ -484,6 +494,14 @@ struct StudioThemeInheritanceEditor: View {
             .onAppear {
                 editingDarkVariant = look.scheme == .dark || (look.scheme == .automatic && scheme == .dark)
             }
+            .onChange(of: look.scheme) { _, nextScheme in
+                editingDarkVariant = nextScheme == .dark || (nextScheme == .automatic && scheme == .dark)
+            }
+            .onChange(of: scheme) { _, nextSystemScheme in
+                if look.scheme == .automatic {
+                    editingDarkVariant = (nextSystemScheme == .dark)
+                }
+            }
 
             overrideColorRow("Canvas", currentHex: activeSet.canvasHex, fallback: baseSurfaces.canvas) { hex in
                 updateSet { $0.canvasHex = hex }
@@ -520,24 +538,65 @@ struct StudioThemeInheritanceEditor: View {
         fallback: StudioSRGB,
         onChange: @escaping (String?) -> Void
     ) -> some View {
-        let displayColor = currentHex.flatMap(StudioSRGB.init(hex:)) ?? fallback
+        DebouncedOverrideColorRow(
+            title: title,
+            currentHex: currentHex,
+            fallback: fallback,
+            onChange: onChange
+        )
+    }
+
+    private func updateSet(_ mutate: @escaping (inout StudioThemeColorOverrideSet) -> Void) {
+        state.editLook { look in
+            if editingDarkVariant {
+                mutate(&look.themeOverrides.dark)
+            } else {
+                mutate(&look.themeOverrides.light)
+            }
+        }
+    }
+}
+
+private struct DebouncedOverrideColorRow: View {
+    @Environment(\.skPalette) private var p
+    let title: String
+    let currentHex: String?
+    let fallback: StudioSRGB
+    let onChange: (String?) -> Void
+
+    @State private var draggingRGB: StudioSRGB? = nil
+    @State private var commitTask: Task<Void, Never>? = nil
+
+    var body: some View {
+        let displayColor = draggingRGB ?? currentHex.flatMap(StudioSRGB.init(hex:)) ?? fallback
+        let displayedHex = draggingRGB?.hexString ?? currentHex
         return HStack(spacing: 6) {
             Text(title).font(.caption).foregroundStyle(p.secondaryInk)
             Spacer()
-            if let currentHex {
-                Text(currentHex).font(.caption2.monospaced()).foregroundStyle(p.secondaryInk)
+            if let displayedHex {
+                Text(displayedHex).font(.caption2.monospaced()).foregroundStyle(p.secondaryInk)
             }
             ColorPicker(title, selection: Binding(
                 get: { displayColor.color },
                 set: { newColor in
-                    if let rgb = StudioSRGB(ns: NSColor(newColor)) {
+                    guard let rgb = StudioSRGB(ns: NSColor(newColor)) else { return }
+                    draggingRGB = rgb
+                    commitTask?.cancel()
+                    commitTask = Task { @MainActor in
+                        do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+                        guard !Task.isCancelled else { return }
                         onChange(rgb.hexString)
+                        draggingRGB = nil
+                        commitTask = nil
                     }
                 }
             ), supportsOpacity: false)
             .labelsHidden()
-            if currentHex != nil {
+            if currentHex != nil || draggingRGB != nil {
                 Button {
+                    commitTask?.cancel()
+                    commitTask = nil
+                    draggingRGB = nil
                     onChange(nil)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
@@ -549,14 +608,13 @@ struct StudioThemeInheritanceEditor: View {
                 .accessibilityLabel("Reset \(title) override")
             }
         }
-    }
-
-    private func updateSet(_ mutate: @escaping (inout StudioThemeColorOverrideSet) -> Void) {
-        state.editLook { look in
-            if editingDarkVariant {
-                mutate(&look.themeOverrides.dark)
-            } else {
-                mutate(&look.themeOverrides.light)
+        .onDisappear {
+            commitTask?.cancel()
+            commitTask = nil
+        }
+        .onChange(of: currentHex) { _, nextHex in
+            if let drag = draggingRGB, nextHex != drag.hexString {
+                draggingRGB = nil
             }
         }
     }

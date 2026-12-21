@@ -39,12 +39,36 @@ private struct RackLayout {
     }
 }
 
+/// Reference-typed visible row tracker kept outside `@State` so per-shelf `.onAppear`/`.onDisappear`
+/// during 120 Hz scrolling never triggers a SwiftUI body invalidation.
+private final class RackVisibleRowsTracker {
+    private var rows = Set<Int>()
+
+    func insert(_ row: Int) -> Int? {
+        rows.insert(row)
+        return rows.min()
+    }
+
+    func remove(_ row: Int) -> Int? {
+        rows.remove(row)
+        return rows.min()
+    }
+
+    func snapshot() -> Set<Int> {
+        rows
+    }
+
+    func reset() {
+        rows.removeAll(keepingCapacity: true)
+    }
+}
+
 struct MobileRecordRackView: View {
     let albums: [GroupedAlbum]
     let store: MobileLibraryStore
     let revision: Int
     let anchors: [AlphabetIndexAnchor]
-    @Binding var activeLetter: String?
+    let railState: AlphabetRailState
     @Binding var pendingID: String?
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var theme
@@ -54,7 +78,8 @@ struct MobileRecordRackView: View {
     @Environment(\.mobileLayoutMetrics) private var metrics
     @State private var layout = RackLayout()
     @State private var loaded: RackLayoutKey?
-    @State private var visible = Set<Int>()
+    @State private var visibleTracker = RackVisibleRowsTracker()
+    @State private var windowLoadTask: Task<Void, Never>?
     @State private var signatures = [String: ArtworkArchiveSignature]()
     @State private var selection: String?
     @State private var destination: String?
@@ -72,11 +97,6 @@ struct MobileRecordRackView: View {
     private var finish: RecordRackShelfFinish {
         .resolved(treatment: studio.value.look.linerTreatment,
                   hasStudioPass: studio.owned || studio.preview != nil, isDark: theme.studio.isDark)
-    }
-
-    private struct Window: Equatable {
-        let layout: RackLayoutKey?
-        let rows: Set<Int>
     }
 
     var body: some View {
@@ -124,14 +144,10 @@ struct MobileRecordRackView: View {
                             let result = await RackLayout.make(activeAlbums, key: key)
                             guard !Task.isCancelled else { return }
                             if let selection, !result.items.contains(where: { $0.id == selection }) { self.selection = nil }
+                            visibleTracker.reset()
                             layout = result
                             loaded = key
-                        }
-                        .task(id: Window(layout: loaded, rows: visible)) { await loadWindow() }
-                        .onChange(of: visible.min()) { _, top in
-                            guard let top, layout.shelves.indices.contains(top) else { return }
-                            let first = layout.shelves[top].itemRange.lowerBound
-                            activeLetter = anchors.last(where: { $0.firstRowIndex <= first })?.letter
+                            scheduleWindowLoad(immediate: true)
                         }
                         .overlay {
                             if activeAlbums.isEmpty {
@@ -145,12 +161,16 @@ struct MobileRecordRackView: View {
                         }
                 }
                 if !anchors.isEmpty && !type.isAccessibilitySize && !ownedPhysicallyOnly {
-                    MobileAlphabetIndexRail(anchors: anchors, activeLetter: activeLetter) { anchor in
-                        activeLetter = anchor.letter
+                    MobileAlphabetIndexRail(anchors: anchors, railState: railState) { anchor in
+                        railState.activeLetter = anchor.letter
                         if albums.indices.contains(anchor.firstRowIndex) { pendingID = albums[anchor.firstRowIndex].id }
                     }
                 }
             }
+        }
+        .onDisappear {
+            windowLoadTask?.cancel()
+            windowLoadTask = nil
         }
         .task(id: revision) {
             await loadPhysicalOwnership()
@@ -171,8 +191,16 @@ struct MobileRecordRackView: View {
                     ForEach(snapshot.shelves) { row in
                         shelf(row, items: snapshot.items)
                             .id(row.index)
-                            .onAppear { visible.insert(row.index) }
-                            .onDisappear { visible.remove(row.index) }
+                            .onAppear {
+                                let top = visibleTracker.insert(row.index)
+                                updateActiveLetter(topRow: top)
+                                scheduleWindowLoad(immediate: false)
+                            }
+                            .onDisappear {
+                                let top = visibleTracker.remove(row.index)
+                                updateActiveLetter(topRow: top)
+                                scheduleWindowLoad(immediate: false)
+                            }
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 16)
@@ -196,17 +224,50 @@ struct MobileRecordRackView: View {
         }
     }
 
+    private func updateActiveLetter(topRow: Int?) {
+        guard let topRow, layout.shelves.indices.contains(topRow) else { return }
+        let first = layout.shelves[topRow].itemRange.lowerBound
+        let next = anchors.last(where: { $0.firstRowIndex <= first })?.letter
+        if railState.activeLetter != next {
+            railState.activeLetter = next
+        }
+    }
+
+    private func scheduleWindowLoad(immediate: Bool) {
+        windowLoadTask?.cancel()
+        windowLoadTask = Task { @MainActor in
+            if !immediate {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+            }
+            await loadWindow()
+        }
+    }
+
     private func loadWindow() async {
-        // One cancellable scan over only the visible and immediately adjacent rows.
-        let rows = Set(visible.flatMap { [$0 - 1, $0, $0 + 1] })
+        // One cancellable scan over only the visible and immediately adjacent rows,
+        // skipping albums whose signatures are already loaded and merging results cleanly.
+        let currentVisible = visibleTracker.snapshot()
+        let rows: Set<Int> = currentVisible.isEmpty
+            ? Set(0..<min(3, layout.shelves.count))
+            : Set(currentVisible.flatMap { [$0 - 1, $0, $0 + 1] })
         var batch: [GroupedAlbum] = []
         for row in rows.sorted() where layout.shelves.indices.contains(row) {
             for i in layout.shelves[row].itemRange {
-                if let album = store.album(by: layout.items[i].id) { batch.append(album) }
+                let itemID = layout.items[i].id
+                if signatures[itemID] == nil, let album = store.album(by: itemID) {
+                    batch.append(album)
+                }
             }
         }
+        guard !batch.isEmpty else { return }
         let result = await MobileArchiveIndex.signatures(for: batch, database: store.database, cache: store.artworkCache)
-        if !Task.isCancelled { signatures = result }
+        guard !Task.isCancelled, !result.isEmpty else { return }
+        var merged = signatures
+        for (id, sig) in result {
+            merged[id] = sig
+        }
+        signatures = merged
     }
 
     private func width(_ item: RecordRackItem) -> CGFloat {

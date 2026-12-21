@@ -41,15 +41,16 @@ public struct StudioSRGB: Codable, Sendable, Hashable {
         String(format: "#%02X%02X%02X", r, g, b)
     }
 
+    internal static let sRGBToLinearByteLUT: [Double] = (0..<256).map { byte in
+        let c = Double(byte) / 255.0
+        return c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
+    }
+
     /// Relative luminance per WCAG 2.2 (IEC 61966-2-1 sRGB transfer function).
     public var relativeLuminance: Double {
-        @inline(__always)
-        func linearize(_ c: Double) -> Double {
-            c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linearize(redComponent)
-            + 0.7152 * linearize(greenComponent)
-            + 0.0722 * linearize(blueComponent)
+        0.2126 * Self.sRGBToLinearByteLUT[Int(r)]
+            + 0.7152 * Self.sRGBToLinearByteLUT[Int(g)]
+            + 0.0722 * Self.sRGBToLinearByteLUT[Int(b)]
     }
 
     /// Exact unrounded WCAG 2.2 contrast ratio against `other`.
@@ -97,12 +98,9 @@ public struct StudioSRGB: Codable, Sendable, Hashable {
     }
 
     public var oklch: OKLCH {
-        func toLinear(_ u: Double) -> Double {
-            u <= 0.04045 ? (u / 12.92) : pow((u + 0.055) / 1.055, 2.4)
-        }
-        let lr = toLinear(redComponent)
-        let lg = toLinear(greenComponent)
-        let lb = toLinear(blueComponent)
+        let lr = Self.sRGBToLinearByteLUT[Int(r)]
+        let lg = Self.sRGBToLinearByteLUT[Int(g)]
+        let lb = Self.sRGBToLinearByteLUT[Int(b)]
 
         let l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb
         let m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb
@@ -1631,8 +1629,8 @@ public enum StudioTransportHeight: String, Codable, CaseIterable, Sendable, Hash
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { false }
-    public var nominalPoints: Double { self == .compact ? 60.0 : 84.0 }
-    public var displayName: String { self == .compact ? "Compact (60 pt)" : "Studio (84 pt)" }
+    public var nominalPoints: Double { self == .compact ? 66.0 : 84.0 }
+    public var displayName: String { self == .compact ? "Compact (66 pt)" : "Studio (84 pt)" }
 }
 
 public enum StudioSeekbarStyle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {

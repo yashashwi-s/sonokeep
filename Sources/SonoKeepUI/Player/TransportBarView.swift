@@ -13,13 +13,26 @@ public struct TransportBarView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     @Environment(\.displayScale) private var displayScale
-    @State private var showVolumePopover = false
     @State private var cueMarkers: [Double] = []
-    @State private var showEQPopover: Bool = false
-    @State private var showSleepTimerPopover: Bool = false
-    @State private var showQueuePopover: Bool = false
-    @State private var showPracticePopover: Bool = false
+    @State private var activePopover: ActiveTransportPopover? = nil
+    @State private var popoverAnchoredInOverflow: Bool = false
+    @State private var showLoadingSpinner: Bool = false
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepFadeSeconds: Double = 5.0
+
+    private enum ActiveTransportPopover: String, Identifiable {
+        case practice
+        case output
+        case eq
+        case queue
+        case volume
+        case sleepTimer
+        case speed
+        case bookmarks
+        case folio
+        case autoDJ
+
+        var id: String { rawValue }
+    }
 
     public let placement: StudioTransportPlacement
 
@@ -28,12 +41,107 @@ public struct TransportBarView: View {
     }
 
     private var height: CGFloat { appState.studioWorkspace.transportHeight.nominalPoints }
+    private var artworkSide: CGFloat { appState.studioWorkspace.transportHeight == .studio ? 60 : 44 }
     private var popoverArrowEdge: Edge { placement == .top ? .bottom : .top }
     private func shows(_ extra: StudioTransportExtra) -> Bool { appState.studioWorkspace.transportExtras.contains(extra) }
 
     private var isRadioLive: Bool {
         let radio = appState.internetRadioPlayer
         return !appState.isABXBlindSessionActive && radio.activeStation != nil && (radio.isPlaying || radio.isBuffering)
+    }
+
+    private var isActivelyLoading: Bool {
+        appState.playbackStatus == .loading || (isRadioLive && appState.internetRadioPlayer.isBuffering)
+    }
+
+    private func setActivePopover(_ next: ActiveTransportPopover?, inOverflow: Bool? = nil) {
+        activePopover = next
+        if next == nil {
+            popoverAnchoredInOverflow = false
+        } else if let inOverflow {
+            popoverAnchoredInOverflow = inOverflow
+        }
+        if appState.showAudioOutputPopover != (next == .output) {
+            appState.showAudioOutputPopover = (next == .output)
+        }
+        if appState.showPlaybackSpeedPopover != (next == .speed) {
+            appState.showPlaybackSpeedPopover = (next == .speed)
+        }
+        if appState.showBookmarksPopover != (next == .bookmarks) {
+            appState.showBookmarksPopover = (next == .bookmarks)
+        }
+        if appState.showAnnotatedFolioPopover != (next == .folio) {
+            appState.showAnnotatedFolioPopover = (next == .folio)
+        }
+        if appState.showAutoDJRulesPopover != (next == .autoDJ) {
+            appState.showAutoDJRulesPopover = (next == .autoDJ)
+        }
+    }
+
+    private func togglePopover(_ target: ActiveTransportPopover, inOverflow: Bool = false) {
+        if activePopover == target {
+            setActivePopover(nil)
+        } else {
+            setActivePopover(target, inOverflow: inOverflow)
+        }
+    }
+
+    private func popoverBinding(for target: ActiveTransportPopover) -> Binding<Bool> {
+        Binding(
+            get: { activePopover == target && !popoverAnchoredInOverflow },
+            set: { isPresented in
+                if isPresented {
+                    setActivePopover(target, inOverflow: false)
+                } else if activePopover == target && !popoverAnchoredInOverflow {
+                    setActivePopover(nil)
+                }
+            }
+        )
+    }
+
+    private func overflowPopoverBinding(
+        compact: Bool,
+        narrow: Bool,
+        showingSleepChip: Bool,
+        showingSpeedChip: Bool
+    ) -> Binding<ActiveTransportPopover?> {
+        func isHostedInOverflow(_ popover: ActiveTransportPopover) -> Bool {
+            if popoverAnchoredInOverflow {
+                switch popover {
+                case .bookmarks, .folio, .autoDJ, .practice, .eq, .sleepTimer, .speed:
+                    return true
+                case .output, .queue, .volume:
+                    return false
+                }
+            }
+            switch popover {
+            case .bookmarks, .folio, .autoDJ:
+                return true
+            case .practice:
+                return compact
+            case .eq:
+                return narrow || !shows(.eq)
+            case .sleepTimer:
+                return !showingSleepChip
+            case .speed:
+                return !showingSpeedChip
+            case .output, .queue, .volume:
+                return false
+            }
+        }
+        return Binding(
+            get: {
+                guard let current = activePopover, isHostedInOverflow(current) else { return nil }
+                return current
+            },
+            set: { newValue in
+                if let newValue {
+                    setActivePopover(newValue, inOverflow: true)
+                } else if let current = activePopover, isHostedInOverflow(current) {
+                    setActivePopover(nil)
+                }
+            }
+        )
     }
 
     public var body: some View {
@@ -47,6 +155,9 @@ public struct TransportBarView: View {
                 max(useSymmetricCenter ? 250 : 204, barWidth * (isCompactWidth ? 0.30 : 0.34))
             )
             let symmetricSideWidth = max(180, (barWidth - 24 - centerWidth - sideSpacing * 2) / 2)
+            let canShowStatusChips = hasActiveStatusChips && centerWidth >= 360
+            let showingSleepChip = canShowStatusChips && appState.sleepTimer.isActive
+            let showingSpeedChip = canShowStatusChips && appState.isPlaybackSpeedAltered
 
             HStack(spacing: sideSpacing) {
                 leftTrackSection(
@@ -60,24 +171,29 @@ public struct TransportBarView: View {
                     alignment: .leading
                 )
 
-                centerTransportSection
+                centerTransportSection(centerWidth: centerWidth, showStatusChips: canShowStatusChips)
                     .frame(width: centerWidth)
 
-                rightUtilitySection(compact: isCompactWidth, narrow: !useSymmetricCenter,
-                                    sideWidth: symmetricSideWidth)
-                    .frame(
-                        minWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                        idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                        maxWidth: useSymmetricCenter ? symmetricSideWidth : nil,
-                        alignment: .trailing
-                    )
-                    .fixedSize(horizontal: !useSymmetricCenter, vertical: false)
+                rightUtilitySection(
+                    compact: isCompactWidth,
+                    narrow: !useSymmetricCenter,
+                    sideWidth: symmetricSideWidth,
+                    showingSleepChip: showingSleepChip,
+                    showingSpeedChip: showingSpeedChip
+                )
+                .frame(
+                    minWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                    idealWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                    maxWidth: useSymmetricCenter ? symmetricSideWidth : nil,
+                    alignment: .trailing
+                )
+                .fixedSize(horizontal: !useSymmetricCenter, vertical: false)
             }
             .padding(.horizontal, 12)
             .frame(width: barWidth, height: geo.size.height)
             .onChange(of: useSymmetricCenter) { _, symmetric in
-                if symmetric && showVolumePopover {
-                    showVolumePopover = false
+                if symmetric && activePopover == .volume {
+                    setActivePopover(nil)
                 }
             }
         }
@@ -96,6 +212,66 @@ public struct TransportBarView: View {
         .onChange(of: appState.currentTrack?.id) { _, _ in
             cueMarkers = appState.waveformCueMarkers()
         }
+        .task(id: isActivelyLoading) {
+            guard isActivelyLoading else {
+                showLoadingSpinner = false
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+            } catch {
+                return
+            }
+            if !Task.isCancelled && isActivelyLoading {
+                showLoadingSpinner = true
+            }
+        }
+        .onChange(of: appState.showAudioOutputPopover) { _, isPresented in
+            if isPresented {
+                if activePopover != .output { setActivePopover(.output, inOverflow: false) }
+            } else if activePopover == .output {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.showPlaybackSpeedPopover) { _, isPresented in
+            if isPresented {
+                if activePopover != .speed { setActivePopover(.speed, inOverflow: true) }
+            } else if activePopover == .speed {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.showBookmarksPopover) { _, isPresented in
+            if isPresented {
+                if activePopover != .bookmarks { setActivePopover(.bookmarks, inOverflow: true) }
+            } else if activePopover == .bookmarks {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.showAnnotatedFolioPopover) { _, isPresented in
+            if isPresented {
+                if activePopover != .folio { setActivePopover(.folio, inOverflow: true) }
+            } else if activePopover == .folio {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.showAutoDJRulesPopover) { _, isPresented in
+            if isPresented {
+                if activePopover != .autoDJ { setActivePopover(.autoDJ, inOverflow: true) }
+            } else if activePopover == .autoDJ {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.isPlaybackSpeedAltered) { _, isAltered in
+            // If speed popover was opened from the center status chip and reset to 1.0x hides the chip, dismiss cleanly instead of teleporting to overflow.
+            if !isAltered && activePopover == .speed && !popoverAnchoredInOverflow {
+                setActivePopover(nil)
+            }
+        }
+        .onChange(of: appState.sleepTimer.isActive) { _, isActive in
+            if !isActive && activePopover == .sleepTimer && !popoverAnchoredInOverflow {
+                setActivePopover(nil)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback Transport Bar")
     }
@@ -112,11 +288,11 @@ public struct TransportBarView: View {
             if appState.isABXBlindSessionActive {
                 RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
                     .fill(palette.surface)
-                    .frame(width: height > 60 ? 60 : 44, height: height > 60 ? 60 : 44)
+                    .frame(width: artworkSide, height: artworkSide)
                     .overlay(
                         Image(systemName: "ear.and.waveform")
                             .font(.title3)
-                            .foregroundStyle(palette.accent)
+                            .foregroundStyle(palette.playerAccent)
                     )
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Double-Blind ABX Session")
@@ -133,12 +309,12 @@ public struct TransportBarView: View {
                     appState.openLiveInternetRadio()
                 } label: {
                     RoundedRectangle(cornerRadius: palette.coverRadius, style: .continuous)
-                        .fill(palette.accent.opacity(0.14))
-                        .frame(width: height > 60 ? 60 : 44, height: height > 60 ? 60 : 44)
+                        .fill(palette.playerAccent.opacity(0.14))
+                        .frame(width: artworkSide, height: artworkSide)
                         .overlay(
                             Image(systemName: "dot.radiowaves.left.and.right")
                                 .font(.title3)
-                                .foregroundStyle(palette.accent)
+                                .foregroundStyle(palette.playerAccent)
                         )
                 }
                 .buttonStyle(.plain)
@@ -153,10 +329,10 @@ public struct TransportBarView: View {
                             .lineLimit(1)
                         Text(radio.isBuffering ? "BUFFERING" : "LIVE")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(palette.accent)
+                            .foregroundStyle(palette.playerAccent)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(palette.accent.opacity(0.12), in: Capsule())
+                            .background(palette.playerAccent.opacity(0.12), in: Capsule())
                     }
                     Text(radio.liveArtist.isEmpty ? station.name : "\(radio.liveArtist) · \(station.name)")
                         .font(.subheadline)
@@ -165,7 +341,7 @@ public struct TransportBarView: View {
                 }
             } else {
             if shows(.albumArt) {
-                let artSide: CGFloat = height > 60 ? 60 : 44
+                let artSide = artworkSide
                 Button {
                     toggleNowPlaying()
                 } label: {
@@ -330,19 +506,18 @@ public struct TransportBarView: View {
             || appState.abLoop.pointBSeconds != nil
     }
 
-    private var centerTransportSection: some View {
-        VStack(spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-                if hasActiveStatusChips {
-                    HStack(spacing: 8) {
-                        transportControlButtons
+    private func centerTransportSection(centerWidth: CGFloat, showStatusChips: Bool) -> some View {
+        let chipSlotWidth = max(0, (centerWidth - 224) / 2 - 4)
+        return VStack(spacing: 4) {
+            transportControlButtons
+                .frame(maxWidth: .infinity, alignment: .center)
+                .overlay(alignment: .trailing) {
+                    if showStatusChips && chipSlotWidth >= 46 {
                         transportStatusChips
+                            .frame(maxWidth: chipSlotWidth, alignment: .trailing)
+                            .clipped()
                     }
-                    .fixedSize(horizontal: true, vertical: false)
                 }
-                transportControlButtons
-            }
-            .frame(maxWidth: .infinity)
 
             TransportTimelineView(
                 progress: appState.playbackProgress,
@@ -354,6 +529,8 @@ public struct TransportBarView: View {
                 appState.seek(to: targetSeconds)
             }
         }
+        .padding(.top, 7)
+        .padding(.bottom, 5)
     }
 
     private var transportControlButtons: some View {
@@ -396,13 +573,13 @@ public struct TransportBarView: View {
                 }
             } label: {
                 Group {
-                    if appState.playbackStatus == .loading || (isRadioPlaying && appState.internetRadioPlayer.isBuffering) {
+                    if isActivelyLoading && showLoadingSpinner {
                         ProgressView()
                             .controlSize(.small)
                     } else if isRadioPlaying {
                         Image(systemName: "stop.fill")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(palette.accent)
+                            .foregroundStyle(palette.playerAccent)
                     } else {
                         Image(systemName: appState.playbackStatus == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 20, weight: .semibold))
@@ -419,11 +596,17 @@ public struct TransportBarView: View {
             .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
                 Button("Stop Now") {
-                    Task { await appState.handleStop() }
+                    if isRadioPlaying {
+                        appState.stopInternetRadio()
+                    } else {
+                        Task { await appState.handleStop() }
+                    }
                 }
                 .disabled(appState.playbackStatus == .stopped && !isRadioPlaying)
                 Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                    .disabled(appState.currentTrack == nil)
                 Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                    .disabled(appState.currentTrack == nil)
                 Button("Fade Out (3s)") {
                     appState.fadeOutAndStop(seconds: 3.0)
                 }
@@ -452,6 +635,7 @@ public struct TransportBarView: View {
                         }
                     }
                 }
+                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
             }
 
             Button {
@@ -604,7 +788,7 @@ public struct TransportBarView: View {
 
             if appState.sleepTimer.isActive {
                 Button {
-                    showSleepTimerPopover.toggle()
+                    togglePopover(.sleepTimer)
                 } label: {
                     SleepTimerButtonLabel(
                         sleepTimer: appState.sleepTimer,
@@ -615,11 +799,15 @@ public struct TransportBarView: View {
                 .help("Sleep Timer Active")
                 .accessibilityLabel("Sleep Timer")
                 .accessibilityValue(sleepTimerAccessibilitySummary)
+                .popover(isPresented: popoverBinding(for: .sleepTimer), arrowEdge: popoverArrowEdge) {
+                    sleepTimerPopover
+                        .skThemedPresentation(appState: appState)
+                }
             }
 
             if appState.isPlaybackSpeedAltered {
                 Button {
-                    appState.showPlaybackSpeedPopover.toggle()
+                    togglePopover(.speed)
                 } label: {
                     Text(appState.formattedPlaybackSpeedBadge)
                         .font(.caption2.weight(.semibold).monospacedDigit())
@@ -634,6 +822,11 @@ public struct TransportBarView: View {
                 .buttonStyle(.plain)
                 .help("Playback Speed \(appState.formattedPlaybackSpeedBadge). Click to adjust or reset.")
                 .accessibilityLabel("Playback speed \(appState.formattedPlaybackSpeedBadge)")
+                .popover(isPresented: popoverBinding(for: .speed), arrowEdge: popoverArrowEdge) {
+                    PlaybackSpeedPopoverView()
+                        .environmentObject(appState)
+                        .skThemedPresentation(appState: appState)
+                }
             }
 
             if appState.abLoop.pointASeconds != nil || appState.abLoop.pointBSeconds != nil {
@@ -663,7 +856,13 @@ public struct TransportBarView: View {
 
     // MARK: - Right Utility Section
 
-    private func rightUtilitySection(compact: Bool, narrow: Bool, sideWidth: CGFloat) -> some View {
+    private func rightUtilitySection(
+        compact: Bool,
+        narrow: Bool,
+        sideWidth: CGFloat,
+        showingSleepChip: Bool,
+        showingSpeedChip: Bool
+    ) -> some View {
         HStack(spacing: compact ? 8 : 12) {
             if !compact {
                 // 0. Practice & Named A–B Loops (100% Free)
@@ -671,7 +870,7 @@ public struct TransportBarView: View {
                     || appState.abLoop.pointBSeconds != nil
                 Button {
                     appState.refreshPracticeLoopsForCurrentTrack()
-                    showPracticePopover.toggle()
+                    togglePopover(.practice)
                 } label: {
                     Text("A–B")
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -688,15 +887,20 @@ public struct TransportBarView: View {
                 .help("Practice & Named A–B Loops")
                 .accessibilityLabel("Practice A–B Loops")
                 .accessibilityValue(appState.abLoop.isActive ? "Active" : "\(appState.currentTrackPracticeLoops.count) saved")
+                .popover(isPresented: popoverBinding(for: .practice), arrowEdge: popoverArrowEdge) {
+                    StudioPracticePopover()
+                        .environmentObject(appState)
+                        .skThemedPresentation(appState: appState)
+                }
             }
 
-            // 1. Output (Merged Signal Path + Audio Device Picker — P1-2: show active dot ONLY when playing!)
+            // 1. Output (Merged Signal Path + Audio Device Picker — fixed slot so dot never shifts layout)
             let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
             let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.playerAccent)
             let deviceIcon = appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker"
             Button {
                 appState.refreshAudioDevices()
-                appState.showAudioOutputPopover.toggle()
+                togglePopover(.output)
             } label: {
                 HStack(spacing: 4) {
                     if shows(.signalPath) && !compact && sideWidth >= 400 {
@@ -713,10 +917,12 @@ public struct TransportBarView: View {
                         }
                         .frame(maxWidth: min(170, sideWidth - 320), alignment: .trailing)
                     }
-                    if isPlaying && shows(.signalPath) {
+                    if shows(.signalPath) {
                         Circle()
                             .fill(spStyle.dotColor)
                             .frame(width: 6, height: 6)
+                            .opacity(isPlaying ? 1 : 0)
+                            .accessibilityHidden(true)
                     }
                     Image(systemName: deviceIcon)
                         .font(.system(size: 13, weight: .medium))
@@ -729,35 +935,25 @@ public struct TransportBarView: View {
             .help("\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
             .accessibilityLabel("Audio Output and AirPlay")
             .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
-            .popover(isPresented: $appState.showAudioOutputPopover, arrowEdge: popoverArrowEdge) {
+            .popover(isPresented: popoverBinding(for: .output), arrowEdge: popoverArrowEdge) {
                 AudioOutputPopoverView()
                     .skThemedPresentation(appState: appState)
             }
 
             if shows(.eq) && !narrow {
-                // 2. EQ & Audio DSP + Subtle Vermilion Headroom Clipping Indicator
+                // 2. EQ & Audio DSP + Isolated Fixed-Slot Vermilion Headroom Clipping Indicator
                 let dspActive = appState.preferences.eqEnabled
                     || appState.preferences.activeHeadphoneProfileID != nil
                     || appState.preferences.crossfeedPreset != .off
                     || appState.nightContourSettings.isEffectivelyActive
                 HStack(spacing: 4) {
-                    if appState.clippingMetrics.isClipped {
-                        Button {
-                            appState.openNightContourAndClipping()
-                        } label: {
-                            Circle()
-                                .fill(SKTokens.braunSignalOrange)
-                                .frame(width: 7, height: 7)
-                                .frame(width: 14, height: 22)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Post-DSP Headroom Clipping Detected (\(appState.clippingMetrics.clippedSampleCount) samples). Click to open DSP Lab.")
-                        .accessibilityLabel("Post-DSP clipping detected, open DSP Lab")
-                    }
+                    TransportClippingIndicatorView(
+                        progress: appState.playbackProgress,
+                        onOpen: { appState.openNightContourAndClipping() }
+                    )
 
                     Button {
-                        showEQPopover.toggle()
+                        togglePopover(.eq)
                     } label: {
                         Image(systemName: "slider.vertical.3")
                             .font(.system(size: 13, weight: .medium))
@@ -768,6 +964,13 @@ public struct TransportBarView: View {
                     .help("Equalizer & Effects (⇧⌘E)")
                     .accessibilityLabel("Equalizer and Effects")
                     .accessibilityValue(dspActive ? "Active" : "Bypassed")
+                    .popover(isPresented: popoverBinding(for: .eq), arrowEdge: popoverArrowEdge) {
+                        EQAndDSPView(isPopover: true) {
+                            setActivePopover(nil)
+                            appState.navigate(to: .eqAndDSP)
+                        }
+                        .skThemedPresentation(appState: appState)
+                    }
                 }
             }
 
@@ -775,7 +978,7 @@ public struct TransportBarView: View {
                 // 3. Up Next Queue
                 let upcomingCount = upcomingQueueCount
                 Button {
-                    showQueuePopover.toggle()
+                    togglePopover(.queue)
                 } label: {
                     Image(systemName: "list.bullet")
                         .font(.system(size: 13, weight: .medium))
@@ -786,15 +989,11 @@ public struct TransportBarView: View {
                 .help("Up Next (\(upcomingCount))")
                 .accessibilityLabel("Up Next Queue")
                 .accessibilityValue("\(upcomingCount) upcoming \(upcomingCount == 1 ? "track" : "tracks")")
-                .popover(isPresented: $showQueuePopover, arrowEdge: popoverArrowEdge) {
+                .popover(isPresented: popoverBinding(for: .queue), arrowEdge: popoverArrowEdge) {
                     QueuePopoverContent(
-                        onOpenAutoDJ: {
-                            showQueuePopover = false
-                            appState.destination = .radio
-                        },
                         onOpenFullQueue: {
-                            showQueuePopover = false
-                            appState.destination = .playQueue
+                            setActivePopover(nil)
+                            appState.navigate(to: .playQueue)
                         }
                     )
                     .skThemedPresentation(appState: appState)
@@ -805,7 +1004,7 @@ public struct TransportBarView: View {
             if shows(.volume) {
                 if narrow {
                     let isExclusive = appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
-                    Button { showVolumePopover.toggle() } label: {
+                    Button { togglePopover(.volume) } label: {
                         Image(systemName: appState.isMuted ? "speaker.slash" : "speaker.wave.2")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(appState.isMuted ? palette.tertiaryInk : palette.secondaryInk)
@@ -822,7 +1021,7 @@ public struct TransportBarView: View {
                             isExclusiveBitPerfect: isExclusive
                         )
                     )
-                    .popover(isPresented: $showVolumePopover, arrowEdge: popoverArrowEdge) {
+                    .popover(isPresented: popoverBinding(for: .volume), arrowEdge: popoverArrowEdge) {
                         TransportAppVolumeControlView(sliderWidth: 112).padding(12)
                             .skThemedPresentation(appState: appState)
                     }
@@ -838,7 +1037,7 @@ public struct TransportBarView: View {
                 : appState.formattedPlaybackSpeedBadge
             Menu {
                 if narrow && shows(.eq) {
-                    Button("Equalizer & Effects…") { showEQPopover = true }
+                    Button("Equalizer & Effects…") { setActivePopover(.eq) }
                 }
                 if let track = appState.currentTrack, !appState.isABXBlindSessionActive {
                     if compact && shows(.love) {
@@ -860,7 +1059,7 @@ public struct TransportBarView: View {
                     Button("Clear A–B Loop") { appState.clearABLoop() }
                 }
                 Button("Playback Speed… (\(speedMenuBadge))") {
-                    appState.showPlaybackSpeedPopover = true
+                    setActivePopover(.speed, inOverflow: true)
                 }
                 Divider()
                 Button("Add Bookmark\(addBookmarkShortcutText)") {
@@ -869,11 +1068,11 @@ public struct TransportBarView: View {
                 .disabled(appState.currentTrack == nil)
                 Button("Bookmarks… (\(appState.currentTrackBookmarks.count))") {
                     appState.refreshBookmarksForCurrentTrack()
-                    appState.showBookmarksPopover = true
+                    setActivePopover(.bookmarks, inOverflow: true)
                 }
                 Button("Practice Loops… (\(appState.currentTrackPracticeLoops.count))") {
                     appState.refreshPracticeLoopsForCurrentTrack()
-                    showPracticePopover = true
+                    setActivePopover(.practice, inOverflow: true)
                 }
                 if let current = appState.currentTrack {
                     Divider()
@@ -903,12 +1102,13 @@ public struct TransportBarView: View {
                         Task { await appState.startNeedleDrop() }
                     }
                 }
+                .disabled(!appState.isNeedleDropActive && appState.shouldShowEmptyLibrary)
                 Button("Annotated Folio… (\(appState.trackMarginalia.count))") {
                     appState.openAnnotatedFolio()
                 }
                 .disabled(appState.currentTrack == nil)
                 Button("Sleep Timer…") {
-                    showSleepTimerPopover = true
+                    setActivePopover(.sleepTimer, inOverflow: true)
                 }
                 .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
             } label: {
@@ -922,42 +1122,48 @@ public struct TransportBarView: View {
             .fixedSize()
             .help("More playback controls (Playback Speed, Bookmarks, Automation)")
             .accessibilityLabel("More playback controls")
-            .popover(isPresented: $showSleepTimerPopover, arrowEdge: popoverArrowEdge) {
-                sleepTimerPopover
+            .popover(
+                item: overflowPopoverBinding(
+                    compact: compact,
+                    narrow: narrow,
+                    showingSleepChip: showingSleepChip,
+                    showingSpeedChip: showingSpeedChip
+                ),
+                arrowEdge: popoverArrowEdge
+            ) { popover in
+                overflowPopoverContent(for: popover)
                     .skThemedPresentation(appState: appState)
             }
-            .popover(isPresented: $showPracticePopover, arrowEdge: popoverArrowEdge) {
-                StudioPracticePopover()
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
+        }
+    }
+
+    @ViewBuilder
+    private func overflowPopoverContent(for popover: ActiveTransportPopover) -> some View {
+        switch popover {
+        case .sleepTimer:
+            sleepTimerPopover
+        case .practice:
+            StudioPracticePopover()
+                .environmentObject(appState)
+        case .eq:
+            EQAndDSPView(isPopover: true) {
+                setActivePopover(nil)
+                appState.navigate(to: .eqAndDSP)
             }
-            .popover(isPresented: $showEQPopover, arrowEdge: popoverArrowEdge) {
-                EQAndDSPView(isPopover: true) {
-                    showEQPopover = false
-                    appState.destination = .eqAndDSP
-                }
-                .skThemedPresentation(appState: appState)
-            }
-            .popover(isPresented: $appState.showPlaybackSpeedPopover, arrowEdge: popoverArrowEdge) {
-                PlaybackSpeedPopoverView()
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
-            }
-            .popover(isPresented: $appState.showBookmarksPopover, arrowEdge: popoverArrowEdge) {
-                BookmarksPopoverView(onDismiss: { appState.showBookmarksPopover = false })
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
-            }
-            .popover(isPresented: $appState.showAnnotatedFolioPopover, arrowEdge: popoverArrowEdge) {
-                AnnotatedFolioView(onDismiss: { appState.showAnnotatedFolioPopover = false })
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
-            }
-            .popover(isPresented: $appState.showAutoDJRulesPopover, arrowEdge: popoverArrowEdge) {
-                AutoDJRulesPopoverView(onDismiss: { appState.showAutoDJRulesPopover = false })
-                    .environmentObject(appState)
-                    .skThemedPresentation(appState: appState)
-            }
+        case .speed:
+            PlaybackSpeedPopoverView()
+                .environmentObject(appState)
+        case .bookmarks:
+            BookmarksPopoverView(onDismiss: { setActivePopover(nil) })
+                .environmentObject(appState)
+        case .folio:
+            AnnotatedFolioView(onDismiss: { setActivePopover(nil) })
+                .environmentObject(appState)
+        case .autoDJ:
+            AutoDJRulesPopoverView(onDismiss: { setActivePopover(nil) })
+                .environmentObject(appState)
+        case .output, .queue, .volume:
+            EmptyView()
         }
     }
 
@@ -1255,6 +1461,31 @@ private struct TransportIconButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Isolated Fixed-Slot Clipping Indicator
+
+private struct TransportClippingIndicatorView: View {
+    @ObservedObject var progress: PlaybackProgressState
+    let onOpen: () -> Void
+
+    var body: some View {
+        let isClipped = progress.clippingMetrics.isClipped
+        Button(action: onOpen) {
+            Circle()
+                .fill(SKTokens.braunSignalOrange)
+                .frame(width: 7, height: 7)
+                .frame(width: 14, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isClipped ? 1 : 0)
+        .disabled(!isClipped)
+        .allowsHitTesting(isClipped)
+        .accessibilityHidden(!isClipped)
+        .help("Post-DSP Headroom Clipping Detected (\(progress.clippingMetrics.clippedSampleCount) samples). Click to open DSP Lab.")
+        .accessibilityLabel("Post-DSP clipping detected, open DSP Lab")
+    }
+}
+
 // MARK: - Isolated 5Hz Playback Timeline Subview
 
 private struct TransportTimelineView: View {
@@ -1320,9 +1551,9 @@ private struct TransportTimelineView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if !isIdle {
-                timeLabel(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds), alignment: .trailing)
-            }
+            timeLabel(WaveformSeekbarView.formatTimestamp(progress.currentTimeSeconds), alignment: .trailing)
+                .opacity(isIdle ? 0 : 1)
+                .accessibilityHidden(isIdle)
 
             let envelope = progress.spectralWaveformEnvelope
             WaveformSeekbarView(
@@ -1392,7 +1623,8 @@ private struct TransportTimelineView: View {
                     .accessibilityHidden(true)
                 }
             }
-            .frame(height: state.studioWorkspace.transportHeight == .compact ? 30 : 36)
+            .frame(height: state.studioWorkspace.transportHeight == .compact ? 22 : 32)
+            .contentShape(Rectangle())
             .background {
                 // Only the exposed padding accepts this gesture. The original surface
                 // retains bookmark hit testing, its drag loupe and a single seek on release.
@@ -1413,17 +1645,19 @@ private struct TransportTimelineView: View {
             .allowsHitTesting(!isIdle)
             .accessibilityHidden(isIdle)
 
-            if !isIdle {
-                Button {
-                    showRemainingTime.toggle()
-                } label: {
-                    timeLabel(trailingTimestampText, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .help("Click to toggle remaining vs total duration")
-                .accessibilityLabel(showRemainingTime ? "Remaining time" : "Total duration")
-                .accessibilityValue(trailingTimestampText)
+            Button {
+                showRemainingTime.toggle()
+            } label: {
+                timeLabel(trailingTimestampText, alignment: .leading)
             }
+            .buttonStyle(.plain)
+            .opacity(isIdle ? 0 : 1)
+            .disabled(isIdle)
+            .allowsHitTesting(!isIdle)
+            .accessibilityHidden(isIdle)
+            .help("Click to toggle remaining vs total duration")
+            .accessibilityLabel(showRemainingTime ? "Remaining time" : "Total duration")
+            .accessibilityValue(trailingTimestampText)
         }
     }
 }
@@ -1433,7 +1667,6 @@ private struct TransportTimelineView: View {
 private struct QueuePopoverContent: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
-    let onOpenAutoDJ: () -> Void
     let onOpenFullQueue: () -> Void
 
     @State private var selectedIndex: Int?

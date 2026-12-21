@@ -23,6 +23,7 @@ public struct LyricsView: View {
     private let onOpenTapSync: (() -> Void)?
     private let trackTitle: String?
     private let trackArtist: String?
+    private let trackID: UUID?
 
     public init(
         lyrics: LyricsData,
@@ -34,7 +35,8 @@ public struct LyricsView: View {
         onResetOffset: (() -> Void)? = nil,
         onOpenTapSync: (() -> Void)? = nil,
         trackTitle: String? = nil,
-        trackArtist: String? = nil
+        trackArtist: String? = nil,
+        trackID: UUID? = nil
     ) {
         self.lyrics = lyrics
         self.syncedLines = syncedLines
@@ -46,6 +48,7 @@ public struct LyricsView: View {
         self.onOpenTapSync = onOpenTapSync
         self.trackTitle = trackTitle
         self.trackArtist = trackArtist
+        self.trackID = trackID
     }
 
     /// Computes the active synced line index for `time` (latest line whose timestamp <= time + 0.05s).
@@ -93,6 +96,11 @@ public struct LyricsView: View {
             }
         }
         .onChange(of: syncedLines) { _, _ in
+            autoResumeFollowTask?.cancel()
+            autoResumeFollowTask = nil
+            userIsScrollingManually = false
+        }
+        .onChange(of: trackID) { _, _ in
             autoResumeFollowTask?.cancel()
             autoResumeFollowTask = nil
             userIsScrollingManually = false
@@ -228,26 +236,37 @@ public struct LyricsView: View {
                     }
                 }
             }
+            .onChange(of: trackID) { _, _ in
+                proxy.scrollTo(active ?? 0, anchor: .top)
+            }
         }
     }
 
     private func unsyncedLyricsScrollView(_ text: String) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let source = lyrics.source, !source.isEmpty {
-                    Text(source == "embedded" ? "Embedded lyrics" : source)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Color.clear
+                        .frame(height: 0)
+                        .id("unsynced-lyrics-top")
+                    if let source = lyrics.source, !source.isEmpty {
+                        Text(source == "embedded" ? "Embedded lyrics" : source)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(text)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .lineSpacing(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
                 }
-                Text(text)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineSpacing(6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 20)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 20)
+            .onChange(of: trackID) { _, _ in
+                proxy.scrollTo("unsynced-lyrics-top", anchor: .top)
+            }
         }
     }
 

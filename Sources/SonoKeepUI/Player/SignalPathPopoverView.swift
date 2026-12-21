@@ -6,6 +6,7 @@ import SonoKeepAudio
 /// Understated 280pt native macOS technical inspector for the live audio signal path.
 public struct SignalPathPopoverView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -72,6 +73,16 @@ public struct SignalPathPopoverView: View {
                         Spacer(minLength: 4)
 
                         Button("Pin to Panel") {
+                            dismiss()
+                            if appState.theaterPresented {
+                                appState.theaterPresented = false
+                            }
+                            if appState.destination == .theater {
+                                appState.closeEmbeddedTheater()
+                            }
+                            if appState.isInNowPlaying {
+                                appState.exitNowPlaying()
+                            }
                             appState.openAnalyticalMeters()
                         }
                         .buttonStyle(.link)
@@ -95,7 +106,8 @@ public struct SignalPathPopoverView: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Button("DSP…") {
-                        appState.destination = .eqAndDSP
+                        dismiss()
+                        appState.navigate(to: .eqAndDSP)
                     }
                     .buttonStyle(.link)
                     .font(SKTokens.captionFont(textSize))

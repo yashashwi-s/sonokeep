@@ -77,11 +77,31 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     }
                 }
 
-                Menu("Center View") {
-                    ForEach(StudioLibraryViewMode.allCases) { mode in
-                        Button(mode.displayName) { appState.editWorkspace { $0.viewMode = mode } }
+                let supportsCenterView: Bool = {
+                    switch appState.destination {
+                    case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source:
+                        return true
+                    default:
+                        return false
                     }
+                }()
+
+                Menu("Center View") {
+                    Picker(
+                        "Center View",
+                        selection: Binding<StudioLibraryViewMode>(
+                            get: { appState.studioCenterMode },
+                            set: { appState.setStudioCenterViewMode($0) }
+                        )
+                    ) {
+                        ForEach(StudioLibraryViewMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
+                .disabled(!supportsCenterView)
                 Menu("Layouts") {
                     layoutMenuItems
                 }
@@ -166,10 +186,18 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         }
 
         // Studio Pass Quick Command Buttons (up to 4 pinned from shared SonoKeepCommandID catalog; defaults to 0)
-        ToolbarItem(id: "quick-cmd-1", placement: .primaryAction) { quickCommandToolbarSlot(0) }
-        ToolbarItem(id: "quick-cmd-2", placement: .primaryAction) { quickCommandToolbarSlot(1) }
-        ToolbarItem(id: "quick-cmd-3", placement: .primaryAction) { quickCommandToolbarSlot(2) }
-        ToolbarItem(id: "quick-cmd-4", placement: .primaryAction) { quickCommandToolbarSlot(3) }
+        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(0) {
+            ToolbarItem(id: "quick-cmd-1", placement: .primaryAction) { quickCommandToolbarSlot(0) }
+        }
+        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(1) {
+            ToolbarItem(id: "quick-cmd-2", placement: .primaryAction) { quickCommandToolbarSlot(1) }
+        }
+        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(2) {
+            ToolbarItem(id: "quick-cmd-3", placement: .primaryAction) { quickCommandToolbarSlot(2) }
+        }
+        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(3) {
+            ToolbarItem(id: "quick-cmd-4", placement: .primaryAction) { quickCommandToolbarSlot(3) }
+        }
     }
 
     @ViewBuilder
@@ -246,7 +274,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         Binding(
             get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { newValue in
-                appState.setRightPanelVisible(newValue)
+                appState.setStudioRightPanelVisible(newValue)
             }
         )
     }
@@ -287,36 +315,46 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
     @ViewBuilder
     private var rightPanelMenuItems: some View {
-        Picker(
-            "Right Panel",
-            selection: Binding<RightPanelMode>(
-                get: { appState.studioWorkspace.panelMode },
-                set: { appState.setRightPanel($0) }
-            )
-        ) {
-            ForEach(RightPanelMode.allCases) { mode in
-                Text(mode == .lyrics ? "Live Lyrics" : mode.displayName).tag(mode)
+        ForEach(RightPanelMode.allCases) { mode in
+            let isChecked: Bool = (mode == .none)
+                ? appState.studioWorkspace.rightPanelSlots.isEmpty
+                : (appState.studioWorkspace.panelMode == mode)
+            Button {
+                appState.setStudioRightPanel(mode)
+            } label: {
+                let title = mode == .lyrics ? "Live Lyrics" : mode.displayName
+                if isChecked {
+                    Label(title, systemImage: "checkmark")
+                } else {
+                    Text(title)
+                }
             }
         }
-        .pickerStyle(.inline)
-        .labelsHidden()
     }
 
     @ViewBuilder
     private var themeMenuItems: some View {
+        let showPassSuffix = !appState.hasStudioPassEntitlement
         Picker("Theme", selection: Binding(get: { appState.studioAppearance.skin }, set: { v in appState.editLook { $0.skin = v } })) {
             ForEach(StudioSkinID.allCases) { skin in
-                Text(skin.shortName + (skin.isStudioPass ? " · Studio Pass" : "")).tag(skin)
+                Text(skin.shortName + (showPassSuffix && skin.isStudioPass ? " · Studio Pass" : "")).tag(skin)
             }
         }.pickerStyle(.inline).labelsHidden()
     }
 
     @ViewBuilder
     private var accentMenuItems: some View {
-        let sources: [StudioAccentSource] = [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
+        let showPassSuffix = !appState.hasStudioPassEntitlement
+        let baseSources: [StudioAccentSource] = [.system, .ink] + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
+        let sources: [StudioAccentSource] = {
+            if case .custom(let hex) = appState.studioAppearance.accentSource {
+                return baseSources + [.custom(hex: hex)]
+            }
+            return baseSources
+        }()
         Picker("Accent", selection: Binding(get: { appState.studioAppearance.accentSource }, set: { v in appState.editLook { $0.accentSource = v } })) {
             ForEach(sources, id: \.self) { source in
-                Text(source.displayName + (source.isStudioPass ? " · Studio Pass" : "")).tag(source)
+                Text(source.displayName + (showPassSuffix && source.isStudioPass ? " · Studio Pass" : "")).tag(source)
             }
         }.pickerStyle(.inline).labelsHidden()
         Button("Custom Color…") { appState.studioTab = .look; appState.studioPresented = true }

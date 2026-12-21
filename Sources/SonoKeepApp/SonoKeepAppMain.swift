@@ -814,9 +814,16 @@ struct SonoKeepCommands: Commands {
     @FocusedObject private var focusedAppState: AppState?
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
+    @State private var lastSelectedSleepMinutes: Int? = nil
 
     private var targetState: AppState {
         focusedAppState ?? appState
+    }
+
+    private var isRadioPlaying: Bool {
+        !appState.isABXBlindSessionActive
+            && appState.internetRadioPlayer.activeStation != nil
+            && (appState.internetRadioPlayer.isPlaying || appState.internetRadioPlayer.isBuffering)
     }
 
     private var shouldCloseActiveTab: Bool {
@@ -956,8 +963,10 @@ struct SonoKeepCommands: Commands {
             .commandShortcut(.toggleTheaterMode, appState: appState)
 
             Button("Customize…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.studioPresented = true
+                if !targetState.studioPresented {
+                    appDelegate.openOrFrontBrowserWindow()
+                }
+                targetState.studioPresented.toggle()
             }
             .commandShortcut(.openCustomisationStudio, appState: appState)
 
@@ -969,7 +978,7 @@ struct SonoKeepCommands: Commands {
             Button("Quick Peek Now Playing") {
                 targetState.triggerQuickPeekHUD(autoHideAfter: 3.5)
             }
-            .keyboardShortcut("p", modifiers: [.option, .command])
+            .keyboardShortcut("p", modifiers: [.control, .option])
             .disabled(!targetState.preferences.quickPeekHUDEnabled)
 
             Divider()
@@ -995,50 +1004,48 @@ struct SonoKeepCommands: Commands {
 
             Divider()
 
-            Button(targetState.showColumnBrowser ? "Hide Column Browser" : "Show Column Browser") {
+            Button(targetState.studioFilters ? "Hide Column Browser" : "Show Column Browser") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.showColumnBrowser.toggle()
-                targetState.persistActiveLayoutEdits()
+                targetState.toggleStudioColumnBrowser()
             }
             .commandShortcut(.toggleColumnBrowser, appState: appState)
 
             Menu("Column Browser") {
-                let currentPanes = targetState.activeLayout.columnBrowserPanes
-                let availableToAdd = BrowserPaneField.allCases.filter { !currentPanes.contains($0) }
-                if currentPanes.count < 4 && !availableToAdd.isEmpty {
+                let currentKeys = targetState.studioWorkspace.browserFacetKeys
+                let availableFields = BrowserPaneField.allCases.filter { !currentKeys.contains($0.rawValue) }
+                let availableVirtualTags = targetState.virtualTags.filter { !currentKeys.contains("virtual:\($0.key)") }
+                if currentKeys.count < 5 && (!availableFields.isEmpty || !availableVirtualTags.isEmpty) {
                     Menu("Add Pane") {
-                        ForEach(availableToAdd, id: \.self) { field in
+                        ForEach(availableFields, id: \.self) { field in
                             Button(field.displayName) {
                                 appDelegate.openOrFrontBrowserWindow()
-                                var panes = targetState.activeLayout.columnBrowserPanes
-                                if panes.isEmpty { panes = [.genre, .albumArtist, .album] }
-                                guard panes.count < 4, !panes.contains(field) else { return }
-                                panes.append(field)
-                                targetState.activeLayout.columnBrowserPanes = panes
-                                targetState.showColumnBrowser = true
-                                targetState.persistActiveLayoutEdits()
-                                targetState.recomputeDisplayedTracks()
+                                targetState.addColumnBrowserFacetKey(field.rawValue)
+                            }
+                        }
+                        if !availableVirtualTags.isEmpty {
+                            if !availableFields.isEmpty {
+                                Divider()
+                            }
+                            ForEach(availableVirtualTags) { tag in
+                                Button(tag.displayName) {
+                                    appDelegate.openOrFrontBrowserWindow()
+                                    targetState.addColumnBrowserFacetKey("virtual:\(tag.key)")
+                                }
                             }
                         }
                     }
                 }
-                if currentPanes.count > 2 {
+                if currentKeys.count > 2 {
                     Button("Remove Last Pane") {
                         appDelegate.openOrFrontBrowserWindow()
-                        var panes = targetState.activeLayout.columnBrowserPanes
-                        guard panes.count > 2 else { return }
-                        let removed = panes.removeLast()
-                        targetState.columnBrowserSelections.removeValue(forKey: removed)
-                        targetState.activeLayout.columnBrowserPanes = panes
-                        targetState.persistActiveLayoutEdits()
-                        targetState.recomputeDisplayedTracks()
+                        targetState.removeLastColumnBrowserFacetKey()
                     }
                 }
                 Button("Clear Column Filters") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.clearColumnBrowserSelections()
                 }
-                .disabled(!targetState.columnBrowserSelections.values.contains(where: { !$0.isEmpty }))
+                .disabled(!targetState.hasAnyColumnBrowserFilterSelections)
             }
 
             Button("Get Info") {
@@ -1047,25 +1054,28 @@ struct SonoKeepCommands: Commands {
                     inbox.inspectSelection()
                 } else {
                     targetState.inspectorTab = .tags
-                    targetState.setRightPanel(.artworkInspector)
+                    targetState.setStudioRightPanel(.artworkInspector)
                 }
             }
             .keyboardShortcut("i", modifiers: .command)
             .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
-            Button(targetState.rightPanel == .none ? "Show Right Panel" : "Hide Right Panel") {
+            Button(targetState.isRightPanelVisible ? "Hide Right Panel" : "Show Right Panel") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.toggleRightPanel()
+                targetState.toggleStudioRightPanel()
             }
             .commandShortcut(.toggleRightPanel, appState: appState)
 
             Menu("Right Panel") {
                 ForEach(RightPanelMode.allCases) { mode in
+                    let isSelected = (mode == .none)
+                        ? !targetState.isRightPanelVisible
+                        : (targetState.isRightPanelVisible && targetState.studioWorkspace.panelMode == mode)
                     Button {
                         appDelegate.openOrFrontBrowserWindow()
-                        targetState.setRightPanel(mode)
+                        targetState.setStudioRightPanel(mode)
                     } label: {
-                        if targetState.rightPanel == mode {
+                        if isSelected {
                             Label(mode.displayName, systemImage: "checkmark")
                         } else {
                             Text(mode.displayName)
@@ -1078,26 +1088,31 @@ struct SonoKeepCommands: Commands {
                     targetState.cycleRightPanelTab(step: 1)
                 }
                 .commandShortcut(.switchRightPanelNextTab, appState: appState)
+                .disabled(!targetState.canCycleRightPanelTabs)
                 Button("Previous Right Panel Tab") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.cycleRightPanelTab(step: -1)
                 }
                 .commandShortcut(.switchRightPanelPreviousTab, appState: appState)
+                .disabled(!targetState.canCycleRightPanelTabs)
                 Button("Move Active Tab Left") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.moveActiveRightPanelTab(delta: -1)
                 }
                 .keyboardShortcut("[", modifiers: [.command, .option, .control])
+                .disabled(!targetState.canMoveActiveRightPanelTab(delta: -1))
                 Button("Move Active Tab Right") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.moveActiveRightPanelTab(delta: 1)
                 }
                 .keyboardShortcut("]", modifiers: [.command, .option, .control])
+                .disabled(!targetState.canMoveActiveRightPanelTab(delta: 1))
                 Button("Close Active Right Panel Tab") {
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.closeActiveRightPanelTab()
                 }
                 .keyboardShortcut("w", modifiers: [.command, .option])
+                .disabled(!targetState.canCloseActiveRightPanelTab)
             }
 
             Toggle("Show Status Bar", isOn: Binding(
@@ -1133,21 +1148,23 @@ struct SonoKeepCommands: Commands {
             Divider()
 
             Button("Bigger Text") {
-                targetState.increaseTextSize()
+                targetState.increaseStudioTextSize()
             }
             .keyboardShortcut("=", modifiers: .command)
+            .disabled(targetState.studioText.nextLarger == targetState.studioText)
 
             Button("Smaller Text") {
-                targetState.decreaseTextSize()
+                targetState.decreaseStudioTextSize()
             }
             .keyboardShortcut("-", modifiers: .command)
+            .disabled(targetState.studioText.nextSmaller == targetState.studioText)
 
             Menu("Row Density") {
                 ForEach(SKRowDensity.allCases) { density in
                     Button {
-                        targetState.setRowDensity(density)
+                        targetState.setStudioRowDensity(density)
                     } label: {
-                        if targetState.preferences.rowDensity == density {
+                        if targetState.studioDensity == density {
                             Label(density.displayName, systemImage: "checkmark")
                         } else {
                             Text(density.displayName)
@@ -1240,85 +1257,85 @@ struct SonoKeepCommands: Commands {
             Menu("Go To") {
                 Button("Home / Listen Now") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .home
+                    targetState.navigate(to: .home)
                 }
                 Button("All Tracks") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .allTracks
+                    targetState.navigate(to: .allTracks)
                 }
                 .commandShortcut(.goToAllTracks, appState: appState)
                 Button("Recently Added") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .recentlyAdded
+                    targetState.navigate(to: .recentlyAdded)
                 }
                 .keyboardShortcut("2", modifiers: [.command, .option])
                 Button("Albums") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .albums
+                    targetState.navigate(to: .albums)
                 }
                 .commandShortcut(.goToAlbums, appState: appState)
                 Button("Artists") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .artists
+                    targetState.navigate(to: .artists)
                 }
                 .commandShortcut(.goToArtists, appState: appState)
                 Button("Genres") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .genres
+                    targetState.navigate(to: .genres)
                 }
                 .keyboardShortcut("5", modifiers: [.command, .option])
                 Button("Classical") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .classical
+                    targetState.navigate(to: .classical)
                 }
                 .keyboardShortcut("6", modifiers: [.command, .option])
                 Divider()
                 Button("Inbox") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .inbox
+                    targetState.navigate(to: .inbox)
                 }
                 .commandShortcut(.goToInbox, appState: appState)
                 Button("Radio") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .radio
+                    targetState.navigate(to: .radio)
                 }
                 .keyboardShortcut("8", modifiers: [.command, .option])
                 Button("Insights") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .insights(.overview)
+                    targetState.navigate(to: .insights(.overview))
                 }
                 .keyboardShortcut("9", modifiers: [.command, .option])
                 Button("Devices") {
                     appDelegate.openOrFrontBrowserWindow()
                     if let deviceID = targetState.pairedDevices.first(where: { !$0.kind.isComingSoon })?.id {
-                        targetState.destination = .device(deviceID)
+                        targetState.navigate(to: .device(deviceID))
                     } else {
-                        targetState.destination = .devices
+                        targetState.navigate(to: .devices)
                     }
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
                 Divider()
                 Button("Folders") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .folders
+                    targetState.navigate(to: .folders)
                 }
                 Button("Years & Decades") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .yearsAndDecades
+                    targetState.navigate(to: .yearsAndDecades)
                 }
                 Button("Formats & Hi-Res") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .hiResAndFormats
+                    targetState.navigate(to: .hiResAndFormats)
                 }
                 Divider()
                 Button("Queue & History") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .playQueue
+                    targetState.navigate(to: .playQueue)
                 }
                 .commandShortcut(.showQueue, appState: appState)
                 Button("Equalizer & Effects") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.destination = .eqAndDSP
+                    targetState.navigate(to: .eqAndDSP)
                 }
             }
 
@@ -1338,10 +1355,22 @@ struct SonoKeepCommands: Commands {
         }
 
         CommandMenu("Playback") {
-            Button(appState.playbackStatus == .playing ? "Pause" : "Play") {
-                targetState.togglePlayPause()
+            let playPauseTitle = isRadioPlaying
+                ? "Stop Internet Radio"
+                : (appState.playbackStatus == .playing ? "Pause" : "Play")
+            let playPauseDisabled = !isRadioPlaying
+                && appState.currentTrack == nil
+                && appState.queueTrackIDs.isEmpty
+                && targetState.shouldShowEmptyLibrary
+            Button(playPauseTitle) {
+                if isRadioPlaying {
+                    appState.stopInternetRadio()
+                } else {
+                    targetState.togglePlayPause()
+                }
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(playPauseDisabled)
 
             Button("Next Track") {
                 Task { await appState.nextTrack() }
@@ -1355,22 +1384,43 @@ struct SonoKeepCommands: Commands {
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(appState.currentTrack == nil)
 
-            Button("Seek Forward (10s)") {
-                appState.seekRelative(by: 10)
-            }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            .disabled(appState.currentTrack == nil)
-
-            Button("Seek Backward (10s)") {
-                appState.seekRelative(by: -10)
-            }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            .disabled(appState.currentTrack == nil)
-
             Button("Restart Track") {
                 Task { await appState.restartCurrentTrack() }
             }
             .disabled(appState.currentTrack == nil)
+
+            Menu("Seek") {
+                Button("Seek Forward (10s)") {
+                    appState.seekRelative(by: 10)
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(appState.currentTrack == nil)
+
+                Button("Seek Backward (10s)") {
+                    appState.seekRelative(by: -10)
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(appState.currentTrack == nil)
+            }
+            .disabled(appState.currentTrack == nil)
+
+            Menu("Stop Options") {
+                Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                    .disabled(appState.currentTrack == nil)
+
+                Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                    .disabled(appState.currentTrack == nil)
+
+                Divider()
+
+                Button("Fade Out & Stop (3s)") {
+                    appState.fadeOutAndStop(seconds: 3.0)
+                }
+                .disabled(appState.playbackStatus != .playing)
+            }
+            .disabled(appState.currentTrack == nil && appState.playbackStatus != .playing)
+
+            Divider()
 
             Button("Volume Up") {
                 appState.isMuted = false
@@ -1391,82 +1441,125 @@ struct SonoKeepCommands: Commands {
             }
             .commandShortcut(.openAudioOutput, appState: appState)
 
-            Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
-                .disabled(appState.currentTrack == nil)
-
-            Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
-                .disabled(appState.currentTrack == nil)
-
-            Button("Fade Out & Stop (3s)") {
-                appState.fadeOutAndStop(seconds: 3.0)
-            }
-            .disabled(appState.playbackStatus != .playing)
-
             Divider()
 
-            Button("Play Random Album") {
-                appDelegate.openOrFrontBrowserWindow()
-                Task { _ = await targetState.playRandomAlbum(unheardOnly: false) }
-            }
-            .keyboardShortcut("r", modifiers: [.command, .option])
+            Menu("Play & Shuffle") {
+                Button("Play Random Album") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    Task { _ = await targetState.playRandomAlbum(unheardOnly: false) }
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(targetState.shouldShowEmptyLibrary)
 
-            Button("Play Random Unheard Album") {
-                appDelegate.openOrFrontBrowserWindow()
-                Task { _ = await targetState.playRandomAlbum(unheardOnly: true) }
-            }
+                Button("Play Random Unheard Album") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    Task { _ = await targetState.playRandomAlbum(unheardOnly: true) }
+                }
+                .disabled(targetState.shouldShowEmptyLibrary)
 
-            Button(appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)") {
-                if appState.isNeedleDropActive {
-                    appState.stopNeedleDrop()
-                } else {
-                    Task { await targetState.startNeedleDrop() }
+                Button(appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)") {
+                    if appState.isNeedleDropActive {
+                        appState.stopNeedleDrop()
+                    } else {
+                        Task { await targetState.startNeedleDrop() }
+                    }
+                }
+                .disabled(!appState.isNeedleDropActive && targetState.shouldShowEmptyLibrary)
+
+                Divider()
+
+                Button("Start Radio from Selection") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.startRadio()
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option, .shift])
+                .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+                Button("Live Internet Radio Tuner") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openLiveInternetRadio()
+                }
+
+                Button("Discovery Lab (Journeys & Credits)") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openDiscoveryLab()
+                }
+
+                Button("Listening Journal & Streaks") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openListeningJournal()
                 }
             }
 
-            Toggle("Cursor Follows Playback", isOn: Binding(
-                get: { targetState.cursorFollowsPlayback },
-                set: { targetState.setCursorFollowsPlayback($0) }
-            ))
+            Menu("Playback Behavior") {
+                Toggle("Cursor Follows Playback", isOn: Binding(
+                    get: { targetState.cursorFollowsPlayback },
+                    set: { targetState.setCursorFollowsPlayback($0) }
+                ))
 
-            Toggle("Playback Follows Cursor", isOn: Binding(
-                get: { targetState.playbackFollowsCursor },
-                set: { targetState.setPlaybackFollowsCursor($0) }
-            ))
+                Toggle("Playback Follows Cursor", isOn: Binding(
+                    get: { targetState.playbackFollowsCursor },
+                    set: { targetState.setPlaybackFollowsCursor($0) }
+                ))
 
-            Toggle("Auto-Skip ≤ 1★ in Shuffle", isOn: Binding(
-                get: { targetState.autoSkipLowRatedInShuffle },
-                set: { targetState.setAutoSkipLowRatedInShuffle($0) }
-            ))
+                Toggle("Auto-Skip ≤ 1★ in Shuffle", isOn: Binding(
+                    get: { targetState.autoSkipLowRatedInShuffle },
+                    set: { targetState.setAutoSkipLowRatedInShuffle($0) }
+                ))
 
-            Toggle("Prevent Idle Sleep During Playback", isOn: Binding(
-                get: { appState.preventIdleSleepDuringPlayback },
-                set: { appState.setPreventIdleSleepDuringPlayback($0) }
-            ))
+                Divider()
 
-            Toggle("Keep Playing in Menu Bar on Close", isOn: Binding(
-                get: { appState.keepPlayingInMenuBarOnClose },
-                set: { appState.setKeepPlayingInMenuBarOnClose($0) }
-            ))
+                Toggle("Prevent Idle Sleep During Playback", isOn: Binding(
+                    get: { appState.preventIdleSleepDuringPlayback },
+                    set: { appState.setPreventIdleSleepDuringPlayback($0) }
+                ))
 
-            Divider()
+                Toggle("Keep Playing in Menu Bar on Close", isOn: Binding(
+                    get: { appState.keepPlayingInMenuBarOnClose },
+                    set: { appState.setKeepPlayingInMenuBarOnClose($0) }
+                ))
+            }
 
             Menu("Sleep Timer") {
                 let fade = max(0.0, min(60.0, sleepTimerFadeSeconds))
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    Button("\(minutes) Minutes") {
+                    let isSelected = appState.sleepTimer.mode == .countdown && lastSelectedSleepMinutes == minutes
+                    Button {
+                        lastSelectedSleepMinutes = minutes
                         appState.playbackEngine.startSleepTimer(minutes: Double(minutes), fadeOutSeconds: fade)
+                    } label: {
+                        if isSelected {
+                            Label("\(minutes) Minutes", systemImage: "checkmark")
+                        } else {
+                            Text("\(minutes) Minutes")
+                        }
                     }
                 }
                 Divider()
-                Button("End of Current Track") {
+                Button {
+                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfTrack(fadeOutSeconds: fade)
+                } label: {
+                    if appState.sleepTimer.mode == .endOfTrack {
+                        Label("End of Current Track", systemImage: "checkmark")
+                    } else {
+                        Text("End of Current Track")
+                    }
                 }
-                Button("End of Current Album") {
+                Button {
+                    lastSelectedSleepMinutes = nil
                     appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: fade)
+                } label: {
+                    if appState.sleepTimer.mode == .endOfAlbum {
+                        Label("End of Current Album", systemImage: "checkmark")
+                    } else {
+                        Text("End of Current Album")
+                    }
                 }
                 if appState.sleepTimer.isActive {
                     Divider()
                     Button("Cancel Sleep Timer") {
+                        lastSelectedSleepMinutes = nil
                         appState.playbackEngine.cancelSleepTimer()
                     }
                 }
@@ -1480,8 +1573,15 @@ struct SonoKeepCommands: Commands {
                 }
                 ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { preset in
                     let label = preset == 1.0 ? "1× (Normal)" : "\(preset == floor(preset) ? "\(Int(preset))" : String(format: "%g", preset))×"
-                    Button(label) {
+                    let isSelected = abs(appState.playbackSpeedRate - preset) <= 0.005
+                    Button {
                         appState.setPlaybackSpeedRate(preset)
+                    } label: {
+                        if isSelected {
+                            Label(label, systemImage: "checkmark")
+                        } else {
+                            Text(label)
+                        }
                     }
                     .disabled(appState.playbackSpeedBypassExplanation != nil)
                 }
@@ -1503,69 +1603,6 @@ struct SonoKeepCommands: Commands {
                 }
             }
 
-            Button("Add Bookmark") {
-                Task { _ = await appState.addBookmarkAtCurrentPosition() }
-            }
-            .commandShortcut(.addBookmark, appState: appState)
-            .disabled(appState.currentTrack == nil)
-
-            Button("Bookmarks…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.refreshBookmarksForCurrentTrack()
-                targetState.showBookmarksPopover.toggle()
-            }
-            .commandShortcut(.showBookmarks, appState: appState)
-
-            Divider()
-
-            Menu("Rating") {
-                Button("Clear Rating") {
-                    rateSelection(0)
-                }
-                .commandShortcut(.rate0, appState: appState)
-
-                ForEach([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], id: \.self) { points in
-                    let label = "\(HalfStarRating.compactLabel(for: points)) \(points == 20 ? "Star" : "Stars")"
-                    let rateCmd: SonoKeepCommandID? = {
-                        switch points {
-                        case 10: return .rateHalf
-                        case 20: return .rate1
-                        case 30: return .rate1Half
-                        case 40: return .rate2
-                        case 50: return .rate2Half
-                        case 60: return .rate3
-                        case 70: return .rate3Half
-                        case 80: return .rate4
-                        case 90: return .rate4Half
-                        case 100: return .rate5
-                        default: return nil
-                        }
-                    }()
-                    if let rateCmd {
-                        Button(label) {
-                            rateSelection(points)
-                        }
-                        .commandShortcut(rateCmd, appState: appState)
-                    } else {
-                        Button(label) {
-                            rateSelection(points)
-                        }
-                    }
-                }
-            }
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
-
-            Button(loveTrackMenuTitle) {
-                toggleLoveSelection()
-            }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
-
-            Button(skipInAutomationMenuTitle) {
-                toggleSkipInAutomationSelection()
-            }
-            .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
-
             Menu("A-B Loop") {
                 Button("Set Loop Point A ([)") {
                     appState.setLoopPointA()
@@ -1586,72 +1623,116 @@ struct SonoKeepCommands: Commands {
 
             Divider()
 
-            Button("Equalizer & Effects…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .eqAndDSP
+            Menu("Track") {
+                Menu("Rating") {
+                    Button("Clear Rating") {
+                        rateSelection(0)
+                    }
+                    .commandShortcut(.rate0, appState: appState)
+
+                    ForEach([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], id: \.self) { points in
+                        let label = "\(HalfStarRating.compactLabel(for: points)) \(points == 20 ? "Star" : "Stars")"
+                        let rateCmd: SonoKeepCommandID? = {
+                            switch points {
+                            case 10: return .rateHalf
+                            case 20: return .rate1
+                            case 30: return .rate1Half
+                            case 40: return .rate2
+                            case 50: return .rate2Half
+                            case 60: return .rate3
+                            case 70: return .rate3Half
+                            case 80: return .rate4
+                            case 90: return .rate4Half
+                            case 100: return .rate5
+                            default: return nil
+                            }
+                        }()
+                        if let rateCmd {
+                            Button(label) {
+                                rateSelection(points)
+                            }
+                            .commandShortcut(rateCmd, appState: appState)
+                        } else {
+                            Button(label) {
+                                rateSelection(points)
+                            }
+                        }
+                    }
+                }
+                .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+                Button(loveTrackMenuTitle) {
+                    toggleLoveSelection()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+                Button(skipInAutomationMenuTitle) {
+                    toggleSkipInAutomationSelection()
+                }
+                .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
+
+                Divider()
+
+                Button("Add Bookmark") {
+                    Task { _ = await appState.addBookmarkAtCurrentPosition() }
+                }
+                .commandShortcut(.addBookmark, appState: appState)
+                .disabled(appState.currentTrack == nil)
+
+                Button("Bookmarks…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.refreshBookmarksForCurrentTrack()
+                    targetState.showBookmarksPopover.toggle()
+                }
+                .commandShortcut(.showBookmarks, appState: appState)
+
+                Button("Annotated Folio…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openAnnotatedFolio()
+                }
+                .disabled(targetState.currentTrack == nil)
             }
-            .commandShortcut(.openEqualizer, appState: appState)
 
-            Button("Audiophile DSP Lab…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openDSPLab()
-            }
+            Menu("Sound & DSP") {
+                Button("Equalizer & Effects…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.navigate(to: .eqAndDSP)
+                }
+                .commandShortcut(.openEqualizer, appState: appState)
 
-            Button("Night Contour & Clipping Meter…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openNightContourAndClipping()
-            }
+                Button("DSP Lab…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openDSPLab()
+                }
 
-            Button("Tone Console & Ear-Match Bench…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openToneConsoleAndEarMatch()
-            }
+                Button("Night Contour & Clip Guard…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openNightContourAndClipping()
+                }
 
-            Button("Annotated Folio…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openAnnotatedFolio()
-            }
-            .disabled(targetState.currentTrack == nil)
+                Button("Tone Console & Ear-Match…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openToneConsoleAndEarMatch()
+                }
 
-            Button("Double-Blind ABX Comparator…") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openABXComparator()
-            }
-
-            Divider()
-
-            Button("Start Radio from Selection") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.startRadio()
-            }
-            .keyboardShortcut("r", modifiers: [.command, .option, .shift])
-
-            Button("Live Internet Radio Tuner") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openLiveInternetRadio()
-            }
-
-            Button("Discovery Lab (Journeys & Credits)") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openDiscoveryLab()
-            }
-
-            Button("Listening Journal & Streaks") {
-                appDelegate.openOrFrontBrowserWindow()
-                targetState.openListeningJournal()
+                Button("ABX Comparator…") {
+                    appDelegate.openOrFrontBrowserWindow()
+                    targetState.openABXComparator()
+                }
             }
         }
 
         CommandMenu("Workbench") {
             Button("Tag Workbench") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .tagWorkbench
+                targetState.navigate(to: .tagWorkbench)
             }
             .commandShortcut(.openTagWorkbench, appState: appState)
 
             Button("Library Health Report") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .libraryHealth
+                targetState.navigate(to: .libraryHealth)
             }
             .commandShortcut(.openLibraryHealth, appState: appState)
 
@@ -1673,27 +1754,27 @@ struct SonoKeepCommands: Commands {
 
             Button("Duplicate Finder") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .duplicateFinder
+                targetState.navigate(to: .duplicateFinder)
             }
 
             Button("Genre Cleanup") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .genreCleanup
+                targetState.navigate(to: .genreCleanup)
             }
 
             Button("Virtual Tags") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .virtualTags
+                targetState.navigate(to: .virtualTags)
             }
 
             Button("CUE Sheet Editor & Format Converter") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .cueAndConverter
+                targetState.navigate(to: .cueAndConverter)
             }
 
             Button("Import & Export") {
                 appDelegate.openOrFrontBrowserWindow()
-                targetState.destination = .importExport
+                targetState.navigate(to: .importExport)
             }
         }
 
@@ -1712,14 +1793,15 @@ struct SonoKeepCommands: Commands {
 
             Divider()
 
-            Button("Mini Player") {
+            Button("Toggle Mini Player") {
                 appState.toggleMiniPlayer()
             }
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            Button("Toggle Mini Player") { appState.toggleMiniPlayer() }
-                .keyboardShortcut("m", modifiers: [.command, .option])
-            Toggle("Always on Top", isOn: Binding(get: { appState.studioListening.miniPlayerAlwaysOnTop },
-                                                  set: { _ in appState.togglePin() }))
+            .keyboardShortcut("m", modifiers: [.command, .option])
+
+            Toggle("Always on Top", isOn: Binding(
+                get: { appState.studioListening.miniPlayerAlwaysOnTop },
+                set: { newValue in appState.setMiniPlayerAlwaysOnTop(newValue) }
+            ))
         }
 
         CommandGroup(replacing: .help) {

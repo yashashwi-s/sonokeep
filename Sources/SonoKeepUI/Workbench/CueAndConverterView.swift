@@ -50,7 +50,9 @@ public struct CueAndConverterView: View {
     @State private var splitPresetID: String = ConversionPreset.defaults[0].id
     @State private var splitOutputDir: String = ""
     @State private var splitPreserveArtwork: Bool = true
+    @State private var isImporting: Bool = false
     @State private var isSplittingCue: Bool = false
+    @State private var splitRunID: UUID? = nil
     @State private var splitTask: Task<Void, Never>?
     @State private var splitOutputURLs: [URL] = []
 
@@ -65,6 +67,7 @@ public struct CueAndConverterView: View {
     @State private var outputDirectoryPath: String = ""
     @State private var filenameTemplate: String = "%track:02d% %title%"
     @State private var isConverting: Bool = false
+    @State private var conversionRunID: UUID? = nil
     @State private var conversionProgress: Double = 0
     @State private var conversionCompletedCount: Int = 0
     @State private var conversionTotalCount: Int = 0
@@ -150,10 +153,14 @@ public struct CueAndConverterView: View {
             }
         }
         .onDisappear {
+            splitRunID = nil
             splitTask?.cancel()
             splitTask = nil
+            isSplittingCue = false
+            conversionRunID = nil
             conversionTask?.cancel()
             conversionTask = nil
+            isConverting = false
         }
         .onChange(of: selectedPresetID) { newID in
             if let preset = ConversionPreset.defaults.first(where: { $0.id == newID }) {
@@ -265,12 +272,18 @@ public struct CueAndConverterView: View {
                             .controlSize(.small)
                             .disabled(cueRows.isEmpty)
 
-                        Button("Import Tracks") {
+                        Button {
                             Task { await importCueAsVirtualTracks() }
+                        } label: {
+                            if isImporting {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Import Tracks")
+                            }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .disabled(cueRows.isEmpty || cueSheetPath == nil)
+                        .disabled(isImporting || isSplittingCue || cueRows.isEmpty || cueSheetPath == nil)
                     }
 
                     if cueSheetPath != nil && !canOverwriteExistingCue {
@@ -487,6 +500,7 @@ public struct CueAndConverterView: View {
                         WorkbenchBatchProgressBar(
                             title: "Splitting \(cueRows.count) CUE \(cueRows.count == 1 ? "track" : "tracks")…",
                             onCancel: {
+                                splitRunID = nil
                                 splitTask?.cancel()
                                 splitTask = nil
                                 isSplittingCue = false
@@ -524,12 +538,14 @@ public struct CueAndConverterView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isConverting)
 
                         Button("Load View (\(appState.displayedTracks.count))") {
                             converterTracks = appState.displayedTracks.filter { !$0.isOffline }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isConverting)
 
                         Button("Add Files…") {
                             let urls = NativeFilePanels.chooseMultipleFiles(
@@ -545,6 +561,7 @@ public struct CueAndConverterView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .disabled(isConverting)
 
                         Spacer()
 
@@ -552,6 +569,7 @@ public struct CueAndConverterView: View {
                             Button("Clear") { converterTracks = [] }
                                 .buttonStyle(.link)
                                 .font(.caption)
+                                .disabled(isConverting)
                         }
                     }
 
@@ -584,6 +602,7 @@ public struct CueAndConverterView: View {
                                                 .frame(width: 22, height: 22)
                                         }
                                         .buttonStyle(.plain)
+                                        .disabled(isConverting)
                                         .accessibilityLabel("Remove \(track.displayTitle) from conversion queue")
                                     }
                                     .padding(.horizontal, 8)
@@ -720,6 +739,7 @@ public struct CueAndConverterView: View {
                             }
                         }
                     }
+                    .disabled(isConverting)
 
                     if isConverting {
                         WorkbenchBatchProgressBar(
@@ -912,7 +932,9 @@ public struct CueAndConverterView: View {
     }
 
     private func importCueAsVirtualTracks() async {
-        guard let path = cueSheetPath else { return }
+        guard !isImporting, let path = cueSheetPath else { return }
+        isImporting = true
+        defer { isImporting = false }
         errorBanner = nil
         statusBanner = nil
         let sheetURL = URL(fileURLWithPath: path)
@@ -936,21 +958,25 @@ public struct CueAndConverterView: View {
     }
 
     private func startSplitCueSheet() {
+        let runID = UUID()
+        splitRunID = runID
         splitTask?.cancel()
         splitTask = Task {
-            await runSplitCueSheet()
+            await runSplitCueSheet(runID: runID)
         }
     }
 
-    private func runSplitCueSheet() async {
+    private func runSplitCueSheet(runID: UUID) async {
         guard let path = cueSheetPath else { return }
         isSplittingCue = true
         errorBanner = nil
         statusBanner = nil
         splitOutputURLs = []
         defer {
-            isSplittingCue = false
-            splitTask = nil
+            if splitRunID == runID {
+                isSplittingCue = false
+                splitTask = nil
+            }
         }
 
         let sheetURL = URL(fileURLWithPath: path)
@@ -971,12 +997,12 @@ public struct CueAndConverterView: View {
                 preset: activeSplitPreset,
                 preserveArtwork: artworkData
             )
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, splitRunID == runID else { return }
             splitOutputURLs = urls
             statusBanner = "Split CUE into \(urls.count) \(activeSplitPreset.targetFormat.displayName) \(urls.count == 1 ? "file" : "files")."
             appState.showToast("CUE Split Complete", detail: "\(urls.count) \(urls.count == 1 ? "file" : "files") written")
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, splitRunID == runID else { return }
             errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not split CUE sheet.")
         }
     }
@@ -984,13 +1010,15 @@ public struct CueAndConverterView: View {
     // MARK: - Converter Action
 
     private func startBatchConversion() {
+        let runID = UUID()
+        conversionRunID = runID
         conversionTask?.cancel()
         conversionTask = Task {
-            await runBatchConversion()
+            await runBatchConversion(runID: runID)
         }
     }
 
-    private func runBatchConversion() async {
+    private func runBatchConversion(runID: UUID) async {
         let queue = converterTracks
         guard !queue.isEmpty else { return }
         isConverting = true
@@ -1002,9 +1030,11 @@ public struct CueAndConverterView: View {
         errorBanner = nil
         statusBanner = nil
         defer {
-            isConverting = false
-            conversionStatusText = ""
-            conversionTask = nil
+            if conversionRunID == runID {
+                isConverting = false
+                conversionStatusText = ""
+                conversionTask = nil
+            }
         }
 
         let outDir = URL(fileURLWithPath: outputDirectoryPath)

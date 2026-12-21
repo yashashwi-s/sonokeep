@@ -7,7 +7,7 @@ import SonoKeepAudio
 import SonoKeepIntegrations
 
 public struct MainWindowView: View {
-    public static let transportHeight: CGFloat = 60
+    public static let transportHeight: CGFloat = 66
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.undoManager) private var undoManager
@@ -59,9 +59,14 @@ public struct MainWindowView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var width: CGFloat = 0
     @State private var editorWidth: CGFloat = 312
+    @State private var lockedStudioDocked: Bool? = nil
+    @State private var isSyncingColumnVisibility: Bool = false
     @GestureState private var resizing: CGFloat = 0
     private var canDock: Bool {
         width >= (appState.studioWorkspace.rightPanelSlots.isEmpty ? 1060 : 1350) + max(0, editorWidth - 312)
+    }
+    private var isStudioDocked: Bool {
+        lockedStudioDocked ?? canDock
     }
     private var bottomDockHeight: CGFloat {
         let transportAtBottom: CGFloat = appState.studioWorkspace.transportPlacement == .bottom
@@ -77,7 +82,7 @@ public struct MainWindowView: View {
     }
 
     @ViewBuilder private var studioDock: some View {
-        if appState.studioPresented && canDock {
+        if appState.studioPresented && isStudioDocked {
             HStack(spacing: 0) {
                 Rectangle().fill(resolvedPalette.hairline).frame(width: 4)
                     .gesture(DragGesture(coordinateSpace: .global)
@@ -94,7 +99,7 @@ public struct MainWindowView: View {
         Binding(
             get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { isPresented in
-                appState.setRightPanelVisible(isPresented)
+                appState.setStudioRightPanelVisible(isPresented)
             }
         )
     }
@@ -132,7 +137,7 @@ public struct MainWindowView: View {
                 if shouldShowLibrarySearchBar {
                     librarySearchBar
                 }
-                if isFilterBarVisible && !appState.isInNowPlaying && appState.destination != .theater {
+                if isFilterBarVisible && !appState.isInNowPlaying && destinationSupportsFilterBar {
                     FilterBar(
                         availableDecades: availableDecades,
                         availableGenres: availableGenres
@@ -175,6 +180,19 @@ public struct MainWindowView: View {
         }
     }
 
+    private var destinationSupportsFilterBar: Bool {
+        destinationSupportsLibrarySearch
+    }
+
+    private var destinationUsesLibraryCenter: Bool {
+        switch appState.destination {
+        case .allTracks, .recentlyAdded, .albums, .manualPlaylist, .smartPlaylist, .source:
+            return true
+        default:
+            return false
+        }
+    }
+
     private var shouldShowLibrarySearchBar: Bool {
         guard !appState.isInNowPlaying else { return false }
         guard destinationSupportsLibrarySearch else { return false }
@@ -185,9 +203,7 @@ public struct MainWindowView: View {
     }
 
     private var isLiteralAlbumSearchPath: Bool {
-        if appState.destination == .albums {
-            return appState.studioCenterMode == .albums || appState.studioPagesAlbums
-        }
+        guard destinationUsesLibraryCenter else { return false }
         return appState.studioCenterMode == .albums || appState.studioPagesAlbums
     }
 
@@ -289,6 +305,7 @@ public struct MainWindowView: View {
             TransportChromeLayout(transportAtTop: transportPlacement == .top) {
                 TransportBarView(placement: transportPlacement)
                     .studioHighlight(.player, appState, palette)
+                    .zIndex(1)
 
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -312,21 +329,38 @@ public struct MainWindowView: View {
             }
         }
         .background(GeometryReader { geo in
-            Color.clear.onChange(of: geo.size.width, initial: true) { _, value in width = value }
+            Color.clear.onChange(of: geo.size.width, initial: true) { _, value in
+                width = value
+                if appState.studioPresented && lockedStudioDocked == nil && value > 0 {
+                    lockedStudioDocked = canDock
+                }
+            }
         })
+        .onChange(of: appState.studioPresented, initial: true) { _, presented in
+            if presented {
+                lockedStudioDocked = width > 0 ? canDock : nil
+            } else {
+                lockedStudioDocked = nil
+            }
+        }
         .overlay(alignment: .topTrailing) {
             Color.clear.frame(width: 1, height: 1)
-                .popover(isPresented: Binding(get: { appState.studioPresented && !canDock && width > 0 },
-                                               set: { if !canDock { appState.studioPresented = $0 } })) {
+                .popover(isPresented: Binding(get: { appState.studioPresented && !isStudioDocked && width > 0 },
+                                               set: { if !isStudioDocked { appState.studioPresented = $0 } })) {
                     CustomisationStudioView(initialScrollAnchor: appState.studioInitialScrollAnchor)
                         .frame(width: 312, height: 480)
+                        .skThemedPresentation(appState: appState)
                 }
         }
         .overlay {
             // Keyboard-first Command Palette overlay (⌘K)
-            if appState.isCommandPalettePresented {
-                CommandPaletteView()
+            Group {
+                if appState.isCommandPalettePresented {
+                    CommandPaletteView()
+                        .transition(.opacity)
+                }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -335,7 +369,7 @@ public struct MainWindowView: View {
                         .environmentObject(appState)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-            // Quiet native status toast anchored above the 60pt transport bar (P1-8: Inbox hosts its own toast above its rule bar)
+            // Quiet native status toast anchored above the transport bar (P1-8: Inbox hosts its own toast above its rule bar)
             if let toast = appState.toast, appState.destination != .inbox {
                 HStack(spacing: 8) {
                     Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
@@ -385,6 +419,8 @@ public struct MainWindowView: View {
             }
             }
             .padding(.bottom, bottomDockHeight + 12)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
         }
     }
 
@@ -395,6 +431,8 @@ public struct MainWindowView: View {
         .accessibilityHidden(appState.theaterPresented)
         .overlay { if appState.theaterPresented { TheaterModeView() } }
         .environment(\.skPalette, palette)
+        .environment(\.skArtworkContext, SonoKeepArtworkContext(cache: appState.artworkCache, database: appState.database))
+        .environment(\.skArtworkRevision, appState.artworkCacheRevision)
         .environment(\.musicEntry) { surface in
             appState.openMusic(surface, track: appState.currentTrack)
         }
@@ -407,7 +445,19 @@ public struct MainWindowView: View {
         .task(id: scenePhase) { await StudioPassManager.shared.reconcile() }
         .onReceive(StudioPassManager.shared.$owned) { appState.hasStudioPassEntitlement = $0 }
         .onChange(of: appState.studioSidebar, initial: true) { _, visible in
-            columnVisibility = visible && !appState.isInNowPlaying ? .all : .detailOnly
+            let target: NavigationSplitViewVisibility = visible && !appState.isInNowPlaying ? .all : .detailOnly
+            if columnVisibility != target {
+                isSyncingColumnVisibility = true
+                columnVisibility = target
+                DispatchQueue.main.async { isSyncingColumnVisibility = false }
+            }
+        }
+        .onChange(of: columnVisibility) { _, nextVisibility in
+            guard !isSyncingColumnVisibility, !appState.isInNowPlaying else { return }
+            let isSidebarVisible = (nextVisibility != .detailOnly)
+            if appState.studioSidebar != isSidebarVisible {
+                appState.editDetails { $0.sidebar = isSidebarVisible }
+            }
         }
         .tint(palette.accentText)
     }
@@ -418,8 +468,12 @@ public struct MainWindowView: View {
 
     private func installWorkspace() {
         appState.undoManager = undoManager
-        if appState.studioPreviewPatch == nil { SKTokens.syncAppAppearance(for: resolvedPalette.preferredColorScheme) }
-        if appState.isInNowPlaying { columnVisibility = .detailOnly }
+        syncScheme(appState.studioAppearance.scheme)
+        if appState.isInNowPlaying && columnVisibility != .detailOnly {
+            isSyncingColumnVisibility = true
+            columnVisibility = .detailOnly
+            DispatchQueue.main.async { isSyncingColumnVisibility = false }
+        }
     }
 
     private func syncScheme(_ mode: StudioColorSchemePreference) {
@@ -435,12 +489,14 @@ public struct MainWindowView: View {
     private var activeLibrary: some View {
         searchableLibrary
         .onAppear(perform: installWorkspace)
-        .onChange(of: appState.preferences.effectiveStudioAppearance.scheme) { _, mode in syncScheme(mode) }
+        .onChange(of: appState.studioAppearance.scheme, initial: true) { _, mode in syncScheme(mode) }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
         }
         .onChange(of: appState.isInNowPlaying) { _, inNowPlaying in
             let nextVisibility: NavigationSplitViewVisibility = inNowPlaying || !appState.studioSidebar ? .detailOnly : .all
+            guard columnVisibility != nextVisibility else { return }
+            isSyncingColumnVisibility = true
             if reduceMotion {
                 columnVisibility = nextVisibility
             } else {
@@ -448,9 +504,8 @@ public struct MainWindowView: View {
                     columnVisibility = nextVisibility
                 }
             }
+            DispatchQueue.main.async { isSyncingColumnVisibility = false }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: appState.isCommandPalettePresented)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
         .frame(minWidth: 900, minHeight: 580)
     }
 
@@ -468,9 +523,6 @@ public struct MainWindowView: View {
             let standard = appState.columnBrowserSelections.filter { keys.contains($0.key.rawValue) }
             if standard != appState.columnBrowserSelections { appState.columnBrowserSelections = standard }
         }
-        .onChange(of: appState.rightPanel) { _, _ in
-            appState.persistActiveLayoutEdits()
-        }
     }
 
     public var body: some View {
@@ -478,14 +530,17 @@ public struct MainWindowView: View {
         .onExitCommand {
             if appState.isCommandPalettePresented {
                 appState.isCommandPalettePresented = false
+            } else if appState.theaterPresented {
+                appState.theaterPresented = false
             } else if appState.showsMusicWorkspace {
                 appState.musicWorkspace.returnToOrigin()
             } else if appState.isInNowPlaying {
                 appState.exitNowPlaying()
-            } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters {
+            } else if hasQuery || appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty {
                 if hasQuery { appState.searchQuery = "" }
                 if appState.focusFilter.isActive { appState.clearFocusFilter() }
                 if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
+                if !appState.metadataPivotFilters.isEmpty { appState.clearAllMetadataPivotFilters() }
             } else if appState.showFocusBar {
                 appState.showFocusBar = false
             }
@@ -555,7 +610,7 @@ public struct MainWindowView: View {
                 .skThemedPresentation(appState: appState)
         }
         .task(id: focusFacetSignature) {
-            guard isFilterBarVisible else { return }
+            guard isFilterBarVisible && destinationSupportsFilterBar else { return }
             let snapshot = appState.allTracks
             if snapshot.isEmpty && appState.libraryStats.totalTracks > 0 {
                 let db = appState.database
@@ -629,6 +684,17 @@ public struct MainWindowView: View {
         }
         let targetID = (note.userInfo?["trackID"] as? UUID) ?? (note.object as? UUID) ?? appState.currentTrack?.id
         guard let trackID = targetID else { return }
+
+        if appState.theaterPresented {
+            appState.theaterPresented = false
+        }
+        if appState.showsMusicWorkspace {
+            appState.musicWorkspace.returnToOrigin()
+        }
+        if appState.isInNowPlaying {
+            appState.exitNowPlaying()
+        }
+
         let isTableDestination: Bool
         switch appState.destination {
         case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
@@ -641,18 +707,20 @@ public struct MainWindowView: View {
             && appState.displayedTracks.contains(where: { $0.id == trackID })
 
         if !isTableDestination {
-            appState.destination = .allTracks
+            appState.navigate(to: .allTracks)
         }
         if !trackAlreadyVisibleInTable {
-            let hasColumnFilter = appState.showColumnBrowser && appState.columnBrowserSelections.values.contains { !$0.isEmpty }
-            let hasFilters = !appState.searchQuery.isEmpty || appState.focusFilter.isActive || hasColumnFilter
+            let hasColumnFilter = appState.studioFilters && hasActiveColumnFilters
+            let hasPivotFilters = !appState.metadataPivotFilters.isEmpty
+            let hasFilters = !appState.searchQuery.isEmpty || appState.focusFilter.isActive || hasColumnFilter || hasPivotFilters
             if !appState.isVirtualizedLibraryMode && hasFilters {
                 if !appState.searchQuery.isEmpty { appState.searchQuery = "" }
-                if appState.focusFilter.isActive { appState.focusFilter = FocusFilterState() }
-                if hasColumnFilter { appState.columnBrowserSelections.removeAll() }
-                appState.destination = .allTracks
+                if appState.focusFilter.isActive { appState.clearFocusFilter() }
+                if hasColumnFilter { appState.clearColumnBrowserSelections() }
+                if hasPivotFilters { appState.clearAllMetadataPivotFilters() }
+                appState.navigate(to: .allTracks)
             } else if !isTableDestination {
-                appState.destination = .allTracks
+                appState.navigate(to: .allTracks)
             }
         }
         appState.selectedTrackIDs = [trackID]
@@ -891,9 +959,7 @@ public struct MainWindowView: View {
                     }
                 )
             case .albums:
-                if appState.studioPreviewPatch?.workspace != nil || appState.activeLayout.studioExtensions != nil {
-                    libraryCenter
-                } else { AlbumGridView() }
+                libraryCenter
             case .artists:
                 ArtistsView()
             case .genres:
@@ -1021,7 +1087,7 @@ public struct MainWindowView: View {
         Group {
             if hasQuery {
                 SonoKeepUnavailableView.search(text: appState.searchQuery)
-            } else if appState.focusFilter.isActive || hasActiveColumnFilters {
+            } else if appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty {
                 SonoKeepUnavailableView(
                     "No Matching Tracks",
                     systemImage: "line.3.horizontal.decrease.circle",
@@ -1030,6 +1096,7 @@ public struct MainWindowView: View {
                     Button("Clear Filters") {
                         if appState.focusFilter.isActive { appState.clearFocusFilter() }
                         if hasActiveColumnFilters { appState.clearColumnBrowserSelections() }
+                        if !appState.metadataPivotFilters.isEmpty { appState.clearAllMetadataPivotFilters() }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -1551,6 +1618,7 @@ struct NowPlayingScrubBarView: View {
 
     @State private var isScrubbing: Bool = false
     @State private var scrubSeconds: Double = 0
+    @State private var hasPendingScrubValue: Bool = false
 
     private var effectiveDuration: Double {
         let dur = progress.durationSeconds > 0 ? progress.durationSeconds : fallbackDurationSeconds
@@ -1571,6 +1639,7 @@ struct NowPlayingScrubBarView: View {
             get: { min(max(0, displayedElapsed), sliderMax) },
             set: { newValue in
                 scrubSeconds = newValue
+                hasPendingScrubValue = true
                 if !isScrubbing {
                     onSeek(newValue)
                 }
@@ -1583,11 +1652,17 @@ struct NowPlayingScrubBarView: View {
                 in: 0...sliderMax,
                 onEditingChanged: { editing in
                     editingChanged(editing)
-                    isScrubbing = editing
-                    if !editing {
-                        onSeek(scrubSeconds)
+                    if editing {
+                        if !hasPendingScrubValue {
+                            scrubSeconds = progress.currentTimeSeconds
+                        }
+                        isScrubbing = true
                     } else {
-                        scrubSeconds = progress.currentTimeSeconds
+                        isScrubbing = false
+                        if hasPendingScrubValue {
+                            onSeek(scrubSeconds)
+                            hasPendingScrubValue = false
+                        }
                     }
                 }
             )

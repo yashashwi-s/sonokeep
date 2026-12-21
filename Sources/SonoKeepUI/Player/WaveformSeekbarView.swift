@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SonoKeepCore
 
@@ -97,12 +98,12 @@ public struct WaveformSeekbarView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
 
-    @State private var isDragging: Bool = false
+    @State private var isPressed: Bool = false
+    @State private var isScrubbing: Bool = false
     @State private var dragProgress: Double = 0
     @State private var hoverProgress: Double? = nil
     @State private var hoveredCluster: BookmarkCluster? = nil
     @State private var hoveredMarginalia: TrackMarginalia? = nil
-    @FocusState private var isFocused: Bool
 
     public init(
         peaks: [Float],
@@ -143,7 +144,7 @@ public struct WaveformSeekbarView: View {
     }
 
     private var activeProgress: Double {
-        if isDragging {
+        if isScrubbing || isPressed {
             return clampedUnit(dragProgress)
         }
         guard duration > 0 else { return 0 }
@@ -152,41 +153,116 @@ public struct WaveformSeekbarView: View {
 
     private var displayedTimeSeconds: Double {
         guard duration > 0 else { return 0 }
-        return isDragging ? activeProgress * duration : max(0, min(currentTime, duration))
+        return (isScrubbing || isPressed) ? activeProgress * duration : max(0, min(currentTime, duration))
     }
 
     private var tooltipProgress: Double? {
-        if isDragging { return activeProgress }
+        if isScrubbing { return activeProgress }
         return hoverProgress
     }
 
     public var body: some View {
         GeometryReader { geometry in
             let width = max(1, geometry.size.width)
-            let clusters = Self.clusterBookmarks(bookmarks, duration: duration, width: width)
+            let height = max(1, geometry.size.height)
+            let clusters = BookmarkClusterCache.clusters(
+                for: bookmarks,
+                duration: duration,
+                width: width,
+                scale: displayScale
+            )
+            let usesStaticWaveform = !(style == .miniSpectrum && spectrum.count == 24) && !peaks.isEmpty
+            let headX = (width * CGFloat(activeProgress) * displayScale).rounded() / displayScale
 
             ZStack(alignment: .topLeading) {
+                if usesStaticWaveform {
+                    let targetColumns = max(1, Int(width / printStyle.pitch))
+                    let cacheKey = WaveformColumnCache.Key(
+                        targetColumns: targetColumns,
+                        peaks: peaks,
+                        rms: rms,
+                        spectralBins: spectralBins,
+                        dark: scheme == .dark,
+                        presentation: presentation,
+                        archivalPreset: archivalPreset
+                    )
+                    let columns = WaveformColumnCache.columns(
+                        for: cacheKey,
+                        peaks: peaks,
+                        rms: rms,
+                        spectralBins: spectralBins,
+                        dark: scheme == .dark,
+                        presentation: presentation,
+                        archivalPreset: archivalPreset
+                    )
+                    let measuredRMS = (rms.count == peaks.count)
+                    let paperColor = printStyle.reference.instrumentPaper.color
+
+                    ZStack(alignment: .topLeading) {
+                        StaticWaveformBarsView(
+                            cacheKey: cacheKey,
+                            columns: columns,
+                            size: CGSize(width: width, height: height),
+                            scale: displayScale,
+                            measuredRMS: measuredRMS,
+                            isPlayedLayer: false,
+                            paperColor: paperColor
+                        )
+                        .equatable()
+                        .drawingGroup()
+
+                        if headX > 0 {
+                            StaticWaveformBarsView(
+                                cacheKey: cacheKey,
+                                columns: columns,
+                                size: CGSize(width: width, height: height),
+                                scale: displayScale,
+                                measuredRMS: measuredRMS,
+                                isPlayedLayer: true,
+                                paperColor: paperColor
+                            )
+                            .equatable()
+                            .drawingGroup()
+                            .mask(alignment: .leading) {
+                                Rectangle()
+                                    .frame(width: min(width, max(0, headX)))
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+
                 Canvas(rendersAsynchronously: false) { context, size in
-                    drawWaveformOrFallback(in: &context, size: size, bookmarkClusters: clusters)
+                    drawDynamicOverlay(
+                        in: &context,
+                        size: size,
+                        bookmarkClusters: clusters,
+                        usesStaticWaveform: usesStaticWaveform
+                    )
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             guard duration > 0 else { return }
-                            isDragging = true
+                            isPressed = true
+                            if abs(value.translation.width) >= 3 {
+                                isScrubbing = true
+                            }
                             dragProgress = clampedUnit(Double(value.location.x / width))
                         }
                         .onEnded { value in
                             guard duration > 0 else {
-                                isDragging = false
+                                isPressed = false
+                                isScrubbing = false
                                 return
                             }
-                            let isClick = abs(value.translation.width) < 3 && abs(value.translation.height) < 3
+                            let isClick = !isScrubbing && abs(value.translation.width) < 3 && abs(value.translation.height) < 3
                             if isClick,
                                let hit = clusters.min(by: { abs($0.centerX - value.location.x) < abs($1.centerX - value.location.x) }),
                                abs(hit.centerX - value.location.x) <= 7 {
-                                isDragging = false
+                                isPressed = false
+                                isScrubbing = false
                                 if let onSelectBookmark {
                                     onSelectBookmark(hit.primary)
                                 } else {
@@ -196,7 +272,8 @@ public struct WaveformSeekbarView: View {
                             }
                             if isClick,
                                let hitNote = nearestMarginalia(toX: value.location.x, width: width, threshold: 7) {
-                                isDragging = false
+                                isPressed = false
+                                isScrubbing = false
                                 if let onSelectMarginalia {
                                     onSelectMarginalia(hitNote)
                                 } else {
@@ -206,7 +283,8 @@ public struct WaveformSeekbarView: View {
                             }
                             let finalProgress = clampedUnit(Double(value.location.x / width))
                             dragProgress = finalProgress
-                            isDragging = false
+                            isPressed = false
+                            isScrubbing = false
                             onSeek(finalProgress * duration)
                         }
                 )
@@ -238,14 +316,14 @@ public struct WaveformSeekbarView: View {
                     }
                 }
 
-                if isDragging, duration > 0, !peaks.isEmpty {
+                if isScrubbing, duration > 0, !peaks.isEmpty {
                     let center = width < 168 ? width / 2 : SpectralWaveformLayout.clampedLoupeCenterX(
                         anchorX: activeProgress * width, loupeWidth: 168, containerWidth: width, edgePadding: 0
                     )
                     SpectralScrubLoupe(peaks: peaks, rms: rms, bins: spectralBins, progress: activeProgress,
                                        duration: duration, timelineWidth: width, printStyle: printStyle)
                         .position(x: center, y: geometry.frame(in: .global).minY > 76 ? -40 : geometry.size.height + 40)
-                } else if let cluster = hoveredCluster, !isDragging, duration > 0 {
+                } else if let cluster = hoveredCluster, !isScrubbing, duration > 0 {
                     let rawX = cluster.centerX
                     let clampedX = min(max(rawX, 58), max(58, width - 58))
                     let midY = max(9, geometry.size.height * 0.5)
@@ -269,7 +347,7 @@ public struct WaveformSeekbarView: View {
                     )
                     .position(x: clampedX, y: midY)
                     .allowsHitTesting(false)
-                } else if let note = hoveredMarginalia, !isDragging, duration > 0 {
+                } else if let note = hoveredMarginalia, !isScrubbing, duration > 0 {
                     let rawX = CGFloat(clampedUnit(note.timestampSeconds / duration)) * width
                     let clampedX = min(max(rawX, 68), max(68, width - 68))
                     let midY = max(9, geometry.size.height * 0.5)
@@ -324,11 +402,7 @@ public struct WaveformSeekbarView: View {
             }
         }
         .frame(minHeight: 16, idealHeight: 20, maxHeight: 32)
-        .zIndex(isDragging ? 1 : 0)
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                .strokeBorder(isFocused && duration > 0 ? palette.playerAccent : Color.clear, lineWidth: 1.25)
-        )
+        .zIndex(isScrubbing ? 1 : 0)
         .contextMenu {
             if let onOpenAnnotatedFolio {
                 Button("Annotated Folio…") { onOpenAnnotatedFolio() }
@@ -342,8 +416,7 @@ public struct WaveformSeekbarView: View {
             }
         }
         .focusable(duration > 0)
-        .focused($isFocused)
-        .focusEffectDisabledIfAvailable()
+        .focusEffectDisabled()
         .onKeyPressIfAvailable(.leftArrow) {
             guard duration > 0 else { return .ignored }
             onSeek(max(0.0, currentTime - 5.0))
@@ -371,21 +444,28 @@ public struct WaveformSeekbarView: View {
         }
     }
 
-    // MARK: - Canvas Rendering
+    // MARK: - Dynamic Overlay Canvas Rendering
 
-    private func drawWaveformOrFallback(in context: inout GraphicsContext, size: CGSize, bookmarkClusters: [BookmarkCluster]) {
+    private func drawDynamicOverlay(
+        in context: inout GraphicsContext,
+        size: CGSize,
+        bookmarkClusters: [BookmarkCluster],
+        usesStaticWaveform: Bool
+    ) {
         let width = size.width
         let height = size.height
         guard width > 2, height > 2 else { return }
 
         let playheadX = CGFloat(activeProgress) * width
+        let pixel = 1 / max(1, displayScale)
 
-        if !peaks.isEmpty {
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(printStyle.reference.instrumentPaper.color))
-        }
         drawABLoopOverlay(in: &context, size: size)
 
-        if style == .miniSpectrum && spectrum.count == 24 {
+        if usesStaticWaveform {
+            let head = (width * CGFloat(activeProgress) * displayScale).rounded() / displayScale
+            let cursor = CGRect(x: min(width - pixel, max(0, head)), y: 0, width: pixel, height: height)
+            context.fill(Path(cursor), with: .color(printStyle.reference.primaryInk.color))
+        } else if style == .miniSpectrum && spectrum.count == 24 {
             let step = width / 24
             for (i, band) in spectrum.enumerated() {
                 let h = max(1, min(height - 4, CGFloat(band) * (height - 4)))
@@ -394,10 +474,8 @@ public struct WaveformSeekbarView: View {
                 context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
             }
             context.fill(Path(CGRect(x: 0, y: height - 2, width: playheadX, height: 2)), with: .color(palette.playerAccent))
-        } else if peaks.isEmpty {
-            drawFallbackProgressBar(in: &context, size: size, playheadX: playheadX)
         } else {
-            drawWaveformBars(in: &context, size: size)
+            drawFallbackProgressBar(in: &context, size: size, playheadX: playheadX)
         }
 
         drawCueMarkers(in: &context, size: size)
@@ -405,30 +483,23 @@ public struct WaveformSeekbarView: View {
         drawBookmarkMarkers(in: &context, size: size, clusters: bookmarkClusters)
         drawABLoopBrackets(in: &context, size: size)
 
-        if let indicatorProgress = isDragging ? activeProgress : hoverProgress, duration > 0, peaks.isEmpty || !isDragging {
+        if let indicatorProgress = isScrubbing ? activeProgress : hoverProgress, duration > 0, !usesStaticWaveform || !isScrubbing {
             let x = CGFloat(indicatorProgress) * width
             var line = Path()
             line.move(to: CGPoint(x: x, y: 1))
             line.addLine(to: CGPoint(x: x, y: height - 1))
             context.stroke(
                 line,
-                with: .color(isDragging ? palette.playerAccent : palette.ink.opacity(0.45)),
+                with: .color(isScrubbing ? palette.playerAccent : palette.ink.opacity(0.45)),
                 lineWidth: 1.0
             )
         }
     }
 
-    private func drawWaveformBars(in context: inout GraphicsContext, size: CGSize) {
-        let columns = SpectralWaveformLayout.columns(
-            peaks: peaks, rms: rms, spectralBins: spectralBins, targetColumns: max(1, Int(size.width / printStyle.pitch))
-        )
-        printStyle.draw(columns, in: &context, size: size, progress: activeProgress, measuredRMS: rms.count == peaks.count)
-    }
-
     private func drawFallbackProgressBar(in context: inout GraphicsContext, size: CGSize, playheadX: CGFloat) {
         let width = size.width
         let midY = size.height * 0.5
-        let trackHeight: CGFloat = style == .minimalLine ? 1 : ((hoverProgress != nil || isDragging) ? 5 : 4)
+        let trackHeight: CGFloat = style == .minimalLine ? 1 : ((hoverProgress != nil || isScrubbing) ? 5 : 4)
         let trackRect = CGRect(x: 0, y: midY - trackHeight * 0.5, width: width, height: trackHeight)
         let corner = CGSize(width: trackHeight * 0.5, height: trackHeight * 0.5)
 
@@ -437,7 +508,7 @@ public struct WaveformSeekbarView: View {
             with: .color(palette.ink.opacity(0.14))
         )
 
-        if let hp = hoverProgress, !isDragging, duration > 0 {
+        if let hp = hoverProgress, !isScrubbing, duration > 0 {
             let hx = CGFloat(hp) * width
             if hx > playheadX {
                 let hoverRect = CGRect(
@@ -466,8 +537,8 @@ public struct WaveformSeekbarView: View {
             )
         }
 
-        if (hoverProgress != nil || isDragging) && duration > 0 {
-            let knobSize: CGFloat = isDragging ? 9 : 8
+        if (hoverProgress != nil || isScrubbing) && duration > 0 {
+            let knobSize: CGFloat = isScrubbing ? 9 : 8
             let knobX = min(max(playheadX, knobSize * 0.5), width - knobSize * 0.5)
             let knobRect = CGRect(
                 x: knobX - knobSize * 0.5,
@@ -669,5 +740,215 @@ public struct WaveformSeekbarView: View {
             return "\(m) minutes \(s) seconds"
         }
         return "\(s) seconds"
+    }
+}
+
+// MARK: - Cached Static Waveform Raster & Binned Column/Cluster Caches
+
+private struct PrecomputedWaveformColumn: Sendable {
+    let peak: Float
+    let rms: Float
+    let color: Color
+}
+
+private final class WaveformColumnCache: @unchecked Sendable {
+    static let shared = WaveformColumnCache()
+
+    struct Key: Hashable, Sendable {
+        let targetColumns: Int
+        let peaksCount: Int
+        let peaksFingerprint: Int
+        let rmsCount: Int
+        let rmsFingerprint: Int
+        let spectralCount: Int
+        let spectralFingerprint: Int
+        let dark: Bool
+        let presentation: WaveformPresentation
+        let archivalPreset: StudioAccentPresetID?
+
+        init(
+            targetColumns: Int,
+            peaks: [Float],
+            rms: [Float],
+            spectralBins: [SpectralWaveformBin]?,
+            dark: Bool,
+            presentation: WaveformPresentation,
+            archivalPreset: StudioAccentPresetID?
+        ) {
+            self.targetColumns = targetColumns
+            self.peaksCount = peaks.count
+            self.peaksFingerprint = Self.floatFingerprint(peaks)
+            self.rmsCount = rms.count
+            self.rmsFingerprint = Self.floatFingerprint(rms)
+            self.spectralCount = spectralBins?.count ?? 0
+            self.spectralFingerprint = Self.spectralFingerprint(spectralBins)
+            self.dark = dark
+            self.presentation = presentation
+            self.archivalPreset = archivalPreset
+        }
+
+        private static func floatFingerprint(_ values: [Float]) -> Int {
+            guard !values.isEmpty else { return 0 }
+            var hasher = Hasher()
+            hasher.combine(values.count)
+            let last = values.count - 1
+            for idx in [0, last / 4, last / 2, (last * 3) / 4, last] {
+                hasher.combine(values[idx].bitPattern)
+            }
+            return hasher.finalize()
+        }
+
+        private static func spectralFingerprint(_ bins: [SpectralWaveformBin]?) -> Int {
+            guard let bins, !bins.isEmpty else { return 0 }
+            var hasher = Hasher()
+            hasher.combine(bins.count)
+            let last = bins.count - 1
+            for idx in [0, last / 4, last / 2, (last * 3) / 4, last] {
+                hasher.combine(bins[idx])
+            }
+            return hasher.finalize()
+        }
+    }
+
+    private let lock = NSLock()
+    private var storage: [Key: [PrecomputedWaveformColumn]] = [:]
+
+    static func columns(
+        for key: Key,
+        peaks: [Float],
+        rms: [Float],
+        spectralBins: [SpectralWaveformBin]?,
+        dark: Bool,
+        presentation: WaveformPresentation,
+        archivalPreset: StudioAccentPresetID?
+    ) -> [PrecomputedWaveformColumn] {
+        let cache = shared
+        cache.lock.lock()
+        if let cached = cache.storage[key] {
+            cache.lock.unlock()
+            return cached
+        }
+        cache.lock.unlock()
+
+        let raw = SpectralWaveformLayout.columns(
+            peaks: peaks,
+            rms: rms,
+            spectralBins: spectralBins,
+            targetColumns: key.targetColumns
+        )
+        let computed = raw.map { column in
+            let color = SpectralWaveformLayout.inkColor(
+                for: column.bin,
+                isDark: dark,
+                presentation: presentation,
+                archivalPreset: archivalPreset
+            ).color
+            return PrecomputedWaveformColumn(peak: column.peak, rms: column.rms, color: color)
+        }
+
+        cache.lock.lock()
+        if cache.storage.count >= 24 {
+            cache.storage.removeAll(keepingCapacity: true)
+        }
+        cache.storage[key] = computed
+        cache.lock.unlock()
+        return computed
+    }
+}
+
+private final class BookmarkClusterCache: @unchecked Sendable {
+    static let shared = BookmarkClusterCache()
+
+    private struct Key: Hashable, Sendable {
+        let bookmarks: [TrackBookmark]
+        let durationMillis: Int
+        let widthPixels: Int
+    }
+
+    private let lock = NSLock()
+    private var storage: [Key: [WaveformSeekbarView.BookmarkCluster]] = [:]
+
+    static func clusters(
+        for bookmarks: [TrackBookmark],
+        duration: Double,
+        width: CGFloat,
+        scale: CGFloat
+    ) -> [WaveformSeekbarView.BookmarkCluster] {
+        guard !bookmarks.isEmpty, duration > 0, width > 1 else { return [] }
+        let key = Key(
+            bookmarks: bookmarks,
+            durationMillis: Int((duration * 1000).rounded()),
+            widthPixels: Int((width * max(1, scale)).rounded())
+        )
+        let cache = shared
+        cache.lock.lock()
+        if let cached = cache.storage[key] {
+            cache.lock.unlock()
+            return cached
+        }
+        cache.lock.unlock()
+
+        let computed = WaveformSeekbarView.clusterBookmarks(bookmarks, duration: duration, width: width)
+        cache.lock.lock()
+        if cache.storage.count >= 16 {
+            cache.storage.removeAll(keepingCapacity: true)
+        }
+        cache.storage[key] = computed
+        cache.lock.unlock()
+        return computed
+    }
+}
+
+private struct StaticWaveformBarsView: View, Equatable {
+    let cacheKey: WaveformColumnCache.Key
+    let columns: [PrecomputedWaveformColumn]
+    let size: CGSize
+    let scale: CGFloat
+    let measuredRMS: Bool
+    let isPlayedLayer: Bool
+    let paperColor: Color
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.cacheKey == rhs.cacheKey
+            && Int((lhs.size.width * lhs.scale).rounded()) == Int((rhs.size.width * rhs.scale).rounded())
+            && Int((lhs.size.height * lhs.scale).rounded()) == Int((rhs.size.height * rhs.scale).rounded())
+            && lhs.scale == rhs.scale
+            && lhs.measuredRMS == rhs.measuredRMS
+            && lhs.isPlayedLayer == rhs.isPlayedLayer
+    }
+
+    var body: some View {
+        Canvas(rendersAsynchronously: false) { context, canvasSize in
+            guard !columns.isEmpty, canvasSize.width > 2, canvasSize.height > 2 else { return }
+            context.fill(Path(CGRect(origin: .zero, size: canvasSize)), with: .color(paperColor))
+
+            let safeScale = max(1, scale)
+            let pixel = 1 / safeScale
+            let step = canvasSize.width / CGFloat(columns.count)
+            let center = (canvasSize.height * 0.5 * safeScale).rounded() / safeScale
+            let range = center - pixel
+
+            for (i, column) in columns.enumerated() where column.peak > 0 {
+                let x = (CGFloat(i) * step * safeScale).rounded() / safeScale
+                let end = (CGFloat(i + 1) * step * safeScale).rounded() / safeScale
+                let width = max(pixel, end - x - (end - x >= 4 * pixel ? pixel : 0))
+                let extent = max(pixel, (CGFloat(column.peak) * range * safeScale).rounded() / safeScale)
+                let rect = CGRect(x: x, y: center - extent, width: width, height: extent * 2)
+
+                if isPlayedLayer {
+                    context.fill(Path(rect), with: .color(column.color.opacity(measuredRMS ? 0.78 : 1)))
+                } else {
+                    let inset = rect.insetBy(dx: pixel / 2, dy: pixel / 2)
+                    context.stroke(Path(inset), with: .color(column.color.opacity(0.74)), lineWidth: pixel)
+                }
+
+                let rmsExtent = (CGFloat(column.rms) * range * safeScale).rounded() / safeScale
+                if measuredRMS, rmsExtent > 0 {
+                    let core = CGRect(x: x, y: center - rmsExtent, width: width, height: rmsExtent * 2)
+                    context.fill(Path(core), with: .color(column.color.opacity(isPlayedLayer ? 1 : 0.48)))
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
     }
 }

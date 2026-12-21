@@ -86,11 +86,31 @@ public enum ArtworkEdgeInk: Sendable {
     public static let textContrastThreshold: Double = 4.5
     public static let overlayCornerFraction: Double = 0.25
 
-    /// Converts an sRGB component in `0...1` to linear light per IEC 61966-2-1.
+    /// Precomputed 256-entry IEC 61966-2-1 sRGB-to-linear LUT avoiding per-pixel `pow()` calls.
+    private static let sRGBToLinearByteLUT: [Double] = (0..<256).map { byte in
+        let c = Double(byte) / 255.0
+        return c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    /// Converts an sRGB component in `0...1` to linear light per IEC 61966-2-1 using the precomputed 256-entry LUT.
     @inline(__always)
     public static func sRGBToLinear(_ c: Double) -> Double {
         let clamped = min(1.0, max(0.0, c))
-        return clamped <= 0.04045 ? (clamped / 12.92) : pow((clamped + 0.055) / 1.055, 2.4)
+        let scaled = clamped * 255.0
+        let lo = Int(scaled)
+        if lo >= 255 { return sRGBToLinearByteLUT[255] }
+        let frac = scaled - Double(lo)
+        if frac == 0.0 { return sRGBToLinearByteLUT[lo] }
+        let v0 = sRGBToLinearByteLUT[lo]
+        return v0 + (sRGBToLinearByteLUT[lo + 1] - v0) * frac
+    }
+
+    /// Relative luminance `0.2126R + 0.7152G + 0.0722B` in linear light directly from 8-bit sRGB channels.
+    @inline(__always)
+    private static func relativeLuminanceBytes(r: UInt8, g: UInt8, b: UInt8) -> Double {
+        0.2126 * sRGBToLinearByteLUT[Int(r)]
+            + 0.7152 * sRGBToLinearByteLUT[Int(g)]
+            + 0.0722 * sRGBToLinearByteLUT[Int(b)]
     }
 
     /// Relative luminance `0.2126R + 0.7152G + 0.0722B` in linear light.
@@ -154,6 +174,7 @@ public enum ArtworkEdgeInk: Sendable {
             )
         }
 
+        let matteLum = relativeLuminanceBytes(r: matte.r, g: matte.g, b: matte.b)
         let pixelCount = width * height
         var luminances = [Double](repeating: 0.0, count: pixelCount)
         var totalLum = 0.0
@@ -161,12 +182,20 @@ public enum ArtworkEdgeInk: Sendable {
         rgbaPixels.withUnsafeBufferPointer { buf in
             for idx in 0..<pixelCount {
                 let offset = idx * 4
-                let a = Double(buf[offset + 3]) / 255.0
-                let invA = 1.0 - a
-                let r = (Double(buf[offset]) / 255.0) * a + matteR * invA
-                let g = (Double(buf[offset + 1]) / 255.0) * a + matteG * invA
-                let b = (Double(buf[offset + 2]) / 255.0) * a + matteB * invA
-                let lum = relativeLuminance(r: r, g: g, b: b)
+                let alphaByte = buf[offset + 3]
+                let lum: Double
+                if alphaByte == 255 {
+                    lum = relativeLuminanceBytes(r: buf[offset], g: buf[offset + 1], b: buf[offset + 2])
+                } else if alphaByte == 0 {
+                    lum = matteLum
+                } else {
+                    let a = Double(alphaByte) / 255.0
+                    let invA = 1.0 - a
+                    let r = (Double(buf[offset]) / 255.0) * a + matteR * invA
+                    let g = (Double(buf[offset + 1]) / 255.0) * a + matteG * invA
+                    let b = (Double(buf[offset + 2]) / 255.0) * a + matteB * invA
+                    lum = relativeLuminance(r: r, g: g, b: b)
+                }
                 luminances[idx] = lum
                 totalLum += lum
             }

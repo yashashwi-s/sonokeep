@@ -3,11 +3,25 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private struct M3U8PlaylistExportDocument: Transferable {
-    let text: String
+    let playlistName: String
+    let tracks: [Track]
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .m3uPlaylist) { doc in
-            Data(doc.text.utf8)
+            var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(doc.playlistName)"]
+            lines.reserveCapacity(doc.tracks.count * 2 + 2)
+            for track in doc.tracks {
+                let duration = Int(track.effectiveDurationSeconds.rounded())
+                let artist = track.artistDisplay
+                let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
+                lines.append("#EXTINF:\(duration),\(label)")
+                if let rel = track.relativePath, !rel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    lines.append(rel)
+                } else {
+                    lines.append(URL(fileURLWithPath: track.filePath).lastPathComponent)
+                }
+            }
+            return Data((lines.joined(separator: "\n") + "\n").utf8)
         }
         .suggestedFileName("SonoKeep-Playlist.m3u8")
     }
@@ -470,6 +484,8 @@ public struct ManualPlaylistDetailView: View {
                                         track: track,
                                         subtitle: track.artistDisplay,
                                         showArtwork: true,
+                                        isPlayingThis: store.nowPlayingTrackID == track.id,
+                                        isPlaybackPlaying: store.isPlaybackPlaying,
                                         store: store,
                                         onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
@@ -529,7 +545,7 @@ public struct ManualPlaylistDetailView: View {
                             }
                             if !playlistTracks.isEmpty {
                                 ShareLink(
-                                    item: M3U8PlaylistExportDocument(text: store.exportManualPlaylistM3U8(playlist)),
+                                    item: M3U8PlaylistExportDocument(playlistName: playlist.name, tracks: playlistTracks),
                                     preview: SharePreview("\(playlist.name).m3u8")
                                 ) {
                                     Label("Export M3U8…", systemImage: "square.and.arrow.up")
@@ -724,6 +740,8 @@ public struct SmartPlaylistDetailView: View {
                                     track: track,
                                     subtitle: track.artistDisplay,
                                     showArtwork: true,
+                                    isPlayingThis: store.nowPlayingTrackID == track.id,
+                                    isPlaybackPlaying: store.isPlaybackPlaying,
                                     store: store,
                                     onPlay: { store.play(tracks: matchedTracks, startingAt: index) },
                                     onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },

@@ -78,7 +78,6 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             phaseCorrelation: activeFrame.isAvailable ? activeFrame.phaseCorrelation : 0,
             sessionSideLabel: state.activeAlbumSessionSideLabel
         )
-        .id(state.currentTrack?.id)
     }
 }
 
@@ -170,6 +169,12 @@ private struct CassetteClock: View {
             length = next > 0 ? next : (track?.effectiveDurationSeconds ?? 0)
         }
         .onChange(of: [visible, playing, reduceMotion], initial: true) { _, _ in
+            seconds = progress.currentTimeSeconds
+            length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
+            anchor = Date()
+        }
+        .onChange(of: track?.id) { _, _ in
+            lastCounterUpdate = -Double.infinity
             seconds = progress.currentTimeSeconds
             length = progress.durationSeconds > 0 ? progress.durationSeconds : (track?.effectiveDurationSeconds ?? 0)
             anchor = Date()

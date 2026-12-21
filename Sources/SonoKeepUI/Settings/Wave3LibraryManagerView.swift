@@ -153,6 +153,10 @@ public struct LibraryManagerSheetView: View {
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
                             .onSubmit { createNewLibraryAction() }
+                            .onExitCommand {
+                                showNewLibraryForm = false
+                                newLibraryName = ""
+                            }
                         Button("Create") {
                             createNewLibraryAction()
                         }
@@ -163,6 +167,7 @@ public struct LibraryManagerSheetView: View {
                             showNewLibraryForm = false
                             newLibraryName = ""
                         }
+                        .keyboardShortcut(.cancelAction)
                         .controlSize(.small)
                     }
                     .padding(10)
@@ -182,24 +187,22 @@ public struct LibraryManagerSheetView: View {
                             TextField("New library name", text: $duplicateNewName)
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
-                            Button("Duplicate Catalog") {
-                                let name = duplicateNewName
-                                Task {
-                                    do {
-                                        _ = try await appState.duplicateLibrary(entry: source, newName: name)
-                                        duplicateSourceEntry = nil
-                                        duplicateNewName = ""
-                                    } catch {
-                                        localError = error.localizedDescription
-                                    }
+                                .onSubmit { duplicateLibraryAction(for: source) }
+                                .onExitCommand {
+                                    duplicateSourceEntry = nil
+                                    duplicateNewName = ""
                                 }
+                            Button("Duplicate Catalog") {
+                                duplicateLibraryAction(for: source)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .disabled(duplicateNewName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             Button("Cancel") {
                                 duplicateSourceEntry = nil
+                                duplicateNewName = ""
                             }
+                            .keyboardShortcut(.cancelAction)
                             .controlSize(.small)
                         }
                     }
@@ -241,16 +244,36 @@ public struct LibraryManagerSheetView: View {
                     ProgressView().controlSize(.small)
                 }
 
-                Button("Done") {
-                    dismiss()
+                if !showNewLibraryForm && duplicateSourceEntry == nil {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .controlSize(.small)
+                } else {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .controlSize(.small)
                 }
-                .keyboardShortcut(.cancelAction)
-                .controlSize(.small)
             }
             .padding(14)
         }
         .frame(width: 560)
         .background(palette.background)
+        .onExitCommand {
+            if showNewLibraryForm {
+                showNewLibraryForm = false
+                newLibraryName = ""
+            } else if duplicateSourceEntry != nil {
+                duplicateSourceEntry = nil
+                duplicateNewName = ""
+            } else if appState.pendingLibrarySwitchPrecheck != nil {
+                appState.pendingLibrarySwitchPrecheck = nil
+            } else {
+                dismiss()
+            }
+        }
     }
 
     private func libraryRow(_ entry: LibraryCatalogEntry) -> some View {
@@ -361,6 +384,21 @@ public struct LibraryManagerSheetView: View {
             appState.showToast("Library Created", detail: "\(created.name) ready to switch")
         } catch {
             localError = error.localizedDescription
+        }
+    }
+
+    private func duplicateLibraryAction(for source: LibraryCatalogEntry) {
+        let trimmed = duplicateNewName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        localError = nil
+        Task {
+            do {
+                _ = try await appState.duplicateLibrary(entry: source, newName: trimmed)
+                duplicateSourceEntry = nil
+                duplicateNewName = ""
+            } catch {
+                localError = error.localizedDescription
+            }
         }
     }
 

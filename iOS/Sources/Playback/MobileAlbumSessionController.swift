@@ -9,7 +9,7 @@ import SonoKeepCore
 /// glance metadata for stages/StandBy/Live Activity, and persists completed sessions to SQLite.
 @MainActor
 public final class MobileAlbumSessionController: ObservableObject {
-    @Published public private(set) var activeTracker: AlbumSessionTracker?
+    public private(set) var activeTracker: AlbumSessionTracker?
     @Published public private(set) var isSessionActive: Bool = false
     @Published public private(set) var activePlan: AlbumSessionPlan?
     @Published public private(set) var currentSide: AlbumSide?
@@ -244,23 +244,43 @@ public final class MobileAlbumSessionController: ObservableObject {
 
     private func recomputeSideMetrics(trackID: UUID, elapsedSeconds: Double) {
         guard let plan = activePlan else {
-            currentSide = nil
-            sessionSideLabel = nil
-            sideRemainingSeconds = nil
-            isAtSideTail = false
+            if currentSide != nil { currentSide = nil }
+            if sessionSideLabel != nil { sessionSideLabel = nil }
+            if sideRemainingSeconds != nil { sideRemainingSeconds = nil }
+            if isAtSideTail { isAtSideTail = false }
             return
         }
         let side = plan.side(containingTrackID: trackID)
-        currentSide = side
-        sessionSideLabel = plan.glanceLabel(forTrackID: trackID)
+        if currentSide != side {
+            currentSide = side
+        }
+        let nextLabel = plan.glanceLabel(forTrackID: trackID)
+        if sessionSideLabel != nextLabel {
+            sessionSideLabel = nextLabel
+        }
         let remaining = plan.remainingSecondsOnSide(forTrackID: trackID, elapsedInTrack: elapsedSeconds)
-        sideRemainingSeconds = remaining
+        let shouldPublishRemaining: Bool
+        switch (sideRemainingSeconds, remaining) {
+        case (nil, nil):
+            shouldPublishRemaining = false
+        case (nil, .some), (.some, nil):
+            shouldPublishRemaining = true
+        case let (.some(prev), .some(next)):
+            shouldPublishRemaining = Int(max(0.0, prev).rounded()) != Int(max(0.0, next).rounded())
+        }
+        if shouldPublishRemaining {
+            sideRemainingSeconds = remaining
+        }
 
+        let nextTail: Bool
         if let side, let remaining, side.totalDurationSeconds > 0 {
             let tailWindow = min(15.0, max(4.0, side.totalDurationSeconds * 0.08))
-            isAtSideTail = remaining <= tailWindow
+            nextTail = remaining <= tailWindow
         } else {
-            isAtSideTail = false
+            nextTail = false
+        }
+        if isAtSideTail != nextTail {
+            isAtSideTail = nextTail
         }
     }
 

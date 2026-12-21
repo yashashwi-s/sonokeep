@@ -8,6 +8,7 @@ import SonoKeepCore
 /// Night Contour settings, Per-DAC fine trim, upstream Stereo Matrix headroom, and daily hearing dose.
 public struct MobileNightContourView: View {
     @ObservedObject private var playback: MobilePlaybackController
+    @ObservedObject private var metersState: MobilePlaybackMetersState
     @ObservedObject private var store: MobileLibraryStore
 
     @Environment(\.colorScheme) private var colorScheme
@@ -21,6 +22,7 @@ public struct MobileNightContourView: View {
 
     public init(playback: MobilePlaybackController, store: MobileLibraryStore) {
         self.playback = playback
+        self._metersState = ObservedObject(wrappedValue: playback.metersState)
         self.store = store
     }
 
@@ -66,7 +68,7 @@ public struct MobileNightContourView: View {
         .onAppear {
             playback.refreshClippingMetrics()
         }
-        .onChange(of: playback.todayHearingDose) { _, _ in
+        .onChange(of: metersState.todayHearingDose?.dayKey) { _, _ in
             Task {
                 recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             }
@@ -87,10 +89,12 @@ public struct MobileNightContourView: View {
     private var nightContourCard: some View {
         let settings = playback.nightContourSettings
         return instrumentCard(
-            title: "ISO 226:2023 NIGHT CONTOUR",
+            title: "NIGHT CONTOUR",
             trailing: settings.isEffectivelyActive
                 ? String(format: "+%.1f / +%.1f dB", settings.computedBassBoostDb, settings.computedTrebleBoostDb)
-                : "0.00 dB BYPASS"
+                : "0.00 dB BYPASS",
+            infoTitle: "ISO 226:2023 Night Contour",
+            infoMessage: "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: Binding(
@@ -107,13 +111,8 @@ public struct MobileNightContourView: View {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     }
                 )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Equal-Loudness Contour")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Restores low-level bass (80 Hz) & air (10 kHz) below reference SPL; exact 0.00 dB bypass at reference.")
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryInk.color)
-                    }
+                    Text("Equal-Loudness Contour")
+                        .font(.subheadline.weight(.semibold))
                 }
                 .tint(palette.celadonHigh.color)
 
@@ -142,7 +141,7 @@ public struct MobileNightContourView: View {
                 }
 
                 sliderRow(
-                    title: "Reference SPL Anchor",
+                    title: "Reference SPL",
                     valueText: String(format: "%.0f dB SPL", settings.referenceSPLdB),
                     value: $playback.nightContourSettings.referenceSPLdB,
                     range: 65.0...90.0,
@@ -150,7 +149,7 @@ public struct MobileNightContourView: View {
                 )
 
                 sliderRow(
-                    title: "Listening Level (below reference)",
+                    title: "Listening Level",
                     valueText: String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb),
                     value: Binding(
                         get: { max(0.02, min(1.0, playback.nightContourSettings.listeningVolumeLinear)) },
@@ -161,7 +160,7 @@ public struct MobileNightContourView: View {
                 )
 
                 sliderRow(
-                    title: "Max Bass Boost Cap (80 Hz)",
+                    title: "Max Bass Boost (80 Hz)",
                     valueText: String(format: "+%.1f dB", settings.maxBassBoostDb),
                     value: $playback.nightContourSettings.maxBassBoostDb,
                     range: 0.0...15.0,
@@ -169,7 +168,7 @@ public struct MobileNightContourView: View {
                 )
 
                 sliderRow(
-                    title: "Max Treble Boost Cap (10 kHz)",
+                    title: "Max Treble Boost (10 kHz)",
                     valueText: String(format: "+%.1f dB", settings.maxTrebleBoostDb),
                     value: $playback.nightContourSettings.maxTrebleBoostDb,
                     range: 0.0...9.0,
@@ -184,8 +183,10 @@ public struct MobileNightContourView: View {
     private var fineDigitalTrimCard: some View {
         let trimDb = playback.fineDigitalTrimDb
         return instrumentCard(
-            title: "PER-DAC FINE DIGITAL TRIM",
-            trailing: abs(trimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", trimDb)
+            title: "FINE VOLUME TRIM",
+            trailing: abs(trimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", trimDb),
+            infoTitle: "Fine Volume Trim",
+            infoMessage: "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -199,10 +200,6 @@ public struct MobileNightContourView: View {
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(palette.secondaryInk.color)
                 }
-
-                Text("Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryInk.color)
 
                 Slider(
                     value: $playback.fineDigitalTrimDb,
@@ -257,7 +254,7 @@ public struct MobileNightContourView: View {
     // MARK: - Live Post-DSP Clipping Counter & Clip LED
 
     private var clippingHeadroomCard: some View {
-        let metrics = playback.clippingMetrics
+        let metrics = metersState.clippingMetrics
         let peakDB: Double = metrics.peakLinear > 1e-6
             ? 20.0 * log10(Double(metrics.peakLinear))
             : -96.0
@@ -267,8 +264,10 @@ public struct MobileNightContourView: View {
             : 0.0
 
         return instrumentCard(
-            title: "POST-DSP HEADROOM & CLIP GUARD",
-            trailing: clipped ? "OVERLOAD LATCHED" : "CLEAN HEADROOM"
+            title: "CLIP GUARD",
+            trailing: clipped ? "OVERLOAD" : "CLEAN",
+            infoTitle: "Post-DSP Clip Guard",
+            infoMessage: "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
@@ -288,12 +287,13 @@ public struct MobileNightContourView: View {
                              : "0 clipped samples")
                             .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                             .foregroundStyle(clipped ? criticalAlertColor : palette.primaryInk.color)
-                        Text(String(format: "Peak %+.2f dBFS · Upstream headroom %.1f dB · Recommended %.1f dB",
+                        Text(String(format: "Peak %+.2f dBFS · Headroom %.1f dB",
                                     peakDB,
-                                    matrixHeadroomDb,
-                                    metrics.suggestedAttenuationDb))
+                                    matrixHeadroomDb))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     Spacer()
                 }
@@ -319,7 +319,7 @@ public struct MobileNightContourView: View {
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Label(
-                                String(format: "Apply Suggested Headroom (%.1f dB)", metrics.suggestedAttenuationDb),
+                                String(format: "Trim %.1f dB", metrics.suggestedAttenuationDb),
                                 systemImage: "dial.low"
                             )
                             .font(.caption.weight(.semibold))
@@ -344,10 +344,12 @@ public struct MobileNightContourView: View {
     // MARK: - NIOSH / WHO Daily Hearing Dose Gauge
 
     private var hearingDoseCard: some View {
-        let record = playback.todayHearingDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
+        let record = metersState.todayHearingDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
         return instrumentCard(
-            title: "DAILY HEARING DOSE (NIOSH / WHO)",
-            trailing: record.dayKey
+            title: "HEARING DOSE",
+            trailing: record.dayKey,
+            infoTitle: "Daily Hearing Dose",
+            infoMessage: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk)."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -366,12 +368,12 @@ public struct MobileNightContourView: View {
                 }
 
                 doseGaugeBar(
-                    title: "NIOSH REL (85 dB · 8h/day · 3 dB exchange)",
+                    title: "NIOSH (85 dB · 8h)",
                     percent: record.nioshDosePercent
                 )
 
                 doseGaugeBar(
-                    title: "WHO-ITU Safe Listening (80 dB · 40h/wk)",
+                    title: "WHO-ITU (80 dB · 40h/wk)",
                     percent: record.whoDosePercent
                 )
 
@@ -478,19 +480,32 @@ public struct MobileNightContourView: View {
     private func instrumentCard<Content: View>(
         title: String,
         trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(palette.primaryInk.color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))

@@ -551,56 +551,61 @@ public struct IPadWorkspaceView<
         let drawer = !metrics.supportsDualPane && workspace.drawerVisible
         let floating = !metrics.supportsPersistentInspector && workspace.floatingInspector
         let width = workspace.inspectorWidth ?? metrics.idealInspectorWidth
-        return HStack(spacing: 0) {
-            if metrics.supportsDualPane && workspace.sidebarVisible {
-                sources.frame(width: metrics.idealSidebarWidth)
-                Divider()
-            }
-            GeometryReader { detail in
-                NavigationStack(path: $detailPath) {
-                    detailBody
-                        .navigationBarTitleDisplayMode(.inline)
-                        .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
-                            deepLinkDestinationContent(destination)
-                        }
-                        .navigationDestination(for: IPadAlbumRoute.self) { route in
-                            if let library { AlbumDetailView(albumID: route.id, store: library) }
-                        }
+        return ZStack {
+            HStack(spacing: 0) {
+                if metrics.supportsDualPane && workspace.sidebarVisible {
+                    sources.frame(width: metrics.idealSidebarWidth)
+                    Divider()
                 }
-                .environment(\.mobileLayoutMetrics, MobileLayoutMetrics(size: detail.size))
-                .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
-            }
-            if pinned {
-                inspector
-                    .frame(width: resizedWidth(width, by: dividerTranslation))
-                    .overlay(alignment: .leading) { resizeHandle(width) }
-            }
-        }
-        .accessibilityHidden(drawer || floating)
-        .overlay {
-            if drawer || floating {
-                Color.black.opacity(0.24)
-                    .onTapGesture {
-                        workspace.drawerVisible = false
-                        workspace.floatingInspector = false
+                GeometryReader { detail in
+                    NavigationStack(path: $detailPath) {
+                        detailBody
+                            .navigationBarTitleDisplayMode(.inline)
+                            .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
+                                deepLinkDestinationContent(destination)
+                            }
+                            .navigationDestination(for: IPadAlbumRoute.self) { route in
+                                if let library { AlbumDetailView(albumID: route.id, store: library) }
+                            }
                     }
-                    .accessibilityHidden(true)
+                    .environment(\.mobileLayoutMetrics, MobileLayoutMetrics(size: detail.size))
+                    .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
+                }
+                if pinned {
+                    inspector
+                        .frame(width: resizedWidth(width, by: dividerTranslation))
+                        .overlay(alignment: .leading) { resizeHandle(width) }
+                }
             }
-        }
-        .overlay(alignment: .leading) {
-            if drawer {
-                sources.frame(width: min(320, metrics.containerWidth - 60))
+            .accessibilityHidden(drawer || floating)
+
+            ZStack {
+                if drawer || floating {
+                    Color.black.opacity(0.24)
+                        .onTapGesture {
+                            workspace.drawerVisible = false
+                            workspace.floatingInspector = false
+                        }
+                        .accessibilityHidden(true)
+                }
+                if drawer {
+                    HStack(spacing: 0) {
+                        sources.frame(width: min(320, metrics.containerWidth - 60))
+                        Spacer(minLength: 0)
+                    }
                     .transition(.move(edge: .leading))
-            }
-        }
-        .overlay(alignment: .trailing) {
-            if floating {
-                inspector.frame(width: min(workspace.inspectorWidth ?? 380, metrics.containerWidth - 32))
+                }
+                if floating {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        inspector.frame(width: min(workspace.inspectorWidth ?? 380, metrics.containerWidth - 32))
+                    }
                     .transition(.move(edge: .trailing))
+                }
             }
+            .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: drawer)
+            .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: floating)
         }
-        .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: drawer)
-        .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: floating)
         .onChange(of: metrics.layoutTier) { _, tier in
             workspace.drawerVisible = false
             if tier == .workstation, workspace.floatingInspector {
@@ -1104,7 +1109,7 @@ struct IPadListeningInspector: View {
                     case .signal: signalPath
                     case .credits:
                         if let track = state.currentTrack {
-                            InspectorCredits(track: track).id(track.id)
+                            InspectorCredits(track: track)
                         } else {
                             ContentUnavailableView("No Song Selected", systemImage: "person.2")
                         }
@@ -1115,10 +1120,14 @@ struct IPadListeningInspector: View {
         }
         .background(palette.canvasBackground)
         .task(id: album?.id ?? state.currentTrack?.id.uuidString) {
-            booklets = []
-            guard let track = state.currentTrack else { return }
+            guard let track = state.currentTrack else {
+                if !booklets.isEmpty { booklets = [] }
+                return
+            }
             let found = await MobileAlbumBooklets.discover(for: album?.tracks ?? [track])
-            if !Task.isCancelled { booklets = found }
+            if !Task.isCancelled && booklets != found {
+                booklets = found
+            }
         }
         .onChange(of: workspace.panel) { _, _ in openBooklet = nil }
         .sheet(isPresented: $showingSignalPath) {
@@ -1247,7 +1256,25 @@ private struct InspectorCredits: View {
             }
             .padding(12)
         }
-        .task(id: library?.tracks.count) { report = library?.creditsReport(for: track, maxPerSection: 3) }
+        .task(id: "\(track.id.uuidString)-\(library?.searchIndexVersion ?? 0)") {
+            guard let libraryTracks = library?.tracks, !libraryTracks.isEmpty else {
+                report = nil
+                return
+            }
+            let currentTrack = track
+            let worker = Task.detached(priority: .utility) { () -> CreditsConnectionReport? in
+                guard !Task.isCancelled else { return nil }
+                return CreditsGraphEngine.explore(for: currentTrack, in: libraryTracks, maxPerSection: 3)
+            }
+            let computed = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            if !Task.isCancelled {
+                report = computed
+            }
+        }
     }
 
     @ViewBuilder
