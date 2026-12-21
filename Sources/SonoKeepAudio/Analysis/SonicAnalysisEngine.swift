@@ -4,6 +4,19 @@ import SonoKeepCore
 
 // MARK: - Sonic Analysis Diagnostics & Result
 
+/// Result of autocorrelation tempo estimation with octave disambiguation and honesty score.
+public struct TempoEstimate: Sendable, Equatable, Hashable {
+    /// Estimated tempo in beats per minute (`60...180`).
+    public let bpm: Double
+    /// Normalized periodicity confidence in `0...1`.
+    public let confidence: Double
+
+    public init(bpm: Double, confidence: Double) {
+        self.bpm = bpm
+        self.confidence = confidence
+    }
+}
+
 public struct SonicAnalysisResult: Codable, Sendable, Hashable {
     /// Compact L2-normalized 24-dimensional unit feature vector (96 bytes as `24 * Float32`).
     public let vector: SonicFeatureVector
@@ -107,6 +120,105 @@ public final class SonicAnalysisEngine: Sendable {
             }
         }
         return Self.extractFeatures(mono: mono, sampleRate: max(8_000.0, sampleRate))
+    }
+
+    /// Estimates tempo (`60...180 BPM`) and normalized confidence (`0...1`) from mono Float32 PCM
+    /// using half-wave rectified spectral-flux autocorrelation with half/double-time disambiguation.
+    /// Returns `nil` for near-silent, too-short, or non-periodic input.
+    public static func estimateTempo(monoSamples: [Float], sampleRate: Double) -> TempoEstimate? {
+        guard !monoSamples.isEmpty, sampleRate.isFinite, sampleRate > 0 else { return nil }
+
+        // Check input RMS and reject near-silence (< -65 dBFS) before FFT work.
+        let samples: [Float]
+        var rms: Float = 0
+        monoSamples.withUnsafeBufferPointer { ptr in
+            vDSP_rmsqv(ptr.baseAddress!, 1, &rms, vDSP_Length(monoSamples.count))
+        }
+        if !rms.isFinite {
+            let sanitized = monoSamples.map { $0.isFinite ? $0 : 0 }
+            sanitized.withUnsafeBufferPointer { ptr in
+                vDSP_rmsqv(ptr.baseAddress!, 1, &rms, vDSP_Length(sanitized.count))
+            }
+            samples = sanitized
+        } else {
+            samples = monoSamples
+        }
+        guard rms.isFinite, rms >= 5.62341325e-4 else { return nil }
+
+        // Adapt FFT & hop size to sample rate so onset hop resolution stays near ~43–47 Hz.
+        let fftSize: Int
+        if sampleRate <= 14_000.0 {
+            fftSize = 512
+        } else if sampleRate <= 26_000.0 {
+            fftSize = 1024
+        } else if sampleRate <= 60_000.0 {
+            fftSize = 2048
+        } else if sampleRate <= 120_000.0 {
+            fftSize = 4096
+        } else {
+            fftSize = 8192
+        }
+        let halfN = fftSize / 2
+        let hopSize = fftSize / 2
+        guard samples.count >= fftSize else { return nil }
+
+        let log2n = vDSP_Length(round(log2(Double(fftSize))))
+        guard let fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else { return nil }
+        defer { vDSP_destroy_fftsetup(fftSetup) }
+
+        var window = [Float](repeating: 0, count: fftSize)
+        vDSP_hann_window(&window, vDSP_Length(fftSize), Int32(vDSP_HANN_NORM))
+
+        var windowed = [Float](repeating: 0, count: fftSize)
+        var realBuf = [Float](repeating: 0, count: halfN)
+        var imagBuf = [Float](repeating: 0, count: halfN)
+        var magSq = [Float](repeating: 0, count: halfN)
+        var mag = [Float](repeating: 0, count: halfN)
+        var prevMag = [Float](repeating: 0, count: halfN)
+
+        var onsetFlux: [Float] = []
+        onsetFlux.reserveCapacity(samples.count / hopSize)
+        var hasPrevMag = false
+
+        var offset = 0
+        while offset + fftSize <= samples.count {
+            samples.withUnsafeBufferPointer { ptr in
+                vDSP_vmul(ptr.baseAddress!.advanced(by: offset), 1, window, 1, &windowed, 1, vDSP_Length(fftSize))
+            }
+
+            realBuf.withUnsafeMutableBufferPointer { rPtr in
+                imagBuf.withUnsafeMutableBufferPointer { iPtr in
+                    var split = DSPSplitComplex(realp: rPtr.baseAddress!, imagp: iPtr.baseAddress!)
+                    windowed.withUnsafeBufferPointer { wPtr in
+                        wPtr.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cPtr in
+                            vDSP_ctoz(cPtr, 2, &split, 1, vDSP_Length(halfN))
+                        }
+                    }
+                    vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                    vDSP_zvmags(&split, 1, &magSq, 1, vDSP_Length(halfN))
+                }
+            }
+            magSq[0] = realBuf[0] * realBuf[0]
+
+            var countInt = Int32(halfN)
+            vvsqrtf(&mag, magSq, &countInt)
+
+            var frameFlux: Float = 0
+            if hasPrevMag {
+                for k in 1..<halfN {
+                    let diff = mag[k] - prevMag[k]
+                    if diff > 0 { frameFlux += diff }
+                }
+                frameFlux /= Float(halfN)
+            }
+            prevMag = mag
+            hasPrevMag = true
+            onsetFlux.append(frameFlux)
+
+            offset += hopSize
+        }
+
+        return estimateTempo(onsetFlux: onsetFlux, hopRateHz: sampleRate / Double(hopSize))
     }
 
     // MARK: - Multi-Point File Sampling
@@ -544,8 +656,12 @@ public final class SonicAnalysisEngine: Sendable {
     }
 
     private static func estimateTempoBPM(onsetFlux: [Float], hopRateHz: Double) -> Double? {
+        estimateTempo(onsetFlux: onsetFlux, hopRateHz: hopRateHz)?.bpm
+    }
+
+    static func estimateTempo(onsetFlux: [Float], hopRateHz: Double) -> TempoEstimate? {
         let n = onsetFlux.count
-        guard n >= 24, hopRateHz > 0 else { return nil }
+        guard n >= 24, hopRateHz.isFinite, hopRateHz > 0 else { return nil }
 
         // Mild 3-tap smoothing so sub-hop beat periods (e.g. 21.53 hops for 120 BPM @ 44.1k/1024)
         // produce a clean autocorrelation peak rather than falling between integer lags.
@@ -565,36 +681,52 @@ public final class SonicAnalysisEngine: Sendable {
 
         var energy: Float = 0
         vDSP_svesq(centered, 1, &energy, vDSP_Length(n))
-        guard energy > 1e-6 else { return nil }
+        guard energy.isFinite, energy > 1e-12 else { return nil }
 
         let minLag = max(2, Int(floor(hopRateHz * 60.0 / 180.0))) // 180 BPM
         let maxLag = min(n / 2, Int(ceil(hopRateHz * 60.0 / 60.0))) // 60 BPM
         guard maxLag > minLag else { return nil }
 
-        var rawCorr = [Float](repeating: 0, count: maxLag + 1)
-        for lag in minLag...maxLag {
-            let count = n - lag
-            guard count > 4 else { continue }
-            var corr: Float = 0
-            centered.withUnsafeBufferPointer { ptr in
-                vDSP_dotpr(ptr.baseAddress!, 1, ptr.baseAddress!.advanced(by: lag), 1, &corr, vDSP_Length(count))
+        let evalLo = max(2, minLag - 1)
+        let evalHi = min(n - 5, maxLag + 2)
+        guard evalHi >= maxLag else { return nil }
+
+        // Locally energy-normalized autocorrelation in [0, 1] avoids lag-length decay bias.
+        var normCorr = [Double](repeating: 0, count: evalHi + 1)
+        centered.withUnsafeBufferPointer { ptr in
+            let base = ptr.baseAddress!
+            for lag in evalLo...evalHi {
+                let count = n - lag
+                guard count > 4 else { continue }
+                let len = vDSP_Length(count)
+                var dot: Float = 0
+                vDSP_dotpr(base, 1, base.advanced(by: lag), 1, &dot, len)
+                guard dot > 0 else { continue }
+                var energyA: Float = 0
+                var energyB: Float = 0
+                vDSP_svesq(base, 1, &energyA, len)
+                vDSP_svesq(base.advanced(by: lag), 1, &energyB, len)
+                let denom = sqrt(Double(energyA) * Double(energyB))
+                if denom > 1e-12 {
+                    normCorr[lag] = max(0.0, min(1.0, Double(dot) / denom))
+                }
             }
-            rawCorr[lag] = max(0, corr / Float(count))
         }
 
         var bestLag = minLag
-        var bestScore: Float = -Float.infinity
+        var bestScore = -Double.infinity
 
         for lag in minLag...maxLag {
-            var base = rawCorr[lag]
-            // Reinforce true fundamental beat period using its 2x harmonic lag when available
+            let rc = normCorr[lag]
+            var base = rc
+            // Reinforce true fundamental beat period using its 2x harmonic lag when peak is real.
             let doubleLag = lag * 2
-            if doubleLag <= maxLag {
-                base += 0.35 * rawCorr[doubleLag]
+            if rc > 0.15 && doubleLag <= evalHi {
+                base += 0.25 * normCorr[doubleLag]
             }
-            // Perceptual tempo prior centered around 116 BPM to resolve half/double-time ambiguity
+            // Perceptual tempo prior centered around 116 BPM to resolve half/double-time ambiguity.
             let bpm = 60.0 * hopRateHz / Double(lag)
-            let prior = Float(exp(-0.5 * pow((log2(bpm / 116.0)) / 0.55, 2.0)))
+            let prior = exp(-0.5 * pow((log2(bpm / 116.0)) / 0.55, 2.0))
             let score = base * (0.55 + 0.45 * prior)
             if score > bestScore {
                 bestScore = score
@@ -602,21 +734,70 @@ public final class SonicAnalysisEngine: Sendable {
             }
         }
 
-        guard bestScore > 0 else { return nil }
-        // Parabolic peak interpolation around bestLag for sub-hop BPM accuracy
-        var refinedLag = Double(bestLag)
-        if bestLag > minLag && bestLag < maxLag {
-            let yL = Double(rawCorr[bestLag - 1])
-            let y0 = Double(rawCorr[bestLag])
-            let yR = Double(rawCorr[bestLag + 1])
-            let denom = (yL - 2.0 * y0 + yR)
-            if abs(denom) > 1e-9 {
-                let delta = max(-0.5, min(0.5, 0.5 * (yL - yR) / denom))
-                refinedLag += delta
+        guard bestScore > 0, normCorr[bestLag] >= 0.08 else { return nil }
+
+        func refineLag(_ lag: Int) -> Double {
+            guard lag > evalLo && lag < evalHi else { return Double(lag) }
+            let yL = normCorr[lag - 1]
+            let y0 = normCorr[lag]
+            let yR = normCorr[lag + 1]
+            let denom = yL - 2.0 * y0 + yR
+            guard denom < -1e-9 else { return Double(lag) }
+            let delta = max(-0.5, min(0.5, 0.5 * (yL - yR) / denom))
+            return Double(lag) + delta
+        }
+
+        func localPeakLag(near center: Int) -> Int? {
+            let lo = max(minLag, center - 1)
+            let hi = min(maxLag, center + 1)
+            guard lo <= hi else { return nil }
+            var peak = lo
+            if lo < hi {
+                for lag in (lo + 1)...hi where normCorr[lag] > normCorr[peak] {
+                    peak = lag
+                }
+            }
+            return peak
+        }
+
+        var chosenLag = bestLag
+        var chosenCorr = normCorr[chosenLag]
+        let initialRefined = refineLag(chosenLag)
+        let initialBPM = 60.0 * hopRateHz / max(1.0, initialRefined)
+
+        // Half/double-time octave disambiguation preferring musical center ~80–160 BPM when peaks are close.
+        if initialBPM < 80.0 && initialBPM * 2.0 <= 160.0 {
+            let halfCenter = Int((initialRefined * 0.5).rounded())
+            if let halfPeak = localPeakLag(near: halfCenter), normCorr[halfPeak] >= chosenCorr * 0.75 {
+                chosenLag = halfPeak
+                chosenCorr = normCorr[halfPeak]
+            }
+        } else if initialBPM > 160.0 && initialBPM * 0.5 >= 80.0 {
+            let doubleCenter = Int((initialRefined * 2.0).rounded())
+            if let doublePeak = localPeakLag(near: doubleCenter), normCorr[doublePeak] >= chosenCorr * 0.80 {
+                chosenLag = doublePeak
+                chosenCorr = normCorr[doublePeak]
             }
         }
-        let rawBPM = 60.0 * hopRateHz / max(1.0, refinedLag)
-        return min(180.0, max(60.0, rawBPM))
+
+        let refinedLag = refineLag(chosenLag)
+        let finalBPM = min(180.0, max(60.0, 60.0 * hopRateHz / max(1.0, refinedLag)))
+
+        // Honest confidence combining normalized peak correlation and peak-to-background distinctiveness.
+        var bgSum = 0.0
+        var bgCount = 0
+        for lag in minLag...maxLag {
+            if abs(lag - chosenLag) <= 2 { continue }
+            if abs(lag - chosenLag * 2) <= 2 { continue }
+            if abs(lag * 2 - chosenLag) <= 2 { continue }
+            bgSum += normCorr[lag]
+            bgCount += 1
+        }
+        let bgMean = bgCount > 0 ? (bgSum / Double(bgCount)) : 0.0
+        let distinctiveness = chosenCorr > 1e-6 ? max(0.0, (chosenCorr - bgMean) / chosenCorr) : 0.0
+        let confidence = max(0.0, min(1.0, chosenCorr * (0.35 + 0.65 * distinctiveness)))
+
+        return TempoEstimate(bpm: finalBPM, confidence: confidence)
     }
 
     // MARK: - Downmix Helpers

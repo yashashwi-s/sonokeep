@@ -504,6 +504,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let segmentBaseSecondsBits = CompatAtomicUInt64(Double(0.0).bitPattern)
     let outputSampleRateBits = CompatAtomicUInt64(Double(48_000.0).bitPattern)
     let playbackRateBits = CompatAtomicUInt64(Double(1.0).bitPattern)
+    let auditionGainLinearBits = CompatAtomicUInt64(UInt64(Float(1.0).bitPattern))
 
     // Sleep timer fade-out state (written via atomics from MainActor, consumed on RT audio thread)
     let sleepFadeRequested = CompatAtomicBool(false)
@@ -524,7 +525,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         stereoMatrixDSP: StereoMatrixDSP,
         convolutionEngine: ConvolutionEngine,
         outputSampleRate: Double,
-        playbackRate: Double = 1.0
+        playbackRate: Double = 1.0,
+        auditionLinearGain: Float = 1.0
     ) {
         self.ringBuffer = ringBuffer
         self.equalizerDSP = equalizerDSP
@@ -534,6 +536,19 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         self.convolutionEngine = convolutionEngine
         self.outputSampleRateBits.store(max(8_000.0, outputSampleRate).bitPattern, ordering: .releasing)
         self.playbackRateBits.store(max(0.5, min(2.0, playbackRate)).bitPattern, ordering: .releasing)
+        let safeGain: Float = auditionLinearGain.isFinite ? max(0.0, auditionLinearGain) : 1.0
+        self.auditionGainLinearBits.store(UInt64(safeGain.bitPattern), ordering: .releasing)
+    }
+
+    var currentAuditionLinearGain: Float {
+        let raw = UInt32(truncatingIfNeeded: auditionGainLinearBits.load(ordering: .acquiring))
+        let gain = Float(bitPattern: raw)
+        return gain.isFinite && gain >= 0.0 ? gain : 1.0
+    }
+
+    func setAuditionLinearGain(_ linear: Float) {
+        let safeGain: Float = linear.isFinite ? max(0.0, linear) : 1.0
+        auditionGainLinearBits.store(UInt64(safeGain.bitPattern), ordering: .releasing)
     }
 
     var outputSampleRate: Double {
@@ -740,11 +755,20 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         frameCount: Int
     ) {
         replayGainProcessor.processGainStereo(left: left, right: right, frameCount: frameCount)
+        let auditionGain = currentAuditionLinearGain
+        let auditionGainActive = abs(auditionGain - 1.0) > 1e-6
+        if auditionGainActive {
+            for i in 0..<frameCount {
+                left[i] *= auditionGain
+                right[i] *= auditionGain
+            }
+        }
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
         convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
         stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = equalizerDSP.isAudioThreadActive
+        let dspActive = auditionGainActive
+            || equalizerDSP.isAudioThreadActive
             || convolutionEngine.isAudioThreadActive
             || stereoMatrixDSP.isAudioThreadActive
             || crossfeedDSP.isAudioThreadActive
@@ -817,6 +841,9 @@ public final class MobileAudioEngine {
 
     public var onPlaybackStateChanged: ((PlaybackStatus) -> Void)?
     public var onProgressUpdated: ((Double, Double) -> Void)?
+    /// Progress ticks emitted exclusively during `privateAudition` playback so compare/ABX views
+    /// can track elapsed time without touching history, scrobbling, Now Playing, or Live Activities.
+    public var onPrivateAuditionProgressUpdated: ((Double, Double) -> Void)?
     public var onGaplessTrackAdvanced: ((Track, MobileEngineFormatSnapshot) -> Void)?
     public var onStreamCompleted: (() -> Void)?
     public var onSleepFadeFinished: (() -> Void)?
@@ -834,15 +861,39 @@ public final class MobileAudioEngine {
     private nonisolated let decodeSpeedDSP = PlaybackSpeedDSP(sampleRate: 48_000.0)
     private nonisolated let desiredPlaybackRateBits = CompatAtomicUInt64(Double(1.0).bitPattern)
     private nonisolated let desiredPreservePitch = CompatAtomicBool(true)
+    private nonisolated let desiredAuditionLinearGainBits = CompatAtomicUInt64(UInt64(Float(1.0).bitPattern))
 
     // MARK: - Public State
 
     public private(set) var status: PlaybackStatus = .stopped {
         didSet {
-            if status != oldValue {
+            if status != oldValue, !isPrivateAuditionActive {
                 onPlaybackStateChanged?(status)
             }
         }
+    }
+
+    /// True while playing a private edition compare / blind ABX audition isolated from history,
+    /// scrobbling, gapless queue advancement, Now Playing, and Live Activity updates.
+    public private(set) var isPrivateAuditionActive: Bool = false
+
+    /// Active loudness-matching gain trim in dB applied to the current playback segment (`0.0` = unity).
+    public private(set) var auditionGainTrimDb: Double = 0.0
+
+    /// Wait-free linear gain applied on the render thread for audition loudness matching (`1.0` at `0 dB`).
+    public var currentAuditionLinearGain: Float {
+        let raw = UInt32(truncatingIfNeeded: desiredAuditionLinearGainBits.load(ordering: .acquiring))
+        let gain = Float(bitPattern: raw)
+        return gain.isFinite && gain >= 0.0 ? gain : 1.0
+    }
+
+    /// Updates the wait-free audition gain trim in dB (`0.0` restores exact unity `1.0`).
+    public func setAuditionGainTrimDb(_ db: Double) {
+        let clamped = (!db.isFinite || abs(db) < 0.005) ? 0.0 : max(-24.0, min(12.0, db))
+        let linear: Float = clamped == 0.0 ? 1.0 : Float(pow(10.0, clamped / 20.0))
+        auditionGainTrimDb = clamped
+        desiredAuditionLinearGainBits.store(UInt64(linear.bitPattern), ordering: .releasing)
+        renderContext?.setAuditionLinearGain(linear)
     }
 
     public private(set) var currentTrack: Track?
@@ -1131,26 +1182,42 @@ public final class MobileAudioEngine {
 
     /// Opens and begins playback of `track`, priming an immediate initial PCM burst for < 150 ms
     /// tap-to-sound and asynchronously preloading `nextTrack` for zero-gap transitions.
+    ///
+    /// When `privateAudition` is `true`, playback stays isolated from play history, scrobbling,
+    /// queue advancement, Now Playing, and Live Activity callbacks, and applies `auditionGainTrimDb`
+    /// directly without ReplayGain tag stacking.
     public func play(
         track: Track,
         nextTrack: Track? = nil,
         startAtSeconds: Double = 0.0,
-        startPaused: Bool = false
+        startPaused: Bool = false,
+        privateAudition: Bool = false,
+        auditionGainTrimDb: Double = 0.0
     ) async throws {
         let tapStart = CFAbsoluteTimeGetCurrent()
+        isPrivateAuditionActive = privateAudition
+        setAuditionGainTrimDb(auditionGainTrimDb)
 
         // 1. Validate format synchronously (refuses DSD & WMA immediately with clear one-line reason)
         let decision = Self.validateFormat(for: track)
         if case .refused(_, let reason) = decision {
             status = .stopped
-            onError?(reason)
+            isPrivateAuditionActive = false
+            setAuditionGainTrimDb(0.0)
+            if !privateAudition {
+                onError?(reason)
+            }
             throw SonoKeepError.unsupportedFormat(reason)
         }
 
         guard FileManager.default.fileExists(atPath: track.filePath) else {
             let msg = "Audio file not found for \(track.displayTitle)."
             status = .stopped
-            onError?(msg)
+            isPrivateAuditionActive = false
+            setAuditionGainTrimDb(0.0)
+            if !privateAudition {
+                onError?(msg)
+            }
             throw SonoKeepError.fileNotFound(track.filePath)
         }
 
@@ -1180,6 +1247,7 @@ public final class MobileAudioEngine {
         guard let ctx = renderContext else {
             throw SonoKeepError.audioEngineError("Mobile audio render context failed to initialize.")
         }
+        ctx.setAuditionLinearGain(currentAuditionLinearGain)
 
         let xfadeEnabled = self.crossfadeEnabled
         let xfadeDuration = self.crossfadeDurationSeconds
@@ -1286,7 +1354,11 @@ public final class MobileAudioEngine {
         } catch {
             if gen == currentGeneration {
                 status = .stopped
-                onError?(error.localizedDescription)
+                isPrivateAuditionActive = false
+                setAuditionGainTrimDb(0.0)
+                if !privateAudition {
+                    onError?(error.localizedDescription)
+                }
             }
             throw error
         }
@@ -1303,14 +1375,17 @@ public final class MobileAudioEngine {
             decodeQueue.async { oldStream.close() }
         }
 
-        // Configure ReplayGain & DSP for this track
+        // Configure ReplayGain & DSP for this track (bypass ReplayGain tags during private audition
+        // so explicit auditionGainTrimDb controls level matching without double-attenuation)
         currentTrack = track
         currentTrackDuration = opened.format.durationSeconds > 0 ? opened.format.durationSeconds : track.effectiveDurationSeconds
-        let rg = ReplayGainProcessor.compute(
-            track: track,
-            settings: replayGainSettings,
-            isSequentialAlbumPlayback: isSequentialAlbumPlayback
-        )
+        let rg: ReplayGainComputation = privateAudition
+            ? .unity
+            : ReplayGainProcessor.compute(
+                track: track,
+                settings: replayGainSettings,
+                isSequentialAlbumPlayback: isSequentialAlbumPlayback
+            )
         replayGainProcessor.configure(
             computation: rg,
             preventClipping: replayGainSettings.preventClipping,
@@ -1348,15 +1423,19 @@ public final class MobileAudioEngine {
         }
 
         lastStartLatencyMilliseconds = (CFAbsoluteTimeGetCurrent() - tapStart) * 1000.0
-        onProgressUpdated?(startOffset, currentTrackDuration)
+        if isPrivateAuditionActive {
+            onPrivateAuditionProgressUpdated?(startOffset, currentTrackDuration)
+        } else {
+            onProgressUpdated?(startOffset, currentTrackDuration)
+        }
 
         // Continue filling bounded ring buffer on background decode queue
         if !opened.primedEOF {
             startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
         }
 
-        // Preload next track AFTER first audio frames are already live
-        if let nextTrack {
+        // Preload next track AFTER first audio frames are already live (skipped during private audition)
+        if !privateAudition, let nextTrack {
             preloadNextTrack(nextTrack)
         }
     }
@@ -1421,6 +1500,8 @@ public final class MobileAudioEngine {
         currentTrackDuration = 0
         stopAtEndOfCurrentTrack = false
         status = .stopped
+        isPrivateAuditionActive = false
+        setAuditionGainTrimDb(0.0)
     }
 
     public func seek(to seconds: Double) {
@@ -1487,7 +1568,11 @@ public final class MobileAudioEngine {
                         ctx.isPlayingFlag.store(true, ordering: .releasing)
                         self.startAudioEngineIfNeeded()
                     }
-                    self.onProgressUpdated?(target, self.currentTrackDuration)
+                    if self.isPrivateAuditionActive {
+                        self.onPrivateAuditionProgressUpdated?(target, self.currentTrackDuration)
+                    } else {
+                        self.onProgressUpdated?(target, self.currentTrackDuration)
+                    }
                     if !res.reachedEOF {
                         self.startBackgroundDecodeLoop(generation: gen, stream: stream, context: ctx)
                     }
@@ -1504,6 +1589,13 @@ public final class MobileAudioEngine {
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
         guard let stream = activeStreamBox.current() else { return }
+
+        if isPrivateAuditionActive {
+            preloadQueue.async {
+                stream.clearPreloadedNext()
+            }
+            return
+        }
 
         guard let track else {
             preloadQueue.async {
@@ -1632,6 +1724,9 @@ public final class MobileAudioEngine {
         if currentFormatSnapshot.replayGainDB != nil {
             labels.append("ReplayGain")
         }
+        if abs(auditionGainTrimDb) >= 0.005 {
+            labels.append(String(format: "Audition Trim %+.2f dB", auditionGainTrimDb))
+        }
         if equalizerDSP.isEffectivelyActive {
             labels.append("Equalizer")
         }
@@ -1721,11 +1816,20 @@ public final class MobileAudioEngine {
         crossfeedDSP.resetImmediate()
         convolutionEngine.reset()
         replayGainProcessor.processGainStereo(left: left, right: right, frameCount: frameCount)
+        let auditionGain = currentAuditionLinearGain
+        let auditionGainActive = abs(auditionGain - 1.0) > 1e-6
+        if auditionGainActive {
+            for i in 0..<frameCount {
+                left[i] *= auditionGain
+                right[i] *= auditionGain
+            }
+        }
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
         convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
         stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = equalizerDSP.isEffectivelyActive
+        let dspActive = auditionGainActive
+            || equalizerDSP.isEffectivelyActive
             || convolutionEngine.isAudioThreadActive
             || stereoMatrixDSP.isAudioThreadActive
             || crossfeedDSP.isActive
@@ -1950,7 +2054,8 @@ public final class MobileAudioEngine {
             stereoMatrixDSP: stereoMatrixDSP,
             convolutionEngine: convolutionEngine,
             outputSampleRate: clampedRate,
-            playbackRate: playbackRate
+            playbackRate: playbackRate,
+            auditionLinearGain: currentAuditionLinearGain
         )
         self.renderContext = ctx
         self.configuredOutputSampleRate = clampedRate
@@ -2130,13 +2235,17 @@ public final class MobileAudioEngine {
         let wasPlaying = (status == .playing)
         let savedTime = currentPlaybackTimeSeconds
         let preloaded = activeStreamBox.current()?.preloadedNextTrack
+        let wasPrivate = isPrivateAuditionActive
+        let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
             guard let self, self.currentTrack?.id == track.id else { return }
             try? await self.play(
                 track: track,
-                nextTrack: preloaded,
+                nextTrack: wasPrivate ? nil : preloaded,
                 startAtSeconds: savedTime,
-                startPaused: !wasPlaying
+                startPaused: !wasPlaying,
+                privateAudition: wasPrivate,
+                auditionGainTrimDb: savedTrimDb
             )
         }
     }
@@ -2170,6 +2279,8 @@ public final class MobileAudioEngine {
         let wasPlaying = (status == .playing)
         let savedTrack = currentTrack
         let savedTime = currentPlaybackTimeSeconds
+        let wasPrivate = isPrivateAuditionActive
+        let savedTrimDb = auditionGainTrimDb
         audioEngine?.stop()
         audioEngine = nil
         sourceNode = nil
@@ -2178,7 +2289,13 @@ public final class MobileAudioEngine {
         refreshCurrentRoute(notify: true)
         if let track = savedTrack {
             Task { @MainActor in
-                try? await self.play(track: track, startAtSeconds: savedTime, startPaused: !wasPlaying)
+                try? await self.play(
+                    track: track,
+                    startAtSeconds: savedTime,
+                    startPaused: !wasPlaying,
+                    privateAudition: wasPrivate,
+                    auditionGainTrimDb: savedTrimDb
+                )
             }
         }
     }
@@ -2234,12 +2351,16 @@ public final class MobileAudioEngine {
                     currentFormatSnapshot = info.format
                     let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
                     currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
-                    onGaplessTrackAdvanced?(info.track, info.format)
+                    if !isPrivateAuditionActive {
+                        onGaplessTrackAdvanced?(info.track, info.format)
+                    }
                 }
             case .streamCompleted:
                 stopPollTimer()
                 status = .stopped
-                onStreamCompleted?()
+                if !isPrivateAuditionActive {
+                    onStreamCompleted?()
+                }
                 return
             case .sleepFadeFinished:
                 stopPollTimer()
@@ -2258,10 +2379,16 @@ public final class MobileAudioEngine {
             if decoderDone && ringDrained && (renderHalted || (currentTrackDuration > 0 && elapsed >= currentTrackDuration - 0.02)) {
                 stopPollTimer()
                 status = .stopped
-                onStreamCompleted?()
+                if !isPrivateAuditionActive {
+                    onStreamCompleted?()
+                }
                 return
             }
-            onProgressUpdated?(elapsed, currentTrackDuration)
+            if isPrivateAuditionActive {
+                onPrivateAuditionProgressUpdated?(elapsed, currentTrackDuration)
+            } else {
+                onProgressUpdated?(elapsed, currentTrackDuration)
+            }
         }
     }
 
@@ -2272,7 +2399,7 @@ public final class MobileAudioEngine {
     }
 
     private func reapplyCurrentTrackReplayGain() {
-        guard let track = currentTrack else { return }
+        guard !isPrivateAuditionActive, let track = currentTrack else { return }
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,

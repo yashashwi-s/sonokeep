@@ -76,6 +76,34 @@ public struct ABXSessionConfig: Sendable, Equatable {
     public var loudnessMatchEnabled: Bool
     public var loopStartSeconds: Double
     public var loopEndSeconds: Double?
+    /// Measured loudness-matching gain trim for Track B in dB (`I_A - I_B`), taking precedence over ReplayGain tags.
+    public var loudnessMatchOverrideDb: Double?
+    /// Time offset mapping position in A onto position in B (`t_B = t_A + offset + drift * t_A`).
+    public var alignmentOffsetSeconds: Double
+    /// Linear speed drift of B relative to A in parts per million (`+3000` = B runs 0.3% long).
+    public var alignmentDriftPPM: Double
+
+    /// True when either an explicit measured override or ReplayGain tags on both tracks are available.
+    public var hasMeasuredLoudnessMatch: Bool {
+        if let overrideDb = loudnessMatchOverrideDb, overrideDb.isFinite {
+            return true
+        }
+        return trackA.replayGainTrackDb != nil && trackB.replayGainTrackDb != nil
+    }
+
+    /// Honest warning emitted when loudness matching is enabled without a measured fingerprint override
+    /// or ReplayGain tags on both tracks (preventing silent 0 dB loudness-bias).
+    public var missingLoudnessMatchWarning: String? {
+        guard loudnessMatchEnabled, !hasMeasuredLoudnessMatch else { return nil }
+        return "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results."
+    }
+
+    /// Maps a playback position in Track A (seconds) onto the aligned position in Track B (`t_B = t_A + offset + drift · t_A`).
+    public func alignedPositionForB(fromPositionA positionA: Double) -> Double {
+        guard positionA.isFinite else { return 0.0 }
+        let mapped = positionA + alignmentOffsetSeconds + (alignmentDriftPPM * 1e-6) * positionA
+        return max(0.0, mapped.isFinite ? mapped : 0.0)
+    }
 
     public init(
         trackA: Track,
@@ -83,7 +111,10 @@ public struct ABXSessionConfig: Sendable, Equatable {
         trialCount: Int = 16,
         loudnessMatchEnabled: Bool = true,
         loopStartSeconds: Double = 0,
-        loopEndSeconds: Double? = nil
+        loopEndSeconds: Double? = nil,
+        loudnessMatchOverrideDb: Double? = nil,
+        alignmentOffsetSeconds: Double = 0.0,
+        alignmentDriftPPM: Double = 0.0
     ) {
         self.trackA = trackA
         self.trackB = trackB
@@ -91,6 +122,9 @@ public struct ABXSessionConfig: Sendable, Equatable {
         self.loudnessMatchEnabled = loudnessMatchEnabled
         self.loopStartSeconds = max(0, loopStartSeconds)
         self.loopEndSeconds = loopEndSeconds
+        self.loudnessMatchOverrideDb = loudnessMatchOverrideDb.flatMap { $0.isFinite ? $0 : nil }
+        self.alignmentOffsetSeconds = alignmentOffsetSeconds.isFinite ? alignmentOffsetSeconds : 0.0
+        self.alignmentDriftPPM = alignmentDriftPPM.isFinite ? alignmentDriftPPM : 0.0
     }
 }
 
@@ -168,12 +202,40 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         }
     }
 
-    /// Gain trim in dB to apply to Track B so it matches Track A's ReplayGain/LUFS loudness within ±0.05 dB.
+    /// Resolves the aligned start position in seconds for `slot` given a reference timestamp in Track A.
+    /// Applies Track B's offset and speed drift whenever `slot` maps to Track B (including hidden X/Y).
+    public func alignedStartPosition(for slot: ABXAuditionSlot, fromPositionA positionA: Double) -> Double {
+        let basePos = positionA.isFinite ? max(0.0, positionA) : 0.0
+        guard let config else { return basePos }
+        let mapsToB: Bool
+        switch slot {
+        case .a:
+            mapsToB = false
+        case .b:
+            mapsToB = true
+        case .x:
+            guard currentTrialIndex < trials.count else { mapsToB = false; break }
+            mapsToB = (trials[currentTrialIndex].hiddenX == .b)
+        case .y:
+            guard currentTrialIndex < trials.count else { mapsToB = true; break }
+            mapsToB = (trials[currentTrialIndex].hiddenX == .a)
+        }
+        return mapsToB ? config.alignedPositionForB(fromPositionA: basePos) : basePos
+    }
+
+    /// Gain trim in dB to apply to Track B so it matches Track A's loudness within ±0.05 dB.
+    /// Prefers measured `config.loudnessMatchOverrideDb` over ReplayGain tags; returns `0.0` when
+    /// disabled or when neither override nor both ReplayGain tags exist.
     /// Positive means B should be boosted; negative means B should be attenuated.
     public var loudnessMatchGainDbForB: Double {
         guard let config, config.loudnessMatchEnabled else { return 0.0 }
-        let rgA = config.trackA.replayGainTrackDb ?? 0.0
-        let rgB = config.trackB.replayGainTrackDb ?? 0.0
+        if let overrideDb = config.loudnessMatchOverrideDb, overrideDb.isFinite {
+            return overrideDb
+        }
+        guard let rgA = config.trackA.replayGainTrackDb,
+              let rgB = config.trackB.replayGainTrackDb else {
+            return 0.0
+        }
         // If Track A needs -4 dB to hit target and Track B needs -7 dB, Track B is 3 dB louder than A -> trim B by -3 dB.
         return rgB - rgA
     }
@@ -275,7 +337,20 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         lines.append("  Path:   \(config.trackB.filePath)")
         lines.append("  SHA256: \(shaB)")
         lines.append("")
-        lines.append("Loudness Matching: \(config.loudnessMatchEnabled ? String(format: "ON (B trim %+.2f dB)", loudnessMatchGainDbForB) : "OFF")")
+        let loudnessSource: String
+        if !config.loudnessMatchEnabled {
+            loudnessSource = "OFF"
+        } else if config.loudnessMatchOverrideDb != nil {
+            loudnessSource = String(format: "ON — Measured Master Fingerprint (B trim %+.2f dB)", loudnessMatchGainDbForB)
+        } else if config.hasMeasuredLoudnessMatch {
+            loudnessSource = String(format: "ON — ReplayGain Tags (B trim %+.2f dB)", loudnessMatchGainDbForB)
+        } else {
+            loudnessSource = "ON — UNMEASURED (0.00 dB; missing fingerprint & ReplayGain tags)"
+        }
+        lines.append("Loudness Matching: \(loudnessSource)")
+        if abs(config.alignmentOffsetSeconds) > 1e-6 || abs(config.alignmentDriftPPM) > 1e-3 {
+            lines.append(String(format: "Time Alignment:    offset %+.3f s, drift %+.0f ppm", config.alignmentOffsetSeconds, config.alignmentDriftPPM))
+        }
         lines.append("")
         lines.append("Trial Log:")
         for t in trials {
