@@ -1591,6 +1591,11 @@ public extension AppState {
             return
         }
         try? await targetDB.deletePhysicalEdition(id: id)
+        try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.physicalEdition,
+            entityID: id.uuidString,
+            deletedAt: Date()
+        ))
         guard !Task.isCancelled,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return

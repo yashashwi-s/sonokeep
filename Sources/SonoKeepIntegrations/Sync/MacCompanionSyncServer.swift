@@ -260,7 +260,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private let onStudioLinkControl: (@Sendable (StudioLinkControlCommand, String) async throws -> StudioLinkMeterPayload?)?
     private let studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)?
     private let onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)?
-    private let onSidecarSync: (@Sendable (SKS3SidecarBundle, String) async throws -> SKS3SidecarBundle)?
+    private let onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)?
 
     private var listener: SyncServerListener?
     private var advertiseBonjourEnabled: Bool = true
@@ -309,7 +309,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         onStudioLinkControl: (@Sendable (StudioLinkControlCommand, String) async throws -> StudioLinkMeterPayload?)? = nil,
         studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)? = nil,
         onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)? = nil,
-        onSidecarSync: (@Sendable (SKS3SidecarBundle, String) async throws -> SKS3SidecarBundle)? = nil
+        onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)? = nil
     ) {
         let resolvedStateDir: URL
         if let stateDirectory {
@@ -1168,114 +1168,119 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         await emitTelemetry()
     }
 
-    // MARK: - Wave N: StudioLink Remote Control, Metering, Handoff & SKS3 Sidecar Sync
+    // MARK: - StudioLink Remote Control, Metering, Handoff & SKS3 Sidecar Sync
 
     public func handleStudioLinkControl(
         _ command: StudioLinkControlCommand,
         fromPeerID: String
     ) async throws -> StudioLinkMeterPayload? {
-        guard !isShuttingDown else {
-            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        try await withTrackedSyncActivity(peerID: fromPeerID) {
+            if let onStudioLinkControl {
+                return try await onStudioLinkControl(command, fromPeerID)
+            }
+            return StudioLinkMeterPayload(
+                controlAck: StudioLinkControlAck(
+                    accepted: false,
+                    errorMessage: "Studio Link control handler is not available."
+                )
+            )
         }
-        telemetry.connectedPeerIDs.insert(fromPeerID)
-        telemetry.lastActivityAt = Date()
-        if let onStudioLinkControl {
-            return try await onStudioLinkControl(command, fromPeerID)
-        }
-        if let studioLinkMetersProvider {
-            return try await studioLinkMetersProvider(fromPeerID)
-        }
-        return nil
     }
 
     public func handleStudioLinkMetersRequest(fromPeerID: String) async throws -> StudioLinkMeterPayload {
-        guard !isShuttingDown else {
-            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        try await withTrackedSyncActivity(peerID: fromPeerID) {
+            if let studioLinkMetersProvider {
+                return try await studioLinkMetersProvider(fromPeerID)
+            }
+            return StudioLinkMeterPayload()
         }
-        telemetry.connectedPeerIDs.insert(fromPeerID)
-        telemetry.lastActivityAt = Date()
-        if let studioLinkMetersProvider {
-            return try await studioLinkMetersProvider(fromPeerID)
-        }
-        return StudioLinkMeterPayload()
     }
 
     public func handleStudioLinkHandoff(
         _ payload: StudioLinkHandoffPayload,
         fromPeerID: String
     ) async throws -> StudioLinkHandoffPayload {
-        guard !isShuttingDown else {
-            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
+        try await withTrackedSyncActivity(peerID: fromPeerID) {
+            if let onStudioLinkHandoff {
+                return try await onStudioLinkHandoff(payload, fromPeerID)
+            }
+            return StudioLinkHandoffPayload(
+                originDeviceName: serverDisplayName,
+                controlAck: StudioLinkControlAck(
+                    accepted: false,
+                    errorMessage: "Studio Link handoff handler is not available."
+                )
+            )
         }
-        telemetry.connectedPeerIDs.insert(fromPeerID)
-        telemetry.lastActivityAt = Date()
-        if let onStudioLinkHandoff {
-            return try await onStudioLinkHandoff(payload, fromPeerID)
-        }
-        return payload
     }
 
     public func handleSidecarSync(
         _ bundle: SKS3SidecarBundle,
         fromPeerID: String
     ) async throws -> SKS3SidecarBundle {
-        guard !isShuttingDown else {
-            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is shutting down.", retryable: true)
-        }
-        telemetry.connectedPeerIDs.insert(fromPeerID)
-        telemetry.lastActivityAt = Date()
-        if let onSidecarSync {
-            return try await onSidecarSync(bundle, fromPeerID)
-        }
+        try await withTrackedSyncActivity(peerID: fromPeerID) {
+            let (allowedTrackIDs, allowedAlbumKeys, includeLibraryWideRecords) = try await resolveSidecarScope(
+                forPeerID: fromPeerID
+            )
+            let scopedIncoming = SidecarMergeEngine.filter(
+                bundle: bundle,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys,
+                includeLibraryWideRecords: includeLibraryWideRecords
+            )
 
-        // Default direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests)
-        if !bundle.marginalia.isEmpty {
-            try await database.upsertTrackMarginalia(bundle.marginalia)
-        }
-        for dose in bundle.hearingDoseRecords {
-            let existing = try? await database.fetchHearingDoseDaily(dayKey: dose.dayKey)
-            if existing == nil || dose.updatedAt > (existing?.updatedAt ?? .distantPast) {
-                try await database.upsertHearingDoseDaily(dose)
+            if let onSidecarSync {
+                let rawExport = try await onSidecarSync(
+                    scopedIncoming,
+                    fromPeerID,
+                    allowedTrackIDs,
+                    allowedAlbumKeys,
+                    includeLibraryWideRecords
+                )
+                return SidecarMergeEngine.filter(
+                    bundle: rawExport,
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWideRecords
+                )
             }
-        }
-        for edition in bundle.physicalEditions {
-            let links = bundle.physicalEditionLinks.filter { $0.editionID == edition.id }
-            try await database.savePhysicalEdition(edition, replaceLinks: !links.isEmpty, links: links)
-        }
-        for bm in bundle.bookmarks {
-            try await database.upsertBookmark(bm)
-        }
-        for loop in bundle.practiceLoops {
-            try await database.upsertPracticeLoop(loop)
-        }
-        for queue in bundle.savedQueues {
-            try await database.upsertSavedQueue(queue)
-        }
 
-        let localMarginalia = (try? await database.fetchAllTrackMarginalia()) ?? []
-        let localDose = (try? await database.fetchHearingDoseDailyHistory(limit: 30)) ?? []
-        let localEditions = (try? await database.fetchAllPhysicalEditions()) ?? []
-        var localLinks: [PhysicalEditionLink] = []
-        for edition in localEditions {
-            if let links = try? await database.fetchPhysicalEditionLinks(editionID: edition.id) {
-                localLinks.append(contentsOf: links)
-            }
-        }
-        let localBookmarks = (try? await database.fetchAllBookmarks()) ?? []
-        let localLoops = (try? await database.fetchAllPracticeLoops()) ?? []
-        let localSavedQueues = (try? await database.fetchSavedQueues()) ?? []
+            // Direct-SQLite fallback when no AppState callback is attached (e.g., headless server or unit tests):
+            // enforces full peer scope, timestamp-precedence + link/tombstone merge, durable play-event dedup,
+            // and single-transaction atomic commit without swallowing errors.
+            let localBundle = try await database.fetchLocalSidecarBundle(
+                originDeviceID: serverPeerID,
+                albumNotes: []
+            )
+            let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
+            try await database.applyMergedSidecarBundle(merged)
 
-        return SKS3SidecarBundle(
-            originDeviceID: serverPeerID,
-            playEvents: [],
-            albumNotes: [],
-            physicalEditions: localEditions,
-            physicalEditionLinks: localLinks,
-            bookmarks: localBookmarks,
-            practiceLoops: localLoops,
-            marginalia: localMarginalia,
-            savedQueues: localSavedQueues,
-            hearingDoseRecords: localDose
+            var exportBundle = merged
+            exportBundle.originDeviceID = serverPeerID
+            return SidecarMergeEngine.filter(
+                bundle: exportBundle,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys,
+                includeLibraryWideRecords: includeLibraryWideRecords
+            )
+        }
+    }
+
+    private func resolveSidecarScope(
+        forPeerID peerID: String
+    ) async throws -> (allowedTrackIDs: Set<UUID>?, allowedAlbumKeys: Set<String>?, includeLibraryWideRecords: Bool) {
+        let peer = try await database.fetchSyncPeer(peerID: peerID)
+        let scope = peer?.scope ?? defaultScopeForNewPeers
+        if scope.syncEntireLibrary && scope.spaceLimitBytes == nil {
+            return (allowedTrackIDs: nil, allowedAlbumKeys: nil, includeLibraryWideRecords: true)
+        }
+        let resolved = try await resolveScopedLibrary(scope: scope)
+        let allowedTrackIDs = Set(resolved.tracks.map(\.id))
+        let allowedAlbumKeys = Set(resolved.tracks.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
+        return (
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: false
         )
     }
 

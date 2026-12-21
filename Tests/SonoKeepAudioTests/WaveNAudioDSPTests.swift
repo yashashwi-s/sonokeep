@@ -313,6 +313,8 @@ final class WaveNAudioDSPTests: XCTestCase {
         // 1) Identical WAVs => bit-exact, 0 differing samples, matching SHA-256
         let exact = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlCopy, alignOffset: true)
         XCTAssertTrue(exact.isBitExact)
+        XCTAssertTrue(exact.isWithinTolerance)
+        XCTAssertFalse(exact.wasTruncated)
         XCTAssertEqual(exact.comparedFrames, frames)
         XCTAssertEqual(exact.differingSamples, 0)
         XCTAssertEqual(exact.offsetFrames, 0)
@@ -321,7 +323,8 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertEqual(exact.pcmSHA256A.count, 64)
         XCTAssertNil(exact.formatMismatchReason)
 
-        // 2) Shifted copy (+257 leading zero frames prepended to B) => recovers exact +257 sample lag
+        // 2) Shifted copy (+257 leading zero frames prepended to B) => recovers exact +257 sample lag,
+        //    isWithinTolerance == true, but strict isBitExact == false (non-zero offset & differing lengths)
         let shift = 257
         let shiftedL = [Float](repeating: 0.0, count: shift) + signal.left
         let shiftedR = [Float](repeating: 0.0, count: shift) + signal.right
@@ -329,7 +332,9 @@ final class WaveNAudioDSPTests: XCTestCase {
         try writeStereoWAV(left: shiftedL, right: shiftedR, sampleRate: sr, to: urlShifted)
 
         let aligned = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlShifted, alignOffset: true)
-        XCTAssertTrue(aligned.isBitExact)
+        XCTAssertFalse(aligned.isBitExact)
+        XCTAssertTrue(aligned.isWithinTolerance)
+        XCTAssertFalse(aligned.wasTruncated)
         XCTAssertEqual(aligned.offsetFrames, shift)
         XCTAssertEqual(aligned.comparedFrames, frames)
         XCTAssertEqual(aligned.differingSamples, 0)
@@ -345,12 +350,81 @@ final class WaveNAudioDSPTests: XCTestCase {
 
         let diff = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlAltered, alignOffset: true)
         XCTAssertFalse(diff.isBitExact)
+        XCTAssertFalse(diff.isWithinTolerance)
+        XCTAssertFalse(diff.wasTruncated)
         XCTAssertEqual(diff.offsetFrames, 0)
         XCTAssertEqual(diff.comparedFrames, frames)
         XCTAssertEqual(diff.differingSamples, 1)
         XCTAssertEqual(diff.maxSampleDelta, Double(injectedDelta), accuracy: 1e-5)
         XCTAssertEqual(diff.maxDeltaDB, 20.0 * log10(Double(injectedDelta)), accuracy: 0.05)
         XCTAssertNotEqual(diff.pcmSHA256A, diff.pcmSHA256B)
+    }
+
+    func testBinaryPCMComparatorEmptyRejectionTinyDiffStrictBitExactAndEOFSHA256() async throws {
+        // 1) Empty streams are ALWAYS rejected (even when both are empty)
+        let bothEmpty = BinaryPCMComparator.comparePCM(
+            leftA: [], rightA: [], sampleRateA: 48_000, channelsA: 2,
+            leftB: [], rightB: [], sampleRateB: 48_000, channelsB: 2,
+            alignOffset: true
+        )
+        XCTAssertFalse(bothEmpty.isBitExact)
+        XCTAssertFalse(bothEmpty.isWithinTolerance)
+        XCTAssertEqual(bothEmpty.formatMismatchReason, "Empty audio stream")
+
+        let oneEmpty = BinaryPCMComparator.comparePCM(
+            leftA: [0.25, -0.25], rightA: [0.25, -0.25], sampleRateA: 48_000, channelsA: 2,
+            leftB: [], rightB: [], sampleRateB: 48_000, channelsB: 2,
+            alignOffset: true
+        )
+        XCTAssertFalse(oneEmpty.isBitExact)
+        XCTAssertEqual(oneEmpty.formatMismatchReason, "Empty audio stream")
+
+        // 2) Sub-tolerance 1e-7 diff => strict isBitExact == false, differingSamples == 1, isWithinTolerance == true!
+        let baseL: [Float] = [0.5, -0.25, 0.125, -0.5]
+        let baseR: [Float] = [-0.5, 0.25, -0.125, 0.5]
+        var tinyDiffL = baseL
+        tinyDiffL[0] = baseL[0] + Float(1e-7) // ULP at 0.5 is ~5.96e-8, so Float32 values strictly differ
+        XCTAssertNotEqual(tinyDiffL[0], baseL[0])
+
+        let tinyResult = BinaryPCMComparator.comparePCM(
+            leftA: baseL, rightA: baseR, sampleRateA: 48_000, channelsA: 2,
+            leftB: tinyDiffL, rightB: baseR, sampleRateB: 48_000, channelsB: 2,
+            alignOffset: true
+        )
+        XCTAssertFalse(tinyResult.isBitExact, "1e-7 sample difference must NOT be reported as bit-exact")
+        XCTAssertTrue(tinyResult.isWithinTolerance, "1e-7 difference is <= 1e-6 tolerance")
+        XCTAssertEqual(tinyResult.differingSamples, 1)
+        XCTAssertGreaterThan(tinyResult.maxSampleDelta, 0.0)
+        XCTAssertLessThanOrEqual(tinyResult.maxSampleDelta, BinaryPCMComparator.sampleTolerance)
+        XCTAssertNotEqual(tinyResult.pcmSHA256A, tinyResult.pcmSHA256B)
+
+        // 3) Truncated comparison streams full-file SHA-256 to EOF and refuses isBitExact == true
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sk-waven-pcm-eof-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sr = 48_000.0
+        let totalFrames = 16_000
+        let sig = makeTestSignal(sampleRate: sr, frames: totalFrames)
+        var tailModifiedL = sig.left
+        tailModifiedL[12_000] += 0.25 // Difference AFTER maxFramesToCompare=4_000!
+
+        let urlA = dir.appendingPathComponent("full_a.wav")
+        let urlB = dir.appendingPathComponent("full_b.wav")
+        try writeStereoWAV(left: sig.left, right: sig.right, sampleRate: sr, to: urlA)
+        try writeStereoWAV(left: tailModifiedL, right: sig.right, sampleRate: sr, to: urlB)
+
+        let truncated = try await BinaryPCMComparator.compare(
+            urlA: urlA,
+            urlB: urlB,
+            alignOffset: false,
+            maxFramesToCompare: 4_000
+        )
+        XCTAssertTrue(truncated.wasTruncated)
+        XCTAssertFalse(truncated.isBitExact, "Truncated prefix comparison must NEVER claim bit-exact")
+        XCTAssertEqual(truncated.comparedFrames, 4_000)
+        XCTAssertNotEqual(truncated.pcmSHA256A, truncated.pcmSHA256B, "Full-file SHA-256 must stream past cap all the way to EOF")
     }
 
     // MARK: - 5. ClippingDetector, ClippingMetrics & SignalPathBuilder Integration
@@ -476,5 +550,168 @@ final class WaveNAudioDSPTests: XCTestCase {
         engine.resetClippingCounter()
         XCTAssertEqual(engine.clippingMetrics, .zero)
         XCTAssertFalse(engine.clippingMetrics.isClipped)
+    }
+
+    // MARK: - 6. PrivatePCMSource Natural Completion & SignalPathBuilder Clean DoP Protection
+
+    @MainActor
+    func testPrivatePCMSourceNaturalCompletionClearsActiveAndNotifiesEngine() throws {
+        let source = PrivatePCMSource()
+        XCTAssertFalse(source.isActive)
+        XCTAssertFalse(source.consumeNaturalCompletion())
+
+        let excerpt = StereoExcerpt(
+            left: [Float](repeating: 0.25, count: 512),
+            right: [Float](repeating: -0.25, count: 512)
+        )
+        try source.play(excerpt)
+        XCTAssertTrue(source.isActive)
+        XCTAssertFalse(source.consumeNaturalCompletion())
+
+        var outL = [Float](repeating: 0.0, count: 256)
+        var outR = [Float](repeating: 0.0, count: 256)
+
+        // First half renders cleanly while remaining active
+        let firstHalf = outL.withUnsafeMutableBufferPointer { lBuf in
+            outR.withUnsafeMutableBufferPointer { rBuf in
+                source.render(left: lBuf.baseAddress!, right: rBuf.baseAddress!, count: 256, gain: 1.0)
+            }
+        }
+        XCTAssertTrue(firstHalf)
+        XCTAssertTrue(source.isActive)
+        XCTAssertFalse(source.consumeNaturalCompletion())
+
+        // Second half reaches EOF -> atomically clears isActive and latches natural completion once
+        let secondHalf = outL.withUnsafeMutableBufferPointer { lBuf in
+            outR.withUnsafeMutableBufferPointer { rBuf in
+                source.render(left: lBuf.baseAddress!, right: rBuf.baseAddress!, count: 256, gain: 1.0)
+            }
+        }
+        XCTAssertTrue(secondHalf)
+        XCTAssertFalse(source.isActive, "isActive must clear immediately at EOF")
+        XCTAssertTrue(source.consumeNaturalCompletion(), "consumeNaturalCompletion() must return true once at EOF")
+        XCTAssertFalse(source.consumeNaturalCompletion(), "Second consumeNaturalCompletion() call must return false")
+
+        // Engine pollRenderEvents() tears down idle private output and publishes onPrivatePreviewCompleted
+        let engine = AudioPlaybackEngine()
+        var completedCount = 0
+        engine.onPrivatePreviewCompleted = { completedCount += 1 }
+        try engine.renderState.privatePCMSource.play(StereoExcerpt(left: [0.1, 0.2], right: [0.1, 0.2]))
+        var tailL = [Float](repeating: 0.0, count: 4)
+        var tailR = [Float](repeating: 0.0, count: 4)
+        _ = tailL.withUnsafeMutableBufferPointer { lBuf in
+            tailR.withUnsafeMutableBufferPointer { rBuf in
+                engine.renderState.privatePCMSource.render(left: lBuf.baseAddress!, right: rBuf.baseAddress!, count: 4, gain: 1.0)
+            }
+        }
+        XCTAssertFalse(engine.renderState.privatePCMSource.isActive)
+        engine.pollRenderEvents()
+        XCTAssertEqual(completedCount, 1)
+    }
+
+    func testSignalPathBuilderCleanDoPAndProtectedPassthroughNeverDowngradedByHistoricalClipping() {
+        let usbDAC = AudioDeviceInfo(
+            deviceID: 99,
+            uid: "rme-adi2-usb",
+            name: "RME ADI-2 DAC",
+            manufacturer: "RME",
+            transportType: .usb,
+            nominalSampleRate: 176_400,
+            supportedSampleRates: [44_100, 48_000, 88_200, 96_000, 176_400, 192_000],
+            outputChannels: 2,
+            supportsHogMode: true,
+            isDefault: false
+        )
+        let bitPerfectSettings = PerDeviceAudioSettings(
+            deviceUID: usbDAC.uid,
+            bitPerfectEnabled: true,
+            exclusiveModeEnabled: true,
+            autoSampleRateSwitching: true,
+            dsdOverPCM: true
+        )
+        let staleClipping = ClippingMetrics(
+            clippedSampleCount: 18,
+            peakLinear: 1.5,
+            suggestedAttenuationDb: -4.02,
+            isClipped: true
+        )
+        XCTAssertTrue(staleClipping.isClipped)
+
+        // 1) Clean DSD64 DoP stream with historical clipping -> stays .bitPerfect with ZERO clipping warning stage
+        let dsdTrack = Track(
+            filePath: "/music/sacd.dsf",
+            format: .dsf,
+            codecName: "DSD64",
+            sampleRate: 2_822_400,
+            bitDepth: 1,
+            channels: 2,
+            isLossless: true,
+            isHiRes: true
+        )
+        let dopFormat = DecodedAudioFormat(
+            sampleRate: 176_400,
+            channels: 2,
+            bitDepth: 24,
+            totalFrames: 176_400 * 60,
+            codecName: "DSD64 (DSF)",
+            decoderName: "DSD DoP v1.1 Packer",
+            isDoP: true,
+            sourceDSDRate: 2_822_400
+        )
+        let dopPath = SignalPathBuilder.build(
+            context: SignalPathContext(
+                track: dsdTrack,
+                decoderFormat: dopFormat,
+                outputDevice: usbDAC,
+                deviceSettings: bitPerfectSettings,
+                outputSampleRate: 176_400,
+                isExclusiveModeActive: true,
+                isDoPActive: true,
+                isDirectHALOutput: true,
+                directHALFormat: .int24Packed,
+                verifiedHardwareState: .verifiedSignedInteger(bitsPerChannel: 24, sampleRate: 176_400),
+                clippingMetrics: staleClipping
+            )
+        )
+        XCTAssertEqual(dopPath.badge, .bitPerfect, "Clean DoP stream must NEVER be downgraded by historical clipping")
+        XCTAssertFalse(dopPath.nodes.contains(where: { $0.stage == "Warning" || $0.title == "Headroom Clipping" }))
+        XCTAssertFalse(dopPath.outputSummary.contains("Clipping Warning"))
+
+        // 2) Clean Bit-Perfect Exclusive Direct HAL PCM stream with historical clipping -> stays .bitPerfect
+        let flacTrack = Track(
+            filePath: "/music/hires.flac",
+            format: .flac,
+            codecName: "FLAC",
+            sampleRate: 96_000,
+            bitDepth: 24,
+            channels: 2,
+            isLossless: true,
+            isHiRes: true
+        )
+        let flacFormat = DecodedAudioFormat(
+            sampleRate: 96_000,
+            channels: 2,
+            bitDepth: 24,
+            totalFrames: 96_000 * 60,
+            codecName: "FLAC",
+            decoderName: "Apple CoreAudio (ExtAudioFile)"
+        )
+        let pcmPath = SignalPathBuilder.build(
+            context: SignalPathContext(
+                track: flacTrack,
+                decoderFormat: flacFormat,
+                outputDevice: usbDAC,
+                deviceSettings: bitPerfectSettings,
+                outputSampleRate: 96_000,
+                isExclusiveModeActive: true,
+                isDoPActive: false,
+                isDirectHALOutput: true,
+                directHALFormat: .int24Packed,
+                verifiedHardwareState: .verifiedSignedInteger(bitsPerChannel: 24, sampleRate: 96_000),
+                clippingMetrics: staleClipping
+            )
+        )
+        XCTAssertEqual(pcmPath.badge, .bitPerfect, "Clean protected passthrough must NEVER be downgraded by historical clipping")
+        XCTAssertFalse(pcmPath.nodes.contains(where: { $0.stage == "Warning" || $0.title == "Headroom Clipping" }))
     }
 }

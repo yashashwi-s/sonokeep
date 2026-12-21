@@ -66,7 +66,7 @@ public struct PressingForensicsView: View {
                     Text("Pressing Forensics & Archival Vault")
                         .font(.headline)
                         .foregroundStyle(palette.ink)
-                    Text("Bit-exact decoded PCM comparison, cryptographic FLAC MD5 / SHA-256 ledger, and multi-pressing mastering dossier.")
+                    Text("Bit-exact decoded PCM comparison, cryptographic SHA-256 decode ledger, and multi-pressing mastering dossier.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -394,7 +394,7 @@ public struct PressingForensicsView: View {
                             Text("Verifying \(p.completed)/\(p.total)…")
                         }
                     } else {
-                        Label("Verify Vault (FLAC MD5 & SHA-256)", systemImage: "checkmark.shield")
+                        Label("Verify Vault (Decode & SHA-256)", systemImage: "checkmark.shield")
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -421,7 +421,7 @@ public struct PressingForensicsView: View {
                     Text(entries.isEmpty ? "No Vault Ledger Audits Yet" : "No Entries Match Filter")
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.secondaryInk)
-                    Text("Run a read-only cryptographic FLAC MD5 & SHA-256 verification scan to seal entries in your local vault ledger.")
+                    Text("Run a read-only decode and cryptographic SHA-256 verification scan to seal entries in your local vault ledger.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                 }
@@ -432,7 +432,7 @@ public struct PressingForensicsView: View {
                     HStack(spacing: 10) {
                         Text("STATUS").frame(width: 74, alignment: .leading)
                         Text("TRACK / FILE").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("FLAC MD5").frame(width: 68, alignment: .leading)
+                        Text("FLAC MD5").frame(width: 78, alignment: .leading)
                         Text("FILE SHA-256").frame(width: 112, alignment: .leading)
                         Text("PCM SHA-256").frame(width: 112, alignment: .leading)
                     }
@@ -468,10 +468,10 @@ public struct PressingForensicsView: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                                Text(entry.flacMD5Valid.map { $0 ? "VALID" : "FAIL" } ?? "—")
+                                Text(flacMD5Badge(for: entry))
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(entry.flacMD5Valid == false ? SKTokens.braunSignalOrange : palette.secondaryInk)
-                                    .frame(width: 68, alignment: .leading)
+                                    .frame(width: 78, alignment: .leading)
 
                                 Text(entry.sha256Hex.map { String($0.prefix(12)) + "…" } ?? "—")
                                     .font(.system(size: 10, design: .monospaced))
@@ -685,5 +685,15 @@ public struct PressingForensicsView: View {
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .strokeBorder(alert ? SKTokens.braunSignalOrange.opacity(0.6) : palette.hairline, lineWidth: hairlineHeight)
         )
+    }
+
+    private func flacMD5Badge(for entry: VaultLedgerEntry) -> String {
+        if let valid = entry.flacMD5Valid {
+            return valid ? "VALID" : "FAIL"
+        }
+        if entry.detail?.contains("STREAMINFO MD5 present") == true {
+            return "UNCHECKED"
+        }
+        return "—"
     }
 }

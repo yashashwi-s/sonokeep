@@ -363,7 +363,10 @@ final class MobileAppContainer: ObservableObject {
             },
             onOpenInNewWindow: openNowPlayingWindow,
             onShowLibraryWindow: showLibraryWindow,
-            onDismiss: onDismiss
+            onDismiss: onDismiss,
+            onDismissMiniPlayer: { [weak self] in
+                self?.playbackController.dismissMiniPlayer()
+            }
         )
     }
 }

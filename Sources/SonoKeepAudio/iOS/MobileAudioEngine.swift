@@ -1256,6 +1256,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var onRouteChanged: ((AudioOutputRouteKind, String) -> Void)?
     public var onHeadphonesUnplugged: (() -> Void)?
     public var onClippingMetricsChanged: ((ClippingMetrics) -> Void)?
+    /// Invoked on the main actor when an isolated private preview (EarMatch sweep or Bench excerpt) finishes naturally at EOF.
+    public var onPrivatePreviewCompleted: (() -> Void)?
     public var onError: ((String) -> Void)?
 
     // MARK: - Shared DSP Instances
@@ -1718,6 +1720,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     ) async throws {
         let tapStart = CFAbsoluteTimeGetCurrent()
         benchProbe.stopListening()
+        resetClippingCounter()
         isPrivateOnlyEngineRunning = false
         if currentTrack?.id != track.id {
             disarmPracticeInternal(resetDrive: false)
@@ -2537,13 +2540,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if audioEngine?.isRunning != true {
             startAudioEngineIfNeeded()
             isPrivateOnlyEngineRunning = true
+        } else if status != .playing {
+            isPrivateOnlyEngineRunning = true
         }
+        startPollTimer()
     }
 
     private func cleanupPrivateReplayOutputIfIdle() {
         guard isPrivateOnlyEngineRunning, status != .playing else { return }
         isPrivateOnlyEngineRunning = false
         audioEngine?.pause()
+        stopPollTimer()
     }
 
     /// Documented internal Wave M test hook for mobile integration tests (`MobileWaveMTests`):
@@ -3227,6 +3234,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             onHeadphonesUnplugged?()
         }
+        resetClippingCounter()
         benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
         refreshCurrentRoute(notify: true)
 
@@ -3260,6 +3268,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             refreshFormatSnapshotDSPStages()
             return
         }
+        resetClippingCounter()
         benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
 
         guard let track = currentTrack else {
@@ -3377,6 +3386,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     private func drainRenderEventsAndUpdateProgress() {
+        if privatePCMSource.consumeNaturalCompletion() {
+            benchProbe.stopListening()
+            cleanupPrivateReplayOutputIfIdle()
+            onPrivatePreviewCompleted?()
+        }
+
         guard let ctx = renderContext else { return }
 
         while let event = ctx.eventQueue.pop() {
@@ -3386,6 +3401,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 break
             case .segmentAdvanced:
                 if let info = consumePendingTransition(markerID: event.markerID) {
+                    resetClippingCounter()
                     currentTrack = info.track
                     currentFormatSnapshot = info.format
                     let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds

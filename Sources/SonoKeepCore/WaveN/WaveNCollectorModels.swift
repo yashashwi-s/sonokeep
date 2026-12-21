@@ -321,6 +321,33 @@ public enum TravelVaultPlanner: Sendable {
 
 // MARK: - StudioLink Remote Control, Metering & Handoff
 
+/// Output audio device advertised by the Mac host to StudioLink companions.
+public struct StudioLinkOutputDevice: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { uid }
+    public var uid: String
+    public var name: String
+    public var isActive: Bool
+
+    public init(uid: String, name: String, isActive: Bool = false) {
+        self.uid = uid
+        self.name = name
+        self.isActive = isActive
+    }
+}
+
+/// Explicit acknowledgement returned by a StudioLink host for control and handoff requests.
+public struct StudioLinkControlAck: Codable, Sendable, Hashable {
+    public var accepted: Bool
+    public var errorMessage: String?
+    public var activeTrackID: UUID?
+
+    public init(accepted: Bool, errorMessage: String? = nil, activeTrackID: UUID? = nil) {
+        self.accepted = accepted
+        self.errorMessage = errorMessage
+        self.activeTrackID = activeTrackID
+    }
+}
+
 /// Live audio telemetry and now-playing snapshot streamed from Mac host to paired StudioLink companion.
 public struct StudioLinkMeterPayload: Codable, Sendable, Hashable {
     public var leftRMSdBFS: Double
@@ -343,6 +370,11 @@ public struct StudioLinkMeterPayload: Codable, Sendable, Hashable {
     public var durationSeconds: Double
     public var isPlaying: Bool
     public var updatedAt: Date
+    public var availableOutputs: [StudioLinkOutputDevice]
+    public var currentOutputUID: String?
+    public var isEQBypassed: Bool
+    public var volumeLinear: Double
+    public var controlAck: StudioLinkControlAck?
 
     public init(
         leftRMSdBFS: Double = -120.0,
@@ -364,7 +396,12 @@ public struct StudioLinkMeterPayload: Codable, Sendable, Hashable {
         currentTimeSeconds: Double = 0.0,
         durationSeconds: Double = 0.0,
         isPlaying: Bool = false,
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        availableOutputs: [StudioLinkOutputDevice] = [],
+        currentOutputUID: String? = nil,
+        isEQBypassed: Bool = false,
+        volumeLinear: Double = 1.0,
+        controlAck: StudioLinkControlAck? = nil
     ) {
         self.leftRMSdBFS = leftRMSdBFS
         self.rightRMSdBFS = rightRMSdBFS
@@ -386,6 +423,69 @@ public struct StudioLinkMeterPayload: Codable, Sendable, Hashable {
         self.durationSeconds = durationSeconds
         self.isPlaying = isPlaying
         self.updatedAt = updatedAt
+        self.availableOutputs = availableOutputs
+        self.currentOutputUID = currentOutputUID
+        self.isEQBypassed = isEQBypassed
+        self.volumeLinear = volumeLinear.isFinite ? max(0.0, min(1.0, volumeLinear)) : 1.0
+        self.controlAck = controlAck
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case leftRMSdBFS
+        case rightRMSdBFS
+        case leftPeakdBFS
+        case rightPeakdBFS
+        case momentaryLUFS
+        case shortTermLUFS
+        case integratedLUFS
+        case correlation
+        case clippedSampleCount
+        case sampleRateHz
+        case bitDepth
+        case outputDeviceName
+        case isBitPerfect
+        case trackTitle
+        case artistName
+        case albumName
+        case currentTimeSeconds
+        case durationSeconds
+        case isPlaying
+        case updatedAt
+        case availableOutputs
+        case currentOutputUID
+        case isEQBypassed
+        case volumeLinear
+        case controlAck
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.leftRMSdBFS = try c.decodeIfPresent(Double.self, forKey: .leftRMSdBFS) ?? -120.0
+        self.rightRMSdBFS = try c.decodeIfPresent(Double.self, forKey: .rightRMSdBFS) ?? -120.0
+        self.leftPeakdBFS = try c.decodeIfPresent(Double.self, forKey: .leftPeakdBFS) ?? -120.0
+        self.rightPeakdBFS = try c.decodeIfPresent(Double.self, forKey: .rightPeakdBFS) ?? -120.0
+        self.momentaryLUFS = try c.decodeIfPresent(Double.self, forKey: .momentaryLUFS) ?? -70.0
+        self.shortTermLUFS = try c.decodeIfPresent(Double.self, forKey: .shortTermLUFS) ?? -70.0
+        self.integratedLUFS = try c.decodeIfPresent(Double.self, forKey: .integratedLUFS) ?? -70.0
+        self.correlation = try c.decodeIfPresent(Double.self, forKey: .correlation) ?? 1.0
+        self.clippedSampleCount = max(0, try c.decodeIfPresent(Int.self, forKey: .clippedSampleCount) ?? 0)
+        self.sampleRateHz = try c.decodeIfPresent(Double.self, forKey: .sampleRateHz) ?? 44_100.0
+        self.bitDepth = try c.decodeIfPresent(Int.self, forKey: .bitDepth) ?? 16
+        self.outputDeviceName = try c.decodeIfPresent(String.self, forKey: .outputDeviceName) ?? ""
+        self.isBitPerfect = try c.decodeIfPresent(Bool.self, forKey: .isBitPerfect) ?? false
+        self.trackTitle = try c.decodeIfPresent(String.self, forKey: .trackTitle) ?? ""
+        self.artistName = try c.decodeIfPresent(String.self, forKey: .artistName) ?? ""
+        self.albumName = try c.decodeIfPresent(String.self, forKey: .albumName) ?? ""
+        self.currentTimeSeconds = try c.decodeIfPresent(Double.self, forKey: .currentTimeSeconds) ?? 0.0
+        self.durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0.0
+        self.isPlaying = try c.decodeIfPresent(Bool.self, forKey: .isPlaying) ?? false
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 0)
+        self.availableOutputs = try c.decodeIfPresent([StudioLinkOutputDevice].self, forKey: .availableOutputs) ?? []
+        self.currentOutputUID = try c.decodeIfPresent(String.self, forKey: .currentOutputUID)
+        self.isEQBypassed = try c.decodeIfPresent(Bool.self, forKey: .isEQBypassed) ?? false
+        let decodedVolume = try c.decodeIfPresent(Double.self, forKey: .volumeLinear) ?? 1.0
+        self.volumeLinear = decodedVolume.isFinite ? max(0.0, min(1.0, decodedVolume)) : 1.0
+        self.controlAck = try c.decodeIfPresent(StudioLinkControlAck.self, forKey: .controlAck)
     }
 }
 
@@ -429,6 +529,7 @@ public struct StudioLinkHandoffPayload: Codable, Sendable, Hashable {
     public var isPlaying: Bool
     public var albumSessionAlbumKey: String?
     public var capturedAt: Date
+    public var controlAck: StudioLinkControlAck?
 
     public init(
         originDeviceName: String = "",
@@ -437,7 +538,8 @@ public struct StudioLinkHandoffPayload: Codable, Sendable, Hashable {
         positionSeconds: Double = 0.0,
         isPlaying: Bool = false,
         albumSessionAlbumKey: String? = nil,
-        capturedAt: Date = Date()
+        capturedAt: Date = Date(),
+        controlAck: StudioLinkControlAck? = nil
     ) {
         self.originDeviceName = originDeviceName
         self.queueTrackIDs = queueTrackIDs
@@ -446,10 +548,48 @@ public struct StudioLinkHandoffPayload: Codable, Sendable, Hashable {
         self.isPlaying = isPlaying
         self.albumSessionAlbumKey = albumSessionAlbumKey
         self.capturedAt = capturedAt
+        self.controlAck = controlAck
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case originDeviceName
+        case queueTrackIDs
+        case currentIndex
+        case positionSeconds
+        case isPlaying
+        case albumSessionAlbumKey
+        case capturedAt
+        case controlAck
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.originDeviceName = try c.decode(String.self, forKey: .originDeviceName)
+        self.queueTrackIDs = try c.decode([UUID].self, forKey: .queueTrackIDs)
+        self.currentIndex = max(0, try c.decode(Int.self, forKey: .currentIndex))
+        let pos = try c.decode(Double.self, forKey: .positionSeconds)
+        self.positionSeconds = max(0.0, pos.isFinite ? pos : 0.0)
+        self.isPlaying = try c.decode(Bool.self, forKey: .isPlaying)
+        self.albumSessionAlbumKey = try c.decodeIfPresent(String.self, forKey: .albumSessionAlbumKey)
+        self.capturedAt = try c.decode(Date.self, forKey: .capturedAt)
+        self.controlAck = try c.decodeIfPresent(StudioLinkControlAck.self, forKey: .controlAck)
     }
 }
 
 // MARK: - SKS3 Collector Sidecar Sync Bundle
+
+/// Deletion tombstone propagated across SKS3 sidecar sync peers so deleted records never resurrect.
+public struct SidecarTombstone: Codable, Sendable, Hashable {
+    public var entityKind: String
+    public var entityID: String
+    public var deletedAt: Date
+
+    public init(entityKind: String, entityID: String, deletedAt: Date) {
+        self.entityKind = entityKind
+        self.entityID = entityID
+        self.deletedAt = deletedAt
+    }
+}
 
 /// Backward-compatible collector sidecar synchronization envelope exchanged via `SyncMessageType.sidecarSync`.
 /// Every collection defaults to empty on decode so older or partial peers interoperate seamlessly.
@@ -464,6 +604,9 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
     public var marginalia: [TrackMarginalia]
     public var savedQueues: [SavedQueue]
     public var hearingDoseRecords: [HearingDoseDailyRecord]
+    public var tombstones: [SidecarTombstone]
+    public var pageIndex: Int
+    public var totalPages: Int
 
     public init(
         originDeviceID: String = "",
@@ -475,7 +618,10 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         practiceLoops: [TrackPracticeLoop] = [],
         marginalia: [TrackMarginalia] = [],
         savedQueues: [SavedQueue] = [],
-        hearingDoseRecords: [HearingDoseDailyRecord] = []
+        hearingDoseRecords: [HearingDoseDailyRecord] = [],
+        tombstones: [SidecarTombstone] = [],
+        pageIndex: Int = 0,
+        totalPages: Int = 1
     ) {
         self.originDeviceID = originDeviceID
         self.playEvents = playEvents
@@ -487,6 +633,9 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         self.marginalia = marginalia
         self.savedQueues = savedQueues
         self.hearingDoseRecords = hearingDoseRecords
+        self.tombstones = tombstones
+        self.pageIndex = max(0, pageIndex)
+        self.totalPages = max(1, totalPages)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -500,6 +649,9 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         case marginalia
         case savedQueues
         case hearingDoseRecords
+        case tombstones
+        case pageIndex
+        case totalPages
     }
 
     public init(from decoder: Decoder) throws {
@@ -514,5 +666,8 @@ public struct SKS3SidecarBundle: Codable, Sendable, Hashable {
         self.marginalia = try c.decodeIfPresent([TrackMarginalia].self, forKey: .marginalia) ?? []
         self.savedQueues = try c.decodeIfPresent([SavedQueue].self, forKey: .savedQueues) ?? []
         self.hearingDoseRecords = try c.decodeIfPresent([HearingDoseDailyRecord].self, forKey: .hearingDoseRecords) ?? []
+        self.tombstones = try c.decodeIfPresent([SidecarTombstone].self, forKey: .tombstones) ?? []
+        self.pageIndex = max(0, try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0)
+        self.totalPages = max(1, try c.decodeIfPresent(Int.self, forKey: .totalPages) ?? 1)
     }
 }

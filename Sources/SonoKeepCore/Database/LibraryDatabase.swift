@@ -857,6 +857,7 @@ public actor LibraryDatabase {
         );
         CREATE INDEX IF NOT EXISTS idx_play_events_played_at ON play_events(played_at);
         CREATE INDEX IF NOT EXISTS idx_play_events_track_id ON play_events(track_id);
+        CREATE INDEX IF NOT EXISTS idx_play_events_track_played ON play_events(track_id, played_at);
 
         CREATE TABLE IF NOT EXISTS sonic_features (
             track_id TEXT PRIMARY KEY,

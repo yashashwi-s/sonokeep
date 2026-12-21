@@ -204,6 +204,13 @@ public struct MacSyncDetailView: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 2)
                 }
+
+                if let sidecarWarning = syncManager.sidecarSyncWarning {
+                    Label(sidecarWarning, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                        .padding(.top, 2)
+                }
             }
             .padding(.vertical, 4)
         }
@@ -420,7 +427,9 @@ public struct MacSyncDetailView: View {
     private var isStatusNotable: Bool {
         switch syncManager.phase {
         case .idle:
-            return syncManager.lastSyncDate != nil || syncManager.skippedUnsupportedSummary != nil
+            return syncManager.lastSyncDate != nil
+                || syncManager.skippedUnsupportedSummary != nil
+                || syncManager.sidecarSyncWarning != nil
         default:
             return true
         }

@@ -58,4 +58,41 @@ final class WaveNSyncProtocolTests: XCTestCase {
         let sidecarFrame = try SyncFrame.json(msgType: .sidecarSync, streamID: 10, body: bundle)
         XCTAssertEqual(try sidecarFrame.decodeJSON(SKS3SidecarBundle.self), bundle)
     }
+
+    func testStudioLinkControlAckEncodingDecodingAndLegacyEmptyFallback() throws {
+        let trackID = UUID()
+
+        // 1) Legacy empty payload -> default StudioLinkControlAck(accepted: true)
+        let emptyControlFrame = try SyncFrame(msgType: .studioLinkMeters, payload: Data())
+        let emptyAck = try SyncClientSession.decodeStudioLinkControlAck(from: emptyControlFrame)
+        XCTAssertEqual(emptyAck, StudioLinkControlAck(accepted: true))
+
+        // 2) Direct StudioLinkControlAck frame round-trip
+        let rejected = StudioLinkControlAck(accepted: false, errorMessage: "Output DAC unavailable", activeTrackID: trackID)
+        let directFrame = try SyncFrame.json(msgType: .studioLinkControl, body: rejected)
+        XCTAssertEqual(try SyncClientSession.decodeStudioLinkControlAck(from: directFrame), rejected)
+
+        // 3) Embedded controlAck inside StudioLinkMeterPayload & StudioLinkHandoffPayload
+        let meterWithAck = StudioLinkMeterPayload(
+            outputDeviceName: "Chord Hugo 2",
+            availableOutputs: [StudioLinkOutputDevice(uid: "hugo2", name: "Chord Hugo 2", isActive: true)],
+            currentOutputUID: "hugo2",
+            isEQBypassed: true,
+            volumeLinear: 0.65,
+            controlAck: StudioLinkControlAck(accepted: true, errorMessage: nil, activeTrackID: trackID)
+        )
+        let meterAckFrame = try SyncFrame.json(msgType: .studioLinkMeters, body: meterWithAck)
+        XCTAssertEqual(try SyncClientSession.decodeStudioLinkControlAck(from: meterAckFrame), meterWithAck.controlAck)
+
+        let handoffRejected = StudioLinkHandoffPayload(
+            originDeviceName: "Mac Studio",
+            queueTrackIDs: [],
+            currentIndex: 0,
+            positionSeconds: 0,
+            isPlaying: false,
+            controlAck: StudioLinkControlAck(accepted: false, errorMessage: "No matching tracks in library")
+        )
+        let handoffFrame = try SyncFrame.json(msgType: .studioLinkHandoff, body: handoffRejected)
+        XCTAssertEqual(try SyncClientSession.decodeStudioLinkControlAck(from: handoffFrame), handoffRejected.controlAck)
+    }
 }

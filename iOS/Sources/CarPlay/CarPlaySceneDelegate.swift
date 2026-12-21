@@ -1,5 +1,6 @@
 import CarPlay
 import Foundation
+import os
 import SonoKeepCore
 import UIKit
 
@@ -16,8 +17,12 @@ public final class CarPlaySceneDelegate: UIResponder,
     CPSearchTemplateDelegate,
     CPNowPlayingTemplateObserver {
 
+    /// CarPlay strictly limits the pushed template hierarchy to 5 templates (root + 4 pushes).
+    public static let maximumTemplateStackDepth: Int = 5
+
     private let router: MobileIntentRouter
     private let templateBuilder: CarPlayTemplateBuilder
+    private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "CarPlay")
 
     private var interfaceController: CPInterfaceController?
     private var tabBarTemplate: CPTabBarTemplate?
@@ -295,7 +300,51 @@ public final class CarPlaySceneDelegate: UIResponder,
 
     private func pushTemplate(_ template: CPTemplate) {
         guard let interfaceController else { return }
-        interfaceController.pushTemplate(template, animated: true, completion: nil)
+        if interfaceController.topTemplate === template {
+            return
+        }
+        if interfaceController.templates.contains(where: { $0 === template }) {
+            interfaceController.pop(to: template, animated: true) { [weak self] success, error in
+                if let error {
+                    self?.logger.error("CarPlay pop(to:) failed: \(error.localizedDescription, privacy: .public)")
+                } else if !success {
+                    self?.logger.warning("CarPlay pop(to:) did not complete")
+                }
+            }
+            return
+        }
+
+        let currentDepth = interfaceController.templates.count
+        if currentDepth >= Self.maximumTemplateStackDepth {
+            logger.warning("CarPlay stack reached maximum depth (\(currentDepth)); popping top template before pushing next screen.")
+            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] _, popError in
+                Task { @MainActor [weak self, weak interfaceController] in
+                    if let popError {
+                        self?.logger.error("CarPlay pre-push pop failed: \(popError.localizedDescription, privacy: .public)")
+                    }
+                    guard let interfaceController else { return }
+                    interfaceController.pushTemplate(template, animated: true) { [weak self] success, pushError in
+                        if let pushError {
+                            self?.logger.error("CarPlay pushTemplate failed after stack trim: \(pushError.localizedDescription, privacy: .public)")
+                        } else if !success {
+                            self?.logger.warning("CarPlay pushTemplate returned false after stack trim")
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        interfaceController.pushTemplate(template, animated: true) { [weak self, weak interfaceController] success, error in
+            Task { @MainActor [weak self, weak interfaceController] in
+                let depth = interfaceController?.templates.count ?? -1
+                if let error {
+                    self?.logger.error("CarPlay pushTemplate failed (depth=\(depth)): \(error.localizedDescription, privacy: .public)")
+                } else if !success {
+                    self?.logger.warning("CarPlay pushTemplate returned false (depth=\(depth))")
+                }
+            }
+        }
     }
 
     private func presentNowPlaying() {
@@ -305,9 +354,40 @@ public final class CarPlaySceneDelegate: UIResponder,
             return
         }
         if interfaceController.templates.contains(nowPlaying) {
-            interfaceController.pop(to: nowPlaying, animated: true, completion: nil)
+            interfaceController.pop(to: nowPlaying, animated: true) { [weak self] success, error in
+                if let error {
+                    self?.logger.error("CarPlay pop to Now Playing failed: \(error.localizedDescription, privacy: .public)")
+                } else if !success {
+                    self?.logger.warning("CarPlay pop to Now Playing returned false")
+                }
+            }
+            return
+        }
+
+        if interfaceController.templates.count >= Self.maximumTemplateStackDepth {
+            interfaceController.popTemplate(animated: false) { [weak self, weak interfaceController] _, popError in
+                Task { @MainActor [weak self, weak interfaceController] in
+                    if let popError {
+                        self?.logger.error("CarPlay pop before Now Playing failed: \(popError.localizedDescription, privacy: .public)")
+                    }
+                    guard let interfaceController else { return }
+                    interfaceController.pushTemplate(nowPlaying, animated: true) { [weak self] success, pushError in
+                        if let pushError {
+                            self?.logger.error("CarPlay push Now Playing failed after trim: \(pushError.localizedDescription, privacy: .public)")
+                        } else if !success {
+                            self?.logger.warning("CarPlay push Now Playing returned false after trim")
+                        }
+                    }
+                }
+            }
         } else {
-            interfaceController.pushTemplate(nowPlaying, animated: true, completion: nil)
+            interfaceController.pushTemplate(nowPlaying, animated: true) { [weak self] success, error in
+                if let error {
+                    self?.logger.error("CarPlay push Now Playing failed: \(error.localizedDescription, privacy: .public)")
+                } else if !success {
+                    self?.logger.warning("CarPlay push Now Playing returned false")
+                }
+            }
         }
     }
 

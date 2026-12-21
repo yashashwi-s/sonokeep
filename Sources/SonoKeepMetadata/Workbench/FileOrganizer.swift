@@ -180,11 +180,103 @@ public enum FileOrganizer {
         "jpg", "jpeg", "png", "webp", "pdf", "cue", "log", "lrc"
     ]
 
-    /// Executes planned file moves, returning the actually completed `FileMoveRecord` list.
+    /// Previews exact sibling album sidecar moves that `executeMoves(..., preserveAlbumSidecars: true)`
+    /// will perform for `plan`, skipping directories with remaining audio tracks, ambiguous multi-destination
+    /// splits, symlinks, or existing destination files.
+    public static func previewSidecarMoves(for plan: [OrganizePlanItem]) -> [FileMoveRecord] {
+        let fm = FileManager.default
+        var sourceDirOrder: [URL] = []
+        var sourceDirDestinations: [URL: Set<String>] = [:]
+        var sourceDirCanonicalDest: [URL: URL] = [:]
+        var movedAudioPathsBySourceDir: [URL: Set<String>] = [:]
+        var stayingSourceDirs: Set<String> = []
+
+        for item in plan {
+            let srcURL = URL(fileURLWithPath: item.sourcePath).standardizedFileURL
+            let dstURL = URL(fileURLWithPath: item.destinationPath).standardizedFileURL
+            let srcDir = srcURL.deletingLastPathComponent().standardizedFileURL
+            let dstDir = dstURL.deletingLastPathComponent().standardizedFileURL
+            let srcDirLower = srcDir.path.lowercased()
+            let dstDirLower = dstDir.path.lowercased()
+
+            if !item.willChange || srcDirLower == dstDirLower {
+                stayingSourceDirs.insert(srcDirLower)
+                continue
+            }
+
+            if sourceDirDestinations[srcDir] == nil {
+                sourceDirOrder.append(srcDir)
+            }
+            sourceDirDestinations[srcDir, default: []].insert(dstDirLower)
+            if sourceDirCanonicalDest[srcDir] == nil {
+                sourceDirCanonicalDest[srcDir] = dstDir
+            }
+            movedAudioPathsBySourceDir[srcDir, default: []].insert(srcURL.path.lowercased())
+        }
+
+        var plannedSidecars: [FileMoveRecord] = []
+        var claimedDestinations: Set<String> = []
+
+        for srcDir in sourceDirOrder {
+            guard !stayingSourceDirs.contains(srcDir.path.lowercased()) else { continue }
+            guard let destSet = sourceDirDestinations[srcDir],
+                  destSet.count == 1,
+                  let dstDir = sourceDirCanonicalDest[srcDir] else {
+                continue
+            }
+            let movedPaths = movedAudioPathsBySourceDir[srcDir] ?? []
+            guard let entries = try? fm.contentsOfDirectory(
+                at: srcDir,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            ) else {
+                continue
+            }
+
+            // Skip if any audio file on disk in srcDir will remain behind after executing plan.
+            var hasRemainingAudio = false
+            for entry in entries {
+                let vals = try? entry.resourceValues(forKeys: [.isRegularFileKey])
+                guard vals?.isRegularFile == true else { continue }
+                let ext = entry.pathExtension.lowercased()
+                if AudioFormat.directDistributionSupportedExtensions.contains(ext) {
+                    let standardizedLower = entry.standardizedFileURL.path.lowercased()
+                    if !movedPaths.contains(standardizedLower) {
+                        hasRemainingAudio = true
+                        break
+                    }
+                }
+            }
+            guard !hasRemainingAudio else { continue }
+
+            for sidecarURL in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let vals = try? sidecarURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard vals?.isRegularFile == true, vals?.isSymbolicLink != true else { continue }
+                let ext = sidecarURL.pathExtension.lowercased()
+                guard albumSidecarExtensions.contains(ext) else { continue }
+                let targetURL = dstDir.appendingPathComponent(sidecarURL.lastPathComponent, isDirectory: false)
+                let targetLower = targetURL.standardizedFileURL.path.lowercased()
+                guard !fm.fileExists(atPath: targetURL.path), !claimedDestinations.contains(targetLower) else {
+                    continue
+                }
+                claimedDestinations.insert(targetLower)
+                plannedSidecars.append(FileMoveRecord(
+                    trackID: UUID(),
+                    sourcePath: sidecarURL.standardizedFileURL.path,
+                    destinationPath: targetURL.standardizedFileURL.path
+                ))
+            }
+        }
+
+        return plannedSidecars
+    }
+
+    /// Executes planned file moves, returning the actually completed `FileMoveRecord` list
+    /// (including every moved sibling album sidecar so `FileOrganizer.undoMoves` cleanly restores both).
     /// Automatically handles case-only renames on case-insensitive macOS APFS volumes!
-    /// When `preserveAlbumSidecars` is `true`, moving the last audio track out of a source directory
-    /// carries sibling artwork/booklet/cue/log/lrc sidecars to the destination directory without
-    /// ever overwriting existing destination files.
+    /// When `preserveAlbumSidecars` is `true`, moving the last audio track(s) out of a source directory
+    /// into ONE unambiguous destination directory carries sibling artwork/booklet/cue/log/lrc sidecars
+    /// without ever overwriting existing destination files.
     /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
     @discardableResult
     public static func executeMoves(
@@ -200,8 +292,8 @@ public enum FileOrganizer {
 
         let fm = FileManager.default
         var completed: [FileMoveRecord] = []
-        var movedSidecars: [(source: URL, destination: URL)] = []
-        var sourceDirToDestDir: [URL: URL] = [:]
+        var sourceDirDestinations: [URL: Set<String>] = [:]
+        var sourceDirCanonicalDest: [URL: URL] = [:]
         var sourceDirOrder: [URL] = []
 
         do {
@@ -238,16 +330,24 @@ public enum FileOrganizer {
                 let srcDir = srcURL.deletingLastPathComponent().standardizedFileURL
                 let dstDir = dstURL.deletingLastPathComponent().standardizedFileURL
                 if srcDir.path.lowercased() != dstDir.path.lowercased() {
-                    if sourceDirToDestDir[srcDir] == nil {
+                    if sourceDirDestinations[srcDir] == nil {
                         sourceDirOrder.append(srcDir)
                     }
-                    sourceDirToDestDir[srcDir] = dstDir
+                    sourceDirDestinations[srcDir, default: []].insert(dstDir.path.lowercased())
+                    if sourceDirCanonicalDest[srcDir] == nil {
+                        sourceDirCanonicalDest[srcDir] = dstDir
+                    }
                 }
             }
 
             if preserveAlbumSidecars {
                 for srcDir in sourceDirOrder {
-                    guard let dstDir = sourceDirToDestDir[srcDir] else { continue }
+                    // Only move shared folder sidecars when ALL moved tracks from srcDir targeted ONE unambiguous destination directory.
+                    guard let destSet = sourceDirDestinations[srcDir],
+                          destSet.count == 1,
+                          let dstDir = sourceDirCanonicalDest[srcDir] else {
+                        continue
+                    }
                     guard !directoryContainsRemainingAudioFiles(srcDir, fileManager: fm) else { continue }
                     if createDirectories {
                         try fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
@@ -266,7 +366,11 @@ public enum FileOrganizer {
                         // Never overwrite existing destination sidecars
                         guard !fm.fileExists(atPath: targetURL.path) else { continue }
                         try Self.moveItemSafely(from: sidecarURL, to: targetURL, fileManager: fm)
-                        movedSidecars.append((source: sidecarURL, destination: targetURL))
+                        completed.append(FileMoveRecord(
+                            trackID: UUID(),
+                            sourcePath: sidecarURL.standardizedFileURL.path,
+                            destinationPath: targetURL.standardizedFileURL.path
+                        ))
                     }
                 }
             }
@@ -277,13 +381,7 @@ public enum FileOrganizer {
                 }
             }
         } catch {
-            // Rollback any moved sidecars first, then already-completed track moves
-            for sidecar in movedSidecars.reversed() {
-                if fm.fileExists(atPath: sidecar.destination.path) && !fm.fileExists(atPath: sidecar.source.path) {
-                    try? fm.createDirectory(at: sidecar.source.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? Self.moveItemSafely(from: sidecar.destination, to: sidecar.source, fileManager: fm)
-                }
-            }
+            // Rollback all already-completed moves (both moved sidecars and audio tracks) in exact reverse order
             _ = try? undoMoves(completed, policy: policy)
             throw error
         }

@@ -12,6 +12,7 @@ public struct MobileEarMatchView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var config = EarMatchProbeConfig(
         mode: .sweptSine,
@@ -22,10 +23,15 @@ public struct MobileEarMatchView: View {
         durationSeconds: 3.0
     )
     @State private var pins: [EarMatchNotchPin] = []
-    @State private var isAuditioning = false
+    @State private var ownedPreviewToken: UUID?
     @State private var auditionTask: Task<Void, Never>?
     @State private var statusMessage: String?
     @State private var showingExportPreview = false
+
+    private var isAuditioning: Bool {
+        guard let ownedPreviewToken else { return false }
+        return playback.activeEarMatchPreviewToken == ownedPreviewToken
+    }
 
     private static let logMinFreq = log2(20.0)
     private static let logMaxFreq = log2(20_000.0)
@@ -82,6 +88,23 @@ public struct MobileEarMatchView: View {
         .onDisappear {
             stopPreview()
         }
+        .onChange(of: config.mode) { _, _ in
+            if ownedPreviewToken != nil {
+                stopPreview()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, ownedPreviewToken != nil {
+                stopPreview()
+            }
+        }
+        .onChange(of: playback.activeEarMatchPreviewToken) { _, activeToken in
+            if let owned = ownedPreviewToken, activeToken != owned {
+                ownedPreviewToken = nil
+                auditionTask?.cancel()
+                auditionTask = nil
+            }
+        }
     }
 
     // MARK: - Safety Header
@@ -120,7 +143,10 @@ public struct MobileEarMatchView: View {
                     ForEach(EarMatchMode.allCases, id: \.self) { mode in
                         let selected = config.mode == mode
                         Button {
-                            config.mode = mode
+                            if config.mode != mode {
+                                stopPreview()
+                                config.mode = mode
+                            }
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Text(modeTitle(mode))
@@ -392,21 +418,21 @@ public struct MobileEarMatchView: View {
     // MARK: - Actions & Formatting
 
     private func startPreview() {
-        auditionTask?.cancel()
-        isAuditioning = true
+        stopPreview()
+        let token = UUID()
+        ownedPreviewToken = token
         statusMessage = nil
         let activeConfig = config
         auditionTask = Task { @MainActor in
             do {
-                try await playback.engine.previewEarMatch(activeConfig)
-                let durationNs = UInt64(max(0.3, activeConfig.durationSeconds) * 1_000_000_000)
-                try? await Task.sleep(nanoseconds: durationNs)
-                if !Task.isCancelled {
-                    isAuditioning = false
+                try await playback.startEarMatchPreview(activeConfig, token: token)
+            } catch is CancellationError {
+                if ownedPreviewToken == token {
+                    ownedPreviewToken = nil
                 }
             } catch {
-                if !Task.isCancelled {
-                    isAuditioning = false
+                if ownedPreviewToken == token {
+                    ownedPreviewToken = nil
                     statusMessage = "Probe failed: \(error.localizedDescription)"
                 }
             }
@@ -414,10 +440,13 @@ public struct MobileEarMatchView: View {
     }
 
     private func stopPreview() {
+        let token = ownedPreviewToken
+        ownedPreviewToken = nil
         auditionTask?.cancel()
         auditionTask = nil
-        playback.engine.stopEarMatchPreview()
-        isAuditioning = false
+        if let token {
+            playback.stopEarMatchPreview(token: token)
+        }
     }
 
     private func dropPinAtCurrentFrequency() {

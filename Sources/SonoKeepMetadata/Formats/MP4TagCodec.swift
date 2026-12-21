@@ -77,13 +77,131 @@ public enum MP4TagCodec {
         return atoms
     }
 
-    internal static func buildBox(type: String, payload: Data) -> Data {
+    internal static func parseChildAtomsStrict(in data: Data, range: Range<Int>) throws -> [AtomSpan] {
+        var atoms: [AtomSpan] = []
+        var pos = range.lowerBound
+        let end = min(range.upperBound, data.count)
+
+        while pos < end {
+            guard pos + 8 <= end else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 atom header at offset \(pos) (\(end - pos) trailing byte(s))")
+            }
+            let size32 = readUInt32BE(data, at: pos)
+            let type = readFourCC(data, at: pos + 4)
+            let headerSize: Int
+            let totalSize: Int
+
+            if size32 == 1 {
+                guard pos + 16 <= end else {
+                    throw SonoKeepError.tagWriteFailure("Truncated 64-bit extended MP4 header for '\(type)' at offset \(pos)")
+                }
+                let size64 = readUInt64BE(data, at: pos + 8)
+                guard size64 >= 16 && size64 <= UInt64(end - pos) else {
+                    throw SonoKeepError.tagWriteFailure("Invalid 64-bit extended MP4 size (\(size64)) for '\(type)' at offset \(pos)")
+                }
+                headerSize = 16
+                totalSize = Int(size64)
+            } else if size32 == 0 {
+                headerSize = 8
+                totalSize = end - pos
+            } else {
+                guard size32 >= 8 && pos + Int(size32) <= end else {
+                    throw SonoKeepError.tagWriteFailure("Invalid MP4 atom size (\(size32)) for '\(type)' at offset \(pos)")
+                }
+                headerSize = 8
+                totalSize = Int(size32)
+            }
+
+            atoms.append(AtomSpan(type: type, offset: pos, headerSize: headerSize, totalSize: totalSize))
+            pos += totalSize
+        }
+
+        guard pos == end else {
+            throw SonoKeepError.tagWriteFailure("Unparsed trailing MP4 container bytes (\(end - pos) byte(s))")
+        }
+        return atoms
+    }
+
+    internal static func buildBox(type: String, payload: Data, useExtendedHeader: Bool = false) -> Data {
+        if useExtendedHeader || (8 + payload.count) > Int(UInt32.max) {
+            let total = UInt64(16 + payload.count)
+            var out = Data(capacity: 16 + payload.count)
+            out.append(BinaryEncode.uint32BE(1))
+            out.append(fourCCBytes(type))
+            out.append(BinaryEncode.uint64BE(total))
+            out.append(payload)
+            return out
+        }
         let total = 8 + payload.count
         var out = Data(capacity: total)
         out.append(BinaryEncode.uint32BE(UInt32(total)))
         out.append(fourCCBytes(type))
         out.append(payload)
         return out
+    }
+
+    /// Validates that an MP4 container's top-level boxes, `moov` hierarchy, and all `stco`/`co64`
+    /// chunk offset tables are strictly well-formed and fall inside `[mdatDataStart, fileSize)` bounds.
+    internal static func validateContainerForRewrite(data: Data) throws {
+        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count)
+        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.corruptFile("MP4 container is missing moov atom")
+        }
+        _ = try parseChildAtomsStrict(in: data, range: moov.payloadStart..<moov.end)
+        try validateChunkOffsets(in: data)
+    }
+
+    /// Validates that EVERY `stco` / `co64` chunk offset inside `moov` falls strictly within
+    /// the container's `[mdatDataStart, newFileSize)` bounds and inside a valid `mdat` payload.
+    internal static func validateChunkOffsets(in data: Data) throws {
+        let topAtoms = try parseChildAtomsStrict(in: data, range: 0..<data.count)
+        guard let moov = topAtoms.first(where: { $0.type == "moov" }) else {
+            throw SonoKeepError.tagWriteFailure("Rebuilt MP4 is missing moov atom")
+        }
+        let mdatAtoms = topAtoms.filter { $0.type == "mdat" }
+        let fileSize = UInt64(data.count)
+        let mdatDataStart: UInt64? = mdatAtoms.map { UInt64($0.payloadStart) }.min()
+        let mdatRanges: [Range<UInt64>] = mdatAtoms.map { UInt64($0.payloadStart)..<UInt64($0.end) }
+
+        func validateContainerBox(_ span: AtomSpan) throws {
+            let children = try parseChildAtomsStrict(in: data, range: span.payloadStart..<span.end)
+            let containerTypes: Set<String> = ["trak", "mdia", "minf", "stbl"]
+            for child in children {
+                if containerTypes.contains(child.type) {
+                    try validateContainerBox(child)
+                } else if child.type == "stco" || child.type == "co64" {
+                    guard child.payloadSize >= 8 else {
+                        throw SonoKeepError.tagWriteFailure("Truncated MP4 \(child.type) atom")
+                    }
+                    let entryCountU32 = readUInt32BE(data, at: child.payloadStart + 4)
+                    let entryCount = Int(entryCountU32)
+                    let entryWidth = (child.type == "co64") ? 8 : 4
+                    let maxEntries = (child.payloadSize - 8) / entryWidth
+                    guard entryCount <= maxEntries else {
+                        throw SonoKeepError.tagWriteFailure("MP4 \(child.type) declares \(entryCount) entries but only \(maxEntries) fit")
+                    }
+                    guard entryCount > 0 else { continue }
+                    guard let minMdatStart = mdatDataStart else {
+                        throw SonoKeepError.tagWriteFailure("MP4 \(child.type) has \(entryCount) chunk offset(s) but container has no mdat atom")
+                    }
+                    for i in 0..<entryCount {
+                        let pos = child.payloadStart + 8 + i * entryWidth
+                        let offset: UInt64 = (child.type == "co64")
+                            ? readUInt64BE(data, at: pos)
+                            : UInt64(readUInt32BE(data, at: pos))
+                        let inOverallRange = (offset >= minMdatStart && offset < fileSize)
+                        let inMdatPayload = mdatRanges.contains { $0.contains(offset) }
+                        guard inOverallRange && inMdatPayload else {
+                            throw SonoKeepError.tagWriteFailure(
+                                "MP4 \(child.type) chunk offset \(offset) falls outside valid mdat bounds [\(minMdatStart), \(fileSize))"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        try validateContainerBox(moov)
     }
 
     // MARK: - Read MP4 / M4A (ALAC & AAC)
@@ -689,12 +807,13 @@ public enum MP4TagCodec {
     }
 
     internal static func replaceUdtaInMP4(originalData: Data, newUdtaBox: Data?) throws -> Data {
-        let topAtoms = parseChildAtoms(in: originalData, range: 0..<originalData.count)
+        let topAtoms = try parseChildAtomsStrict(in: originalData, range: 0..<originalData.count)
         guard let moovIndex = topAtoms.firstIndex(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
         }
         let oldMoov = topAtoms[moovIndex]
-        let moovChildren = parseChildAtoms(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
+        let moovUseExtended = (oldMoov.headerSize == 16)
+        let moovChildren = try parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end)
 
         var provisionalMoovChildren: [Data] = []
         for child in moovChildren where child.type != "udta" && child.type != "free" {
@@ -704,20 +823,24 @@ public enum MP4TagCodec {
             provisionalMoovChildren.append(newUdtaBox)
         }
 
-        let baseMoovPayloadSize = provisionalMoovChildren.reduce(0) { $0 + $1.count }
-        let baseMoovSize = 8 + baseMoovPayloadSize
+        var unshiftedMoovPayload = Data()
+        for childBox in provisionalMoovChildren {
+            unshiftedMoovPayload.append(childBox)
+        }
+        let unshiftedMoovBox = buildBox(type: "moov", payload: unshiftedMoovPayload, useExtendedHeader: moovUseExtended)
+        let baseMoovSize = unshiftedMoovBox.count
 
         // Case 1: Fits inside oldMoov (reusing internal free / freed udta space) -> ZERO stco shift!
         if baseMoovSize == oldMoov.totalSize || baseMoovSize + 8 <= oldMoov.totalSize {
+            var finalMoovPayload = unshiftedMoovPayload
             if baseMoovSize < oldMoov.totalSize {
                 let padPayloadSize = oldMoov.totalSize - baseMoovSize - 8
-                provisionalMoovChildren.append(buildBox(type: "free", payload: Data(repeating: 0x00, count: padPayloadSize)))
+                finalMoovPayload.append(buildBox(type: "free", payload: Data(repeating: 0x00, count: padPayloadSize)))
             }
-            var finalMoovPayload = Data()
-            for childBox in provisionalMoovChildren {
-                finalMoovPayload.append(childBox)
+            let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload, useExtendedHeader: moovUseExtended)
+            guard finalMoovBox.count == oldMoov.totalSize else {
+                throw SonoKeepError.tagWriteFailure("MP4 in-place moov size mismatch (\(finalMoovBox.count) != \(oldMoov.totalSize))")
             }
-            let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
 
             var out = Data(capacity: originalData.count)
             for (idx, atom) in topAtoms.enumerated() {
@@ -727,6 +850,7 @@ public enum MP4TagCodec {
                     out.append(originalData[atom.offset..<atom.end])
                 }
             }
+            try validateChunkOffsets(in: out)
             return out
         }
 
@@ -735,15 +859,14 @@ public enum MP4TagCodec {
             let adjFree = topAtoms[moovIndex + 1]
             let combinedSize = oldMoov.totalSize + adjFree.totalSize
             if baseMoovSize == combinedSize || baseMoovSize + 8 <= combinedSize {
-                var finalMoovPayload = Data()
-                for childBox in provisionalMoovChildren {
-                    finalMoovPayload.append(childBox)
-                }
-                let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
+                let finalMoovBox = unshiftedMoovBox
                 let remainingFreeSize = combinedSize - baseMoovSize
                 let replacementFreeBox: Data? = remainingFreeSize >= 8
                     ? buildBox(type: "free", payload: Data(repeating: 0x00, count: remainingFreeSize - 8))
                     : nil
+                guard finalMoovBox.count + (replacementFreeBox?.count ?? 0) == combinedSize else {
+                    throw SonoKeepError.tagWriteFailure("MP4 free-absorption moov size mismatch")
+                }
 
                 var out = Data(capacity: originalData.count)
                 for (idx, atom) in topAtoms.enumerated() {
@@ -758,24 +881,32 @@ public enum MP4TagCodec {
                         out.append(originalData[atom.offset..<atom.end])
                     }
                 }
+                try validateChunkOffsets(in: out)
                 return out
             }
         }
 
-        // Case 3: Must grow/shrink moov -> shift stco/co64 offsets for any chunk located at or after oldMoov.end
-        let delta = Int64(baseMoovSize) - Int64(oldMoov.totalSize)
-        var finalMoovPayload = Data()
+        // Case 3: Must grow/shrink moov -> compute FINAL actual byte delta AFTER serializing rebuilt moov,
+        // preserve all 64-bit extended headers verbatim, shift stco/co64, and verify exact final delta + offset bounds!
+        let actualDelta = Int64(unshiftedMoovBox.count) - Int64(oldMoov.totalSize)
+        var finalMoovPayload = Data(capacity: unshiftedMoovPayload.count)
         for childBox in provisionalMoovChildren {
             let childType = readFourCC(childBox, at: 4)
-            if childType == "trak" && delta != 0 {
-                finalMoovPayload.append(try shiftChunkOffsetsInBox(childBox, threshold: UInt64(oldMoov.end), delta: delta))
+            if childType == "trak" && actualDelta != 0 {
+                finalMoovPayload.append(try shiftChunkOffsetsInBox(childBox, threshold: UInt64(oldMoov.end), delta: actualDelta))
             } else {
                 finalMoovPayload.append(childBox)
             }
         }
-        let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload)
+        let finalMoovBox = buildBox(type: "moov", payload: finalMoovPayload, useExtendedHeader: moovUseExtended)
+        let verifiedFinalDelta = Int64(finalMoovBox.count) - Int64(oldMoov.totalSize)
+        guard verifiedFinalDelta == actualDelta else {
+            throw SonoKeepError.tagWriteFailure(
+                "MP4 moov byte-delta mismatch after shifting chunk offsets (expected \(actualDelta), actual \(verifiedFinalDelta))"
+            )
+        }
 
-        var out = Data(capacity: max(0, originalData.count + Int(delta)))
+        var out = Data(capacity: max(0, originalData.count + Int(verifiedFinalDelta)))
         for (idx, atom) in topAtoms.enumerated() {
             if idx == moovIndex {
                 out.append(finalMoovBox)
@@ -783,35 +914,55 @@ public enum MP4TagCodec {
                 out.append(originalData[atom.offset..<atom.end])
             }
         }
+        try validateChunkOffsets(in: out)
         return out
     }
 
     /// Recursively traverses a container box (`trak` -> `mdia` -> `minf` -> `stbl`) and shifts
-    /// chunk offsets in `stco` / `co64` boxes whenever an offset >= `threshold`.
+    /// chunk offsets in `stco` / `co64` boxes whenever an offset >= `threshold`,
+    /// preserving exact 16-byte extended-size (`size == 1`) headers so container sizes never drift.
     private static func shiftChunkOffsetsInBox(_ boxData: Data, threshold: UInt64, delta: Int64) throws -> Data {
         guard boxData.count >= 8 else { return boxData }
+        let size32 = readUInt32BE(boxData, at: 0)
         let type = readFourCC(boxData, at: 4)
+        let isExtended = (size32 == 1)
+        let headerSize = isExtended ? 16 : 8
 
         let containerTypes: Set<String> = ["trak", "mdia", "minf", "stbl"]
         if containerTypes.contains(type) {
-            let size32 = readUInt32BE(boxData, at: 0)
-            let headerSize = (size32 == 1) ? 16 : 8
-            guard headerSize <= boxData.count else { return boxData }
-            let children = parseChildAtoms(in: boxData, range: headerSize..<boxData.count)
-            var newPayload = Data()
+            guard size32 != 0 else {
+                throw SonoKeepError.tagWriteFailure("Unsupported size-to-EOF MP4 container '\(type)' inside moov")
+            }
+            guard headerSize <= boxData.count else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 container '\(type)' header")
+            }
+            let children = try parseChildAtomsStrict(in: boxData, range: headerSize..<boxData.count)
+            var newPayload = Data(capacity: boxData.count - headerSize)
             for child in children {
                 let childSlice = Data(boxData[child.offset..<child.end])
                 newPayload.append(try shiftChunkOffsetsInBox(childSlice, threshold: threshold, delta: delta))
             }
-            return buildBox(type: type, payload: newPayload)
+            let rebuilt = buildBox(type: type, payload: newPayload, useExtendedHeader: isExtended)
+            guard rebuilt.count == boxData.count else {
+                throw SonoKeepError.tagWriteFailure(
+                    "MP4 container '\(type)' changed byte size during offset shift (\(boxData.count) -> \(rebuilt.count))"
+                )
+            }
+            return rebuilt
         }
 
-        if type == "stco" && boxData.count >= 16 {
+        if type == "stco" {
+            guard boxData.count >= headerSize + 8 else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 stco atom")
+            }
             var mutable = boxData
-            let entryCount = Int(readUInt32BE(mutable, at: 12))
+            let entryCount = Int(readUInt32BE(mutable, at: headerSize + 4))
+            let maxEntries = (mutable.count - (headerSize + 8)) / 4
+            guard entryCount <= maxEntries else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 stco entry table (expected \(entryCount), fits \(maxEntries))")
+            }
             for i in 0..<entryCount {
-                let offPos = 16 + i * 4
-                guard offPos + 4 <= mutable.count else { break }
+                let offPos = headerSize + 8 + i * 4
                 let oldVal = UInt64(readUInt32BE(mutable, at: offPos))
                 if oldVal >= threshold {
                     let shifted = Int64(oldVal) + delta
@@ -826,19 +977,34 @@ public enum MP4TagCodec {
             return mutable
         }
 
-        if type == "co64" && boxData.count >= 16 {
+        if type == "co64" {
+            guard boxData.count >= headerSize + 8 else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 co64 atom")
+            }
             var mutable = boxData
-            let entryCount = Int(readUInt32BE(mutable, at: 12))
+            let entryCount = Int(readUInt32BE(mutable, at: headerSize + 4))
+            let maxEntries = (mutable.count - (headerSize + 8)) / 8
+            guard entryCount <= maxEntries else {
+                throw SonoKeepError.tagWriteFailure("Truncated MP4 co64 entry table (expected \(entryCount), fits \(maxEntries))")
+            }
             for i in 0..<entryCount {
-                let offPos = 16 + i * 8
-                guard offPos + 8 <= mutable.count else { break }
+                let offPos = headerSize + 8 + i * 8
                 let oldVal = readUInt64BE(mutable, at: offPos)
                 if oldVal >= threshold {
-                    let shifted = Int64(oldVal) + delta
-                    guard shifted >= 0 else {
-                        throw SonoKeepError.tagWriteFailure("MP4 co64 chunk offset underflow (\(shifted))")
+                    let newVal: UInt64
+                    if delta >= 0 {
+                        let (added, overflow) = oldVal.addingReportingOverflow(UInt64(delta))
+                        guard !overflow else {
+                            throw SonoKeepError.tagWriteFailure("MP4 co64 chunk offset overflow")
+                        }
+                        newVal = added
+                    } else {
+                        let mag = UInt64(bitPattern: delta == Int64.min ? Int64.min : -delta)
+                        guard oldVal >= mag else {
+                            throw SonoKeepError.tagWriteFailure("MP4 co64 chunk offset underflow")
+                        }
+                        newVal = oldVal - mag
                     }
-                    let newVal = UInt64(shifted)
                     let encoded = BinaryEncode.uint64BE(newVal)
                     mutable.replaceSubrange(offPos..<(offPos + 8), with: encoded)
                 }

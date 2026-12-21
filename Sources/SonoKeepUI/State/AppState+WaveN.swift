@@ -106,12 +106,20 @@ public extension AppState {
         guard !isSecondaryWindow else { return }
         let expectedGen = waveNLibraryGeneration
         let db = database
+        let expectedDBID = ObjectIdentifier(db)
+        let expectedScanOp = vaultScanOperationID
+        vaultLedgerRefreshToken &+= 1
+        let expectedLedgerToken = vaultLedgerRefreshToken
         let todayKey = HearingDoseMath.dayKey(for: Date())
         let loadedDose = try? await db.fetchHearingDoseDaily(dayKey: todayKey)
         let loadedLedger = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? []
-        guard waveNLibraryGeneration == expectedGen else { return }
+        guard !Task.isCancelled,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else { return }
         self.todayHearingDose = loadedDose
-        self.vaultLedgerEntries = loadedLedger
+        if vaultScanOperationID == expectedScanOp && vaultLedgerRefreshToken == expectedLedgerToken {
+            self.vaultLedgerEntries = loadedLedger
+        }
         if let currentID = currentTrack?.id {
             await refreshTrackMarginalia(for: currentID)
         }
@@ -119,9 +127,14 @@ public extension AppState {
 
     func resetWaveNStateForLibrarySwitch() {
         waveNLibraryGeneration &+= 1
+        vaultScanOperationID &+= 1
+        vaultLedgerRefreshToken &+= 1
+        marginaliaLoadToken &+= 1
+        earMatchPreviewToken &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
+        releaseStudioLinkTelemetrySubscription()
         releaseIdleSleepAssertion()
         vaultIntegrityScanTask?.cancel()
         vaultIntegrityScanTask = nil
@@ -213,6 +226,10 @@ public extension AppState {
         let clampedFraction = max(0.0, min(0.95, startFraction.isFinite ? startFraction : 0.25))
 
         needleDropTask?.cancel()
+        needleDropTask = nil
+        needleDropSessionID &+= 1
+        let expectedSessionID = needleDropSessionID
+        let expectedGen = waveNLibraryGeneration
         needleDropSecondsPerTrack = clampedDuration
         needleDropStartFraction = clampedFraction
         isNeedleDropActive = true
@@ -230,35 +247,75 @@ public extension AppState {
             queueManager.replaceQueue(playable.map(\.id), startAt: 0, tracksByID: tracksByID)
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+            guard !Task.isCancelled,
+                  isNeedleDropActive,
+                  needleDropSessionID == expectedSessionID,
+                  waveNLibraryGeneration == expectedGen else {
+                return
+            }
             if currentTrack == nil, let first = playable.first {
                 currentTrack = first
             }
         } else if currentTrack == nil {
             await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+            guard !Task.isCancelled,
+                  isNeedleDropActive,
+                  needleDropSessionID == expectedSessionID,
+                  waveNLibraryGeneration == expectedGen else {
+                return
+            }
         } else if playbackStatus == .paused {
             playbackEngine.resume()
         }
 
-        guard isNeedleDropActive else { return }
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == expectedSessionID,
+              waveNLibraryGeneration == expectedGen else {
+            return
+        }
 
         if let activeTrack = currentTrack {
             let dur = max(playbackProgress.durationSeconds, activeTrack.effectiveDurationSeconds)
             let seekTarget = Self.needleDropSeekPosition(durationSeconds: dur, startFraction: clampedFraction)
-            await seekInternalPreservingNeedleDrop(to: seekTarget)
+            await seekInternalPreservingNeedleDrop(
+                to: seekTarget,
+                expectedSessionID: expectedSessionID,
+                expectedGen: expectedGen
+            )
         }
 
-        let startGen = waveNLibraryGeneration
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == expectedSessionID,
+              waveNLibraryGeneration == expectedGen else {
+            return
+        }
+
         needleDropTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                guard let self, self.isNeedleDropActive, self.waveNLibraryGeneration == startGen else { return }
+                guard let self,
+                      self.isNeedleDropActive,
+                      self.needleDropSessionID == expectedSessionID,
+                      self.waveNLibraryGeneration == expectedGen else { return }
                 let nanos = UInt64((self.needleDropSecondsPerTrack * 1_000_000_000.0).rounded())
                 do {
                     try await Task.sleep(nanoseconds: max(10_000_000, nanos))
                 } catch {
                     return
                 }
-                guard !Task.isCancelled, self.isNeedleDropActive, self.waveNLibraryGeneration == startGen else { return }
-                let advanced = await self.performNeedleDropAdvanceStep()
+                guard !Task.isCancelled,
+                      self.isNeedleDropActive,
+                      self.needleDropSessionID == expectedSessionID,
+                      self.waveNLibraryGeneration == expectedGen else { return }
+                let advanced = await self.performNeedleDropAdvanceStep(
+                    expectedSessionID: expectedSessionID,
+                    expectedGen: expectedGen
+                )
+                guard !Task.isCancelled,
+                      self.isNeedleDropActive,
+                      self.needleDropSessionID == expectedSessionID,
+                      self.waveNLibraryGeneration == expectedGen else { return }
                 if !advanced {
                     self.stopNeedleDrop()
                     return
@@ -277,6 +334,7 @@ public extension AppState {
             primary.stopNeedleDrop()
             return
         }
+        needleDropSessionID &+= 1
         needleDropTask?.cancel()
         needleDropTask = nil
         if isNeedleDropActive {
@@ -285,29 +343,83 @@ public extension AppState {
     }
 
     @discardableResult
-    internal func performNeedleDropAdvanceStep() async -> Bool {
-        guard isNeedleDropActive else { return false }
+    internal func performNeedleDropAdvanceStep(
+        expectedSessionID: UInt64? = nil,
+        expectedGen: UInt64? = nil
+    ) async -> Bool {
+        let sessionID = expectedSessionID ?? needleDropSessionID
+        let gen = expectedGen ?? waveNLibraryGeneration
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == sessionID,
+              waveNLibraryGeneration == gen else {
+            return false
+        }
         guard let nextID = queueManager.nextTrack(manual: true) else {
             playbackEngine.stop()
             return false
         }
         syncQueueSnapshot()
         let started = await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
+        if let hook = onAfterNeedleDropStartTrackForTesting {
+            await hook()
+        }
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == sessionID,
+              waveNLibraryGeneration == gen else {
+            return false
+        }
         if !started, let resolved = await resolveFullTrack(id: nextID) {
+            guard !Task.isCancelled,
+                  isNeedleDropActive,
+                  needleDropSessionID == sessionID,
+                  waveNLibraryGeneration == gen else {
+                return false
+            }
             currentTrack = resolved
+        }
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == sessionID,
+              waveNLibraryGeneration == gen else {
+            return false
         }
         if let active = currentTrack {
             let dur = max(playbackProgress.durationSeconds, active.effectiveDurationSeconds)
             let seekTarget = Self.needleDropSeekPosition(durationSeconds: dur, startFraction: needleDropStartFraction)
-            await seekInternalPreservingNeedleDrop(to: seekTarget)
+            await seekInternalPreservingNeedleDrop(
+                to: seekTarget,
+                expectedSessionID: sessionID,
+                expectedGen: gen
+            )
         }
-        return true
+        return !Task.isCancelled
+            && isNeedleDropActive
+            && needleDropSessionID == sessionID
+            && waveNLibraryGeneration == gen
     }
 
-    private func seekInternalPreservingNeedleDrop(to seconds: Double) async {
+    private func seekInternalPreservingNeedleDrop(
+        to seconds: Double,
+        expectedSessionID: UInt64,
+        expectedGen: UInt64
+    ) async {
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == expectedSessionID,
+              waveNLibraryGeneration == expectedGen else {
+            return
+        }
         lastObservedPlaybackTime = seconds
         playbackProgress.currentTimeSeconds = seconds
         try? await playbackEngine.seek(to: seconds)
+        guard !Task.isCancelled,
+              isNeedleDropActive,
+              needleDropSessionID == expectedSessionID,
+              waveNLibraryGeneration == expectedGen else {
+            return
+        }
         updateExternalNowPlaying()
     }
 
@@ -789,11 +901,34 @@ public extension AppState {
             await primary.previewEarMatchProbe()
             return
         }
+        guard !Task.isCancelled else { return }
+        earMatchPreviewToken &+= 1
+        let expectedToken = earMatchPreviewToken
+        let expectedGen = waveNLibraryGeneration
+        isEarMatchPreviewActive = true
         do {
-            isEarMatchPreviewActive = true
-            try await playbackEngine.previewEarMatch(earMatchProbeConfig)
+            try await withTaskCancellationHandler {
+                try await playbackEngine.previewEarMatch(earMatchProbeConfig)
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.stopEarMatchProbe()
+                }
+            }
+            if Task.isCancelled || earMatchPreviewToken != expectedToken || waveNLibraryGeneration != expectedGen {
+                playbackEngine.stopEarMatchPreview()
+                if earMatchPreviewToken == expectedToken {
+                    isEarMatchPreviewActive = false
+                }
+            }
+        } catch is CancellationError {
+            playbackEngine.stopEarMatchPreview()
+            if earMatchPreviewToken == expectedToken {
+                isEarMatchPreviewActive = false
+            }
         } catch {
-            isEarMatchPreviewActive = false
+            if earMatchPreviewToken == expectedToken {
+                isEarMatchPreviewActive = false
+            }
             showToast("EarMatch Probe Unavailable", detail: error.localizedDescription, isError: true)
         }
     }
@@ -803,6 +938,7 @@ public extension AppState {
             primary.stopEarMatchProbe()
             return
         }
+        earMatchPreviewToken &+= 1
         playbackEngine.stopEarMatchPreview()
         isEarMatchPreviewActive = false
     }
@@ -913,6 +1049,7 @@ public extension AppState {
 
     public func refreshTrackMarginaliaForCurrentTrack() {
         guard let trackID = currentTrack?.id else {
+            marginaliaLoadToken &+= 1
             trackMarginalia = []
             return
         }
@@ -920,10 +1057,16 @@ public extension AppState {
     }
 
     public func refreshTrackMarginalia(for trackID: UUID) async {
+        marginaliaLoadToken &+= 1
+        let expectedToken = marginaliaLoadToken
         let expectedGen = waveNLibraryGeneration
         let db = database
+        let expectedDBID = ObjectIdentifier(db)
         let loaded = (try? await db.fetchTrackMarginalia(trackID: trackID)) ?? []
-        guard waveNLibraryGeneration == expectedGen else { return }
+        guard !Task.isCancelled,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID,
+              marginaliaLoadToken == expectedToken else { return }
         if currentTrack?.id == trackID || selectedTrackIDs.contains(trackID) || trackMarginalia.first?.trackID == trackID {
             self.trackMarginalia = loaded
         }
@@ -948,6 +1091,11 @@ public extension AppState {
         }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        marginaliaLoadToken &+= 1
+        let expectedToken = marginaliaLoadToken
+        let expectedGen = waveNLibraryGeneration
+        let db = database
+        let expectedDBID = ObjectIdentifier(db)
         let item = TrackMarginalia(
             trackID: trackID,
             timestampSeconds: max(0.0, timestampSeconds),
@@ -956,14 +1104,27 @@ public extension AppState {
             bookletPageIndex: bookletPageIndex
         )
         do {
-            try await database.upsertTrackMarginalia(item)
-            let refreshed = try await database.fetchTrackMarginalia(trackID: trackID)
-            if currentTrack?.id == trackID || trackMarginalia.allSatisfy({ $0.trackID == trackID }) {
+            try await db.upsertTrackMarginalia(item)
+            guard !Task.isCancelled,
+                  waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID else {
+                return item
+            }
+            let refreshed = try await db.fetchTrackMarginalia(trackID: trackID)
+            guard !Task.isCancelled,
+                  waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID,
+                  marginaliaLoadToken == expectedToken else {
+                return item
+            }
+            if currentTrack?.id == trackID || selectedTrackIDs.contains(trackID) || trackMarginalia.allSatisfy({ $0.trackID == trackID }) {
                 self.trackMarginalia = refreshed
             }
             return item
         } catch {
-            showToast("Marginalia Save Failed", detail: error.localizedDescription, isError: true)
+            if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
+                showToast("Marginalia Save Failed", detail: error.localizedDescription, isError: true)
+            }
             return nil
         }
     }
@@ -973,12 +1134,37 @@ public extension AppState {
             await primary.deleteTrackMarginalia(id: id, trackID: trackID)
             return
         }
+        marginaliaLoadToken &+= 1
+        let expectedToken = marginaliaLoadToken
+        let expectedGen = waveNLibraryGeneration
+        let db = database
+        let expectedDBID = ObjectIdentifier(db)
         do {
-            try await database.deleteTrackMarginalia(id: id)
-            let refreshed = try await database.fetchTrackMarginalia(trackID: trackID)
-            self.trackMarginalia = refreshed
+            try await db.deleteTrackMarginalia(id: id)
+            try await db.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.marginalia,
+                entityID: id.uuidString,
+                deletedAt: Date()
+            ))
+            guard !Task.isCancelled,
+                  waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID else {
+                return
+            }
+            let refreshed = try await db.fetchTrackMarginalia(trackID: trackID)
+            guard !Task.isCancelled,
+                  waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(database) == expectedDBID,
+                  marginaliaLoadToken == expectedToken else {
+                return
+            }
+            if currentTrack?.id == trackID || selectedTrackIDs.contains(trackID) || trackMarginalia.allSatisfy({ $0.trackID == trackID }) {
+                self.trackMarginalia = refreshed
+            }
         } catch {
-            showToast("Marginalia Delete Failed", detail: error.localizedDescription, isError: true)
+            if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
+                showToast("Marginalia Delete Failed", detail: error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -1018,12 +1204,21 @@ public extension AppState {
         _ = DigitalBookletWindowController.navigateOpenBookletIfPresent(for: track, toPDFPageIndex: pageIndex)
     }
 
-    // MARK: - 12. Vault Integrity Ledger (FLAC MD5 & SHA-256)
+    // MARK: - 12. Vault Integrity Ledger (Decode Integrity & SHA-256)
 
     public func refreshVaultLedgerEntries(limit: Int = 500) async {
         let expectedGen = waveNLibraryGeneration
-        let entries = (try? await database.fetchVaultLedgerEntries(limit: limit)) ?? []
-        guard waveNLibraryGeneration == expectedGen else { return }
+        let db = database
+        let expectedDBID = ObjectIdentifier(db)
+        let expectedScanOp = vaultScanOperationID
+        vaultLedgerRefreshToken &+= 1
+        let expectedRefreshToken = vaultLedgerRefreshToken
+        let entries = (try? await db.fetchVaultLedgerEntries(limit: limit)) ?? []
+        guard !Task.isCancelled,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID,
+              vaultScanOperationID == expectedScanOp,
+              vaultLedgerRefreshToken == expectedRefreshToken else { return }
         self.vaultLedgerEntries = entries
     }
 
@@ -1033,18 +1228,30 @@ public extension AppState {
             return await primary.runVaultIntegrityScan(tracks: targetTracks, limit: limit)
         }
         vaultIntegrityScanTask?.cancel()
+        vaultScanOperationID &+= 1
+        vaultLedgerRefreshToken &+= 1
+        let operationID = vaultScanOperationID
         let sourceTracks = targetTracks ?? (allTracks.isEmpty ? displayedTracks : allTracks)
         let batch = Array(sourceTracks.prefix(max(1, limit)))
-        guard !batch.isEmpty else { return [] }
+        guard !batch.isEmpty else {
+            isRunningVaultIntegrityScan = false
+            vaultIntegrityScanProgress = nil
+            vaultIntegrityScanTask = nil
+            return []
+        }
 
         isRunningVaultIntegrityScan = true
         vaultIntegrityScanProgress = (0, batch.count)
         let expectedGen = waveNLibraryGeneration
         let db = database
+        let expectedDBID = ObjectIdentifier(db)
 
         let task = Task { @MainActor [weak self] () -> [VaultLedgerEntry] in
             defer {
-                if let self, self.waveNLibraryGeneration == expectedGen {
+                if let self,
+                   self.waveNLibraryGeneration == expectedGen,
+                   ObjectIdentifier(self.database) == expectedDBID,
+                   self.vaultScanOperationID == operationID {
                     self.isRunningVaultIntegrityScan = false
                     self.vaultIntegrityScanProgress = nil
                     self.vaultIntegrityScanTask = nil
@@ -1055,19 +1262,39 @@ public extension AppState {
 
             for (idx, track) in batch.enumerated() {
                 if Task.isCancelled { break }
+                guard let self,
+                      self.waveNLibraryGeneration == expectedGen,
+                      ObjectIdentifier(self.database) == expectedDBID,
+                      self.vaultScanOperationID == operationID else { break }
                 let entry = await Task.detached(priority: .utility) {
                     Self.verifyTrackForVaultLedger(track)
                 }.value
                 if Task.isCancelled { break }
+                guard self.waveNLibraryGeneration == expectedGen,
+                      ObjectIdentifier(self.database) == expectedDBID,
+                      self.vaultScanOperationID == operationID else { break }
                 try? await db.upsertVaultLedgerEntry(entry)
                 recorded.append(entry)
-                if let self, self.waveNLibraryGeneration == expectedGen {
+                if !Task.isCancelled,
+                   self.waveNLibraryGeneration == expectedGen,
+                   ObjectIdentifier(self.database) == expectedDBID,
+                   self.vaultScanOperationID == operationID {
                     self.vaultIntegrityScanProgress = (idx + 1, batch.count)
                 }
             }
 
-            if let self, self.waveNLibraryGeneration == expectedGen {
-                self.vaultLedgerEntries = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? recorded
+            if let self,
+               !Task.isCancelled,
+               self.waveNLibraryGeneration == expectedGen,
+               ObjectIdentifier(self.database) == expectedDBID,
+               self.vaultScanOperationID == operationID {
+                let refreshed = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? recorded
+                if !Task.isCancelled,
+                   self.waveNLibraryGeneration == expectedGen,
+                   ObjectIdentifier(self.database) == expectedDBID,
+                   self.vaultScanOperationID == operationID {
+                    self.vaultLedgerEntries = refreshed
+                }
             }
             return recorded
         }
@@ -1098,20 +1325,19 @@ public extension AppState {
 
         let fileSHA256 = computeFileSHA256(url: url)
         let integrity = AudioIntegrityVerifier.verify(track: track)
-        var flacMD5Valid: Bool? = nil
+        let flacMD5Valid: Bool? = nil
         var detail = integrity.detail
 
         if track.format == .flac {
             if let headerMD5 = extractFLACStreamInfoMD5Hex(url: url) {
                 let isZeroSignature = headerMD5.allSatisfy { $0 == "0" }
                 if isZeroSignature {
-                    flacMD5Valid = nil
-                    detail = "\(integrity.detail) · FLAC MD5 unset"
+                    detail = "\(integrity.detail) · STREAMINFO MD5 unset"
+                } else if integrity.status == .verified {
+                    // Never claim flacMD5Valid = true without computing a raw integer-PCM MD5 match.
+                    detail = "Decode integrity verified · STREAMINFO MD5 present (unchecked)"
                 } else {
-                    flacMD5Valid = (integrity.status == .verified)
-                    detail = (integrity.status == .verified)
-                        ? "FLAC STREAMINFO MD5 \(headerMD5.prefix(12))… · \(integrity.detail)"
-                        : "FLAC verify failed · \(integrity.detail)"
+                    detail = "FLAC decode verify failed · \(integrity.detail)"
                 }
             }
         }
@@ -1120,7 +1346,7 @@ public extension AppState {
         let status: VaultVerificationStatus
         switch integrity.status {
         case .verified:
-            status = (flacMD5Valid == false) ? .mismatch : .verified
+            status = .verified
         case .warning, .corrupt:
             status = .mismatch
         case .missing:
@@ -1178,20 +1404,25 @@ public extension AppState {
         let chunkFrames = 8_192
         var buf = [Float](repeating: 0, count: chunkFrames * channels)
         var hasher = SHA256()
-        var totalFrames = 0
-        let maxFrames = 48_000 * 600
-        while totalFrames < maxFrames {
-            let toRead = min(chunkFrames, maxFrames - totalFrames)
-            guard let read = try? buf.withUnsafeMutableBufferPointer({ ptr in
-                try decoder.readFrames(into: ptr.baseAddress!, maxFrames: toRead)
-            }), read > 0 else {
+        var totalFrames: Int64 = 0
+        while true {
+            let read: Int
+            do {
+                read = try buf.withUnsafeMutableBufferPointer { ptr in
+                    try decoder.readFrames(into: ptr.baseAddress!, maxFrames: chunkFrames)
+                }
+            } catch {
+                // Never treat a decode read failure as clean EOF.
+                return nil
+            }
+            if read <= 0 {
                 break
             }
             buf.withUnsafeBytes { raw in
                 let byteCount = read * channels * MemoryLayout<Float>.size
                 hasher.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: byteCount))
             }
-            totalFrames += read
+            totalFrames += Int64(read)
         }
         guard totalFrames > 0 else { return nil }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
@@ -1339,13 +1570,85 @@ public extension AppState {
 
     // MARK: - 17. StudioLink Remote Telemetry & Control + SKS3 Sidecar Sync Helpers
 
-    public func makeStudioLinkMeterPayload() -> StudioLinkMeterPayload {
+    /// Acquires a lightweight `AudioTelemetryTap.distributor` observer while Studio Link meters are polled,
+    /// releasing automatically after 5 seconds of idle time or on library switch / teardown (M2).
+    public func noteStudioLinkMeterActivity(idleTimeoutNanoseconds: UInt64 = 5_000_000_000) {
+        if let primary = primaryState {
+            primary.noteStudioLinkMeterActivity(idleTimeoutNanoseconds: idleTimeoutNanoseconds)
+            return
+        }
+        guard !isSwitchingLibrary else { return }
+        let expectedGen = waveNLibraryGeneration
+        if studioLinkTelemetryToken == nil {
+            let distributor = playbackEngine.telemetryTap.distributor
+            studioLinkTelemetryDistributor = distributor
+            studioLinkTelemetryToken = distributor.addObserver { _ in }
+        }
+        studioLinkTelemetryIdleTask?.cancel()
+        studioLinkTelemetryIdleTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: max(10_000_000, idleTimeoutNanoseconds))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self, self.waveNLibraryGeneration == expectedGen else { return }
+            self.releaseStudioLinkTelemetrySubscription()
+        }
+    }
+
+    public func releaseStudioLinkTelemetrySubscription() {
+        if let primary = primaryState {
+            primary.releaseStudioLinkTelemetrySubscription()
+            return
+        }
+        studioLinkTelemetryIdleTask?.cancel()
+        studioLinkTelemetryIdleTask = nil
+        if let token = studioLinkTelemetryToken {
+            let distributor = studioLinkTelemetryDistributor ?? playbackEngine.telemetryTap.distributor
+            distributor.removeObserver(token)
+            studioLinkTelemetryToken = nil
+        }
+        studioLinkTelemetryDistributor = nil
+    }
+
+    /// Deletes an album note from `albumNotesStore` and records an SKS3 tombstone so stale peers never resurrect it (C2).
+    public func deleteAlbumNote(forKey albumKey: String) async throws {
+        if let primary = primaryState {
+            try await primary.deleteAlbumNote(forKey: albumKey)
+            return
+        }
+        let capturedDB = database
+        let capturedNotesStore = albumNotesStore
+        try await capturedNotesStore.delete(forKey: albumKey)
+        try await capturedDB.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.albumNote,
+            entityID: albumKey,
+            deletedAt: Date()
+        ))
+    }
+
+    public func makeStudioLinkMeterPayload(controlAck: StudioLinkControlAck? = nil) -> StudioLinkMeterPayload {
+        if let primary = primaryState {
+            return primary.makeStudioLinkMeterPayload(controlAck: controlAck)
+        }
+        noteStudioLinkMeterActivity()
         let telemetry = playbackEngine.telemetryTap.distributor.latestSnapshot
         let track = currentTrack
+        let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
+        let devices = liveDevices.isEmpty ? outputDevices : liveDevices
+        let resolvedActiveDevice = activeOutputDevice ?? playbackEngine.activeOutputDevice ?? devices.first(where: \.isDefault) ?? devices.first
+        let currentUID = resolvedActiveDevice?.uid
+        let availableOutputs = devices.map { device in
+            StudioLinkOutputDevice(
+                uid: device.uid,
+                name: device.name,
+                isActive: device.uid == currentUID
+            )
+        }
         let activeRate: Double
         if telemetry.isAvailable && telemetry.sampleRate > 0 {
             activeRate = telemetry.sampleRate
-        } else if let devRate = activeOutputDevice?.nominalSampleRate, devRate > 0 {
+        } else if let devRate = resolvedActiveDevice?.nominalSampleRate, devRate > 0 {
             activeRate = devRate
         } else {
             activeRate = Double(track?.sampleRate ?? 44_100)
@@ -1362,7 +1665,7 @@ public extension AppState {
             clippedSampleCount: Int(min(UInt64(Int.max), clippingMetrics.clippedSampleCount)),
             sampleRateHz: activeRate,
             bitDepth: track?.bitDepth ?? 16,
-            outputDeviceName: activeOutputDevice?.name ?? "System Output",
+            outputDeviceName: resolvedActiveDevice?.name ?? "System Output",
             isBitPerfect: signalPath.badge == .bitPerfect,
             trackTitle: track?.displayTitle ?? "",
             artistName: track?.artistDisplay ?? "",
@@ -1370,11 +1673,30 @@ public extension AppState {
             currentTimeSeconds: playbackProgress.currentTimeSeconds,
             durationSeconds: max(playbackProgress.durationSeconds, track?.effectiveDurationSeconds ?? 0),
             isPlaying: playbackStatus == .playing,
-            updatedAt: Date()
+            updatedAt: Date(),
+            availableOutputs: availableOutputs,
+            currentOutputUID: currentUID,
+            isEQBypassed: !playbackEngine.equalizer.isEnabled,
+            volumeLinear: Double(playbackEngine.volume),
+            controlAck: controlAck
         )
     }
 
     public func applyStudioLinkControlCommand(_ command: StudioLinkControlCommand) async -> StudioLinkMeterPayload {
+        if let primary = primaryState {
+            return await primary.applyStudioLinkControlCommand(command)
+        }
+        guard !isSwitchingLibrary else {
+            return StudioLinkMeterPayload(
+                controlAck: StudioLinkControlAck(
+                    accepted: false,
+                    errorMessage: "Library switch in progress."
+                )
+            )
+        }
+        let expectedGen = waveNLibraryGeneration
+        let expectedDBID = ObjectIdentifier(database)
+
         switch command.action {
         case .play:
             await handlePlay()
@@ -1389,110 +1711,288 @@ public extension AppState {
         case .stop:
             await handleStop()
         case .seek:
-            if let seconds = command.doubleValue {
-                seek(to: max(0.0, seconds))
+            guard let seconds = command.doubleValue, seconds.isFinite, seconds >= 0 else {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Invalid seek position.")
+                )
             }
+            seek(to: seconds)
         case .setVolume:
-            if let vol = command.doubleValue {
-                isMuted = false
-                volume = Float(max(0.0, min(1.0, vol)))
+            guard let vol = command.doubleValue, vol.isFinite else {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Invalid volume value.")
+                )
             }
+            isMuted = false
+            volume = Float(max(0.0, min(1.0, vol)))
         case .selectOutputDevice:
-            if let uid = command.stringValue,
-               let device = outputDevices.first(where: { $0.uid == uid }) {
-                selectOutputDevice(device)
+            guard let requestedUID = command.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !requestedUID.isEmpty else {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Output device not available")
+                )
+            }
+            let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
+            let candidates = liveDevices.isEmpty ? outputDevices : liveDevices
+            guard let device = candidates.first(where: { $0.uid == requestedUID }) else {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Output device not available")
+                )
+            }
+            let settings = preferences.perDeviceAudioSettings[device.uid] ?? PerDeviceAudioSettings(deviceUID: device.uid)
+            do {
+                try playbackEngine.selectOutputDevice(uid: device.uid, settings: settings)
+                self.activeOutputDevice = device
+                if !liveDevices.isEmpty {
+                    self.outputDevices = liveDevices
+                }
+                recomputeAutoEQRouting()
+                showToast("Audio Output", detail: device.name)
+            } catch {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.localizedDescription)
+                )
             }
         case .toggleEQBypass:
-            setEqualizerMasterEnabled(!preferences.eqEnabled)
+            guard !playbackEngine.protectedOutputDSPStatus.isBypassed else {
+                return makeStudioLinkMeterPayload(
+                    controlAck: StudioLinkControlAck(
+                        accepted: false,
+                        errorMessage: "EQ is bypassed during bit-perfect/protected output."
+                    )
+                )
+            }
+            setEqualizerMasterEnabled(!playbackEngine.equalizer.isEnabled)
         case .requestHandoff:
             break
         }
-        return makeStudioLinkMeterPayload()
-    }
 
-    public func applyStudioLinkHandoff(_ incoming: StudioLinkHandoffPayload) async -> StudioLinkHandoffPayload {
-        if !incoming.queueTrackIDs.isEmpty {
-            let resolved = await resolveFullTracks(ids: incoming.queueTrackIDs)
-            if !resolved.isEmpty {
-                let startIdx = max(0, min(resolved.count - 1, incoming.currentIndex))
-                await playTracks(resolved, startAt: startIdx)
-                if incoming.positionSeconds > 0.5 {
-                    seek(to: incoming.positionSeconds)
-                }
-                if !incoming.isPlaying && playbackStatus == .playing {
-                    playbackEngine.pause()
-                }
-            }
+        guard !isSwitchingLibrary,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return StudioLinkMeterPayload(
+                controlAck: StudioLinkControlAck(
+                    accepted: false,
+                    errorMessage: "Mac switched libraries during control command."
+                )
+            )
         }
-        return StudioLinkHandoffPayload(
-            originDeviceName: Host.current().localizedName ?? "SonoKeep Mac",
-            queueTrackIDs: queueTrackIDs,
-            currentIndex: queueCurrentIndex ?? 0,
-            positionSeconds: playbackProgress.currentTimeSeconds,
-            isPlaying: playbackStatus == .playing,
-            albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
-            capturedAt: Date()
+        return makeStudioLinkMeterPayload(
+            controlAck: StudioLinkControlAck(accepted: true, activeTrackID: currentTrack?.id)
         )
     }
 
-    public func mergeAndExportSKS3SidecarBundle(_ incoming: SKS3SidecarBundle, originDeviceID: String) async -> SKS3SidecarBundle {
-        // Merge incoming collector sidecars safely (idempotent upserts; never drop existing records)
-        if !incoming.marginalia.isEmpty {
-            try? await database.upsertTrackMarginalia(incoming.marginalia)
+    public func applyStudioLinkHandoff(_ incoming: StudioLinkHandoffPayload) async -> StudioLinkHandoffPayload {
+        if let primary = primaryState {
+            return await primary.applyStudioLinkHandoff(incoming)
         }
-        for dose in incoming.hearingDoseRecords {
-            let existing = try? await database.fetchHearingDoseDaily(dayKey: dose.dayKey)
-            if existing == nil || dose.updatedAt > (existing?.updatedAt ?? .distantPast) {
-                try? await database.upsertHearingDoseDaily(dose)
-            }
+        let hostName = Host.current().localizedName ?? "SonoKeep Mac"
+        guard !isSwitchingLibrary else {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Library switch in progress.")
+            )
         }
-        for edition in incoming.physicalEditions {
-            let links = incoming.physicalEditionLinks.filter { $0.editionID == edition.id }
-            try? await database.savePhysicalEdition(edition, replaceLinks: !links.isEmpty, links: links)
-        }
-        for note in incoming.albumNotes {
-            let existing = await albumNotesStore.note(forKey: note.albumKey)
-            if existing == nil || note.updatedAt > (existing?.updatedAt ?? .distantPast) {
-                _ = try? await albumNotesStore.save(note)
-            }
-        }
-        for bm in incoming.bookmarks {
-            try? await database.upsertBookmark(bm)
-        }
-        for loop in incoming.practiceLoops {
-            try? await database.upsertPracticeLoop(loop)
-        }
-        for queue in incoming.savedQueues {
-            try? await database.upsertSavedQueue(queue)
+        let capturedDB = database
+        let expectedGen = waveNLibraryGeneration
+        let expectedDBID = ObjectIdentifier(capturedDB)
+
+        guard !incoming.queueTrackIDs.isEmpty else {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                queueTrackIDs: queueTrackIDs,
+                currentIndex: queueCurrentIndex ?? 0,
+                positionSeconds: playbackProgress.currentTimeSeconds,
+                isPlaying: playbackStatus == .playing,
+                albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
+                capturedAt: Date(),
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Handoff queue is empty.")
+            )
         }
 
-        await refreshWaveNDatabaseState()
+        let requestedActiveID: UUID? = (incoming.currentIndex >= 0 && incoming.currentIndex < incoming.queueTrackIDs.count)
+            ? incoming.queueTrackIDs[incoming.currentIndex]
+            : incoming.queueTrackIDs.first
 
-        let localMarginalia = (try? await database.fetchAllTrackMarginalia()) ?? []
-        let localDose = (try? await database.fetchHearingDoseDailyHistory(limit: 30)) ?? []
-        let localEditions = (try? await database.fetchAllPhysicalEditions()) ?? []
-        var localLinks: [PhysicalEditionLink] = []
-        for edition in localEditions {
-            if let links = try? await database.fetchPhysicalEditionLinks(editionID: edition.id) {
-                localLinks.append(contentsOf: links)
+        let fetched: [Track]
+        do {
+            fetched = try await capturedDB.fetchTracks(ids: incoming.queueTrackIDs, includeBlobs: true)
+        } catch {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.localizedDescription)
+            )
+        }
+
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Mac switched libraries during handoff.")
+            )
+        }
+
+        let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
+        let resolved = incoming.queueTrackIDs.compactMap { byID[$0] }
+        guard !resolved.isEmpty else {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                queueTrackIDs: queueTrackIDs,
+                currentIndex: queueCurrentIndex ?? 0,
+                positionSeconds: playbackProgress.currentTimeSeconds,
+                isPlaying: playbackStatus == .playing,
+                albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
+                capturedAt: Date(),
+                controlAck: StudioLinkControlAck(
+                    accepted: false,
+                    errorMessage: "None of the handoff tracks exist in this Mac library."
+                )
+            )
+        }
+
+        // Resolve the active track strictly by exact UUID before falling back to bounded index.
+        let startIdx: Int
+        if let requestedActiveID,
+           let exactIdx = resolved.firstIndex(where: { $0.id == requestedActiveID }) {
+            startIdx = exactIdx
+        } else {
+            startIdx = max(0, min(resolved.count - 1, incoming.currentIndex))
+        }
+        let resolvedActiveTrackID = resolved[startIdx].id
+
+        await playTracks(resolved, startAt: startIdx)
+
+        guard !Task.isCancelled,
+              !isSwitchingLibrary,
+              waveNLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return StudioLinkHandoffPayload(
+                originDeviceName: hostName,
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Mac switched libraries during handoff.")
+            )
+        }
+
+        if incoming.positionSeconds > 0.5 {
+            seek(to: incoming.positionSeconds)
+        }
+        if !incoming.isPlaying && playbackStatus == .playing {
+            playbackEngine.pause()
+        }
+
+        return StudioLinkHandoffPayload(
+            originDeviceName: hostName,
+            queueTrackIDs: queueTrackIDs,
+            currentIndex: queueCurrentIndex ?? startIdx,
+            positionSeconds: playbackProgress.currentTimeSeconds,
+            isPlaying: playbackStatus == .playing,
+            albumSessionAlbumKey: activeAlbumSessionTracker?.albumKey,
+            capturedAt: Date(),
+            controlAck: StudioLinkControlAck(accepted: true, activeTrackID: resolvedActiveTrackID)
+        )
+    }
+
+    public func mergeAndExportSKS3SidecarBundle(
+        _ incoming: SKS3SidecarBundle,
+        originDeviceID: String,
+        allowedTrackIDs: Set<UUID>? = nil,
+        allowedAlbumKeys: Set<String>? = nil,
+        includeLibraryWideRecords: Bool? = nil
+    ) async throws -> SKS3SidecarBundle {
+        if let primary = primaryState {
+            return try await primary.mergeAndExportSKS3SidecarBundle(
+                incoming,
+                originDeviceID: originDeviceID,
+                allowedTrackIDs: allowedTrackIDs,
+                allowedAlbumKeys: allowedAlbumKeys,
+                includeLibraryWideRecords: includeLibraryWideRecords
+            )
+        }
+        // C1: Capture bound DB, notesStore, generation, and DB identity BEFORE any await!
+        guard !isSwitchingLibrary else {
+            throw CancellationError()
+        }
+        let capturedDB = database
+        let capturedNotesStore = albumNotesStore
+        let expectedGen = waveNLibraryGeneration
+        let expectedDBID = ObjectIdentifier(capturedDB)
+        let includeLibraryWide = includeLibraryWideRecords ?? (allowedTrackIDs == nil && allowedAlbumKeys == nil)
+
+        func verifyActiveLibraryUnchanged() throws {
+            guard !Task.isCancelled,
+                  !self.isSwitchingLibrary,
+                  self.waveNLibraryGeneration == expectedGen,
+                  ObjectIdentifier(self.database) == expectedDBID else {
+                throw CancellationError()
             }
         }
-        let localBookmarks = (try? await database.fetchAllBookmarks()) ?? []
-        let localLoops = (try? await database.fetchAllPracticeLoops()) ?? []
-        let localSavedQueues = (try? await database.fetchSavedQueues()) ?? []
-        let localNotes = await albumNotesStore.allNotes()
 
-        return SKS3SidecarBundle(
+        // H1: Enforce peer sync scope on incoming bundle before merging.
+        let scopedIncoming = SidecarMergeEngine.filter(
+            bundle: incoming,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWide
+        )
+
+        // Read complete local sidecar bundle strictly from capturedDB and capturedNotesStore (includes playEvents & tombstones).
+        let localNotes = await capturedNotesStore.allNotes()
+        try verifyActiveLibraryUnchanged()
+        let localBundle = try await capturedDB.fetchLocalSidecarBundle(
             originDeviceID: originDeviceID,
-            playEvents: [],
-            albumNotes: localNotes,
-            physicalEditions: localEditions,
-            physicalEditionLinks: localLinks,
-            bookmarks: localBookmarks,
-            practiceLoops: localLoops,
-            marginalia: localMarginalia,
-            savedQueues: localSavedQueues,
-            hearingDoseRecords: localDose
+            albumNotes: localNotes
+        )
+        try verifyActiveLibraryUnchanged()
+
+        // C2 + H2: Timestamp-precedence, union-link, tombstone-honoring, play-event-dedup merge.
+        let merged = SidecarMergeEngine.merge(local: localBundle, incoming: scopedIncoming)
+
+        if let hook = onBeforeSidecarMergeApplyForTesting {
+            await hook()
+        }
+        // C1: Re-verify active library BEFORE any write commits!
+        try verifyActiveLibraryUnchanged()
+
+        // C2: Atomic single-transaction SQLite apply (propagates errors; never try?).
+        try await capturedDB.applyMergedSidecarBundle(merged)
+        try verifyActiveLibraryUnchanged()
+
+        // C2: Timestamp-precedence & tombstone-honoring merge strictly against capturedNotesStore.
+        let existingNotesByNormKey = Dictionary(
+            localNotes.map { ($0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0) },
+            uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
+        )
+        let mergedNotesByNormKey = Dictionary(
+            merged.albumNotes.map { ($0.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0) },
+            uniquingKeysWith: { lhs, rhs in lhs.updatedAt >= rhs.updatedAt ? lhs : rhs }
+        )
+        for (normKey, existingNote) in existingNotesByNormKey where mergedNotesByNormKey[normKey] == nil {
+            try verifyActiveLibraryUnchanged()
+            try await capturedNotesStore.delete(forKey: existingNote.albumKey)
+        }
+        for note in merged.albumNotes {
+            let normKey = note.albumKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let existing = existingNotesByNormKey[normKey]
+            if existing == nil || (existing != note && note.updatedAt >= (existing?.updatedAt ?? .distantPast)) {
+                try verifyActiveLibraryUnchanged()
+                _ = try await capturedNotesStore.save(note)
+            }
+        }
+        try verifyActiveLibraryUnchanged()
+
+        // Refresh Mac UI state only while bound library is still active.
+        await refreshWaveNDatabaseState()
+        try verifyActiveLibraryUnchanged()
+
+        // H1: Filter outgoing merged bundle strictly against the authenticated peer's sync scope.
+        var exportBundle = merged
+        exportBundle.originDeviceID = originDeviceID
+        return SidecarMergeEngine.filter(
+            bundle: exportBundle,
+            allowedTrackIDs: allowedTrackIDs,
+            allowedAlbumKeys: allowedAlbumKeys,
+            includeLibraryWideRecords: includeLibraryWide
         )
     }
 

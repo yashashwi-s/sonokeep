@@ -75,18 +75,32 @@ public enum OggOpusCodec {
     // MARK: - Page Parsing
 
     public static func parsePages(from data: Data) throws -> [OggPage] {
+        guard !data.isEmpty else {
+            throw SonoKeepError.corruptFile("No Ogg pages found")
+        }
         var pages: [OggPage] = []
         var reader = BinaryReader(data: data)
 
-        while reader.remaining >= 27 {
+        while reader.remaining > 0 {
+            let pageStart = reader.offset
+            guard reader.remaining >= 27 else {
+                throw SonoKeepError.corruptFile(
+                    "Truncated Ogg page or trailing unparsed bytes at offset \(pageStart) (\(reader.remaining) byte(s) remaining)"
+                )
+            }
             let sig = try reader.readASCII(4)
             guard sig == "OggS" else {
                 if pages.isEmpty {
                     throw SonoKeepError.corruptFile("Missing OggS capture pattern")
                 }
-                break
+                throw SonoKeepError.corruptFile(
+                    "Unexpected trailing non-OggS data at offset \(pageStart) (\(data.count - pageStart) byte(s) unparsed)"
+                )
             }
             let version = try reader.readUInt8()
+            guard version == 0 else {
+                throw SonoKeepError.corruptFile("Unsupported Ogg page version \(version) at offset \(pageStart)")
+            }
             let headerType = try reader.readUInt8()
             let granule = try reader.readUInt64LE()
             let serial = try reader.readUInt32LE()
@@ -94,13 +108,15 @@ public enum OggOpusCodec {
             let crc = try reader.readUInt32LE()
             let segCount = Int(try reader.readUInt8())
             guard segCount <= reader.remaining else {
-                throw SonoKeepError.corruptFile("Truncated Ogg segment table")
+                throw SonoKeepError.corruptFile("Truncated Ogg segment table at offset \(pageStart)")
             }
             let segBytes = try reader.readBytes(segCount)
             let segmentTable = Array(segBytes)
             let payloadSize = segmentTable.reduce(0) { $0 + Int($1) }
             guard payloadSize <= reader.remaining else {
-                throw SonoKeepError.corruptFile("Truncated Ogg page payload (expected \(payloadSize), remaining \(reader.remaining))")
+                throw SonoKeepError.corruptFile(
+                    "Truncated Ogg page payload at offset \(pageStart) (expected \(payloadSize), remaining \(reader.remaining))"
+                )
             }
             let payload = try reader.readBytes(payloadSize)
 
@@ -116,8 +132,8 @@ public enum OggOpusCodec {
             ))
         }
 
-        guard !pages.isEmpty else {
-            throw SonoKeepError.corruptFile("No Ogg pages found")
+        guard !pages.isEmpty, reader.offset == data.count else {
+            throw SonoKeepError.corruptFile("Incomplete Ogg container consumption (\(reader.offset)/\(data.count) bytes)")
         }
         return pages
     }

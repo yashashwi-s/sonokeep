@@ -209,6 +209,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         static let lockScreenSkipIntervalSeconds = "audio.sonokeep.mobile.lockScreenSkipIntervalSeconds.v1"
         static let nightContourSettings = "audio.sonokeep.mobile.nightContourSettings.v1"
         static let fineDigitalTrimByRoute = "audio.sonokeep.mobile.fineDigitalTrimByRoute.v1"
+        static let legacyWaveNNightContour = "audio.sonokeep.mobile.waveN.nightContour.v1"
+        static let legacyWaveNFineTrimPrefix = "audio.sonokeep.mobile.waveN.fineTrimDb."
+        static let didMigrateLegacyWaveNContourDefaults = "audio.sonokeep.mobile.waveN.migratedLegacyDefaults.v1"
         static let pauseFadeMilliseconds = "audio.sonokeep.mobile.pauseFadeMilliseconds.v1"
         static let customEQPresets = "audio.sonokeep.mobile.customEQPresets.v1"
         static let toneConsoleSettings = "audio.sonokeep.mobile.toneConsoleSettings.v1"
@@ -236,6 +239,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
     @Published public private(set) var isPlaying: Bool = false
+    @Published public private(set) var isMiniPlayerDismissed: Bool = false
+    @Published public private(set) var activeEarMatchPreviewToken: UUID? = nil
     public var currentTime: Double {
         get { clock.currentTime }
         set {
@@ -450,6 +455,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             let routeKey = Self.fineTrimRouteKey(kind: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
             fineDigitalTrimByRoute[routeKey] = fineDigitalTrimDb
+            let bareName = telemetry.outputRouteName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !bareName.isEmpty, bareName != routeKey {
+                fineDigitalTrimByRoute.removeValue(forKey: bareName)
+            }
             persistCodable(fineDigitalTrimByRoute, forKey: DefaultsKey.fineDigitalTrimByRoute)
             engine.fineDigitalTrimDb = fineDigitalTrimDb
             syncEngineDSPStagesToTelemetry()
@@ -739,6 +748,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var pendingHearingDoseSeconds: Double = 0.0
     private var pendingHearingDoseSPLWeightedSeconds: Double = 0.0
     private var lastHearingDoseFlushDate: Date = .distantPast
+    private var hearingDoseFlushTask: Task<Void, Never>?
+    private var hearingDoseResetGeneration: UInt64 = 0
     private var activeSleepTimerBadgeKey: String? = nil
 
     // MARK: - Initialization
@@ -809,13 +820,21 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let storedSleepFade = userDefaults.double(forKey: DefaultsKey.sleepTimerFadeOutSeconds)
         self.sleepTimerFadeOutSeconds = storedSleepFade >= 2.0 ? min(15.0, storedSleepFade) : 5.0
 
+        Self.migrateLegacyWaveNDefaultsIfNeeded(
+            in: userDefaults,
+            currentRouteKind: resolvedEngine.currentRouteKind,
+            currentRouteName: resolvedEngine.currentRouteName
+        )
         self.customEQPresets = Self.loadCodable([EQPreset].self, from: userDefaults, key: DefaultsKey.customEQPresets) ?? []
         self.toneConsoleSettings = Self.loadCodable(ToneConsoleSettings.self, from: userDefaults, key: DefaultsKey.toneConsoleSettings) ?? .flat
         self.nightContourSettings = Self.loadCodable(NightContourSettings.self, from: userDefaults, key: DefaultsKey.nightContourSettings) ?? NightContourSettings()
         let initialFineTrimMap = Self.loadCodable([String: Double].self, from: userDefaults, key: DefaultsKey.fineDigitalTrimByRoute) ?? [:]
         self.fineDigitalTrimByRoute = initialFineTrimMap
-        let initialRouteKey = Self.fineTrimRouteKey(kind: resolvedEngine.currentRouteKind, deviceName: resolvedEngine.currentRouteName)
-        let storedTrim = initialFineTrimMap[initialRouteKey] ?? 0.0
+        let storedTrim = Self.resolvedFineTrimDb(
+            from: initialFineTrimMap,
+            kind: resolvedEngine.currentRouteKind,
+            deviceName: resolvedEngine.currentRouteName
+        )
         self.fineDigitalTrimDb = max(-24.0, min(0.0, storedTrim))
         let storedPauseFade = userDefaults.double(forKey: DefaultsKey.pauseFadeMilliseconds)
         self.pauseFadeMilliseconds = storedPauseFade >= 12.0 ? min(500.0, storedPauseFade) : 12.0
@@ -1017,6 +1036,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     func play(tracks: [Track], startingAt index: Int, sourceLabel: String?, elapsedSeconds: Double) async {
         guard !tracks.isEmpty else { return }
         let safeIndex = max(0, min(tracks.count - 1, index))
+        isMiniPlayerDismissed = false
+        stopEarMatchPreview()
 
         if albumSessionController.isSessionActive {
             _ = await albumSessionController.endSession(playback: self)
@@ -1047,6 +1068,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func playQueueIndex(_ index: Int) async {
         guard queue.indices.contains(index) else { return }
+        isMiniPlayerDismissed = false
+        stopEarMatchPreview()
         await finalizePlaySessionDurationIfNeeded()
         guard queue.indices.contains(index) else { return }
         saveResumePosition()
@@ -1085,6 +1108,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func resumePlayback() {
+        stopEarMatchPreview()
         if privateListen.isActive {
             privateListen.cancel()
             Task {
@@ -1094,6 +1118,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
         guard currentTrack != nil else { return }
+        isMiniPlayerDismissed = false
         if playbackStatus == .stopped || engine.status == .stopped {
             if queue.indices.contains(currentQueueIndex) {
                 Task { @MainActor in
@@ -1231,6 +1256,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func stopPlayback() {
         playbackGeneration += 1
+        stopEarMatchPreview()
         checkpointSession()
         recordListeningWallClockTick()
         flushPendingHearingDoseIfNeeded(force: true)
@@ -1251,6 +1277,61 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentTime = 0.0
         cancelSleepTimer()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+    }
+
+    /// Hides the compact mini-player bar without clearing the active playback queue.
+    /// Automatically resets whenever playback starts, resumes, or advances to a new track.
+    public func dismissMiniPlayer() {
+        if isPlaying {
+            pausePlayback()
+        }
+        isMiniPlayerDismissed = true
+    }
+
+    /// Restores visibility of the compact mini-player bar when a track is loaded.
+    public func showMiniPlayer() {
+        isMiniPlayerDismissed = false
+    }
+
+    /// Starts an owned Ear-Match psychoacoustic probe preview and returns its ownership token.
+    /// Cancels any previous probe and resets `activeEarMatchPreviewToken` automatically when stopped
+    /// or when `engine.onPrivatePreviewCompleted` fires on natural completion.
+    @discardableResult
+    public func startEarMatchPreview(_ config: EarMatchProbeConfig, token: UUID = UUID()) async throws -> UUID {
+        if isPlaying {
+            pausePlayback()
+        }
+        stopEarMatchPreview()
+        activeEarMatchPreviewToken = token
+        do {
+            try await engine.previewEarMatch(config)
+            guard activeEarMatchPreviewToken == token, !Task.isCancelled else {
+                engine.stopEarMatchPreview()
+                if activeEarMatchPreviewToken == token {
+                    activeEarMatchPreviewToken = nil
+                }
+                throw CancellationError()
+            }
+            return token
+        } catch {
+            if activeEarMatchPreviewToken == token {
+                activeEarMatchPreviewToken = nil
+            }
+            throw error
+        }
+    }
+
+    /// Stops any active Ear-Match psychoacoustic probe preview.
+    /// When `token` is provided, only stops if that token still owns the active preview.
+    public func stopEarMatchPreview(token: UUID? = nil) {
+        if let token, activeEarMatchPreviewToken != token {
+            return
+        }
+        let hadActive = activeEarMatchPreviewToken != nil
+        activeEarMatchPreviewToken = nil
+        if hadActive || token == nil {
+            engine.stopEarMatchPreview()
+        }
     }
 
     // MARK: - Obedient Queue Editing (Strict User Order, Zero Auto-Insertion)
@@ -1413,6 +1494,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Plays ordered album tracks inside an active Album Session without cancelling session tracking.
     public func playForAlbumSession(tracks: [Track], sourceLabel: String) async {
         guard !tracks.isEmpty else { return }
+        isMiniPlayerDismissed = false
+        stopEarMatchPreview()
         activeAuditionSnapshot = nil
         activeAuditionTokens.removeAll()
         privateListen.cancel()
@@ -1706,6 +1789,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentTrackBookmarks = []
         currentTrackPracticeLoops = []
         activeSavedQueueID = nil
+        isMiniPlayerDismissed = false
         stopPlayback()
     }
 
@@ -2114,6 +2198,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         do {
             try await database?.deleteSavedQueue(id: id)
+            try? await database?.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.savedQueue,
+                entityID: id.uuidString,
+                deletedAt: Date()
+            ))
         } catch {
             queueError = "Couldn't delete this saved queue. Try again."
             return
@@ -2229,23 +2318,35 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         clippingMetrics = .zero
     }
 
-    public func applySuggestedHeadroomAttenuation() {
-        let attenuation = clippingMetrics.suggestedAttenuationDb
+    public func refreshClippingMetrics() {
+        engine.refreshClippingMetrics()
+        clippingMetrics = engine.clippingMetrics
+    }
+
+    /// Applies the clipping detector's suggested attenuation upstream in `StereoMatrix`
+    /// (before `clippingDetector.observeStereo`) rather than post-detector output trim,
+    /// and resets the latched clipping counter.
+    @discardableResult
+    public func applySuggestedHeadroomAttenuation(overrideMetrics: ClippingMetrics? = nil) -> Double {
+        let metrics: ClippingMetrics
+        if let overrideMetrics {
+            metrics = overrideMetrics
+        } else {
+            refreshClippingMetrics()
+            metrics = clippingMetrics
+        }
+        let attenuation = metrics.suggestedAttenuationDb
         guard attenuation < -0.05 else {
             resetClippingCounter()
-            return
+            return stereoMatrixSettings.headroomDb
         }
-        let route = telemetry.outputRouteKind
-        let deviceName = telemetry.outputRouteName
-        var updated = perRouteEQ.settings(for: route, deviceName: deviceName)
-        updated.preampDb = max(-24.0, min(12.0, ((updated.preampDb + attenuation) * 10.0).rounded() / 10.0))
+        var updated = stereoMatrixSettings
+        let combined = max(-12.0, min(0.0, ((updated.headroomDb + attenuation) * 10.0).rounded() / 10.0))
         updated.isEnabled = true
-        updateEQSettings(
-            updated,
-            for: route,
-            deviceName: perRouteEQ.hasDeviceOverride(for: deviceName) ? deviceName : nil
-        )
+        updated.headroomDb = combined
+        stereoMatrixSettings = updated
         resetClippingCounter()
+        return combined
     }
 
     public func setBluetoothAutoResume(_ enabled: Bool, forDeviceName name: String) {
@@ -2267,9 +2368,72 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func refreshTodayHearingDose() async {
         guard let database else { return }
         let key = HearingDoseMath.dayKey(for: Date())
-        if let record = try? await database.fetchHearingDoseDaily(dayKey: key) {
+        let record = try? await database.fetchHearingDoseDaily(dayKey: key)
+        if let record {
             todayHearingDose = record
+        } else if pendingHearingDoseSeconds <= 0.1 || todayHearingDose?.dayKey != key {
+            todayHearingDose = nil
         }
+    }
+
+    /// Single-owner manual exposure logger routed through `MobilePlaybackController` so UI views
+    /// never compete with the controller's automatic exposure accumulator.
+    @discardableResult
+    public func recordManualHearingDoseExposure(
+        seconds: Double,
+        atSPLdB: Double? = nil,
+        now: Date = Date()
+    ) async throws -> HearingDoseDailyRecord {
+        let clampedSeconds = max(0.0, seconds)
+        let spl = max(30.0, min(115.0, atSPLdB ?? estimatedCurrentSPLdB()))
+        if let database {
+            let updated = try await database.recordHearingDoseExposure(
+                addSeconds: clampedSeconds,
+                atSPLdB: spl,
+                now: now
+            )
+            todayHearingDose = updated
+            return updated
+        }
+        let todayKey = HearingDoseMath.dayKey(for: now)
+        let baseline = (todayHearingDose?.dayKey == todayKey) ? todayHearingDose : nil
+        let updated = HearingDoseMath.accumulate(
+            existing: baseline,
+            addSeconds: clampedSeconds,
+            atSPLdB: spl,
+            now: now
+        )
+        todayHearingDose = updated
+        return updated
+    }
+
+    /// Clears today's accumulated hearing dose both in memory (including unflushed pending slices)
+    /// and in SQLite so no stale flush can resurrect reset exposure.
+    public func resetTodayHearingDose(now: Date = Date()) async throws {
+        hearingDoseResetGeneration &+= 1
+        let inFlight = hearingDoseFlushTask
+        hearingDoseFlushTask = nil
+        pendingHearingDoseSeconds = 0.0
+        pendingHearingDoseSPLWeightedSeconds = 0.0
+        lastHearingDoseFlushDate = now
+        await inFlight?.value
+        if let database {
+            let key = HearingDoseMath.dayKey(for: now)
+            try await database.deleteHearingDoseDaily(dayKey: key)
+            try? await database.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.hearingDose,
+                entityID: key,
+                deletedAt: now
+            ))
+        }
+        todayHearingDose = nil
+    }
+
+    public func fetchRecentHearingDoseHistory(limit: Int = 7) async -> [HearingDoseDailyRecord] {
+        guard let database else {
+            return todayHearingDose.map { [$0] } ?? []
+        }
+        return (try? await database.fetchHearingDoseDailyHistory(limit: limit)) ?? []
     }
 
     private func recordEQUndoSnapshot() {
@@ -2581,6 +2745,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func deletePracticeLoop(id: UUID) async {
         if let database {
             try? await database.deletePracticeLoop(id: id)
+            try? await database.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
+                entityID: id.uuidString,
+                deletedAt: Date()
+            ))
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops.removeAll { $0.id == id }
@@ -2633,6 +2802,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func deleteBookmark(_ bookmark: TrackBookmark) async {
         if let database {
             try? await database.deleteBookmark(id: bookmark.id)
+            try? await database.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.bookmark,
+                entityID: bookmark.id.uuidString,
+                deletedAt: Date()
+            ))
             await refreshBookmarksForCurrentTrack()
         } else {
             currentTrackBookmarks.removeAll { $0.id == bookmark.id }
@@ -2678,8 +2852,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         telemetry.outputSampleRateHz = engine.configuredSampleRateHz
         telemetry.audioSessionSampleRateHz = engine.audioSessionReportedSampleRateHz
 
-        let routeKey = Self.fineTrimRouteKey(kind: kind, deviceName: name)
-        let restoredTrim = max(-24.0, min(0.0, fineDigitalTrimByRoute[routeKey] ?? 0.0))
+        let restoredTrim = max(-24.0, min(0.0, Self.resolvedFineTrimDb(
+            from: fineDigitalTrimByRoute,
+            kind: kind,
+            deviceName: name
+        )))
         if abs(restoredTrim - fineDigitalTrimDb) > 0.001 {
             fineDigitalTrimDb = restoredTrim
         }
@@ -3254,6 +3431,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 duration = track.effectiveDurationSeconds
             }
             isPlaying = !startPaused
+            if !startPaused {
+                isMiniPlayerDismissed = false
+            }
             playbackStatus = startPaused ? .paused : .playing
             playSessionLastTickWallTime = startPaused ? nil : Date()
             if albumSessionController.isSessionActive {
@@ -3333,6 +3513,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             self.playbackStatus = newStatus
             self.isPlaying = (newStatus == .playing)
             if newStatus == .playing {
+                self.isMiniPlayerDismissed = false
                 self.playSessionLastTickWallTime = Date()
             } else {
                 self.recordListeningWallClockTick()
@@ -3435,6 +3616,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard let self else { return }
             self.clippingMetrics = metrics
         }
+
+        engine.onPrivatePreviewCompleted = { [weak self] in
+            guard let self else { return }
+            self.activeEarMatchPreviewToken = nil
+        }
     }
 
     private func handleGaplessAdvance(
@@ -3465,6 +3651,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
 
         currentTrack = newTrack
+        isMiniPlayerDismissed = false
         isCurrentTrackLoved = newTrack.isLoved
         currentTime = 0.0
         duration = newTrack.effectiveDurationSeconds
@@ -3535,53 +3722,69 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
 
+        // Check expiration against the pre-decrement count before mutating countdown state.
+        let pendingRemainingSongsAfterAdvance: Int?
         if let remainingSongs = sleepTimerRemainingSongs {
             if remainingSongs <= 1 {
                 completeSleepTimerStop()
                 return
-            } else {
-                let nextCount = remainingSongs - 1
-                sleepTimerRemainingSongs = nextCount
-                if nextCount == 1 {
-                    sleepTimerEndOfSong = true
-                    sleepTimerMode = .endOfSong
-                }
-                syncSleepTimerLiveSnapshot()
             }
-        }
-
-        if sleepTimerEndOfSong || sleepTimerMode == .endOfSong {
-            completeSleepTimerStop()
-            return
+            pendingRemainingSongsAfterAdvance = remainingSongs - 1
+        } else {
+            pendingRemainingSongsAfterAdvance = nil
+            if sleepTimerEndOfSong || sleepTimerMode == .endOfSong {
+                completeSleepTimerStop()
+                return
+            }
         }
         if (sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil {
             completeSleepTimerStop()
             return
         }
 
-        // If another track exists in queue (for example, if preloading failed or queue was modified late), advance cleanly
+        // Resolve the next track BEFORE decrementing to `1` / arming `.endOfSong` so
+        // `nextTrackCandidate()` returns the final track, advance to it first, and only
+        // then arm `.endOfSong` so the final song plays to completion.
         if let next = nextTrackCandidate() {
+            let advanceAndArmFinalSongIfNeeded: (Int) async -> Void = { autoSkipCount in
+                if let nextCount = pendingRemainingSongsAfterAdvance {
+                    self.sleepTimerRemainingSongs = nextCount
+                }
+                await self.startPlayingCurrentQueueIndex(
+                    startAtSeconds: 0.0,
+                    startPaused: false,
+                    autoSkipMissingCount: autoSkipCount
+                )
+                if let nextCount = pendingRemainingSongsAfterAdvance,
+                   self.sleepTimerRemainingSongs == nextCount {
+                    if nextCount == 1 {
+                        self.sleepTimerEndOfSong = true
+                        self.sleepTimerMode = .endOfSong
+                        self.refreshPreloadedNextTrack()
+                    }
+                    self.syncSleepTimerLiveSnapshot()
+                    self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                }
+            }
+
             if repeatMode == .one {
-                await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+                await advanceAndArmFinalSongIfNeeded(0)
                 return
             }
             if currentQueueIndex + 1 < queue.count {
                 currentQueueIndex += 1
-                await startPlayingCurrentQueueIndex(
-                    startAtSeconds: 0.0,
-                    startPaused: false,
-                    autoSkipMissingCount: max(0, queue.count - currentQueueIndex - 1)
-                )
+                await advanceAndArmFinalSongIfNeeded(max(0, queue.count - currentQueueIndex - 1))
                 return
             } else if repeatMode == .all && next.id == queue.first?.id {
                 currentQueueIndex = 0
-                await startPlayingCurrentQueueIndex(
-                    startAtSeconds: 0.0,
-                    startPaused: false,
-                    autoSkipMissingCount: max(0, queue.count - 1)
-                )
+                await advanceAndArmFinalSongIfNeeded(max(0, queue.count - 1))
                 return
             }
+        }
+
+        if pendingRemainingSongsAfterAdvance != nil {
+            completeSleepTimerStop()
+            return
         }
 
         engine.stop()
@@ -3809,13 +4012,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let avgEnergy = max(1e-12, weightedEnergy / max(1e-6, addSeconds))
         let equivalentSPL = max(30.0, min(115.0, 10.0 * log10(avgEnergy)))
         guard let database else { return }
-        Task { @MainActor [weak self, database] in
+        let resetGen = hearingDoseResetGeneration
+        hearingDoseFlushTask = Task { @MainActor [weak self, database] in
             if let persisted = try? await database.recordHearingDoseExposure(
                 addSeconds: addSeconds,
                 atSPLdB: equivalentSPL,
                 now: now
             ) {
-                self?.todayHearingDose = persisted
+                guard let self, self.hearingDoseResetGeneration == resetGen else { return }
+                self.todayHearingDose = persisted
             }
         }
     }
@@ -3922,6 +4127,73 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private static func fineTrimRouteKey(kind: AudioOutputRouteKind, deviceName: String) -> String {
         let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? kind.rawValue : "\(kind.rawValue)::\(trimmed)"
+    }
+
+    private static func resolvedFineTrimDb(
+        from map: [String: Double],
+        kind: AudioOutputRouteKind,
+        deviceName: String
+    ) -> Double {
+        let canonicalKey = fineTrimRouteKey(kind: kind, deviceName: deviceName)
+        if let value = map[canonicalKey] {
+            return value
+        }
+        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, let legacyDeviceValue = map[trimmed] {
+            return legacyDeviceValue
+        }
+        return map[kind.rawValue] ?? 0.0
+    }
+
+    /// One-time migration moving legacy `MobileNightContourView` UserDefaults keys into
+    /// `MobilePlaybackController`'s canonical persistence so there is a single source of truth.
+    private static func migrateLegacyWaveNDefaultsIfNeeded(
+        in defaults: UserDefaults,
+        currentRouteKind: AudioOutputRouteKind,
+        currentRouteName: String
+    ) {
+        guard !defaults.bool(forKey: DefaultsKey.didMigrateLegacyWaveNContourDefaults) else { return }
+
+        if let legacyContourData = defaults.data(forKey: DefaultsKey.legacyWaveNNightContour) {
+            if defaults.data(forKey: DefaultsKey.nightContourSettings) == nil,
+               let decoded = try? JSONDecoder().decode(NightContourSettings.self, from: legacyContourData),
+               let reencoded = try? JSONEncoder().encode(decoded) {
+                defaults.set(reencoded, forKey: DefaultsKey.nightContourSettings)
+            }
+            defaults.removeObject(forKey: DefaultsKey.legacyWaveNNightContour)
+        }
+
+        let prefix = DefaultsKey.legacyWaveNFineTrimPrefix
+        let legacyTrimKeys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }
+        if !legacyTrimKeys.isEmpty {
+            var trimMap = loadCodable([String: Double].self, from: defaults, key: DefaultsKey.fineDigitalTrimByRoute) ?? [:]
+            let trimmedCurrentName = currentRouteName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let currentCanonicalKey = fineTrimRouteKey(kind: currentRouteKind, deviceName: currentRouteName)
+            var didModifyMap = false
+
+            for key in legacyTrimKeys {
+                let rawRoute = String(key.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                let clamped = max(-24.0, min(0.0, defaults.double(forKey: key)))
+                defaults.removeObject(forKey: key)
+                guard !rawRoute.isEmpty else { continue }
+
+                if !trimmedCurrentName.isEmpty && rawRoute == trimmedCurrentName {
+                    if trimMap[currentCanonicalKey] == nil {
+                        trimMap[currentCanonicalKey] = clamped
+                        didModifyMap = true
+                    }
+                } else if trimMap[rawRoute] == nil {
+                    trimMap[rawRoute] = clamped
+                    didModifyMap = true
+                }
+            }
+
+            if didModifyMap, let data = try? JSONEncoder().encode(trimMap) {
+                defaults.set(data, forKey: DefaultsKey.fineDigitalTrimByRoute)
+            }
+        }
+
+        defaults.set(true, forKey: DefaultsKey.didMigrateLegacyWaveNContourDefaults)
     }
 
     private func syncEQBypassToSharedGroup() {

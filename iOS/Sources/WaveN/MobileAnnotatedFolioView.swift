@@ -80,7 +80,17 @@ public struct MobileAnnotatedFolioView: View {
         .navigationTitle("Annotated Folio")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingTrackPicker) {
-            trackPickerSheet
+            AnnotatedFolioTrackPickerSheet(
+                tracks: store.tracks,
+                onSelect: { track in
+                    selectedTrack = track
+                    showingTrackPicker = false
+                },
+                onCancel: {
+                    showingTrackPicker = false
+                }
+            )
+            .mobilePresentationSizingPage()
         }
         .sheet(isPresented: $showingBookletSheet) {
             NavigationStack {
@@ -94,6 +104,7 @@ public struct MobileAnnotatedFolioView: View {
                     }
             }
             .mobileSheetTheme()
+            .mobilePresentationSizingPage()
         }
         .sheet(item: $editingItem) { item in
             if let track = selectedTrack {
@@ -158,7 +169,8 @@ public struct MobileAnnotatedFolioView: View {
                         Label("Booklet", systemImage: "book")
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 10)
-                            .frame(minHeight: 40)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.prussian.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -168,7 +180,8 @@ public struct MobileAnnotatedFolioView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
-                .frame(minHeight: 40)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                 .buttonStyle(.plain)
             }
@@ -218,12 +231,13 @@ public struct MobileAnnotatedFolioView: View {
                                         .fill(pinColor)
                                         .frame(width: max(1.5, hairline * 2), height: 22)
                                 }
-                                .frame(width: 24, height: 40)
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .offset(x: max(0, min(width - 24, width * ratio - 12)))
+                            .offset(x: max(0, min(max(0, width - 44), width * ratio - 22)))
                             .accessibilityLabel("\(categoryTitle(item.category)) note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds)): \(item.note)")
+                            .accessibilityHint("Jumps playback to this timestamp")
                         }
                     }
                 }
@@ -278,8 +292,11 @@ public struct MobileAnnotatedFolioView: View {
                                         .padding(.vertical, 4)
                                         .foregroundStyle(palette.instrumentPaper.color)
                                         .background(categoryColor(item.category), in: RoundedRectangle(cornerRadius: 3))
+                                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Jump to \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
 
                                 Text(categoryTitle(item.category).uppercased())
                                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -292,8 +309,11 @@ public struct MobileAnnotatedFolioView: View {
                                         Label("p. \(page + 1)", systemImage: "book")
                                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(palette.prussian.color)
+                                            .frame(minWidth: 44, minHeight: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel("Open booklet page \(page + 1)")
                                 }
 
                                 Spacer()
@@ -302,20 +322,22 @@ public struct MobileAnnotatedFolioView: View {
                                     editingItem = item
                                 } label: {
                                     Image(systemName: "pencil")
-                                        .frame(width: 36, height: 36)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Edit note")
+                                .accessibilityLabel("Edit note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
 
                                 Button(role: .destructive) {
                                     Task { await deleteMarginalia(item) }
                                 } label: {
                                     Image(systemName: "trash")
                                         .foregroundStyle(palette.oxblood.color)
-                                        .frame(width: 36, height: 36)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Delete note")
+                                .accessibilityLabel("Delete note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
                             }
 
                             Text(item.note)
@@ -371,35 +393,6 @@ public struct MobileAnnotatedFolioView: View {
         }
     }
 
-    // MARK: - Track Picker
-
-    private var trackPickerSheet: some View {
-        NavigationStack {
-            List(store.tracks.prefix(300), id: \.id) { track in
-                Button {
-                    selectedTrack = track
-                    showingTrackPicker = false
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.displayTitle).font(.body)
-                        Text("\(track.artistDisplay) · \(track.album)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-            }
-            .navigationTitle("Select Track")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showingTrackPicker = false }
-                }
-            }
-        }
-    }
-
     // MARK: - Persistence & Helpers
 
     private func reloadSelectedTrackData() async {
@@ -427,6 +420,11 @@ public struct MobileAnnotatedFolioView: View {
     private func deleteMarginalia(_ item: TrackMarginalia) async {
         do {
             try await store.database.deleteTrackMarginalia(id: item.id)
+            try? await store.database.upsertSidecarTombstone(SidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.marginalia,
+                entityID: item.id.uuidString,
+                deletedAt: Date()
+            ))
             await reloadSelectedTrackData()
         } catch {
             statusMessage = "Could not delete note: \(error.localizedDescription)"
@@ -587,5 +585,57 @@ private struct MarginaliaEditorSheet: View {
             }
         }
         .mobilePresentationSizingForm()
+    }
+}
+
+private struct AnnotatedFolioTrackPickerSheet: View {
+    let tracks: [Track]
+    let onSelect: (Track) -> Void
+    let onCancel: () -> Void
+
+    @State private var searchText = ""
+
+    private var filteredTracks: [Track] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return tracks }
+        return tracks.filter { track in
+            track.displayTitle.localizedCaseInsensitiveContains(query)
+                || track.artistDisplay.localizedCaseInsensitiveContains(query)
+                || track.album.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if filteredTracks.isEmpty && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    List(filteredTracks, id: \.id) { track in
+                        Button {
+                            onSelect(track)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(track.displayTitle).font(.body)
+                                Text("\(track.artistDisplay) · \(track.album)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                    }
+                }
+            }
+            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
+            .navigationTitle("Select Track")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onCancel() }
+                }
+            }
+        }
     }
 }

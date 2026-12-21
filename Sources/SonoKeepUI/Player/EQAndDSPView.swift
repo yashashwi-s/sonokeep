@@ -408,6 +408,7 @@ public struct EQAndDSPView: View {
         .onDisappear {
             flushPendingEQPersist()
             editSession.cancelAllOnDisappear(engine: appState.playbackEngine.equalizer)
+            appState.stopEarMatchProbe()
         }
         .onChange(of: sliderTransactionIdentity) { _, newTx in
             editSession.handleOwnershipChange(newTransaction: newTx, engine: appState.playbackEngine.equalizer) {
@@ -419,9 +420,12 @@ public struct EQAndDSPView: View {
                 syncLocalStateFromEngine()
             }
         }
-        .onChange(of: appState.eqConsoleTab) { _, _ in
+        .onChange(of: appState.eqConsoleTab) { _, newTab in
             flushPendingEQPersist()
             syncLocalStateFromEngine()
+            if newTab != .equalizer {
+                appState.stopEarMatchProbe()
+            }
         }
         .sheet(isPresented: $showSavePresetSheet) {
             savePresetSheet

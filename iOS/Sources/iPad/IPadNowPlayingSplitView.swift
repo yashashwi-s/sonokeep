@@ -53,6 +53,10 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var lyrics: LyricsData?
     public var syncedLines: [SyncedLyricLine]?
     public var isEQEnabled = false
+    public var isMiniPlayerDismissed: Bool = false
+    public var isMiniPlayerVisible: Bool {
+        currentTrack != nil && !isMiniPlayerDismissed
+    }
     public var canSkipForward: Bool {
         currentTrack != nil && (currentQueueIndex + 1 < queue.count || repeatMode == .all)
     }
@@ -115,6 +119,7 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         lyrics = concrete?.currentLyrics
         syncedLines = concrete?.parsedSyncedLyrics
         isEQEnabled = eqSettings.isEnabled || eqSettings.headphoneProfileID != nil || eqSettings.crossfeedPreset != .off
+        isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
     }
 
     public var sleepTimerBadgeText: String? {
@@ -151,6 +156,7 @@ public struct IPadNowPlayingActions {
     public var onOpenInNewWindow: (() -> Void)?
     public var onShowLibraryWindow: (() -> Void)?
     public var onDismiss: (() -> Void)?
+    public var onDismissMiniPlayer: (() -> Void)?
 
     public init(
         onTogglePlayPause: @escaping () -> Void = {},
@@ -174,7 +180,8 @@ public struct IPadNowPlayingActions {
         onDismissError: (() -> Void)? = nil,
         onOpenInNewWindow: (() -> Void)? = nil,
         onShowLibraryWindow: (() -> Void)? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        onDismissMiniPlayer: (() -> Void)? = nil
     ) {
         self.onTogglePlayPause = onTogglePlayPause
         self.onNextTrack = onNextTrack
@@ -198,6 +205,7 @@ public struct IPadNowPlayingActions {
         self.onOpenInNewWindow = onOpenInNewWindow
         self.onShowLibraryWindow = onShowLibraryWindow
         self.onDismiss = onDismiss
+        self.onDismissMiniPlayer = onDismissMiniPlayer
     }
 }
 

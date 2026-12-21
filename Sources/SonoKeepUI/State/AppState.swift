@@ -459,10 +459,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     internal var idleSleepActivityToken: NSObjectProtocol? = nil
     internal var needleDropTask: Task<Void, Never>? = nil
+    internal var needleDropSessionID: UInt64 = 0
     internal var fadeOutStopTask: Task<Void, Never>? = nil
     internal var hearingDoseLastTickTime: Date? = nil
     internal var hearingDosePendingSeconds: Double = 0.0
     internal var vaultIntegrityScanTask: Task<Void, Never>? = nil
+    internal var vaultScanOperationID: UInt64 = 0
+    internal var vaultLedgerRefreshToken: UInt64 = 0
+    internal var marginaliaLoadToken: UInt64 = 0
+    internal var earMatchPreviewToken: UInt64 = 0
+    internal var studioLinkTelemetryToken: AudioTelemetryDistributor.ObserverToken? = nil
+    internal var studioLinkTelemetryDistributor: AudioTelemetryDistributor? = nil
+    internal var studioLinkTelemetryIdleTask: Task<Void, Never>? = nil
+    internal var onAfterNeedleDropStartTrackForTesting: (@MainActor () async -> Void)? = nil
+    internal var onBeforeSidecarMergeApplyForTesting: (@MainActor () async -> Void)? = nil
     internal var lastTriggeredBookletAnchorID: UUID? = nil
     internal var scratchTracksByID: [UUID: Track] = [:]
 
@@ -1646,6 +1656,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         needleDropTask?.cancel()
         fadeOutStopTask?.cancel()
         vaultIntegrityScanTask?.cancel()
+        studioLinkTelemetryIdleTask?.cancel()
+        studioLinkTelemetryIdleTask = nil
+        if let token = studioLinkTelemetryToken, let distributor = studioLinkTelemetryDistributor {
+            distributor.removeObserver(token)
+            studioLinkTelemetryToken = nil
+            studioLinkTelemetryDistributor = nil
+        }
         if let token = idleSleepActivityToken {
             ProcessInfo.processInfo.endActivity(token)
             idleSleepActivityToken = nil
@@ -2819,6 +2836,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        playbackEngine.onPrivatePreviewCompleted = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isEarMatchPreviewActive {
+                    self.isEarMatchPreviewActive = false
+                }
+            }
+        }
+
         AppleScriptBridge.liveSnapshotProvider = { [weak self] in
             self?.makeCurrentNowPlayingSnapshot()
         }
@@ -2836,6 +2862,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         AppleScriptBridge.selectionProvider = { [weak self] in
             guard let self else { return [] }
             return self.selectedTracks.map { SonoKeepScriptTrack(track: $0) }
+        }
+        AppleScriptBridge.trackExistsInActiveLibraryProvider = { [weak self] id in
+            guard let self, !self.isSwitchingLibrary else { return false }
+            if self.scratchTracksByID[id] != nil { return false }
+            if self.tracksByID[id] != nil { return true }
+            if self.resolvedTrackCache[id] != nil { return true }
+            if self.currentTrack?.id == id { return true }
+            if self.selectedTrackIDs.contains(id) { return true }
+            return false
         }
 
         playbackEngine.audioUnitHost.onChainStateUpdated = { [weak self] updatedSlots, overloadWarning in
@@ -4134,7 +4169,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.deleteListeningSession(id: id)
             return
         }
-        try? await database.deleteSavedQueue(id: id)
+        let targetDB = database
+        try? await targetDB.deleteSavedQueue(id: id)
+        try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.savedQueue,
+            entityID: id.uuidString,
+            deletedAt: Date()
+        ))
         if activeListeningSessionID == id {
             activeListeningSessionID = nil
         }
@@ -5889,9 +5930,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.deletePracticeLoop(id: id)
             return
         }
-        try? await database.deletePracticeLoop(id: id)
+        let targetDB = database
+        try? await targetDB.deletePracticeLoop(id: id)
+        try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
+            entityID: id.uuidString,
+            deletedAt: Date()
+        ))
         if let track = currentTrack {
-            let refreshed = (try? await database.fetchPracticeLoops(
+            let refreshed = (try? await targetDB.fetchPracticeLoops(
                 forTrackID: track.id,
                 trackPath: track.filePath,
                 cueSheetPath: track.cueSheetPath,

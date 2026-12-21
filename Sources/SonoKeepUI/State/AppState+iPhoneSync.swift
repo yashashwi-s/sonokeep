@@ -163,10 +163,12 @@ public final class MacIPhoneSyncController: ObservableObject {
         let cache = MacSyncTranscodeCache(cacheDirectory: cacheDir)
         self.transcodeCache = cache
 
-        // Build server with Sendable weak boxes bridged back onto MainActor, bound strictly to the originating library generation (H6)
+        // Build server with Sendable weak boxes bridged back onto MainActor, bound strictly to the originating library generation & DB identity (C1 / H6)
         let weakController = WeakControllerBox()
         let weakState = WeakAppStateBox(root)
         let boundLibraryGeneration = root.activeLibraryGeneration
+        let boundWaveNGeneration = root.waveNLibraryGeneration
+        let boundDBID = ObjectIdentifier(root.database)
 
         let builtServer = MacCompanionSyncServer(
             database: root.database,
@@ -280,22 +282,35 @@ public final class MacIPhoneSyncController: ObservableObject {
                 guard let state = await MainActor.run(body: { () -> AppState? in
                     guard let s = weakState.value,
                           s.activeLibraryGeneration == boundLibraryGeneration,
+                          s.waveNLibraryGeneration == boundWaveNGeneration,
+                          ObjectIdentifier(s.database) == boundDBID,
                           !s.isSwitchingLibrary else {
                         return nil
                     }
                     return s
                 }) else {
-                    return nil
+                    throw SyncErrorMessage(
+                        code: .internalError,
+                        message: "Mac switched libraries; retry Studio Link control against the active library.",
+                        retryable: true
+                    )
                 }
                 return await state.applyStudioLinkControlCommand(command)
             },
             studioLinkMetersProvider: { _ in
-                await MainActor.run {
+                try await MainActor.run {
                     guard let state = weakState.value,
                           state.activeLibraryGeneration == boundLibraryGeneration,
+                          state.waveNLibraryGeneration == boundWaveNGeneration,
+                          ObjectIdentifier(state.database) == boundDBID,
                           !state.isSwitchingLibrary else {
-                        return StudioLinkMeterPayload()
+                        throw SyncErrorMessage(
+                            code: .internalError,
+                            message: "Mac switched libraries; reconnect Studio Link meters to the active library.",
+                            retryable: true
+                        )
                     }
+                    state.noteStudioLinkMeterActivity()
                     return state.makeStudioLinkMeterPayload()
                 }
             },
@@ -303,27 +318,53 @@ public final class MacIPhoneSyncController: ObservableObject {
                 guard let state = await MainActor.run(body: { () -> AppState? in
                     guard let s = weakState.value,
                           s.activeLibraryGeneration == boundLibraryGeneration,
+                          s.waveNLibraryGeneration == boundWaveNGeneration,
+                          ObjectIdentifier(s.database) == boundDBID,
                           !s.isSwitchingLibrary else {
                         return nil
                     }
                     return s
                 }) else {
-                    return payload
+                    throw SyncErrorMessage(
+                        code: .internalError,
+                        message: "Mac switched libraries; retry handoff against the active library.",
+                        retryable: true
+                    )
                 }
                 return await state.applyStudioLinkHandoff(payload)
             },
-            onSidecarSync: { bundle, _ in
+            onSidecarSync: { bundle, _, allowedTrackIDs, allowedAlbumKeys, includeLibraryWideRecords in
                 guard let state = await MainActor.run(body: { () -> AppState? in
                     guard let s = weakState.value,
                           s.activeLibraryGeneration == boundLibraryGeneration,
+                          s.waveNLibraryGeneration == boundWaveNGeneration,
+                          ObjectIdentifier(s.database) == boundDBID,
                           !s.isSwitchingLibrary else {
                         return nil
                     }
                     return s
                 }) else {
-                    return SKS3SidecarBundle(originDeviceID: "mac")
+                    throw SyncErrorMessage(
+                        code: .internalError,
+                        message: "Mac switched libraries; retry sidecar sync against the active library.",
+                        retryable: true
+                    )
                 }
-                return await state.mergeAndExportSKS3SidecarBundle(bundle, originDeviceID: "mac")
+                do {
+                    return try await state.mergeAndExportSKS3SidecarBundle(
+                        bundle,
+                        originDeviceID: "mac",
+                        allowedTrackIDs: allowedTrackIDs,
+                        allowedAlbumKeys: allowedAlbumKeys,
+                        includeLibraryWideRecords: includeLibraryWideRecords
+                    )
+                } catch is CancellationError {
+                    throw SyncErrorMessage(
+                        code: .internalError,
+                        message: "Mac switched libraries during sidecar sync; retry against the active library.",
+                        retryable: true
+                    )
+                }
             }
         )
 
@@ -414,6 +455,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         mutationRefreshTask = nil
         activePairingSession = nil
         pairingSecondsRemaining = 0
+        appState?.releaseStudioLinkTelemetrySubscription()
         await server.stop()
         isServerRunning = false
         syncPort = nil

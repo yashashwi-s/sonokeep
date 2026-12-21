@@ -415,6 +415,7 @@ extension AppState {
     public func handleStop() async {
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
+        stopEarMatchProbe()
         if let track = currentTrack {
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, track.effectiveDurationSeconds)
@@ -498,13 +499,49 @@ extension AppState {
     }
 
     public func handleRateTrack(id: UUID?, rating: Int) async -> Bool {
+        if let primary = primaryState {
+            return await primary.handleRateTrack(id: id, rating: rating)
+        }
+        guard !isSwitchingLibrary else { return false }
         guard let targetID = id ?? currentTrack?.id else { return false }
+        guard scratchTracksByID[targetID] == nil else { return false }
+        let expectedGen = activeLibraryGeneration
+        let expectedDBID = ObjectIdentifier(database)
+        guard await resolveFullTrack(id: targetID) != nil,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return false
+        }
         await setTrackRating(trackID: targetID, rating: rating)
         return true
     }
 
+    public func handleSetTrackLoved(id: UUID?, isLoved: Bool) async -> Bool {
+        if let primary = primaryState {
+            return await primary.handleSetTrackLoved(id: id, isLoved: isLoved)
+        }
+        guard !isSwitchingLibrary else { return false }
+        guard let targetID = id ?? currentTrack?.id else { return false }
+        guard scratchTracksByID[targetID] == nil else { return false }
+        let expectedGen = activeLibraryGeneration
+        let expectedDBID = ObjectIdentifier(database)
+        guard await resolveFullTrack(id: targetID) != nil,
+              !isSwitchingLibrary,
+              activeLibraryGeneration == expectedGen,
+              ObjectIdentifier(database) == expectedDBID else {
+            return false
+        }
+        await setTrackLoved(trackID: targetID, isLoved: isLoved)
+        return true
+    }
+
     public func handleToggleLoveCurrentTrack() async -> Bool {
-        guard let track = currentTrack else { return false }
+        if let primary = primaryState {
+            return await primary.handleToggleLoveCurrentTrack()
+        }
+        guard !isSwitchingLibrary, let track = currentTrack else { return false }
+        guard scratchTracksByID[track.id] == nil else { return false }
         await setTrackLoved(trackID: track.id, isLoved: !track.isLoved)
         return true
     }

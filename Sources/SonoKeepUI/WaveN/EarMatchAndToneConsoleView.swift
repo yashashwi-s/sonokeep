@@ -39,7 +39,7 @@ public struct EarMatchAndToneConsoleView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Picker("Wave N EQ Tool", selection: $activeSection) {
+                Picker("EQ Tool", selection: $activeSection) {
                     ForEach(Section.allCases) { sec in
                         Text(sec.rawValue).tag(sec)
                     }
@@ -85,6 +85,14 @@ public struct EarMatchAndToneConsoleView: View {
                     }
                 )
             }
+        }
+        .onChange(of: activeSection) { oldSection, newSection in
+            if oldSection == .earMatch && newSection != .earMatch {
+                appState.stopEarMatchProbe()
+            }
+        }
+        .onDisappear {
+            appState.stopEarMatchProbe()
         }
         .sheet(isPresented: $showPasteAPOSheet) {
             pasteAPOSheet
@@ -361,6 +369,8 @@ public struct EarMatchBenchView: View {
     @Binding var pinQDraft: Double
     let onExportAPO: (String) -> Void
 
+    @State private var auditionTask: Task<Void, Never>? = nil
+
     private static let quickFrequenciesHz: [Double] = [60, 250, 1_000, 3_500, 6_500, 8_000, 12_000]
 
     private var hairlineHeight: CGFloat {
@@ -424,13 +434,18 @@ public struct EarMatchBenchView: View {
 
                 if appState.isEarMatchPreviewActive {
                     Button("Stop Probe") {
+                        auditionTask?.cancel()
+                        auditionTask = nil
                         appState.stopEarMatchProbe()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 } else {
                     Button {
-                        Task { await appState.previewEarMatchProbe() }
+                        auditionTask?.cancel()
+                        auditionTask = Task {
+                            await appState.previewEarMatchProbe()
+                        }
                     } label: {
                         Label("Audition Probe", systemImage: "waveform")
                     }
@@ -604,6 +619,18 @@ public struct EarMatchBenchView: View {
                     .padding(.top, 4)
                 }
             }
+        }
+        .onChange(of: appState.earMatchProbeConfig.mode) { _, _ in
+            auditionTask?.cancel()
+            auditionTask = nil
+            if appState.isEarMatchPreviewActive {
+                appState.stopEarMatchProbe()
+            }
+        }
+        .onDisappear {
+            auditionTask?.cancel()
+            auditionTask = nil
+            appState.stopEarMatchProbe()
         }
     }
 

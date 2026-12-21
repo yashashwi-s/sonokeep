@@ -1310,8 +1310,16 @@ extension AppState {
             await primary.deleteBookmark(id: id, registerUndo: registerUndo)
             return
         }
+        let targetDB = database
+        let expectedGen = activeLibraryGeneration
         let existing = allBookmarks.first(where: { $0.id == id })
-        try? await database.deleteBookmark(id: id)
+        try? await targetDB.deleteBookmark(id: id)
+        try? await targetDB.upsertSidecarTombstone(SidecarTombstone(
+            entityKind: SidecarMergeEngine.EntityKind.bookmark,
+            entityID: id.uuidString,
+            deletedAt: Date()
+        ))
+        guard activeLibraryGeneration == expectedGen else { return }
         if lastBookmarkConfirmation?.id == id {
             lastBookmarkConfirmation = nil
         }
@@ -1319,7 +1327,13 @@ extension AppState {
         if registerUndo, let removed = existing, let um = undoManager {
             um.registerUndo(withTarget: self) { target in
                 Task { @MainActor in
-                    try? await target.database.upsertBookmark(removed)
+                    guard target.activeLibraryGeneration == expectedGen else { return }
+                    let db = target.database
+                    try? await db.deleteSidecarTombstone(
+                        entityKind: SidecarMergeEngine.EntityKind.bookmark,
+                        entityID: removed.id.uuidString
+                    )
+                    try? await db.upsertBookmark(removed)
                     await target.reloadBookmarksCaches()
                 }
             }

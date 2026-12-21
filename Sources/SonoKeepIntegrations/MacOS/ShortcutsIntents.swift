@@ -110,7 +110,7 @@ public extension SonoKeepAppCommandDelegate {
     func handleShowYearInReview() async {}
     func handleSetTrackLoved(id: UUID?, isLoved: Bool) async -> Bool {
         let snap = await currentNowPlayingSnapshot()
-        if let targetID = id, let currentID = snap.trackID, targetID != currentID {
+        if let targetID = id, targetID != snap.trackID {
             return false
         }
         if snap.isLoved != isLoved {

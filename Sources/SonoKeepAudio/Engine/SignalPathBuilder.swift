@@ -368,8 +368,22 @@ public enum SignalPathBuilder {
             )
         }
 
-        // 4b. Post-DSP Headroom Clipping Warning stage
-        if context.clippingMetrics.isClipped {
+        // 4b. Post-DSP Headroom Clipping Warning stage (never emitted for clean protected passthrough or DoP)
+        let isDoP = context.isDoPActive
+        let hasFineTrim = !isDoP && context.fineDigitalTrimDb < -0.005
+        let isUnityVolume = context.volumeLinear >= 0.9999 && !hasFineTrim
+        let bitPerfectEnabled = context.deviceSettings?.bitPerfectEnabled ?? false
+        let isProtectedPassthrough = isDoP || (
+            bitPerfectEnabled &&
+            context.isDirectHALOutput &&
+            context.isExclusiveModeActive &&
+            !rgActive &&
+            !anyDSPActive &&
+            isUnityVolume
+        )
+        let showClippingWarning = context.clippingMetrics.isClipped && !isProtectedPassthrough && !isDoP
+
+        if showClippingWarning {
             let count = context.clippingMetrics.clippedSampleCount
             let sampleWord = count == 1 ? "sample" : "samples"
             let detail: String
@@ -394,9 +408,7 @@ public enum SignalPathBuilder {
         }
 
         // 5. Volume & Fine Digital Trim stage
-        let hasFineTrim = !context.isDoPActive && context.fineDigitalTrimDb < -0.005
-        let isUnityVolume = context.volumeLinear >= 0.9999 && !hasFineTrim
-        if !isUnityVolume && !context.isDoPActive {
+        if !isUnityVolume && !isDoP {
             let volDb = context.volumeLinear >= 0.9999 ? 0.0 : 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
             let totalDb = volDb + (hasFineTrim ? context.fineDigitalTrimDb : 0.0)
             let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? "Fine Digital Trim" : "Software Volume"
@@ -452,8 +464,8 @@ public enum SignalPathBuilder {
             }
         }
         if context.isExclusiveModeActive { outputTags.append("Exclusive / Hog Mode") }
-        if context.isDoPActive { outputTags.append("DoP") }
-        if context.clippingMetrics.isClipped {
+        if isDoP { outputTags.append("DoP") }
+        if showClippingWarning {
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
                 outputTags.append(
                     String(
@@ -480,8 +492,7 @@ public enum SignalPathBuilder {
         // Determine final SignalQualityBadge with honest hardware verification:
         // .bitPerfect requires Direct HAL + Hog Mode + verified signed-integer physical format
         // + verified hardware rate match + <= 24-bit source + stereo + clean DSP.
-        let bitPerfectEnabled = context.deviceSettings?.bitPerfectEnabled ?? false
-        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !context.clippingMetrics.isClipped && (!isSourceDSD || context.isDoPActive)
+        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !showClippingWarning && (!isSourceDSD || isDoP)
         let isStereo = (channels == 2)
         let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24)
         let isVerifiedRateMatch: Bool = {

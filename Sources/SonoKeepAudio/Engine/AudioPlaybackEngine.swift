@@ -2939,6 +2939,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public var onSignalPathChanged: ((SignalPathInfo) -> Void)?
     public var onSleepTimerExpired: (() -> Void)?
     public var onPlaybackError: ((Track?, Error) -> Void)?
+    /// Invoked on the main actor when an isolated private preview (EarMatch sweep or Bench excerpt) finishes naturally at EOF.
+    public var onPrivatePreviewCompleted: (() -> Void)?
 
     // Multi-subscriber AsyncStream continuations
     private var stateContinuations: [UUID: AsyncStream<PlaybackStatus>.Continuation] = [:]
@@ -3294,6 +3296,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func playInternal(track: Track, startAt seconds: Double, isPrivateAudition: Bool) async throws {
         benchProbe.stopListening()
+        clippingDetector.reset()
+        clippingMetrics = .zero
         isPrivateOnlyAVEngineRunning = false
         didTemporarilyResumeMainOutputForPrivateReplay = false
         playbackGeneration &+= 1
@@ -4182,12 +4186,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if status == .paused {
                 didTemporarilyResumeMainOutputForPrivateReplay = true
             }
+            startRenderEventTimer()
             return
         }
         if let hal = halOutputStream {
             do {
                 try hal.start()
                 didTemporarilyResumeMainOutputForPrivateReplay = true
+                startRenderEventTimer()
                 return
             } catch {
                 // Fall back to a temporary AVAudioEngine without closing the paused HAL stream;
@@ -4198,6 +4204,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             do {
                 try engine.start()
                 didTemporarilyResumeMainOutputForPrivateReplay = true
+                startRenderEventTimer()
                 return
             } catch {
                 needsOutputRebuildOnResume = true
@@ -4206,6 +4213,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let dev = resolveActiveOutputDevice()
         try startAVAudioEngine(sampleRate: max(8_000.0, sampleRate), deviceID: dev?.deviceID)
         isPrivateOnlyAVEngineRunning = true
+        startRenderEventTimer()
     }
 
     private func cleanupPrivateReplayOutputIfIdle() {
@@ -4225,6 +4233,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if isPrivateOnlyAVEngineRunning {
             isPrivateOnlyAVEngineRunning = false
             if status != .playing {
+                stopRenderEventTimer()
                 removeAVEngineConfigObserver()
                 if let engine = avEngine {
                     engine.stop()
@@ -4962,6 +4971,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             ? marker.format.durationSeconds
             : marker.track.effectiveDurationSeconds
         currentTimeSeconds = 0.0
+        clippingDetector.reset()
+        clippingMetrics = .zero
         benchProbe.reset(track: marker.track.id, generation: playbackGeneration)
         // Re-apply latest live ReplayGain in case settings changed after marker was buffered
         recomputeCurrentReplayGain()
@@ -5089,6 +5100,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         activeOutputDeviceUID = newDevice?.uid
         currentOutputSampleRate = newDevice?.nominalSampleRate ?? 44_100.0
         directHALRejectedForCurrentTrack = false
+        clippingDetector.reset()
+        clippingMetrics = .zero
         benchProbe.reset(track: savedTrack?.id, generation: playbackGeneration)
 
         if let dev = newDevice {
@@ -5160,6 +5173,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         activeOutputDeviceUID = fallback?.uid
         currentOutputSampleRate = fallback?.nominalSampleRate ?? 44_100.0
         directHALRejectedForCurrentTrack = false
+        clippingDetector.reset()
+        clippingMetrics = .zero
         benchProbe.reset(track: savedTrack?.id, generation: playbackGeneration)
 
         guard let fb = fallback else {
@@ -5421,24 +5436,32 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    internal func pollRenderEvents() {
+        renderState.drainEvents()
+        if practiceController.drain(
+            renderState.practiceMarkerOutRing,
+            generation: playbackGeneration,
+            trackID: currentTrack?.id
+        ) {
+            practicePassIndex = practiceController.passIndex
+            if !isProtectedOutputBypassingDSP,
+               let updated = try? RehearsalMath.ratios(for: practiceController.drive) {
+                effectivePracticeRatios = updated
+                refreshBitPerfectAndSignalPath()
+            }
+        }
+        if renderState.privatePCMSource.consumeNaturalCompletion() {
+            benchProbe.stopListening()
+            cleanupPrivateReplayOutputIfIdle()
+            onPrivatePreviewCompleted?()
+        }
+    }
+
     private func startRenderEventTimer() {
         guard renderEventTimer == nil else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
-                self.renderState.drainEvents()
-                if self.practiceController.drain(
-                    self.renderState.practiceMarkerOutRing,
-                    generation: self.playbackGeneration,
-                    trackID: self.currentTrack?.id
-                ) {
-                    self.practicePassIndex = self.practiceController.passIndex
-                    if !self.isProtectedOutputBypassingDSP,
-                       let updated = try? RehearsalMath.ratios(for: self.practiceController.drive) {
-                        self.effectivePracticeRatios = updated
-                        self.refreshBitPerfectAndSignalPath()
-                    }
-                }
+                self?.pollRenderEvents()
             }
         }
         timer.tolerance = 0.005

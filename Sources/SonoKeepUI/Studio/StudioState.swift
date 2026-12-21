@@ -664,6 +664,7 @@ extension AppState {
     public func stopPlayback() {
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
+        stopEarMatchProbe()
         if activeAlbumSessionTracker != nil {
             endAlbumSessionOnInterrupt()
         }

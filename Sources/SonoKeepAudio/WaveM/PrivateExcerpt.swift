@@ -114,6 +114,8 @@ final class PrivatePCMSource: @unchecked Sendable {
     }
     private let slots = UnsafeMutablePointer<Slot>.allocate(capacity: 4)
     private let read = CompatAtomicUInt64(0), write = CompatAtomicUInt64(0), active = CompatAtomicUInt64(0)
+    private let completedToken = CompatAtomicUInt64(0)
+    private let didCompleteFlag = CompatAtomicBool(false)
     private var offset = 0
     init() { slots.initialize(repeating: Slot(), count: 4) }
     deinit {
@@ -121,12 +123,27 @@ final class PrivatePCMSource: @unchecked Sendable {
         slots.deinitialize(count: 4)
         slots.deallocate()
     }
-    func stop() { active.store(0, ordering: .releasing) }
-    var isActive: Bool { active.load(ordering: .acquiring) != 0 }
+    func stop() {
+        active.store(0, ordering: .releasing)
+        didCompleteFlag.store(false, ordering: .releasing)
+    }
+    var isActive: Bool {
+        let a = active.load(ordering: .acquiring)
+        return a != 0 && completedToken.load(ordering: .acquiring) != a
+    }
+
+    /// Atomically consumes a natural EOF completion event emitted by `render(...)`.
+    /// Returns `true` at most once per completed private excerpt and never while a newer excerpt is active.
+    func consumeNaturalCompletion() -> Bool {
+        guard !isActive else { return false }
+        return didCompleteFlag.exchange(false, ordering: .acquiringAndReleasing)
+    }
 
     /// Quiescent-only reset (only call when render is stopped).
     func resetQuiescent() {
         active.store(0, ordering: .releasing)
+        completedToken.store(0, ordering: .releasing)
+        didCompleteFlag.store(false, ordering: .releasing)
         read.store(0, ordering: .releasing)
         write.store(0, ordering: .releasing)
         offset = 0
@@ -145,9 +162,11 @@ final class PrivatePCMSource: @unchecked Sendable {
         let data = UnsafeMutablePointer<Float>.allocate(capacity: 2 * n)
         pcm.left.withUnsafeBufferPointer { data.initialize(from: $0.baseAddress!, count: n) }
         pcm.right.withUnsafeBufferPointer { (data + n).initialize(from: $0.baseAddress!, count: n) }
-        slot.pointee = Slot(data: data, frames: n, token: w &+ 1)
-        active.store(w &+ 1, ordering: .releasing)
-        write.store(w &+ 1, ordering: .releasing)
+        let nextToken = w &+ 1
+        slot.pointee = Slot(data: data, frames: n, token: nextToken)
+        active.store(nextToken, ordering: .releasing)
+        didCompleteFlag.store(false, ordering: .releasing)
+        write.store(nextToken, ordering: .releasing)
     }
 
     @inline(__always)
@@ -169,9 +188,13 @@ final class PrivatePCMSource: @unchecked Sendable {
                     (right + length).update(repeating: 0, count: count - length)
                 }
                 offset += length
-                if offset == slot.frames {
+                if offset >= slot.frames {
                     offset = 0
                     read.store(r &+ 1, ordering: .releasing)
+                    completedToken.store(slot.token, ordering: .releasing)
+                    if active.load(ordering: .acquiring) == slot.token {
+                        didCompleteFlag.store(true, ordering: .releasing)
+                    }
                 }
                 return true
             }

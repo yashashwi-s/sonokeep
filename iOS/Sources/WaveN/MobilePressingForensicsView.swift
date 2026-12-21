@@ -65,7 +65,23 @@ public struct MobilePressingForensicsView: View {
         .navigationTitle("Pressing Forensics")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $pickingSlot) { slot in
-            trackPickerSheet(for: slot)
+            PressingForensicsTrackPickerSheet(
+                slotLabel: slot.rawValue,
+                tracks: store.tracks,
+                suggested: slot == .b
+                    ? (trackA.map { EditionMatcher.findCandidates(for: $0, in: store.tracks).map(\.track) } ?? [])
+                    : [],
+                onSelect: { track in
+                    if slot == .a { trackA = track } else { trackB = track }
+                    compareResult = nil
+                    compareError = nil
+                    pickingSlot = nil
+                },
+                onCancel: {
+                    pickingSlot = nil
+                }
+            )
+            .mobilePresentationSizingPage()
         }
         .task {
             seedDefaultTracks()
@@ -296,10 +312,11 @@ public struct MobilePressingForensicsView: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
-                .frame(minHeight: 36)
+                .frame(minWidth: 44, minHeight: 44)
                 .foregroundStyle(active ? palette.instrumentPaper.color : palette.primaryInk.color)
                 .background(active ? palette.primaryInk.color : Color.clear, in: Capsule())
                 .overlay(Capsule().stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -332,60 +349,11 @@ public struct MobilePressingForensicsView: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.caption2)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Copy \(label)")
-        }
-    }
-
-    private func trackPickerSheet(for slot: TrackSlot) -> some View {
-        let suggested: [Track] = {
-            if slot == .b, let a = trackA {
-                return EditionMatcher.findCandidates(for: a, in: store.tracks).map(\.track)
-            }
-            return []
-        }()
-        return NavigationStack {
-            List {
-                if !suggested.isEmpty {
-                    Section("Matched Editions") {
-                        ForEach(suggested, id: \.id) { track in
-                            pickerRow(track, slot: slot)
-                        }
-                    }
-                }
-                Section("Library Tracks") {
-                    ForEach(store.tracks.prefix(300), id: \.id) { track in
-                        pickerRow(track, slot: slot)
-                    }
-                }
-            }
-            .navigationTitle("Select Track \(slot.rawValue)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { pickingSlot = nil }
-                }
-            }
-        }
-    }
-
-    private func pickerRow(_ track: Track, slot: TrackSlot) -> some View {
-        Button {
-            if slot == .a { trackA = track } else { trackB = track }
-            compareResult = nil
-            compareError = nil
-            pickingSlot = nil
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.displayTitle).font(.body)
-                Text("\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(minHeight: 44, alignment: .leading)
         }
     }
 
@@ -559,5 +527,85 @@ public struct MobilePressingForensicsView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
         )
+    }
+}
+
+private struct PressingForensicsTrackPickerSheet: View {
+    let slotLabel: String
+    let tracks: [Track]
+    let suggested: [Track]
+    let onSelect: (Track) -> Void
+    let onCancel: () -> Void
+
+    @State private var searchText = ""
+
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredSuggested: [Track] {
+        guard !trimmedQuery.isEmpty else { return suggested }
+        return suggested.filter(matchesQuery)
+    }
+
+    private var filteredTracks: [Track] {
+        guard !trimmedQuery.isEmpty else { return tracks }
+        return tracks.filter(matchesQuery)
+    }
+
+    private func matchesQuery(_ track: Track) -> Bool {
+        track.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.artistDisplay.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.album.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.format.displayName.localizedCaseInsensitiveContains(trimmedQuery)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if !trimmedQuery.isEmpty && filteredSuggested.isEmpty && filteredTracks.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    List {
+                        if !filteredSuggested.isEmpty {
+                            Section("Matched Editions") {
+                                ForEach(filteredSuggested, id: \.id) { track in
+                                    rowButton(track)
+                                }
+                            }
+                        }
+                        Section("Library Tracks") {
+                            ForEach(filteredTracks, id: \.id) { track in
+                                rowButton(track)
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
+            .navigationTitle("Select Track \(slotLabel)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onCancel() }
+                }
+            }
+        }
+    }
+
+    private func rowButton(_ track: Track) -> some View {
+        Button {
+            onSelect(track)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.displayTitle).font(.body)
+                Text("\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
     }
 }

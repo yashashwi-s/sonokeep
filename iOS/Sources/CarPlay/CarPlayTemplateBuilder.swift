@@ -435,6 +435,443 @@ public final class CarPlayTemplateBuilder {
         }
     }
 
+    // MARK: - Bounded In-Place A–Z & Paginated Browser (Respects CarPlay 5-Template Stack Budget)
+
+    /// Manages in-place `CPListTemplate.updateSections(...)` navigation for large A–Z libraries
+    /// (ranges -> letters -> pages) so browsing arbitrarily large libraries uses 0 extra `pushTemplate`
+    /// levels and stays strictly inside CarPlay's 5-template stack budget.
+    @MainActor
+    private final class InPlaceAlphabeticalBrowser<Item> {
+        private enum Mode {
+            case topIndex
+            case letterGroup(rangeTitle: String, letters: [String])
+            case itemsPage(headerTitle: String, entries: [Item], pageIndex: Int, backTitle: String, returnToGroup: (rangeTitle: String, letters: [String])?)
+        }
+
+        private weak var template: CPListTemplate?
+        private let title: String
+        private let buckets: [String: [Item]]
+        private let orderedLetters: [String]
+        private let nounSingular: String
+        private let nounPlural: String
+        private let symbol: String
+        private let limit: Int
+        private let sectionLimit: Int
+        private let makeLeafItems: ([Item]) -> [CPListItem]
+        private let cappedSections: ([SectionInput]) -> [CPListSection]
+
+        init(
+            template: CPListTemplate,
+            title: String,
+            buckets: [String: [Item]],
+            orderedLetters: [String],
+            nounSingular: String,
+            nounPlural: String,
+            symbol: String,
+            limit: Int,
+            sectionLimit: Int,
+            makeLeafItems: @escaping ([Item]) -> [CPListItem],
+            cappedSections: @escaping ([SectionInput]) -> [CPListSection]
+        ) {
+            self.template = template
+            self.title = title
+            self.buckets = buckets
+            self.orderedLetters = orderedLetters
+            self.nounSingular = nounSingular
+            self.nounPlural = nounPlural
+            self.symbol = symbol
+            self.limit = max(2, limit)
+            self.sectionLimit = max(1, sectionLimit)
+            self.makeLeafItems = makeLeafItems
+            self.cappedSections = cappedSections
+        }
+
+        func renderTopIndex() {
+            render(.topIndex)
+        }
+
+        private func render(_ mode: Mode) {
+            guard let template else { return }
+
+            switch mode {
+            case .topIndex:
+                if orderedLetters.count > limit {
+                    let groupSize = Int(ceil(Double(orderedLetters.count) / Double(limit)))
+                    var rangeItems: [CPListItem] = []
+                    var cursor = 0
+                    while cursor < orderedLetters.count {
+                        let end = min(orderedLetters.count, cursor + groupSize)
+                        let sliceLetters = Array(orderedLetters[cursor..<end])
+                        let rangeTitle = sliceLetters.count == 1
+                            ? sliceLetters[0]
+                            : "\(sliceLetters.first ?? "") – \(sliceLetters.last ?? "")"
+                        let rangeEntries = sliceLetters.flatMap { buckets[$0] ?? [] }
+                        let noun = rangeEntries.count == 1 ? nounSingular : nounPlural
+                        let row = CPListItem(
+                            text: rangeTitle,
+                            detailText: "\(rangeEntries.count) \(noun)",
+                            image: UIImage(systemName: symbol),
+                            accessoryImage: nil,
+                            accessoryType: .disclosureIndicator
+                        )
+                        row.handler = { _, completion in
+                            Task { @MainActor in
+                                defer { completion() }
+                                if rangeEntries.count <= max(1, self.limit - 1) || sliceLetters.count == 1 {
+                                    self.render(.itemsPage(
+                                        headerTitle: "\(self.title) · \(rangeTitle)",
+                                        entries: rangeEntries,
+                                        pageIndex: 0,
+                                        backTitle: "All \(self.title)",
+                                        returnToGroup: nil
+                                    ))
+                                } else {
+                                    self.render(.letterGroup(rangeTitle: rangeTitle, letters: sliceLetters))
+                                }
+                            }
+                        }
+                        rangeItems.append(row)
+                        cursor = end
+                    }
+                    template.updateSections(cappedSections([SectionInput(items: rangeItems)]))
+                } else {
+                    let letterItems = makeLetterRows(
+                        letters: orderedLetters,
+                        backTitle: "All \(title)",
+                        returnToGroup: nil
+                    )
+                    template.updateSections(cappedSections([SectionInput(items: letterItems)]))
+                }
+
+            case .letterGroup(let rangeTitle, let letters):
+                let backRow = CPListItem(
+                    text: "All \(title)",
+                    detailText: "\(title) · \(rangeTitle)",
+                    image: UIImage(systemName: "chevron.left")
+                )
+                backRow.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.render(.topIndex)
+                    }
+                }
+                let letterRows = makeLetterRows(
+                    letters: letters,
+                    backTitle: "Back to \(rangeTitle)",
+                    returnToGroup: (rangeTitle, letters)
+                )
+                if sectionLimit > 1 {
+                    template.updateSections(cappedSections([
+                        SectionInput(items: [backRow]),
+                        SectionInput(header: rangeTitle, items: letterRows)
+                    ]))
+                } else {
+                    template.updateSections(cappedSections([
+                        SectionInput(header: rangeTitle, items: [backRow] + letterRows)
+                    ]))
+                }
+
+            case .itemsPage(let headerTitle, let entries, let pageIndex, let backTitle, let returnToGroup):
+                let singlePageCapacity = max(1, limit - 1)
+                let needsPagination = entries.count > singlePageCapacity
+                // Reserve up to 3 control rows (Back + Previous + Next) when paginated so page sizes stay consistent.
+                let pageSize = needsPagination ? max(1, limit - 3) : singlePageCapacity
+                let totalPages = max(1, Int(ceil(Double(entries.count) / Double(pageSize))))
+                let safePage = max(0, min(totalPages - 1, pageIndex))
+                let start = safePage * pageSize
+                let end = min(entries.count, start + pageSize)
+                let slice = Array(entries[start..<end])
+
+                var navItems: [CPListItem] = []
+                let backRow = CPListItem(
+                    text: backTitle,
+                    detailText: totalPages > 1
+                        ? "\(headerTitle) · Page \(safePage + 1) of \(totalPages)"
+                        : headerTitle,
+                    image: UIImage(systemName: "chevron.left")
+                )
+                backRow.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        if let group = returnToGroup {
+                            self.render(.letterGroup(rangeTitle: group.rangeTitle, letters: group.letters))
+                        } else {
+                            self.render(.topIndex)
+                        }
+                    }
+                }
+                navItems.append(backRow)
+
+                if safePage > 0 {
+                    let prevRow = CPListItem(
+                        text: "Previous Page",
+                        detailText: "Page \(safePage) of \(totalPages)",
+                        image: UIImage(systemName: "chevron.up")
+                    )
+                    prevRow.handler = { _, completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            self.render(.itemsPage(
+                                headerTitle: headerTitle,
+                                entries: entries,
+                                pageIndex: safePage - 1,
+                                backTitle: backTitle,
+                                returnToGroup: returnToGroup
+                            ))
+                        }
+                    }
+                    navItems.append(prevRow)
+                }
+
+                if safePage + 1 < totalPages {
+                    let nextRow = CPListItem(
+                        text: "Next Page",
+                        detailText: "Page \(safePage + 2) of \(totalPages)",
+                        image: UIImage(systemName: "chevron.down")
+                    )
+                    nextRow.handler = { _, completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            self.render(.itemsPage(
+                                headerTitle: headerTitle,
+                                entries: entries,
+                                pageIndex: safePage + 1,
+                                backTitle: backTitle,
+                                returnToGroup: returnToGroup
+                            ))
+                        }
+                    }
+                    navItems.append(nextRow)
+                }
+
+                let leafItems = makeLeafItems(slice)
+                let sectionHeader = totalPages > 1
+                    ? "\(headerTitle) (\(start + 1)–\(end) of \(entries.count))"
+                    : headerTitle
+                if sectionLimit > 1 {
+                    template.updateSections(cappedSections([
+                        SectionInput(items: navItems),
+                        SectionInput(header: sectionHeader, items: leafItems)
+                    ]))
+                } else {
+                    template.updateSections(cappedSections([
+                        SectionInput(header: sectionHeader, items: navItems + leafItems)
+                    ]))
+                }
+            }
+        }
+
+        private func makeLetterRows(
+            letters: [String],
+            backTitle: String,
+            returnToGroup: (rangeTitle: String, letters: [String])?
+        ) -> [CPListItem] {
+            letters.compactMap { letter in
+                guard let letterEntries = buckets[letter], !letterEntries.isEmpty else { return nil }
+                let noun = letterEntries.count == 1 ? nounSingular : nounPlural
+                let row = CPListItem(
+                    text: letter,
+                    detailText: "\(letterEntries.count) \(noun)",
+                    image: UIImage(systemName: symbol),
+                    accessoryImage: nil,
+                    accessoryType: .disclosureIndicator
+                )
+                row.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.render(.itemsPage(
+                            headerTitle: "\(self.title) · \(letter)",
+                            entries: letterEntries,
+                            pageIndex: 0,
+                            backTitle: backTitle,
+                            returnToGroup: returnToGroup
+                        ))
+                    }
+                }
+                return row
+            }
+        }
+    }
+
+    /// Manages in-place `CPListTemplate.updateSections(...)` folder drill-down and pagination so
+    /// arbitrarily nested folder trees never consume extra CarPlay template stack depth.
+    @MainActor
+    private final class InPlaceFolderBrowser {
+        private weak var template: CPListTemplate?
+        private weak var builder: CarPlayTemplateBuilder?
+        private let rootTitle: String
+        private let rootSubfolders: [MobileFolderNode]
+        private let onPresentNowPlaying: () -> Void
+        private var pathStack: [MobileFolderNode] = []
+
+        init(
+            template: CPListTemplate,
+            builder: CarPlayTemplateBuilder,
+            rootTitle: String,
+            rootSubfolders: [MobileFolderNode],
+            onPresentNowPlaying: @escaping () -> Void
+        ) {
+            self.template = template
+            self.builder = builder
+            self.rootTitle = rootTitle
+            self.rootSubfolders = rootSubfolders
+            self.onPresentNowPlaying = onPresentNowPlaying
+        }
+
+        func renderCurrent(pageIndex: Int = 0) {
+            guard let template, let builder else { return }
+            let currentNode = pathStack.last
+            let currentTitle = currentNode?.name ?? rootTitle
+            let subfolders = currentNode?.subfolders ?? rootSubfolders
+            let directTracks = currentNode?.tracks ?? []
+            let allTracks = directTracks + subfolders.flatMap(\.allTracksRecursive)
+
+            enum Entry {
+                case folder(MobileFolderNode)
+                case track(index: Int, track: Track)
+            }
+
+            var entries: [Entry] = subfolders.map { .folder($0) }
+            entries.append(contentsOf: directTracks.enumerated().map { .track(index: $0.offset, track: $0.element) })
+
+            let limit = max(2, CarPlayTemplateBuilder.effectiveItemLimit)
+            let hasBack = !pathStack.isEmpty
+            let hasPlayFolder = !allTracks.isEmpty && (!directTracks.isEmpty || subfolders.isEmpty)
+            let baseFixed = (hasBack ? 1 : 0) + (hasPlayFolder ? 1 : 0)
+            let needsPagination = entries.count > max(1, limit - baseFixed)
+            let pageSize = needsPagination ? max(1, limit - baseFixed - 2) : max(1, limit - baseFixed)
+            let totalPages = max(1, Int(ceil(Double(entries.count) / Double(pageSize))))
+            let safePage = max(0, min(totalPages - 1, pageIndex))
+            let start = safePage * pageSize
+            let end = min(entries.count, start + pageSize)
+            let slice = entries.isEmpty ? [] : Array(entries[start..<end])
+
+            var headerControls: [CPListItem] = []
+            if hasBack {
+                let parentName = pathStack.dropLast().last?.name ?? rootTitle
+                let backItem = CPListItem(
+                    text: "Back to \(parentName)",
+                    detailText: currentTitle,
+                    image: UIImage(systemName: "chevron.left")
+                )
+                backItem.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        if !self.pathStack.isEmpty {
+                            self.pathStack.removeLast()
+                        }
+                        self.renderCurrent(pageIndex: 0)
+                    }
+                }
+                headerControls.append(backItem)
+            }
+
+            if hasPlayFolder {
+                let playFolder = CPListItem(
+                    text: "Play Folder",
+                    detailText: "\(allTracks.count) \(allTracks.count == 1 ? "song" : "songs")",
+                    image: UIImage(systemName: "play.fill")
+                )
+                playFolder.handler = { [weak builder] _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        guard let builder else { return }
+                        if await builder.router.play(tracks: allTracks, startingAt: 0, sourceLabel: currentTitle) {
+                            self.onPresentNowPlaying()
+                        }
+                    }
+                }
+                headerControls.append(playFolder)
+            }
+
+            if safePage > 0 {
+                let prevItem = CPListItem(
+                    text: "Previous Page",
+                    detailText: "Page \(safePage) of \(totalPages)",
+                    image: UIImage(systemName: "chevron.up")
+                )
+                prevItem.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.renderCurrent(pageIndex: safePage - 1)
+                    }
+                }
+                headerControls.append(prevItem)
+            }
+
+            if safePage + 1 < totalPages {
+                let nextItem = CPListItem(
+                    text: "Next Page",
+                    detailText: "Page \(safePage + 2) of \(totalPages)",
+                    image: UIImage(systemName: "chevron.down")
+                )
+                nextItem.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.renderCurrent(pageIndex: safePage + 1)
+                    }
+                }
+                headerControls.append(nextItem)
+            }
+
+            let activeTrackID = builder.router.currentQueueSnapshot().currentTrack?.id
+            let isPlaying = builder.router.currentQueueSnapshot().isPlaying
+
+            var folderItems: [CPListItem] = []
+            var trackItems: [CPListItem] = []
+            for entry in slice {
+                switch entry {
+                case .folder(let node):
+                    let noun = node.totalTrackCount == 1 ? "song" : "songs"
+                    let item = CPListItem(
+                        text: node.name,
+                        detailText: "\(node.totalTrackCount) \(noun)",
+                        image: UIImage(systemName: "folder"),
+                        accessoryImage: nil,
+                        accessoryType: .disclosureIndicator
+                    )
+                    item.handler = { _, completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            self.pathStack.append(node)
+                            self.renderCurrent(pageIndex: 0)
+                        }
+                    }
+                    folderItems.append(item)
+
+                case .track(let index, let track):
+                    let item = builder.makeTrackListItem(
+                        track: track,
+                        isCurrent: track.id == activeTrackID,
+                        isPlaying: isPlaying,
+                        showTrackNumber: false
+                    ) { [weak builder] completion in
+                        Task { @MainActor in
+                            defer { completion() }
+                            guard let builder else { return }
+                            if await builder.router.play(tracks: directTracks, startingAt: index, sourceLabel: currentTitle) {
+                                self.onPresentNowPlaying()
+                            }
+                        }
+                    }
+                    trackItems.append(item)
+                }
+            }
+
+            var sections: [SectionInput] = []
+            if !headerControls.isEmpty {
+                sections.append(SectionInput(items: headerControls))
+            }
+            if !folderItems.isEmpty {
+                sections.append(SectionInput(header: trackItems.isEmpty && headerControls.isEmpty ? nil : "Subfolders", items: folderItems))
+            }
+            if !trackItems.isEmpty {
+                sections.append(SectionInput(header: folderItems.isEmpty && headerControls.isEmpty ? nil : "Songs", items: trackItems))
+            }
+            template.updateSections(builder.cappedSections(sections))
+        }
+    }
+
     private func buildAlphabeticalDrillDownTemplate<Item>(
         title: String,
         items: [Item],
@@ -444,12 +881,16 @@ public final class CarPlayTemplateBuilder {
         symbol: String,
         emptyTitle: String,
         emptySubtitle: String,
-        makeLeafTemplate: @escaping (String, [Item]) -> CPListTemplate,
-        onPushTemplate: @escaping (CPTemplate) -> Void
+        makeLeafItems: @escaping ([Item]) -> [CPListItem]
     ) -> CPListTemplate {
         let limit = max(2, Self.effectiveItemLimit)
+        let template = CPListTemplate(title: title, sections: [])
+        template.emptyViewTitleVariants = [emptyTitle]
+        template.emptyViewSubtitleVariants = [emptySubtitle]
+
         guard items.count > limit else {
-            return makeLeafTemplate(title, items)
+            template.updateSections(cappedSections([SectionInput(items: makeLeafItems(items))]))
+            return template
         }
 
         var buckets: [String: [Item]] = [:]
@@ -459,168 +900,23 @@ public final class CarPlayTemplateBuilder {
         }
         let orderedLetters = Self.sortedBucketKeys(buckets.keys)
 
-        // If the head unit's item cap is smaller than the number of active letters (e.g. 12 items vs 27 A-Z/#),
-        // group letters into balanced ranges ("A – C", "D – F", ...) so every letter stays 100% reachable.
-        if orderedLetters.count > limit {
-            let groupSize = Int(ceil(Double(orderedLetters.count) / Double(limit)))
-            var rangeItems: [CPListItem] = []
-            var cursor = 0
-            while cursor < orderedLetters.count {
-                let end = min(orderedLetters.count, cursor + groupSize)
-                let sliceLetters = Array(orderedLetters[cursor..<end])
-                let rangeTitle = sliceLetters.count == 1
-                    ? sliceLetters[0]
-                    : "\(sliceLetters.first ?? "") – \(sliceLetters.last ?? "")"
-                let rangeEntries = sliceLetters.flatMap { buckets[$0] ?? [] }
-                let noun = rangeEntries.count == 1 ? nounSingular : nounPlural
-                let row = CPListItem(
-                    text: rangeTitle,
-                    detailText: "\(rangeEntries.count) \(noun)",
-                    image: UIImage(systemName: symbol),
-                    accessoryImage: nil,
-                    accessoryType: .disclosureIndicator
-                )
-                row.handler = { [weak self] _, completion in
-                    Task { @MainActor in
-                        defer { completion() }
-                        guard let self else { return }
-                        if rangeEntries.count <= limit {
-                            onPushTemplate(makeLeafTemplate(rangeTitle, rangeEntries))
-                        } else {
-                            let letterRows: [CPListItem] = sliceLetters.compactMap { letter in
-                                guard let letterItems = buckets[letter], !letterItems.isEmpty else { return nil }
-                                let lNoun = letterItems.count == 1 ? nounSingular : nounPlural
-                                let item = CPListItem(
-                                    text: letter,
-                                    detailText: "\(letterItems.count) \(lNoun)",
-                                    image: UIImage(systemName: symbol),
-                                    accessoryImage: nil,
-                                    accessoryType: .disclosureIndicator
-                                )
-                                item.handler = { [weak self] _, done in
-                                    Task { @MainActor in
-                                        defer { done() }
-                                        guard let self else { return }
-                                        let next = self.buildChunkedLeafTemplate(
-                                            title: "\(title) · \(letter)",
-                                            items: letterItems,
-                                            sortKey: sortKey,
-                                            nounSingular: nounSingular,
-                                            nounPlural: nounPlural,
-                                            symbol: symbol,
-                                            makeLeafTemplate: makeLeafTemplate,
-                                            onPushTemplate: onPushTemplate
-                                        )
-                                        onPushTemplate(next)
-                                    }
-                                }
-                                return item
-                            }
-                            let subTemplate = CPListTemplate(
-                                title: "\(title) · \(rangeTitle)",
-                                sections: self.cappedSections([SectionInput(items: letterRows)])
-                            )
-                            onPushTemplate(subTemplate)
-                        }
-                    }
-                }
-                rangeItems.append(row)
-                cursor = end
+        let browser = InPlaceAlphabeticalBrowser<Item>(
+            template: template,
+            title: title,
+            buckets: buckets,
+            orderedLetters: orderedLetters,
+            nounSingular: nounSingular,
+            nounPlural: nounPlural,
+            symbol: symbol,
+            limit: limit,
+            sectionLimit: Self.effectiveSectionLimit,
+            makeLeafItems: makeLeafItems,
+            cappedSections: { [weak self] inputs in
+                self?.cappedSections(inputs) ?? []
             }
-            let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: rangeItems)]))
-            template.emptyViewTitleVariants = [emptyTitle]
-            template.emptyViewSubtitleVariants = [emptySubtitle]
-            return template
-        }
-
-        let letterItems: [CPListItem] = orderedLetters.compactMap { letter in
-            guard let letterEntries = buckets[letter], !letterEntries.isEmpty else { return nil }
-            let noun = letterEntries.count == 1 ? nounSingular : nounPlural
-            let row = CPListItem(
-                text: letter,
-                detailText: "\(letterEntries.count) \(noun)",
-                image: UIImage(systemName: symbol),
-                accessoryImage: nil,
-                accessoryType: .disclosureIndicator
-            )
-            row.handler = { [weak self] _, completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    let next = self.buildChunkedLeafTemplate(
-                        title: "\(title) · \(letter)",
-                        items: letterEntries,
-                        sortKey: sortKey,
-                        nounSingular: nounSingular,
-                        nounPlural: nounPlural,
-                        symbol: symbol,
-                        makeLeafTemplate: makeLeafTemplate,
-                        onPushTemplate: onPushTemplate
-                    )
-                    onPushTemplate(next)
-                }
-            }
-            return row
-        }
-
-        let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: letterItems)]))
-        template.emptyViewTitleVariants = [emptyTitle]
-        template.emptyViewSubtitleVariants = [emptySubtitle]
+        )
+        browser.renderTopIndex()
         return template
-    }
-
-    private func buildChunkedLeafTemplate<Item>(
-        title: String,
-        items: [Item],
-        sortKey: @escaping (Item) -> String,
-        nounSingular: String,
-        nounPlural: String,
-        symbol: String,
-        makeLeafTemplate: @escaping (String, [Item]) -> CPListTemplate,
-        onPushTemplate: @escaping (CPTemplate) -> Void
-    ) -> CPListTemplate {
-        let limit = max(2, Self.effectiveItemLimit)
-        guard items.count > limit else {
-            return makeLeafTemplate(title, items)
-        }
-        let chunkSize = max(limit, Int(ceil(Double(items.count) / Double(limit))))
-        var pageItems: [CPListItem] = []
-        var offset = 0
-        while offset < items.count {
-            let end = min(items.count, offset + chunkSize)
-            let slice = Array(items[offset..<end])
-            let firstLabel = String(sortKey(slice.first!).prefix(14))
-            let lastLabel = String(sortKey(slice.last!).prefix(14))
-            let rangeTitle = "\(firstLabel) – \(lastLabel)"
-            let noun = slice.count == 1 ? nounSingular : nounPlural
-            let row = CPListItem(
-                text: rangeTitle,
-                detailText: "\(slice.count) \(noun)",
-                image: UIImage(systemName: symbol),
-                accessoryImage: nil,
-                accessoryType: .disclosureIndicator
-            )
-            row.handler = { [weak self] _, completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    let next = self.buildChunkedLeafTemplate(
-                        title: rangeTitle,
-                        items: slice,
-                        sortKey: sortKey,
-                        nounSingular: nounSingular,
-                        nounPlural: nounPlural,
-                        symbol: symbol,
-                        makeLeafTemplate: makeLeafTemplate,
-                        onPushTemplate: onPushTemplate
-                    )
-                    onPushTemplate(next)
-                }
-            }
-            pageItems.append(row)
-            offset = end
-        }
-        return CPListTemplate(title: title, sections: cappedSections([SectionInput(items: pageItems)]))
     }
 
     // MARK: - Library Sub-Templates
@@ -641,27 +937,24 @@ public final class CarPlayTemplateBuilder {
             symbol: "square.stack",
             emptyTitle: "No Albums",
             emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
-            makeLeafTemplate: { [weak self] leafTitle, leafAlbums in
-                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
-                return self.buildAlbumsLeafTemplate(
-                    title: leafTitle,
+            makeLeafItems: { [weak self] leafAlbums in
+                guard let self else { return [] }
+                return self.makeAlbumListItems(
                     albums: leafAlbums,
                     onPushTemplate: onPushTemplate,
                     onPresentNowPlaying: onPresentNowPlaying
                 )
-            },
-            onPushTemplate: onPushTemplate
+            }
         )
     }
 
-    private func buildAlbumsLeafTemplate(
-        title: String,
+    private func makeAlbumListItems(
         albums: [GroupedAlbum],
         onPushTemplate: @escaping (CPTemplate) -> Void,
         onPresentNowPlaying: @escaping () -> Void
-    ) -> CPListTemplate {
+    ) -> [CPListItem] {
         let db = try? router.resolveDatabase()
-        let items: [CPListItem] = albums.map { album in
+        return albums.map { album in
             let songNoun = album.trackCount == 1 ? "song" : "songs"
             let detail: String
             if let year = album.year {
@@ -692,11 +985,6 @@ public final class CarPlayTemplateBuilder {
             }
             return item
         }
-
-        let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: items)]))
-        template.emptyViewTitleVariants = ["No Albums"]
-        template.emptyViewSubtitleVariants = ["Sync with your Mac or import files in SonoKeep."]
-        return template
     }
 
     public func buildAlbumDetailTemplate(
@@ -843,9 +1131,9 @@ public final class CarPlayTemplateBuilder {
             symbol: "music.mic",
             emptyTitle: "No Artists",
             emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
-            makeLeafTemplate: { [weak self] leafTitle, leafArtists in
-                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
-                let items: [CPListItem] = leafArtists.map { artist in
+            makeLeafItems: { [weak self] leafArtists in
+                guard let self else { return [] }
+                return leafArtists.map { artist in
                     let albumNoun = artist.albums.count == 1 ? "album" : "albums"
                     let songNoun = artist.trackCount == 1 ? "song" : "songs"
                     let item = CPListItem(
@@ -870,11 +1158,7 @@ public final class CarPlayTemplateBuilder {
                     }
                     return item
                 }
-                let template = CPListTemplate(title: leafTitle, sections: self.cappedSections([SectionInput(items: items)]))
-                template.emptyViewTitleVariants = ["No Artists"]
-                return template
-            },
-            onPushTemplate: onPushTemplate
+            }
         )
     }
 
@@ -882,6 +1166,7 @@ public final class CarPlayTemplateBuilder {
         onPushTemplate: @escaping (CPTemplate) -> Void,
         onPresentNowPlaying: @escaping () -> Void
     ) async -> CPListTemplate {
+        _ = onPushTemplate
         let allTracks = await loadAllLocalTracks()
         let sources = await loadSources()
         let rootNodes = MobileLibraryStore.buildFolderTree(
@@ -889,97 +1174,17 @@ public final class CarPlayTemplateBuilder {
             sources: sources,
             musicRootPath: MobileAppGroup.musicDirectoryURL.path
         )
-        return buildFolderNodeListTemplate(
-            title: "Folders",
-            subfolders: rootNodes,
-            directTracks: [],
-            onPushTemplate: onPushTemplate,
-            onPresentNowPlaying: onPresentNowPlaying
-        )
-    }
-
-    private func buildFolderNodeListTemplate(
-        title: String,
-        subfolders: [MobileFolderNode],
-        directTracks: [Track],
-        onPushTemplate: @escaping (CPTemplate) -> Void,
-        onPresentNowPlaying: @escaping () -> Void
-    ) -> CPListTemplate {
-        let allTracks = directTracks + subfolders.flatMap(\.allTracksRecursive)
-        var sections: [SectionInput] = []
-
-        if !allTracks.isEmpty && (!directTracks.isEmpty || subfolders.isEmpty) {
-            let playFolder = CPListItem(
-                text: "Play Folder",
-                detailText: "\(allTracks.count) \(allTracks.count == 1 ? "song" : "songs")",
-                image: UIImage(systemName: "play.fill")
-            )
-            playFolder.handler = { [weak self] _, completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    if await self.router.play(tracks: allTracks, startingAt: 0, sourceLabel: title) {
-                        onPresentNowPlaying()
-                    }
-                }
-            }
-            sections.append(SectionInput(items: [playFolder]))
-        }
-
-        if !subfolders.isEmpty {
-            let folderItems = subfolders.map { node -> CPListItem in
-                let noun = node.totalTrackCount == 1 ? "song" : "songs"
-                let item = CPListItem(
-                    text: node.name,
-                    detailText: "\(node.totalTrackCount) \(noun)",
-                    image: UIImage(systemName: "folder"),
-                    accessoryImage: nil,
-                    accessoryType: .disclosureIndicator
-                )
-                item.handler = { [weak self] _, completion in
-                    Task { @MainActor in
-                        defer { completion() }
-                        guard let self else { return }
-                        let childTemplate = self.buildFolderNodeListTemplate(
-                            title: node.name,
-                            subfolders: node.subfolders,
-                            directTracks: node.tracks,
-                            onPushTemplate: onPushTemplate,
-                            onPresentNowPlaying: onPresentNowPlaying
-                        )
-                        onPushTemplate(childTemplate)
-                    }
-                }
-                return item
-            }
-            sections.append(SectionInput(header: directTracks.isEmpty ? nil : "Subfolders", items: folderItems))
-        }
-
-        if !directTracks.isEmpty {
-            let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
-            let isPlaying = router.currentQueueSnapshot().isPlaying
-            let trackItems = directTracks.enumerated().map { index, track in
-                makeTrackListItem(
-                    track: track,
-                    isCurrent: track.id == activeTrackID,
-                    isPlaying: isPlaying,
-                    showTrackNumber: false
-                ) { [weak self] completion in
-                    Task { @MainActor in
-                        defer { completion() }
-                        guard let self else { return }
-                        if await self.router.play(tracks: directTracks, startingAt: index, sourceLabel: title) {
-                            onPresentNowPlaying()
-                        }
-                    }
-                }
-            }
-            sections.append(SectionInput(header: subfolders.isEmpty ? nil : "Songs", items: trackItems))
-        }
-
-        let template = CPListTemplate(title: title, sections: cappedSections(sections))
+        let template = CPListTemplate(title: "Folders", sections: [])
         template.emptyViewTitleVariants = ["No Folders"]
         template.emptyViewSubtitleVariants = ["Import local folders in SonoKeep to browse them here."]
+        let browser = InPlaceFolderBrowser(
+            template: template,
+            builder: self,
+            rootTitle: "Folders",
+            rootSubfolders: rootNodes,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+        browser.renderCurrent(pageIndex: 0)
         return template
     }
 
@@ -1053,9 +1258,9 @@ public final class CarPlayTemplateBuilder {
             symbol: symbol,
             emptyTitle: emptyTitle,
             emptySubtitle: emptySubtitle,
-            makeLeafTemplate: { [weak self] leafTitle, entries in
-                guard let self else { return CPListTemplate(title: leafTitle, sections: []) }
-                let items = entries.map { entry -> CPListItem in
+            makeLeafItems: { [weak self] entries in
+                guard let self else { return [] }
+                return entries.map { entry -> CPListItem in
                     let noun = entry.tracks.count == 1 ? "song" : "songs"
                     let row = CPListItem(
                         text: entry.name,
@@ -1080,12 +1285,7 @@ public final class CarPlayTemplateBuilder {
                     }
                     return row
                 }
-                let template = CPListTemplate(title: leafTitle, sections: self.cappedSections([SectionInput(items: items)]))
-                template.emptyViewTitleVariants = [emptyTitle]
-                template.emptyViewSubtitleVariants = [emptySubtitle]
-                return template
-            },
-            onPushTemplate: onPushTemplate
+            }
         )
     }
 

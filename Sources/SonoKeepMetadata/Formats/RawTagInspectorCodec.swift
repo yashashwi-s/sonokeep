@@ -1361,6 +1361,13 @@ public enum RawTagInspectorCodec {
         if mdatAtoms.count != 1 {
             writeBlockReason = "MP4 container has \(mdatAtoms.count) mdat atoms; raw editing requires a single mdat atom."
         }
+        if writeBlockReason == nil {
+            do {
+                try MP4TagCodec.validateContainerForRewrite(data: data)
+            } catch {
+                writeBlockReason = "MP4 container structure or chunk offset table failed safety validation: \(error.localizedDescription)"
+            }
+        }
 
         let moovChildren = MP4TagCodec.parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
         guard let udta = moovChildren.first(where: { $0.type == "udta" }) else {

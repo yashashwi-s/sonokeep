@@ -507,6 +507,7 @@ final class WaveNWorkspaceTests: XCTestCase {
             pskStore: pskStore,
             stateDirectory: dir.appendingPathComponent("WaveNSyncServer", isDirectory: true),
             serverPeerID: "mac-waven-test",
+            defaultScopeForNewPeers: SyncScopeConfiguration(syncEntireLibrary: true),
             onStudioLinkControl: { command, _ in
                 await appState.applyStudioLinkControlCommand(command)
             },
@@ -516,8 +517,14 @@ final class WaveNWorkspaceTests: XCTestCase {
             onStudioLinkHandoff: { payload, _ in
                 await appState.applyStudioLinkHandoff(payload)
             },
-            onSidecarSync: { bundle, _ in
-                await appState.mergeAndExportSKS3SidecarBundle(bundle, originDeviceID: "mac-waven-test")
+            onSidecarSync: { bundle, _, allowedTrackIDs, allowedAlbumKeys, includeLibraryWide in
+                try await appState.mergeAndExportSKS3SidecarBundle(
+                    bundle,
+                    originDeviceID: "mac-waven-test",
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWide
+                )
             }
         )
 
@@ -531,6 +538,7 @@ final class WaveNWorkspaceTests: XCTestCase {
             fromPeerID: "iphone-peer"
         )
         XCTAssertNotNil(afterVolumeCmd)
+        XCTAssertEqual(afterVolumeCmd?.controlAck?.accepted, true)
         XCTAssertEqual(appState.volume, 0.62, accuracy: 0.01)
 
         let incomingNote = TrackMarginalia(
@@ -544,5 +552,456 @@ final class WaveNWorkspaceTests: XCTestCase {
             fromPeerID: "iphone-peer"
         )
         XCTAssertTrue(syncedSidecar.marginalia.contains(where: { $0.id == incomingNote.id }))
+    }
+
+    // MARK: - 9. Astra Audit Regression Tests (C1, C2, H1, H2, H9, H10, M2, M9, M11)
+
+    private actor WaveNAsyncGate {
+        private var entered = false
+        private var released = false
+        private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+        private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+        func signalEntered() {
+            entered = true
+            let waiters = enteredWaiters
+            enteredWaiters.removeAll()
+            for w in waiters { w.resume() }
+        }
+
+        func waitForEntered() async {
+            if entered { return }
+            await withCheckedContinuation { enteredWaiters.append($0) }
+        }
+
+        func waitForRelease() async {
+            if released { return }
+            await withCheckedContinuation { releaseWaiters.append($0) }
+        }
+
+        func release() {
+            released = true
+            let waiters = releaseWaiters
+            releaseWaiters.removeAll()
+            for w in waiters { w.resume() }
+        }
+    }
+
+    /// C1: An in-flight SKS3 sidecar merge suspended across a library switch (Library A -> Library B)
+    /// MUST abort cleanly and NEVER write any sidecar record or album note into Library B.
+    func testC1InFlightSidecarMergeAcrossLibrarySwitchNeverWritesIntoDestinationLibrary() async throws {
+        let rootDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepWaveN-C1-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: rootDir) }
+
+        AppState.setIPhoneSyncPSKStoreForTesting(InMemorySyncPSKStore())
+        addTeardownBlock {
+            Task { @MainActor in
+                AppState.setIPhoneSyncPSKStoreForTesting(nil)
+            }
+        }
+
+        let appState = AppState(
+            appDataDirectory: rootDir,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await appState.ensureBootstrapped()
+        addTeardownBlock { [weak appState] in
+            Task { @MainActor in
+                appState?.onBeforeSidecarMergeApplyForTesting = nil
+                appState?.releaseStudioLinkTelemetrySubscription()
+                appState?.playbackEngine.stop()
+                if let db = appState?.database {
+                    await appState?.teardownIPhoneSyncServer(for: db)
+                    await db.close()
+                }
+            }
+        }
+
+        let tracksA = makeSampleTracks()
+        try await appState.database.upsertTracks([tracksA[0]])
+        await appState.reloadTracksFromDatabase()
+
+        let libB = try appState.createNewLibrary(name: "Library B Isolated")
+        let gate = WaveNAsyncGate()
+        appState.onBeforeSidecarMergeApplyForTesting = {
+            await gate.signalEntered()
+            await gate.waitForRelease()
+        }
+
+        let leakedMarginalia = TrackMarginalia(
+            trackID: tracksA[0].id,
+            timestampSeconds: 33.0,
+            note: "Must never leak into Library B",
+            category: .listening
+        )
+        let leakedEdition = PhysicalEdition(
+            albumKey: AlbumGrouper.canonicalAlbumKey(for: tracksA[0]),
+            artist: "Miles Davis",
+            title: "Kind of Blue (1959 Mono)",
+            format: .lp12
+        )
+        let leakedAlbumNote = AlbumNoteRecord(
+            albumKey: AlbumGrouper.canonicalAlbumKey(for: tracksA[0]),
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Library A private note",
+            updatedAt: Date()
+        )
+        let leakedPlayEvent = PlayEventRecord(
+            trackID: tracksA[0].id,
+            playedAt: Date(),
+            durationSeconds: 420.0,
+            completed: true
+        )
+        let incomingBundle = SKS3SidecarBundle(
+            originDeviceID: "iphone-peer",
+            playEvents: [leakedPlayEvent],
+            albumNotes: [leakedAlbumNote],
+            physicalEditions: [leakedEdition],
+            physicalEditionLinks: [PhysicalEditionLink(editionID: leakedEdition.id, trackID: tracksA[0].id)],
+            marginalia: [leakedMarginalia]
+        )
+
+        let mergeTask = Task {
+            try await appState.mergeAndExportSKS3SidecarBundle(incomingBundle, originDeviceID: "mac")
+        }
+        await gate.waitForEntered()
+
+        let switchOutcome = await appState.switchLibrary(
+            to: libB,
+            stopActivePlayback: true,
+            discardUnsavedEdits: true
+        )
+        XCTAssertTrue(switchOutcome.succeeded, switchOutcome.errorMessage ?? "switchLibrary to Library B failed")
+
+        await gate.release()
+        appState.onBeforeSidecarMergeApplyForTesting = nil
+
+        do {
+            _ = try await mergeTask.value
+            XCTFail("In-flight sidecar merge suspended across a library switch must throw CancellationError")
+        } catch is CancellationError {
+            // Expected strict cross-library isolation cancellation
+        }
+
+        // Verify Library B received ZERO leaked records in SQLite or LocalAlbumNotesStore.
+        let libBMarginalia = try await appState.database.fetchAllTrackMarginalia()
+        let libBEditions = try await appState.database.fetchAllPhysicalEditions()
+        let libBPlayEvents = try await appState.database.fetchPlayEvents()
+        let libBNotes = await appState.albumNotesStore.allNotes()
+
+        XCTAssertTrue(libBMarginalia.isEmpty, "Library A marginalia must NEVER be written into Library B")
+        XCTAssertTrue(libBEditions.isEmpty, "Library A physical editions must NEVER be written into Library B")
+        XCTAssertTrue(libBPlayEvents.isEmpty, "Library A play events must NEVER be written into Library B")
+        XCTAssertTrue(libBNotes.isEmpty, "Library A album notes must NEVER be written into Library B")
+        XCTAssertTrue(appState.trackMarginalia.isEmpty)
+    }
+
+    /// C2 & H2: Offline stale mobile sidecar bundle (older updatedAt + partial links + deleted marginalia)
+    /// synced against a newer Mac PhysicalEdition + extra links MUST preserve the newer Mac edition,
+    /// preserve all links, honor Mac deletion tombstones, and durably deduplicate play events.
+    func testC2StaleMobileSidecarPreservesNewerMacEditionAllLinksTombstonesAndPlayEvents() async throws {
+        let (appState, _) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+        appState.currentTrack = tracks[0]
+
+        let staleDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let newerMacDate = Date(timeIntervalSince1970: 1_700_050_000)
+        let albumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[0])
+
+        // 1. Seed a newer Mac PhysicalEdition with 3 linked tracks
+        let editionID = UUID()
+        let macEdition = PhysicalEdition(
+            id: editionID,
+            albumKey: albumKey,
+            artist: "Miles Davis",
+            title: "Kind of Blue (UHQR 45 RPM)",
+            format: .lp12,
+            label: "Analogue Productions",
+            catalogNumber: "UHQR 0004-45",
+            notes: "Newer authoritative Mac edition notes",
+            createdAt: staleDate,
+            updatedAt: newerMacDate
+        )
+        let macLinks = [
+            PhysicalEditionLink(editionID: editionID, trackID: tracks[0].id, createdAt: staleDate),
+            PhysicalEditionLink(editionID: editionID, trackID: tracks[1].id, createdAt: newerMacDate),
+            PhysicalEditionLink(editionID: editionID, trackID: tracks[2].id, createdAt: newerMacDate)
+        ]
+        try await appState.database.savePhysicalEdition(macEdition, replaceLinks: true, links: macLinks)
+
+        // 2. Seed a newer Mac AlbumNoteRecord
+        let macAlbumNote = AlbumNoteRecord(
+            albumKey: albumKey,
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Newer Mac liner journal entry",
+            acquiredNote: "Acoustic Sounds 2026",
+            updatedAt: newerMacDate
+        )
+        _ = try await appState.albumNotesStore.save(macAlbumNote)
+
+        // 3. Create and delete a TrackMarginalia on Mac to record a deletion tombstone
+        let deletedMarginalia = TrackMarginalia(
+            trackID: tracks[0].id,
+            timestampSeconds: 18.0,
+            note: "Deleted on Mac",
+            category: .listening,
+            createdAt: staleDate,
+            updatedAt: staleDate
+        )
+        try await appState.database.upsertTrackMarginalia(deletedMarginalia)
+        await appState.deleteTrackMarginalia(id: deletedMarginalia.id, trackID: tracks[0].id)
+
+        // 4. Construct an offline stale mobile bundle (older updatedAt, partial link subset, resurrected note) + new mobile play event
+        let staleMobileEdition = PhysicalEdition(
+            id: editionID,
+            albumKey: albumKey,
+            artist: "Miles Davis",
+            title: "Kind of Blue (Old Draft)",
+            format: .cd,
+            label: "Stale Label",
+            catalogNumber: "STALE-001",
+            notes: "Stale mobile overwrite attempt",
+            createdAt: staleDate,
+            updatedAt: staleDate
+        )
+        let partialMobileLinks = [
+            PhysicalEditionLink(editionID: editionID, trackID: tracks[0].id, createdAt: staleDate)
+        ]
+        let staleMobileAlbumNote = AlbumNoteRecord(
+            albumKey: albumKey,
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Stale mobile album note",
+            acquiredNote: "Old shop",
+            updatedAt: staleDate
+        )
+        let mobilePlayEvent = PlayEventRecord(
+            trackID: tracks[0].id,
+            playedAt: Date(timeIntervalSince1970: 1_700_060_000),
+            durationSeconds: 510.0,
+            completed: true
+        )
+
+        let staleIncoming = SKS3SidecarBundle(
+            originDeviceID: "iphone-offline",
+            playEvents: [mobilePlayEvent],
+            albumNotes: [staleMobileAlbumNote],
+            physicalEditions: [staleMobileEdition],
+            physicalEditionLinks: partialMobileLinks,
+            marginalia: [deletedMarginalia]
+        )
+
+        let firstMerged = try await appState.mergeAndExportSKS3SidecarBundle(
+            staleIncoming,
+            originDeviceID: "mac"
+        )
+
+        // Newer Mac edition MUST survive intact
+        let storedEditions = try await appState.database.fetchAllPhysicalEditions()
+        let storedEdition = try XCTUnwrap(storedEditions.first(where: { $0.id == editionID }))
+        XCTAssertEqual(storedEdition.title, "Kind of Blue (UHQR 45 RPM)")
+        XCTAssertEqual(storedEdition.catalogNumber, "UHQR 0004-45")
+        XCTAssertEqual(storedEdition.notes, "Newer authoritative Mac edition notes")
+        XCTAssertEqual(
+            firstMerged.physicalEditions.first(where: { $0.id == editionID })?.notes,
+            "Newer authoritative Mac edition notes"
+        )
+
+        // ALL 3 links MUST survive (partial mobile subset must NEVER drop links 1 & 2)
+        let storedLinks = try await appState.database.fetchPhysicalEditionLinks(editionID: editionID)
+        XCTAssertEqual(Set(storedLinks.map(\.trackID)), Set([tracks[0].id, tracks[1].id, tracks[2].id]))
+        XCTAssertEqual(Set(firstMerged.physicalEditionLinks.map(\.trackID)), Set([tracks[0].id, tracks[1].id, tracks[2].id]))
+
+        // Newer Mac album note MUST survive intact
+        let storedNote = await appState.albumNotesStore.note(forKey: albumKey)
+        XCTAssertEqual(storedNote?.note, "Newer Mac liner journal entry")
+        XCTAssertEqual(storedNote?.acquiredNote, "Acoustic Sounds 2026")
+
+        // Deleted Mac marginalia MUST NOT resurrect
+        let storedMarginalia = try await appState.database.fetchAllTrackMarginalia()
+        XCTAssertFalse(storedMarginalia.contains(where: { $0.id == deletedMarginalia.id }))
+        XCTAssertFalse(firstMerged.marginalia.contains(where: { $0.id == deletedMarginalia.id }))
+
+        // H2: Mobile play event persisted durably AND re-syncing the same bundle does NOT duplicate rows
+        let eventsAfterFirst = try await appState.database.fetchPlayEvents()
+        XCTAssertEqual(eventsAfterFirst.count, 1)
+        XCTAssertEqual(eventsAfterFirst.first?.trackID, tracks[0].id)
+        XCTAssertEqual(firstMerged.playEvents.count, 1)
+
+        _ = try await appState.mergeAndExportSKS3SidecarBundle(staleIncoming, originDeviceID: "mac")
+        let eventsAfterReplay = try await appState.database.fetchPlayEvents()
+        XCTAssertEqual(eventsAfterReplay.count, 1, "Replaying the same sidecar bundle must not duplicate play events")
+    }
+
+    /// H1, H10, M2 & M11: StudioLink rejects unknown output UIDs explicitly, resolves handoff by exact UUID,
+    /// activates telemetry subscription on meter requests, enforces peer sync scope on sidecars,
+    /// and preserves unique AppleScript selection specifiers.
+    func testH10StudioLinkOutputRejectionHandoffScopeAndAppleScriptSpecifiers() async throws {
+        let (appState, dir) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+        appState.currentTrack = tracks[0]
+
+        let pskStore = InMemorySyncPSKStore()
+        let server = MacCompanionSyncServer(
+            database: appState.database,
+            pskStore: pskStore,
+            stateDirectory: dir.appendingPathComponent("StudioLinkH10Server", isDirectory: true),
+            serverPeerID: "mac-h10-test",
+            defaultScopeForNewPeers: SyncScopeConfiguration(syncEntireLibrary: true),
+            onStudioLinkControl: { command, _ in
+                await appState.applyStudioLinkControlCommand(command)
+            },
+            studioLinkMetersProvider: { _ in
+                await MainActor.run { appState.makeStudioLinkMeterPayload() }
+            },
+            onStudioLinkHandoff: { payload, _ in
+                await appState.applyStudioLinkHandoff(payload)
+            },
+            onSidecarSync: { bundle, _, allowedTrackIDs, allowedAlbumKeys, includeLibraryWide in
+                try await appState.mergeAndExportSKS3SidecarBundle(
+                    bundle,
+                    originDeviceID: "mac-h10-test",
+                    allowedTrackIDs: allowedTrackIDs,
+                    allowedAlbumKeys: allowedAlbumKeys,
+                    includeLibraryWideRecords: includeLibraryWide
+                )
+            }
+        )
+
+        // H10: Reject unknown output device UID explicitly (never silently accept)
+        let unknownUIDResp = try await server.handleStudioLinkControl(
+            StudioLinkControlCommand(action: .selectOutputDevice, stringValue: "nonexistent-dac-uid-9999"),
+            fromPeerID: "iphone-peer"
+        )
+        XCTAssertEqual(unknownUIDResp?.controlAck?.accepted, false)
+        XCTAssertEqual(unknownUIDResp?.controlAck?.errorMessage, "Output device not available")
+
+        let emptyUIDResp = try await server.handleStudioLinkControl(
+            StudioLinkControlCommand(action: .selectOutputDevice, stringValue: ""),
+            fromPeerID: "iphone-peer"
+        )
+        XCTAssertEqual(emptyUIDResp?.controlAck?.accepted, false)
+        XCTAssertEqual(emptyUIDResp?.controlAck?.errorMessage, "Output device not available")
+
+        // H10: Handoff with zero matching local tracks returns accepted == false
+        let unmatchedHandoff = try await server.handleStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: [UUID(), UUID()],
+                currentIndex: 0,
+                positionSeconds: 12.0,
+                isPlaying: false
+            ),
+            fromPeerID: "iphone-peer"
+        )
+        XCTAssertEqual(unmatchedHandoff.controlAck?.accepted, false)
+
+        // H10: Handoff resolves active track by exact UUID even when leading tracks are absent locally
+        let exactUUIDHandoff = try await server.handleStudioLinkHandoff(
+            StudioLinkHandoffPayload(
+                originDeviceName: "iPhone",
+                queueTrackIDs: [UUID(), tracks[1].id, tracks[0].id],
+                currentIndex: 1,
+                positionSeconds: 0.0,
+                isPlaying: false
+            ),
+            fromPeerID: "iphone-peer"
+        )
+        XCTAssertEqual(exactUUIDHandoff.controlAck?.accepted, true)
+        XCTAssertEqual(exactUUIDHandoff.controlAck?.activeTrackID, tracks[1].id)
+
+        // M2: StudioLink meter request activates lightweight AudioTelemetryTap subscription
+        appState.releaseStudioLinkTelemetrySubscription()
+        XCTAssertNil(appState.studioLinkTelemetryToken)
+        let meterPayload = try await server.handleStudioLinkMetersRequest(fromPeerID: "iphone-peer")
+        XCTAssertNotNil(appState.studioLinkTelemetryToken, "Meter request must acquire telemetry observer")
+        XCTAssertEqual(meterPayload.isEQBypassed, !appState.playbackEngine.equalizer.isEnabled)
+        XCTAssertEqual(meterPayload.volumeLinear, Double(appState.playbackEngine.volume), accuracy: 0.01)
+        appState.releaseStudioLinkTelemetrySubscription()
+        XCTAssertNil(appState.studioLinkTelemetryToken)
+
+        // H1: Selective peer sync scope filters out-of-scope incoming & outgoing sidecars
+        let scopedPeerID = "iphone-scoped-peer"
+        let allowedAlbumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[0])
+        try await appState.database.upsertSyncPeer(SyncPeerRecord(
+            peerID: scopedPeerID,
+            displayName: "Scoped iPhone",
+            scope: SyncScopeConfiguration(syncEntireLibrary: false, albumKeys: [allowedAlbumKey])
+        ))
+        let inScopeNote = TrackMarginalia(trackID: tracks[0].id, timestampSeconds: 10.0, note: "Allowed Kind of Blue note")
+        let outOfScopeNote = TrackMarginalia(trackID: tracks[2].id, timestampSeconds: 20.0, note: "Out-of-scope Spirit of Eden note")
+        let scopedExport = try await server.handleSidecarSync(
+            SKS3SidecarBundle(originDeviceID: scopedPeerID, marginalia: [inScopeNote, outOfScopeNote]),
+            fromPeerID: scopedPeerID
+        )
+        XCTAssertTrue(scopedExport.marginalia.contains(where: { $0.id == inScopeNote.id }))
+        XCTAssertFalse(scopedExport.marginalia.contains(where: { $0.id == outOfScopeNote.id }))
+        let persistedAllMarginalia = try await appState.database.fetchAllTrackMarginalia()
+        XCTAssertFalse(persistedAllMarginalia.contains(where: { $0.id == outOfScopeNote.id }))
+
+        // H9: EarMatch natural preview completion clears isEarMatchPreviewActive
+        appState.isEarMatchPreviewActive = true
+        appState.playbackEngine.onPrivatePreviewCompleted?()
+        await Task.yield()
+        XCTAssertFalse(appState.isEarMatchPreviewActive)
+
+        // M11: AppleScript selected track uses identity-preserving NSUniqueIDSpecifier on sonoKeepSelection
+        let scriptSelectionTrack = SonoKeepScriptTrack(track: tracks[1])
+        if let specifier = scriptSelectionTrack.objectSpecifier {
+            let uniqueSpec = specifier as? NSUniqueIDSpecifier
+            XCTAssertNotNil(uniqueSpec, "Selected AppleScript track must use NSUniqueIDSpecifier, never currentTrack NSPropertySpecifier")
+            XCTAssertEqual(uniqueSpec?.key, "sonoKeepSelection")
+            XCTAssertEqual(uniqueSpec?.uniqueID as? String, tracks[1].id.uuidString)
+        }
+        let foreignTrack = Track(filePath: "/Music/OtherLib/Foreign.flac", format: .flac, title: "Foreign", rating: 20)
+        let foreignScriptTrack = SonoKeepScriptTrack(track: foreignTrack)
+        foreignScriptTrack.rating = 100
+        XCTAssertEqual(foreignScriptTrack.rating, 20, "Writable AppleScript rating setter must reject tracks outside active library")
+    }
+
+    /// M9: Cancelling Needle Drop mid-advance (after `startPlaybackOfCurrentQueueTrack` suspends)
+    /// MUST NEVER execute a stale post-cancel seek.
+    func testM9CancelledNeedleDropNeverPerformsStalePostCancelSeek() async throws {
+        let (appState, _) = try await makeTestAppState()
+        let tracks = makeSampleTracks()
+        try await appState.database.upsertTracks(tracks)
+        await appState.reloadTracksFromDatabase()
+
+        appState.cacheResolvedTracks(tracks)
+        appState.queueManager.replaceQueue([tracks[0].id, tracks[3].id], startAt: 0, tracksByID: appState.tracksByID, preserveOrder: true)
+        appState.syncQueueSnapshot()
+        appState.currentTrack = tracks[0]
+
+        await appState.startNeedleDrop(secondsPerTrack: 60.0, startFraction: 0.25)
+        XCTAssertTrue(appState.isNeedleDropActive)
+        XCTAssertEqual(appState.playbackProgress.currentTimeSeconds, 30.0, accuracy: 0.01)
+
+        // Simulate user stopping Needle Drop right as `startPlaybackOfCurrentQueueTrack` finishes
+        appState.onAfterNeedleDropStartTrackForTesting = { [weak appState] in
+            guard let appState else { return }
+            appState.stopNeedleDrop()
+            appState.playbackProgress.currentTimeSeconds = 0.0
+            appState.lastObservedPlaybackTime = 0.0
+        }
+        defer { appState.onAfterNeedleDropStartTrackForTesting = nil }
+
+        let advanced = await appState.performNeedleDropAdvanceStep()
+        XCTAssertFalse(advanced, "Cancelled Needle Drop advance must return false")
+        XCTAssertFalse(appState.isNeedleDropActive)
+        XCTAssertEqual(
+            appState.playbackProgress.currentTimeSeconds,
+            0.0,
+            accuracy: 0.001,
+            "Cancelled Needle Drop must NEVER apply a stale 20s post-cancel seek"
+        )
     }
 }

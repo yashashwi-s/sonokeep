@@ -507,7 +507,10 @@ public actor SyncServerListener {
 
                     case .studioLinkControl:
                         let cmd = try frame.decodeJSON(StudioLinkControlCommand.self)
-                        let meters = try await handler.handleStudioLinkControl(cmd, fromPeerID: remotePeerID) ?? StudioLinkMeterPayload()
+                        var meters = try await handler.handleStudioLinkControl(cmd, fromPeerID: remotePeerID) ?? StudioLinkMeterPayload()
+                        if meters.controlAck == nil {
+                            meters.controlAck = StudioLinkControlAck(accepted: true)
+                        }
                         try await framed.send(try SyncFrame.json(msgType: .studioLinkMeters, streamID: streamID, body: meters))
 
                     case .studioLinkMeters:
@@ -516,7 +519,10 @@ public actor SyncServerListener {
 
                     case .studioLinkHandoff:
                         let payload = try frame.decodeJSON(StudioLinkHandoffPayload.self)
-                        let resp = try await handler.handleStudioLinkHandoff(payload, fromPeerID: remotePeerID)
+                        var resp = try await handler.handleStudioLinkHandoff(payload, fromPeerID: remotePeerID)
+                        if resp.controlAck == nil {
+                            resp.controlAck = StudioLinkControlAck(accepted: true)
+                        }
                         try await framed.send(try SyncFrame.json(msgType: .studioLinkHandoff, streamID: streamID, body: resp))
 
                     case .sidecarSync:
@@ -730,13 +736,48 @@ public actor SyncClientSession {
         try await conn.send(try SyncFrame.json(msgType: .storageFull, body: notice))
     }
 
+    /// Decodes a `StudioLinkControlAck` from a StudioLink control/handoff response frame.
+    /// Keeps backward compatibility with legacy servers returning empty payloads or payloads without an explicit `controlAck`.
+    public static func decodeStudioLinkControlAck(from frame: SyncFrame) throws -> StudioLinkControlAck {
+        if frame.payload.isEmpty {
+            return StudioLinkControlAck(accepted: true)
+        }
+        if let directAck = try? frame.decodeJSON(StudioLinkControlAck.self) {
+            return directAck
+        }
+        if frame.header.msgType == .studioLinkHandoff,
+           let handoff = try? frame.decodeJSON(StudioLinkHandoffPayload.self) {
+            return handoff.controlAck ?? StudioLinkControlAck(accepted: true)
+        }
+        if let meters = try? frame.decodeJSON(StudioLinkMeterPayload.self) {
+            return meters.controlAck ?? StudioLinkControlAck(accepted: true)
+        }
+        return try frame.decodeJSON(StudioLinkControlAck.self)
+    }
+
     public func sendStudioLinkControl(_ command: StudioLinkControlCommand) async throws -> StudioLinkMeterPayload {
         let conn = try requireControlConnection()
         let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkControl, body: command))
-        guard resp.header.msgType == .studioLinkMeters else {
+        guard resp.header.msgType == .studioLinkMeters || resp.header.msgType == .studioLinkControl else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
-        return try resp.decodeJSON(StudioLinkMeterPayload.self)
+        if resp.payload.isEmpty {
+            return StudioLinkMeterPayload(controlAck: StudioLinkControlAck(accepted: true))
+        }
+        if let directAck = try? resp.decodeJSON(StudioLinkControlAck.self) {
+            return StudioLinkMeterPayload(controlAck: directAck)
+        }
+        var meters = try resp.decodeJSON(StudioLinkMeterPayload.self)
+        if meters.controlAck == nil {
+            meters.controlAck = StudioLinkControlAck(accepted: true)
+        }
+        return meters
+    }
+
+    /// Sends a StudioLink control command and returns its explicit `StudioLinkControlAck` (defaulting to accepted on legacy servers).
+    public func sendStudioLinkControlAck(_ command: StudioLinkControlCommand) async throws -> StudioLinkControlAck {
+        let meters = try await sendStudioLinkControl(command)
+        return meters.controlAck ?? StudioLinkControlAck(accepted: true)
     }
 
     public func requestStudioLinkMeters() async throws -> StudioLinkMeterPayload {
@@ -754,7 +795,23 @@ public actor SyncClientSession {
         guard resp.header.msgType == .studioLinkHandoff else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
-        return try resp.decodeJSON(StudioLinkHandoffPayload.self)
+        if resp.payload.isEmpty {
+            return StudioLinkHandoffPayload(controlAck: StudioLinkControlAck(accepted: true))
+        }
+        if var handoff = try? resp.decodeJSON(StudioLinkHandoffPayload.self) {
+            if handoff.controlAck == nil {
+                handoff.controlAck = StudioLinkControlAck(accepted: true)
+            }
+            return handoff
+        }
+        let ack = try resp.decodeJSON(StudioLinkControlAck.self)
+        return StudioLinkHandoffPayload(controlAck: ack)
+    }
+
+    /// Sends a StudioLink handoff payload and returns its explicit `StudioLinkControlAck` (defaulting to accepted on legacy servers).
+    public func sendStudioLinkHandoffAck(_ payload: StudioLinkHandoffPayload) async throws -> StudioLinkControlAck {
+        let handoff = try await sendStudioLinkHandoff(payload)
+        return handoff.controlAck ?? StudioLinkControlAck(accepted: true)
     }
 
     public func syncSidecarBundle(_ bundle: SKS3SidecarBundle) async throws -> SKS3SidecarBundle {

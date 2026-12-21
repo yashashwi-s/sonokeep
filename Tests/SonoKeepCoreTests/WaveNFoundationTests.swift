@@ -708,5 +708,303 @@ final class WaveNFoundationTests: XCTestCase {
             capturedAt: now
         )
         XCTAssertEqual(try decoder.decode(StudioLinkHandoffPayload.self, from: try encoder.encode(handoff)), handoff)
+
+        // Backward-compatible decode of legacy StudioLinkMeterPayload JSON missing new Wave N fields
+        let legacyMeterJSON = Data(#"{"trackTitle":"Legacy Track","isPlaying":true,"sampleRateHz":44100}"#.utf8)
+        let decodedLegacyMeters = try decoder.decode(StudioLinkMeterPayload.self, from: legacyMeterJSON)
+        XCTAssertEqual(decodedLegacyMeters.trackTitle, "Legacy Track")
+        XCTAssertTrue(decodedLegacyMeters.availableOutputs.isEmpty)
+        XCTAssertNil(decodedLegacyMeters.currentOutputUID)
+        XCTAssertFalse(decodedLegacyMeters.isEQBypassed)
+        XCTAssertEqual(decodedLegacyMeters.volumeLinear, 1.0, accuracy: 1e-9)
+        XCTAssertNil(decodedLegacyMeters.controlAck)
+
+        // StudioLinkOutputDevice & StudioLinkControlAck round-trip
+        let enrichedMeters = StudioLinkMeterPayload(
+            outputDeviceName: "RME ADI-2 DAC",
+            availableOutputs: [
+                StudioLinkOutputDevice(uid: "rme-adi2", name: "RME ADI-2 DAC", isActive: true),
+                StudioLinkOutputDevice(uid: "built-in", name: "MacBook Pro Speakers", isActive: false)
+            ],
+            currentOutputUID: "rme-adi2",
+            isEQBypassed: true,
+            volumeLinear: 0.78,
+            controlAck: StudioLinkControlAck(accepted: true, errorMessage: nil, activeTrackID: trackID)
+        )
+        XCTAssertEqual(try decoder.decode(StudioLinkMeterPayload.self, from: try encoder.encode(enrichedMeters)), enrichedMeters)
+    }
+
+    // MARK: - 11. SidecarMergeEngine (LWW Timestamp Precedence, Tombstones, Play Dedup, Scoped Filter, Pagination)
+
+    func testSidecarMergeEngineTimestampPrecedenceTombstonesPlayDedupScopedFilterAndPagination() throws {
+        let track1 = UUID()
+        let track2 = UUID()
+        let editionID = UUID()
+        let deletedEditionID = UUID()
+        let marginaliaID = UUID()
+        let deletedMarginaliaID = UUID()
+        let loopID = UUID()
+        let queueID = UUID()
+
+        let t1 = Date(timeIntervalSince1970: 1_750_000_100)
+        let t2 = Date(timeIntervalSince1970: 1_750_000_200)
+        let t3 = Date(timeIntervalSince1970: 1_750_000_300)
+
+        // Local (Mac) has NEWER edition with 2 track links; incoming (stale mobile) has OLDER edition with only 1 link.
+        let macEdition = PhysicalEdition(
+            id: editionID,
+            albumKey: "miles davis|kind of blue",
+            artist: "Miles Davis",
+            title: "Kind of Blue",
+            format: .lp12,
+            notes: "Mac newer pressing note",
+            createdAt: t1,
+            updatedAt: t3
+        )
+        let staleMobileEdition = PhysicalEdition(
+            id: editionID,
+            albumKey: "miles davis|kind of blue",
+            artist: "Miles Davis",
+            title: "Kind of Blue",
+            format: .lp12,
+            notes: "Stale mobile note",
+            createdAt: t1,
+            updatedAt: t1
+        )
+        let doomedEdition = PhysicalEdition(
+            id: deletedEditionID,
+            albumKey: "bill evans|sunday at the village vanguard",
+            artist: "Bill Evans",
+            title: "Sunday at the Village Vanguard",
+            format: .cd,
+            createdAt: t1,
+            updatedAt: t1
+        )
+
+        let link1 = PhysicalEditionLink(editionID: editionID, trackID: track1, role: .needleDrop, createdAt: t1)
+        let link2 = PhysicalEditionLink(editionID: editionID, trackID: track2, role: .needleDrop, createdAt: t2)
+        let doomedLink = PhysicalEditionLink(editionID: deletedEditionID, trackID: track2, role: .discRip, createdAt: t1)
+
+        let macBookmark = TrackBookmark(trackID: track1, trackPath: "/mac/t1.flac", positionSeconds: 45.02, name: "Solo", createdAt: t1)
+        let dupMobileBookmark = TrackBookmark(trackID: track1, trackPath: "/ios/t1.flac", positionSeconds: 45.00, name: "Solo dup", createdAt: t2)
+        let newMobileBookmark = TrackBookmark(trackID: track2, trackPath: "/ios/t2.flac", positionSeconds: 90.50, name: "Coda", createdAt: t2)
+
+        let localBundle = SKS3SidecarBundle(
+            originDeviceID: "mac-studio",
+            playEvents: [
+                PlayEventRecord(id: 1, trackID: track1, playedAt: t1, durationSeconds: 210.4, completed: true),
+                PlayEventRecord(id: 2, trackID: track2, playedAt: t2, durationSeconds: 180.0, completed: true)
+            ],
+            albumNotes: [
+                AlbumNoteRecord(albumKey: "miles davis|kind of blue", albumTitle: "Kind of Blue", albumArtist: "Miles Davis", note: "Newer Mac album note", updatedAt: t3),
+                AlbumNoteRecord(albumKey: "bill evans|waltz for debby", albumTitle: "Waltz for Debby", albumArtist: "Bill Evans", note: "Other album", updatedAt: t2)
+            ],
+            physicalEditions: [macEdition, doomedEdition],
+            physicalEditionLinks: [link1, link2, doomedLink],
+            bookmarks: [macBookmark],
+            practiceLoops: [
+                TrackPracticeLoop(id: loopID, trackID: track1, trackPath: "/mac/t1.flac", name: "Mac Newer Loop", startSeconds: 10, endSeconds: 25, createdAt: t1, updatedAt: t3)
+            ],
+            marginalia: [
+                TrackMarginalia(id: marginaliaID, trackID: track1, timestampSeconds: 12.0, note: "Older Mac marginalia", createdAt: t1, updatedAt: t1),
+                TrackMarginalia(id: deletedMarginaliaID, trackID: track1, timestampSeconds: 20.0, note: "To be tombstoned", createdAt: t1, updatedAt: t1)
+            ],
+            savedQueues: [
+                SavedQueue(id: queueID, name: "Mac Newer Queue", trackIDs: [track1, track2], currentIndex: 1, currentPositionSeconds: 30, updatedAt: t3)
+            ],
+            hearingDoseRecords: [
+                HearingDoseDailyRecord(dayKey: "2026-12-21", listeningSeconds: 3_600, estimatedEquivalentSPLdB: 78, nioshDosePercent: 12, whoDosePercent: 20, updatedAt: t3)
+            ]
+        )
+
+        let incomingBundle = SKS3SidecarBundle(
+            originDeviceID: "iphone-16",
+            playEvents: [
+                // Sub-second rounding duplicate of Mac's play event 1 (must deduplicate!)
+                PlayEventRecord(id: 99, trackID: track1, playedAt: t1.addingTimeInterval(0.2), durationSeconds: 210.1, completed: true),
+                // Distinct new play event
+                PlayEventRecord(id: 100, trackID: track1, playedAt: t3, durationSeconds: 195.0, completed: true)
+            ],
+            albumNotes: [
+                AlbumNoteRecord(albumKey: "miles davis|kind of blue", albumTitle: "Kind of Blue", albumArtist: "Miles Davis", note: "Stale mobile album note", updatedAt: t1)
+            ],
+            physicalEditions: [staleMobileEdition],
+            physicalEditionLinks: [link1], // Partial subset missing link2!
+            bookmarks: [dupMobileBookmark, newMobileBookmark],
+            practiceLoops: [
+                TrackPracticeLoop(id: loopID, trackID: track1, trackPath: "/ios/t1.flac", name: "Stale Loop", startSeconds: 5, endSeconds: 15, createdAt: t1, updatedAt: t1)
+            ],
+            marginalia: [
+                // Newer incoming edit MUST win over older local!
+                TrackMarginalia(id: marginaliaID, trackID: track1, timestampSeconds: 12.0, note: "Newer Mobile marginalia", createdAt: t1, updatedAt: t2)
+            ],
+            savedQueues: [
+                SavedQueue(id: queueID, name: "Stale Queue", trackIDs: [track1], currentIndex: 0, currentPositionSeconds: 0, updatedAt: t1)
+            ],
+            hearingDoseRecords: [
+                HearingDoseDailyRecord(dayKey: "2026-12-21", listeningSeconds: 900, estimatedEquivalentSPLdB: 72, nioshDosePercent: 2, whoDosePercent: 4, updatedAt: t1)
+            ],
+            tombstones: [
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: deletedMarginaliaID.uuidString, deletedAt: t2),
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: deletedEditionID.uuidString, deletedAt: t2)
+            ]
+        )
+
+        let merged = SidecarMergeEngine.merge(local: localBundle, incoming: incomingBundle)
+
+        // 1) Stale mobile NEVER overwrote newer Mac edition, loop, album note, queue, or hearing dose
+        XCTAssertEqual(merged.physicalEditions.map(\.id), [editionID])
+        XCTAssertEqual(merged.physicalEditions.first?.notes, "Mac newer pressing note")
+        XCTAssertEqual(merged.albumNotes.first(where: { $0.albumKey == "miles davis|kind of blue" })?.note, "Newer Mac album note")
+        XCTAssertEqual(merged.practiceLoops.first?.name, "Mac Newer Loop")
+        XCTAssertEqual(merged.savedQueues.first?.name, "Mac Newer Queue")
+        XCTAssertEqual(merged.hearingDoseRecords.first?.listeningSeconds, 3_600)
+
+        // 2) Partial incoming links NEVER deleted Mac's link2, while tombstoned edition's doomedLink was dropped
+        XCTAssertEqual(Set(merged.physicalEditionLinks.map(\.trackID)), Set([track1, track2]))
+        XCTAssertFalse(merged.physicalEditionLinks.contains(where: { $0.editionID == deletedEditionID }))
+
+        // 3) Newer incoming marginalia won, and tombstoned marginalia was suppressed
+        XCTAssertEqual(merged.marginalia.map(\.id), [marginaliaID])
+        XCTAssertEqual(merged.marginalia.first?.note, "Newer Mobile marginalia")
+
+        // 4) Bookmarks union-merged by id AND tenth-second bucket preserving existing local bookmark
+        XCTAssertEqual(merged.bookmarks.count, 2)
+        XCTAssertTrue(merged.bookmarks.contains(where: { $0.id == macBookmark.id }))
+        XCTAssertTrue(merged.bookmarks.contains(where: { $0.id == newMobileBookmark.id }))
+        XCTAssertFalse(merged.bookmarks.contains(where: { $0.id == dupMobileBookmark.id }))
+
+        // 5) Durable play-event deduplication collapsed sub-second duplicate while keeping distinct plays
+        XCTAssertEqual(merged.playEvents.count, 3)
+
+        // 6) Scoped filtering strictly limits track/album records and excludes library-wide records when requested
+        let scoped = SidecarMergeEngine.filter(
+            bundle: merged,
+            allowedTrackIDs: [track1],
+            allowedAlbumKeys: ["miles davis|kind of blue"],
+            includeLibraryWideRecords: false
+        )
+        XCTAssertTrue(scoped.playEvents.allSatisfy { $0.trackID == track1 })
+        XCTAssertTrue(scoped.bookmarks.allSatisfy { $0.trackID == track1 })
+        XCTAssertTrue(scoped.practiceLoops.allSatisfy { $0.trackID == track1 })
+        XCTAssertTrue(scoped.marginalia.allSatisfy { $0.trackID == track1 })
+        XCTAssertTrue(scoped.physicalEditionLinks.allSatisfy { $0.trackID == track1 })
+        XCTAssertEqual(scoped.albumNotes.map(\.albumKey), ["miles davis|kind of blue"])
+        XCTAssertEqual(scoped.physicalEditions.map(\.id), [editionID])
+        XCTAssertTrue(scoped.savedQueues.isEmpty)
+        XCTAssertTrue(scoped.hearingDoseRecords.isEmpty)
+
+        // 7) Pagination keeps every page strictly under maxEncodedBytes (both small cap and 4 MiB default)
+        let manyEvents = (0..<250).map { i in
+            PlayEventRecord(
+                id: Int64(i + 1),
+                trackID: track1,
+                playedAt: t1.addingTimeInterval(Double(i * 60)),
+                durationSeconds: 180.0,
+                completed: true
+            )
+        }
+        let bigBundle = SKS3SidecarBundle(
+            originDeviceID: "mac-studio",
+            playEvents: manyEvents,
+            physicalEditions: [macEdition],
+            physicalEditionLinks: [link1, link2],
+            marginalia: merged.marginalia
+        )
+        let pageLimit = 4_096
+        let pages = SidecarMergeEngine.paginate(bigBundle, maxEncodedBytes: pageLimit)
+        XCTAssertGreaterThan(pages.count, 1)
+
+        let msEncoder = JSONEncoder()
+        msEncoder.dateEncodingStrategy = .millisecondsSince1970
+        let defaultEncoder = JSONEncoder()
+        var reassembled = SKS3SidecarBundle(originDeviceID: "mac-studio")
+        for (idx, page) in pages.enumerated() {
+            XCTAssertEqual(page.pageIndex, idx)
+            XCTAssertEqual(page.totalPages, pages.count)
+            XCTAssertLessThanOrEqual(try msEncoder.encode(page).count, pageLimit)
+            XCTAssertLessThanOrEqual(try defaultEncoder.encode(page).count, pageLimit)
+            reassembled = SidecarMergeEngine.merge(local: reassembled, incoming: page)
+        }
+        XCTAssertEqual(reassembled.playEvents.count, manyEvents.count)
+        XCTAssertEqual(reassembled.physicalEditions.count, 1)
+        XCTAssertEqual(reassembled.physicalEditionLinks.count, 2)
+
+        // Default 4 MiB cap sanity check
+        let defaultPages = SidecarMergeEngine.paginate(bigBundle)
+        XCTAssertEqual(defaultPages.count, 1)
+        XCTAssertLessThanOrEqual(try msEncoder.encode(defaultPages[0]).count, 4 * 1024 * 1024)
+    }
+
+    func testLibraryDatabaseSidecarTombstonesPlayDedupAndAtomicApply() async throws {
+        let db = try LibraryDatabase.inMemory()
+        defer { db.closeSynchronously() }
+
+        let track1 = UUID()
+        let track2 = UUID()
+        let editionID = UUID()
+        let keepNoteID = UUID()
+        let dropNoteID = UUID()
+        let t1 = Date(timeIntervalSince1970: 1_750_000_000)
+        let t2 = Date(timeIntervalSince1970: 1_750_001_000)
+
+        // Durable play-event dedup across replays
+        let playA = PlayEventRecord(trackID: track1, playedAt: t1, durationSeconds: 200.2, completed: true)
+        let playADup = PlayEventRecord(trackID: track1, playedAt: t1.addingTimeInterval(0.3), durationSeconds: 199.8, completed: true)
+        let insertedFirst = try await db.insertPlayEventIfAbsent(playA)
+        let insertedDup = try await db.insertPlayEventIfAbsent(playADup)
+        XCTAssertTrue(insertedFirst)
+        XCTAssertFalse(insertedDup)
+        let storedPlays = try await db.fetchPlayEvents(limit: nil)
+        XCTAssertEqual(storedPlays.count, 1)
+
+        // Seed initial edition with 2 links + 2 marginalia rows
+        let initialEdition = PhysicalEdition(id: editionID, artist: "Miles Davis", title: "Kind of Blue", format: .lp12, notes: "Mac v2", createdAt: t1, updatedAt: t2)
+        try await db.savePhysicalEdition(
+            initialEdition,
+            replaceLinks: true,
+            links: [
+                PhysicalEditionLink(editionID: editionID, trackID: track1, role: .needleDrop, createdAt: t1),
+                PhysicalEditionLink(editionID: editionID, trackID: track2, role: .needleDrop, createdAt: t1)
+            ]
+        )
+        try await db.upsertTrackMarginalia([
+            TrackMarginalia(id: keepNoteID, trackID: track1, timestampSeconds: 10, note: "Keep", createdAt: t1, updatedAt: t2),
+            TrackMarginalia(id: dropNoteID, trackID: track1, timestampSeconds: 30, note: "Delete me", createdAt: t1, updatedAt: t1)
+        ])
+
+        // Apply merged bundle containing a stale edition with 1 link, a tombstone for dropNoteID, and a replay play event
+        let incoming = SKS3SidecarBundle(
+            originDeviceID: "iphone-16",
+            playEvents: [playADup, PlayEventRecord(trackID: track2, playedAt: t2, durationSeconds: 150.0, completed: true)],
+            physicalEditions: [
+                PhysicalEdition(id: editionID, artist: "Miles Davis", title: "Kind of Blue", format: .lp12, notes: "Stale v1", createdAt: t1, updatedAt: t1)
+            ],
+            physicalEditionLinks: [
+                PhysicalEditionLink(editionID: editionID, trackID: track1, role: .needleDrop, createdAt: t1)
+            ],
+            marginalia: [
+                TrackMarginalia(id: keepNoteID, trackID: track1, timestampSeconds: 10, note: "Stale Keep", createdAt: t1, updatedAt: t1)
+            ],
+            tombstones: [
+                SidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: dropNoteID.uuidString, deletedAt: t2)
+            ]
+        )
+        try await db.applyMergedSidecarBundle(incoming)
+
+        let editions = try await db.fetchAllPhysicalEditions()
+        XCTAssertEqual(editions.first?.notes, "Mac v2", "Timestamp guard must preserve newer Mac edition")
+        let links = try await db.fetchPhysicalEditionLinks(editionID: editionID)
+        XCTAssertEqual(Set(links.map(\.trackID)), Set([track1, track2]), "Union link apply must never drop untouched track2 link")
+
+        let marginalia = try await db.fetchAllTrackMarginalia()
+        XCTAssertEqual(marginalia.map(\.id), [keepNoteID], "Tombstoned marginalia must be deleted")
+        XCTAssertEqual(marginalia.first?.note, "Keep", "Stale marginalia must not overwrite newer row")
+
+        let tombstones = try await db.fetchSidecarTombstones()
+        XCTAssertTrue(tombstones.contains(where: { $0.entityID == dropNoteID.uuidString }))
+
+        let playsAfter = try await db.fetchPlayEvents(limit: nil)
+        XCTAssertEqual(playsAfter.count, 2, "Replay of playA must stay deduplicated while play2 inserts")
     }
 }

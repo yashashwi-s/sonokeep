@@ -3,13 +3,10 @@ import SonoKeepAudio
 import SonoKeepCore
 
 /// Wave N1 — ISO 226:2023 Night Contour, NIOSH/WHO Daily Hearing Dose Gauge,
-/// Live Post-DSP Clipping Counter & Vermilion Clip LED, and Per-DAC Fine Digital Volume Trim.
+/// Live Post-DSP Clipping Counter & Clip LED, and Per-DAC Fine Digital Volume Trim.
+/// Bound directly to `MobilePlaybackController` as the single source of truth for
+/// Night Contour settings, Per-DAC fine trim, upstream Stereo Matrix headroom, and daily hearing dose.
 public struct MobileNightContourView: View {
-    private enum DefaultsKey {
-        static let contourSettings = "audio.sonokeep.mobile.waveN.nightContour.v1"
-        static let fineTrimByRoutePrefix = "audio.sonokeep.mobile.waveN.fineTrimDb."
-    }
-
     @ObservedObject private var playback: MobilePlaybackController
     @ObservedObject private var store: MobileLibraryStore
 
@@ -18,10 +15,6 @@ public struct MobileNightContourView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
-    @State private var settings: NightContourSettings = NightContourSettings()
-    @State private var fineTrimDb: Double = 0.0
-    @State private var clippingMetrics: ClippingMetrics = .zero
-    @State private var todayDose: HearingDoseDailyRecord?
     @State private var recentDoseHistory: [HearingDoseDailyRecord] = []
     @State private var statusMessage: String?
 
@@ -43,8 +36,14 @@ public struct MobileNightContourView: View {
         return name.isEmpty ? playback.telemetry.outputRouteKind.rawValue : name
     }
 
-    private var vermilionLED: Color {
-        Color(red: 0.85, green: 0.22, blue: 0.12)
+    /// Adaptive WCAG AA (>= 4.5:1) alert tone for latched overload / dose limit states.
+    private var criticalAlertColor: Color {
+        palette.oxblood.color
+    }
+
+    /// Adaptive WCAG AA (>= 4.5:1) caution tone for elevated exposure / warm shelf states.
+    private var cautionAlertColor: Color {
+        palette.terracottaLow.color
     }
 
     public var body: some View {
@@ -64,22 +63,19 @@ public struct MobileNightContourView: View {
         .navigationTitle("Night Contour")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            loadInitialState()
+            playback.refreshClippingMetrics()
         }
-        .onChange(of: activeRouteKey) { _, _ in
-            loadFineTrimForActiveRoute()
+        .onChange(of: playback.todayHearingDose) { _, _ in
+            Task {
+                recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
+            }
         }
         .task {
-            await loadHearingDose()
-            // 4 Hz post-DSP clip polling + 5-second hearing-dose accumulator while visible & playing.
-            var tickCount = 0
+            await playback.refreshTodayHearingDose()
+            recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
+            // 4 Hz post-DSP clip polling while visible; hearing dose is written solely by MobilePlaybackController.
             while !Task.isCancelled {
-                playback.engine.refreshClippingMetrics()
-                clippingMetrics = playback.engine.clippingMetrics
-                tickCount += 1
-                if tickCount % 20 == 0, playback.isPlaying {
-                    await recordExposureSlice(seconds: 5.0)
-                }
+                playback.refreshClippingMetrics()
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
         }
@@ -88,7 +84,8 @@ public struct MobileNightContourView: View {
     // MARK: - N1 Night Contour (ISO 226:2023)
 
     private var nightContourCard: some View {
-        instrumentCard(
+        let settings = playback.nightContourSettings
+        return instrumentCard(
             title: "ISO 226:2023 NIGHT CONTOUR",
             trailing: settings.isEffectivelyActive
                 ? String(format: "+%.1f / +%.1f dB", settings.computedBassBoostDb, settings.computedTrebleBoostDb)
@@ -96,10 +93,9 @@ public struct MobileNightContourView: View {
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: Binding(
-                    get: { settings.isEnabled },
+                    get: { playback.nightContourSettings.isEnabled },
                     set: { next in
-                        settings.isEnabled = next
-                        commitContourSettings()
+                        playback.nightContourSettings.isEnabled = next
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     }
                 )) {
@@ -128,7 +124,7 @@ public struct MobileNightContourView: View {
                     telemetryCell(
                         label: "80 Hz SHELF",
                         value: String(format: "+%.2f dB", settings.computedBassBoostDb),
-                        accent: settings.computedBassBoostDb > 0.01 ? palette.terracottaLow.color : palette.secondaryInk.color
+                        accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                     )
                     telemetryCell(
                         label: "10 kHz SHELF",
@@ -140,10 +136,7 @@ public struct MobileNightContourView: View {
                 sliderRow(
                     title: "Reference SPL Anchor",
                     valueText: String(format: "%.0f dB SPL", settings.referenceSPLdB),
-                    value: Binding(
-                        get: { settings.referenceSPLdB },
-                        set: { settings.referenceSPLdB = $0; commitContourSettings() }
-                    ),
+                    value: $playback.nightContourSettings.referenceSPLdB,
                     range: 65.0...90.0,
                     step: 1.0
                 )
@@ -151,10 +144,7 @@ public struct MobileNightContourView: View {
                 sliderRow(
                     title: "Listening Level (below reference)",
                     valueText: String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb),
-                    value: Binding(
-                        get: { settings.listeningVolumeLinear },
-                        set: { settings.listeningVolumeLinear = $0; commitContourSettings() }
-                    ),
+                    value: $playback.nightContourSettings.listeningVolumeLinear,
                     range: 0.02...1.0,
                     step: 0.01
                 )
@@ -162,10 +152,7 @@ public struct MobileNightContourView: View {
                 sliderRow(
                     title: "Max Bass Boost Cap (80 Hz)",
                     valueText: String(format: "+%.1f dB", settings.maxBassBoostDb),
-                    value: Binding(
-                        get: { settings.maxBassBoostDb },
-                        set: { settings.maxBassBoostDb = $0; commitContourSettings() }
-                    ),
+                    value: $playback.nightContourSettings.maxBassBoostDb,
                     range: 0.0...15.0,
                     step: 0.5
                 )
@@ -173,10 +160,7 @@ public struct MobileNightContourView: View {
                 sliderRow(
                     title: "Max Treble Boost Cap (10 kHz)",
                     valueText: String(format: "+%.1f dB", settings.maxTrebleBoostDb),
-                    value: Binding(
-                        get: { settings.maxTrebleBoostDb },
-                        set: { settings.maxTrebleBoostDb = $0; commitContourSettings() }
-                    ),
+                    value: $playback.nightContourSettings.maxTrebleBoostDb,
                     range: 0.0...9.0,
                     step: 0.5
                 )
@@ -187,9 +171,10 @@ public struct MobileNightContourView: View {
     // MARK: - Per-DAC Fine Digital Volume Trim
 
     private var fineDigitalTrimCard: some View {
-        instrumentCard(
+        let trimDb = playback.fineDigitalTrimDb
+        return instrumentCard(
             title: "PER-DAC FINE DIGITAL TRIM",
-            trailing: abs(fineTrimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", fineTrimDb)
+            trailing: abs(trimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", trimDb)
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -209,47 +194,47 @@ public struct MobileNightContourView: View {
                     .foregroundStyle(palette.secondaryInk.color)
 
                 Slider(
-                    value: Binding(
-                        get: { fineTrimDb },
-                        set: { applyFineTrim($0) }
-                    ),
+                    value: $playback.fineDigitalTrimDb,
                     in: -24.0...0.0,
                     step: 0.5
                 )
                 .tint(palette.primaryInk.color)
                 .accessibilityLabel("Fine digital volume trim")
-                .accessibilityValue(String(format: "%.1f decibels", fineTrimDb))
+                .accessibilityValue(String(format: "%.1f decibels", trimDb))
 
                 HStack(spacing: 10) {
                     Button {
-                        applyFineTrim(max(-24.0, fineTrimDb - 0.5))
+                        playback.fineDigitalTrimDb = max(-24.0, playback.fineDigitalTrimDb - 0.5)
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Text("−0.5 dB")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
 
                     Button {
-                        applyFineTrim(0.0)
+                        playback.fineDigitalTrimDb = 0.0
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Text("0.0 dB Unity")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
 
                     Button {
-                        applyFineTrim(min(0.0, fineTrimDb + 0.5))
+                        playback.fineDigitalTrimDb = min(0.0, playback.fineDigitalTrimDb + 0.5)
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Text("+0.5 dB")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -258,13 +243,17 @@ public struct MobileNightContourView: View {
         }
     }
 
-    // MARK: - Live Post-DSP Clipping Counter & Vermilion Clip LED
+    // MARK: - Live Post-DSP Clipping Counter & Clip LED
 
     private var clippingHeadroomCard: some View {
-        let peakDB: Double = clippingMetrics.peakLinear > 1e-6
-            ? 20.0 * log10(Double(clippingMetrics.peakLinear))
+        let metrics = playback.clippingMetrics
+        let peakDB: Double = metrics.peakLinear > 1e-6
+            ? 20.0 * log10(Double(metrics.peakLinear))
             : -96.0
-        let clipped = clippingMetrics.isClipped || clippingMetrics.clippedSampleCount > 0
+        let clipped = metrics.isClipped || metrics.clippedSampleCount > 0
+        let matrixHeadroomDb = playback.stereoMatrixSettings.isEnabled
+            ? playback.stereoMatrixSettings.headroomDb
+            : 0.0
 
         return instrumentCard(
             title: "POST-DSP HEADROOM & CLIP GUARD",
@@ -274,23 +263,24 @@ public struct MobileNightContourView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         Circle()
-                            .fill(clipped ? vermilionLED : palette.celadonHigh.color.opacity(0.28))
+                            .fill(clipped ? criticalAlertColor : palette.celadonHigh.color.opacity(0.28))
                             .frame(width: 18, height: 18)
                         Circle()
-                            .stroke(clipped ? vermilionLED : palette.steelReference.color, lineWidth: 1)
+                            .stroke(clipped ? criticalAlertColor : palette.steelReference.color, lineWidth: 1)
                             .frame(width: 24, height: 24)
                     }
                     .accessibilityLabel(clipped ? "Clipping detected" : "No clipping detected")
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(clipped
-                             ? "\(clippingMetrics.clippedSampleCount.formatted()) clipped samples"
+                             ? "\(metrics.clippedSampleCount.formatted()) clipped samples"
                              : "0 clipped samples")
                             .font(.system(.subheadline, design: .monospaced, weight: .semibold))
-                            .foregroundStyle(clipped ? vermilionLED : palette.primaryInk.color)
-                        Text(String(format: "Peak %+.2f dBFS · Recommended headroom trim %.1f dB",
+                            .foregroundStyle(clipped ? criticalAlertColor : palette.primaryInk.color)
+                        Text(String(format: "Peak %+.2f dBFS · Upstream headroom %.1f dB · Recommended %.1f dB",
                                     peakDB,
-                                    clippingMetrics.suggestedAttenuationDb))
+                                    matrixHeadroomDb,
+                                    metrics.suggestedAttenuationDb))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                     }
@@ -299,33 +289,32 @@ public struct MobileNightContourView: View {
 
                 HStack(spacing: 10) {
                     Button {
-                        playback.engine.resetClippingCounter()
-                        clippingMetrics = .zero
+                        playback.resetClippingCounter()
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Label("Reset Counter", systemImage: "arrow.counterclockwise")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
 
-                    if clippingMetrics.suggestedAttenuationDb < -0.1 {
+                    if metrics.suggestedAttenuationDb < -0.1 {
                         Button {
-                            let target = max(-24.0, min(0.0, fineTrimDb + clippingMetrics.suggestedAttenuationDb))
-                            applyFineTrim((target * 2.0).rounded() / 2.0)
-                            playback.engine.resetClippingCounter()
-                            clippingMetrics = .zero
+                            let applied = playback.applySuggestedHeadroomAttenuation()
+                            statusMessage = String(format: "Upstream Stereo Matrix headroom set to %.1f dB.", applied)
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Label(
-                                String(format: "Apply %.1f dB Trim", clippingMetrics.suggestedAttenuationDb),
+                                String(format: "Apply Suggested Headroom (%.1f dB)", metrics.suggestedAttenuationDb),
                                 systemImage: "dial.low"
                             )
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.instrumentPaper.color)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(vermilionLED, in: RoundedRectangle(cornerRadius: 4))
+                            .contentShape(Rectangle())
+                            .background(criticalAlertColor, in: RoundedRectangle(cornerRadius: 4))
                         }
                         .buttonStyle(.plain)
                     }
@@ -337,7 +326,7 @@ public struct MobileNightContourView: View {
     // MARK: - NIOSH / WHO Daily Hearing Dose Gauge
 
     private var hearingDoseCard: some View {
-        let record = todayDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
+        let record = playback.todayHearingDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
         return instrumentCard(
             title: "DAILY HEARING DOSE (NIOSH / WHO)",
             trailing: record.dayKey
@@ -370,12 +359,13 @@ public struct MobileNightContourView: View {
 
                 HStack(spacing: 10) {
                     Button {
-                        Task { await recordExposureSlice(seconds: 15 * 60) }
+                        Task { await logManualExposureSlice(seconds: 15 * 60) }
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
-                        Label("Log 15 min @ \(Int(settings.estimatedSPLdB.rounded())) dB", systemImage: "plus.circle")
+                        Label("Log 15 min @ \(Int(playback.nightContourSettings.estimatedSPLdB.rounded())) dB", systemImage: "plus.circle")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -385,9 +375,10 @@ public struct MobileNightContourView: View {
                     } label: {
                         Text("Reset Today")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.oxblood.color)
+                            .foregroundStyle(criticalAlertColor)
                             .frame(minWidth: 104, minHeight: 44)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color.opacity(0.55), lineWidth: hairline))
+                            .contentShape(Rectangle())
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.55), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
                     .disabled(record.listeningSeconds <= 0)
@@ -413,7 +404,7 @@ public struct MobileNightContourView: View {
                                     .frame(width: 48, alignment: .trailing)
                                 Text(String(format: "NIOSH %.0f%%", day.nioshDosePercent))
                                     .frame(width: 82, alignment: .trailing)
-                                    .foregroundStyle(day.nioshDosePercent >= 100 ? vermilionLED : palette.secondaryInk.color)
+                                    .foregroundStyle(day.nioshDosePercent >= 100 ? criticalAlertColor : palette.secondaryInk.color)
                             }
                             .font(.system(.caption2, design: .monospaced))
                             .monospacedDigit()
@@ -428,8 +419,8 @@ public struct MobileNightContourView: View {
     private func doseGaugeBar(title: String, percent: Double) -> some View {
         let clampedFraction = min(1.0, max(0.0, percent / 100.0))
         let barColor: Color = {
-            if percent >= 100.0 { return vermilionLED }
-            if percent >= 75.0 { return palette.terracottaLow.color }
+            if percent >= 100.0 { return criticalAlertColor }
+            if percent >= 75.0 { return cautionAlertColor }
             return palette.celadonHigh.color
         }()
         let statusTag = percent >= 100.0 ? "LIMIT" : (percent >= 75.0 ? "CAUTION" : "SAFE")
@@ -463,7 +454,7 @@ public struct MobileNightContourView: View {
         .accessibilityValue(String(format: "%.1f percent, %@", percent, statusTag))
     }
 
-    // MARK: - Helpers & Persistence
+    // MARK: - Helpers
 
     private func instrumentCard<Content: View>(
         title: String,
@@ -536,60 +527,13 @@ public struct MobileNightContourView: View {
         }
     }
 
-    private func loadInitialState() {
-        if let data = UserDefaults.standard.data(forKey: DefaultsKey.contourSettings),
-           let decoded = try? JSONDecoder().decode(NightContourSettings.self, from: data) {
-            settings = decoded
-            playback.engine.applyNightContourSettings(decoded)
-        } else {
-            settings = playback.engine.nightContourSettings
-        }
-        loadFineTrimForActiveRoute()
-        playback.engine.refreshClippingMetrics()
-        clippingMetrics = playback.engine.clippingMetrics
-    }
-
-    private func commitContourSettings() {
-        playback.engine.applyNightContourSettings(settings)
-        if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: DefaultsKey.contourSettings)
-        }
-    }
-
-    private func loadFineTrimForActiveRoute() {
-        let key = DefaultsKey.fineTrimByRoutePrefix + activeRouteKey
-        if UserDefaults.standard.object(forKey: key) != nil {
-            let stored = UserDefaults.standard.double(forKey: key)
-            let clamped = max(-24.0, min(0.0, stored))
-            fineTrimDb = clamped
-            playback.engine.fineDigitalTrimDb = clamped
-        } else {
-            fineTrimDb = playback.engine.fineDigitalTrimDb
-        }
-    }
-
-    private func applyFineTrim(_ db: Double) {
-        let clamped = max(-24.0, min(0.0, db))
-        fineTrimDb = clamped
-        playback.engine.fineDigitalTrimDb = clamped
-        UserDefaults.standard.set(clamped, forKey: DefaultsKey.fineTrimByRoutePrefix + activeRouteKey)
-    }
-
-    private func loadHearingDose() async {
-        let key = HearingDoseMath.dayKey(for: Date())
-        todayDose = try? await store.database.fetchHearingDoseDaily(dayKey: key)
-        recentDoseHistory = (try? await store.database.fetchHearingDoseDailyHistory(limit: 7)) ?? []
-    }
-
-    private func recordExposureSlice(seconds: Double) async {
+    private func logManualExposureSlice(seconds: Double) async {
         do {
-            let updated = try await store.database.recordHearingDoseExposure(
-                addSeconds: seconds,
-                atSPLdB: settings.estimatedSPLdB,
-                now: Date()
+            _ = try await playback.recordManualHearingDoseExposure(
+                seconds: seconds,
+                atSPLdB: playback.nightContourSettings.estimatedSPLdB
             )
-            todayDose = updated
-            recentDoseHistory = (try? await store.database.fetchHearingDoseDailyHistory(limit: 7)) ?? [updated]
+            recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil
         } catch {
             statusMessage = "Could not save hearing dose: \(error.localizedDescription)"
@@ -597,11 +541,10 @@ public struct MobileNightContourView: View {
     }
 
     private func resetTodayDose() async {
-        let key = HearingDoseMath.dayKey(for: Date())
         do {
-            try await store.database.deleteHearingDoseDaily(dayKey: key)
-            todayDose = nil
-            recentDoseHistory = (try? await store.database.fetchHearingDoseDailyHistory(limit: 7)) ?? []
+            try await playback.resetTodayHearingDose()
+            recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
+            statusMessage = nil
         } catch {
             statusMessage = "Could not reset today's dose: \(error.localizedDescription)"
         }

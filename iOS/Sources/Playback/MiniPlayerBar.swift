@@ -18,7 +18,7 @@ public struct MiniPlayerBar: View {
     }
 
     public var body: some View {
-        if let track = controller.currentTrack {
+        if let track = controller.currentTrack, !controller.isMiniPlayerDismissed {
             let canSkipForward = controller.currentQueueIndex + 1 < controller.queue.count || controller.repeatMode == .all
             VStack(spacing: 0) {
                 PhoneMiniPlayerRow(
@@ -29,7 +29,7 @@ public struct MiniPlayerBar: View {
                     onPlayPause: { controller.togglePlayPause() },
                     onNext: { Task { await controller.nextTrack() } },
                     onPrevious: { Task { await controller.previousTrack() } },
-                    onSwipeDownDismiss: { controller.stopPlayback() }
+                    onSwipeDownDismiss: { controller.dismissMiniPlayer() }
                 )
                 .padding(.vertical, 6)
             }

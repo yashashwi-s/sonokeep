@@ -379,6 +379,173 @@ final class WaveNMetadataTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: apeURL), preBytes)
     }
 
+    // MARK: - 5. FileOrganizer Sidecar Undo Journal, Preview & Ambiguous Split Skip (H6)
+
+    func testFileOrganizerSidecarUndoJournalPreviewAndAmbiguousSplitSkip() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "WaveNSidecarUndoSplit")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+
+        // 1) Unambiguous single-destination move: previewSidecarMoves matches executed sidecars & undoMoves restores BOTH!
+        let srcDir = root.appendingPathComponent("AlbumSrc", isDirectory: true)
+        let dstDir = root.appendingPathComponent("AlbumDst", isDirectory: true)
+        try fm.createDirectory(at: srcDir, withIntermediateDirectories: true)
+
+        let t1Src = srcDir.appendingPathComponent("01 Track.flac")
+        let t2Src = srcDir.appendingPathComponent("02 Track.flac")
+        let coverSrc = srcDir.appendingPathComponent("cover.jpg")
+        let bookletSrc = srcDir.appendingPathComponent("booklet.pdf")
+        try Data("audio-1".utf8).write(to: t1Src)
+        try Data("audio-2".utf8).write(to: t2Src)
+        try Data("cover-bytes".utf8).write(to: coverSrc)
+        try Data("pdf-bytes".utf8).write(to: bookletSrc)
+
+        let plan: [OrganizePlanItem] = [
+            OrganizePlanItem(trackID: UUID(), sourcePath: t1Src.path, destinationPath: dstDir.appendingPathComponent("01 Track.flac").path, willChange: true, collisionResolved: false),
+            OrganizePlanItem(trackID: UUID(), sourcePath: t2Src.path, destinationPath: dstDir.appendingPathComponent("02 Track.flac").path, willChange: true, collisionResolved: false)
+        ]
+
+        let previewedSidecars = FileOrganizer.previewSidecarMoves(for: plan)
+        XCTAssertEqual(
+            Set(previewedSidecars.map { URL(fileURLWithPath: $0.sourcePath).lastPathComponent }),
+            Set(["cover.jpg", "booklet.pdf"])
+        )
+
+        let executed = try FileOrganizer.executeMoves(plan.map(\.moveRecord), policy: .canWriteTags, preserveAlbumSidecars: true)
+        XCTAssertEqual(executed.count, 4, "Returned records must include both audio moves and both moved sidecars")
+        XCTAssertTrue(fm.fileExists(atPath: dstDir.appendingPathComponent("cover.jpg").path))
+        XCTAssertTrue(fm.fileExists(atPath: dstDir.appendingPathComponent("booklet.pdf").path))
+        XCTAssertFalse(fm.fileExists(atPath: coverSrc.path))
+        XCTAssertFalse(fm.fileExists(atPath: bookletSrc.path))
+
+        // Undo journal cleanly restores BOTH audio tracks AND sidecars
+        _ = try FileOrganizer.undoMoves(executed, policy: .canWriteTags)
+        XCTAssertTrue(fm.fileExists(atPath: t1Src.path))
+        XCTAssertTrue(fm.fileExists(atPath: t2Src.path))
+        XCTAssertTrue(fm.fileExists(atPath: coverSrc.path))
+        XCTAssertTrue(fm.fileExists(atPath: bookletSrc.path))
+        XCTAssertFalse(fm.fileExists(atPath: dstDir.appendingPathComponent("cover.jpg").path))
+        XCTAssertFalse(fm.fileExists(atPath: dstDir.appendingPathComponent("booklet.pdf").path))
+
+        // 2) Ambiguous multi-destination split: tracks from srcDir go to 2 different destinations -> sidecars MUST stay!
+        let splitDstA = root.appendingPathComponent("SplitA", isDirectory: true)
+        let splitDstB = root.appendingPathComponent("SplitB", isDirectory: true)
+        let splitPlan: [OrganizePlanItem] = [
+            OrganizePlanItem(trackID: UUID(), sourcePath: t1Src.path, destinationPath: splitDstA.appendingPathComponent("01 Track.flac").path, willChange: true, collisionResolved: false),
+            OrganizePlanItem(trackID: UUID(), sourcePath: t2Src.path, destinationPath: splitDstB.appendingPathComponent("02 Track.flac").path, willChange: true, collisionResolved: false)
+        ]
+        XCTAssertTrue(FileOrganizer.previewSidecarMoves(for: splitPlan).isEmpty, "Split destinations must not preview shared folder sidecar moves")
+
+        let executedSplit = try FileOrganizer.executeMoves(splitPlan.map(\.moveRecord), policy: .canWriteTags, preserveAlbumSidecars: true)
+        XCTAssertEqual(executedSplit.count, 2, "Only audio moves should execute when source directory splits across 2+ destinations")
+        XCTAssertTrue(fm.fileExists(atPath: coverSrc.path), "Shared cover.jpg must remain in source folder on ambiguous split")
+        XCTAssertTrue(fm.fileExists(atPath: bookletSrc.path), "Shared booklet.pdf must remain in source folder on ambiguous split")
+        XCTAssertFalse(fm.fileExists(atPath: splitDstA.appendingPathComponent("cover.jpg").path))
+        XCTAssertFalse(fm.fileExists(atPath: splitDstB.appendingPathComponent("cover.jpg").path))
+    }
+
+    // MARK: - 6. OggOpusCodec Complete-Consumption Strictness (M13) & MP4TagCodec Extended-Size + STCO Bounds (H11)
+
+    func testOggOpusCodecRejectsTrailingGarbageAndTruncatedPages() throws {
+        let dir = try TestAudioFixtures.makeTempDirectory(prefix: "WaveNOggStrict")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let opusURL = dir.appendingPathComponent("clean.opus")
+        try makeSyntheticOpusFile(at: opusURL)
+        let validData = try Data(contentsOf: opusURL)
+
+        let pages = try OggOpusCodec.parsePages(from: validData)
+        XCTAssertEqual(pages.count, 3)
+
+        // Trailing garbage shorter than 27-byte header must throw (never silently dropped)
+        var shortTrailing = validData
+        shortTrailing.append(Data("GARBAGE123".utf8))
+        XCTAssertThrowsError(try OggOpusCodec.parsePages(from: shortTrailing))
+
+        // Trailing non-OggS garbage >= 27 bytes must throw (never silently keeping parsed prefix)
+        var longTrailing = validData
+        longTrailing.append(Data(repeating: 0xAA, count: 40))
+        XCTAssertThrowsError(try OggOpusCodec.parsePages(from: longTrailing))
+
+        // Truncated final page must throw
+        let truncated = Data(validData.dropLast(3))
+        XCTAssertThrowsError(try OggOpusCodec.parsePages(from: truncated))
+    }
+
+    func testMP4TagCodecPreservesExtendedSizeHeadersAndValidatesSTCOBounds() throws {
+        func buildMinimalMP4(useExtendedTrakAndStbl: Bool, stcoOffsetOverride: UInt32?) -> (data: Data, mdatPayloadOffset: Int, mdatPayload: Data) {
+            let ftyp = MP4TagCodec.buildBox(type: "ftyp", payload: Data("M4A \0\0\0\0M4A mp42isom".utf8))
+            let mdatPayload = Data("AUDIO-CHUNK-PAYLOAD-0123456789ABCDEF".utf8)
+            let mdat = MP4TagCodec.buildBox(type: "mdat", payload: mdatPayload)
+
+            func makeMoov(chunkOffset: UInt32) -> Data {
+                var stcoPayload = Data([0, 0, 0, 0]) // version/flags
+                stcoPayload.append(BinaryEncode.uint32BE(1)) // entryCount = 1
+                stcoPayload.append(BinaryEncode.uint32BE(chunkOffset))
+                let stco = MP4TagCodec.buildBox(type: "stco", payload: stcoPayload)
+                let stbl = MP4TagCodec.buildBox(type: "stbl", payload: stco, useExtendedHeader: useExtendedTrakAndStbl)
+                let minf = MP4TagCodec.buildBox(type: "minf", payload: stbl)
+                let mdia = MP4TagCodec.buildBox(type: "mdia", payload: minf)
+                let trak = MP4TagCodec.buildBox(type: "trak", payload: mdia, useExtendedHeader: useExtendedTrakAndStbl)
+                return MP4TagCodec.buildBox(type: "moov", payload: trak)
+            }
+
+            // Two-pass offset computation so faststart moov precedes mdat with exact stco pointing to mdat payloadStart
+            let probeMoov = makeMoov(chunkOffset: 0)
+            let exactMdatPayloadOffset = ftyp.count + probeMoov.count + 8
+            let chosenOffset = stcoOffsetOverride ?? UInt32(exactMdatPayloadOffset)
+            let moov = makeMoov(chunkOffset: chosenOffset)
+
+            var file = Data()
+            file.append(ftyp)
+            file.append(moov)
+            file.append(mdat)
+            return (file, exactMdatPayloadOffset, mdatPayload)
+        }
+
+        // 1) Extended-size (size == 1, 16-byte header) trak & stbl MUST preserve exact 16-byte headers and shift stco cleanly!
+        let extFixture = buildMinimalMP4(useExtendedTrakAndStbl: true, stcoOffsetOverride: nil)
+        let track = Track(
+            filePath: "/tmp/ext.m4a",
+            format: .alac,
+            title: "Extended Header Preservation Verification " + String(repeating: "X", count: 120),
+            artists: ["Miles Davis"],
+            album: "Kind of Blue"
+        )
+        let rewritten = try MP4TagCodec.writeMP4(originalData: extFixture.data, track: track, artworks: [])
+
+        let topAtoms = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: 0..<rewritten.count)
+        let newMoov = try XCTUnwrap(topAtoms.first(where: { $0.type == "moov" }))
+        let newMdat = try XCTUnwrap(topAtoms.first(where: { $0.type == "mdat" }))
+        XCTAssertEqual(Data(rewritten[newMdat.payloadStart..<newMdat.end]), extFixture.mdatPayload)
+
+        let moovChildren = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: newMoov.payloadStart..<newMoov.end)
+        let newTrak = try XCTUnwrap(moovChildren.first(where: { $0.type == "trak" }))
+        XCTAssertEqual(newTrak.headerSize, 16, "64-bit extended trak header MUST be preserved verbatim")
+        let trakChildren = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: newTrak.payloadStart..<newTrak.end)
+        let newMdia = try XCTUnwrap(trakChildren.first(where: { $0.type == "mdia" }))
+        let mdiaChildren = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: newMdia.payloadStart..<newMdia.end)
+        let newMinf = try XCTUnwrap(mdiaChildren.first(where: { $0.type == "minf" }))
+        let minfChildren = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: newMinf.payloadStart..<newMinf.end)
+        let newStbl = try XCTUnwrap(minfChildren.first(where: { $0.type == "stbl" }))
+        XCTAssertEqual(newStbl.headerSize, 16, "64-bit extended stbl header MUST be preserved verbatim")
+        let stblChildren = try MP4TagCodec.parseChildAtomsStrict(in: rewritten, range: newStbl.payloadStart..<newStbl.end)
+        let newStco = try XCTUnwrap(stblChildren.first(where: { $0.type == "stco" }))
+        let offPos = newStco.payloadStart + 8
+        let newChunkOffset = (UInt32(rewritten[offPos]) << 24)
+            | (UInt32(rewritten[offPos + 1]) << 16)
+            | (UInt32(rewritten[offPos + 2]) << 8)
+            | UInt32(rewritten[offPos + 3])
+        XCTAssertEqual(Int(newChunkOffset), newMdat.payloadStart, "Shifted stco offset must match exact rebuilt mdat payload start")
+
+        // 2) Out-of-bounds stco offset (before mdatDataStart or past EOF) MUST be rejected before writing
+        let oobHighFixture = buildMinimalMP4(useExtendedTrakAndStbl: false, stcoOffsetOverride: 999_999)
+        XCTAssertThrowsError(try MP4TagCodec.writeMP4(originalData: oobHighFixture.data, track: track, artworks: []))
+
+        let oobLowFixture = buildMinimalMP4(useExtendedTrakAndStbl: false, stcoOffsetOverride: 4)
+        XCTAssertThrowsError(try MP4TagCodec.writeMP4(originalData: oobLowFixture.data, track: track, artworks: []))
+    }
+
     // MARK: - Synthetic Ogg Opus Builder
 
     private func makeSyntheticOpusFile(at url: URL) throws {

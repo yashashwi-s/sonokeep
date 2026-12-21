@@ -3782,11 +3782,25 @@ struct InspectorAlbumNotesSection: View {
 
     private func saveDraft(_ draft: AlbumNoteRecord, originalNote: String, originalAcquired: String) async {
         let key = draft.albumKey
+        let capturedDB = appState.database
+        let capturedNotesStore = appState.albumNotesStore
         isSavingNote = true
         defer { isSavingNote = false }
         appState.unsavedAlbumNotes[key] = draft
         do {
-            let updated = try await appState.albumNotesStore.save(draft)
+            let updated = try await capturedNotesStore.save(draft)
+            if updated == nil {
+                try? await capturedDB.upsertSidecarTombstone(SidecarTombstone(
+                    entityKind: SidecarMergeEngine.EntityKind.albumNote,
+                    entityID: key,
+                    deletedAt: Date()
+                ))
+            } else {
+                try? await capturedDB.deleteSidecarTombstone(
+                    entityKind: SidecarMergeEngine.EntityKind.albumNote,
+                    entityID: key
+                )
+            }
             guard appState.unsavedAlbumNotes[key] == draft else { return }
             appState.unsavedAlbumNotes.removeValue(forKey: key)
             guard key == loadedAlbumKey else { return }

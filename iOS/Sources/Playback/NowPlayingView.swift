@@ -833,7 +833,7 @@ private struct NowPlayingStage: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
-                        .frame(minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1564,7 +1564,7 @@ private struct NowPlayingScrubberView: View {
                          : "-\(formatTime(max(0.0, effectiveDuration - displayedTime)))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
-                        .frame(minHeight: 28)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -3,8 +3,8 @@ import SonoKeepCore
 import SonoKeepSync
 
 /// Persistent `@MainActor` controller managing an encrypted SKS2 TLS-PSK Studio Link connection
-/// to a paired Mac (`SyncClientSession`) with 30 Hz live meter polling, HAL output selection,
-/// EQ bypass toggle, and one-tap cross-device queue handoff.
+/// to a paired Mac (`SyncClientSession`) with viewer- and scene-gated 30 Hz live meter polling,
+/// real Mac HAL output selection (`uid`/`name`), confirmed EQ bypass toggle, and exact cross-device handoff.
 @MainActor
 public final class StudioLinkSessionController: ObservableObject {
     public static let shared = StudioLinkSessionController()
@@ -25,20 +25,47 @@ public final class StudioLinkSessionController: ObservableObject {
     @Published public private(set) var meters: StudioLinkMeterPayload = StudioLinkMeterPayload()
     @Published public private(set) var selectedPeerID: String?
     @Published public private(set) var eqBypassed: Bool = false
-    @Published public private(set) var availableOutputDevices: [String] = [
-        "System Default",
-        "External USB DAC",
-        "Studio Monitors",
-        "AirPlay Receiver"
-    ]
+    /// Strictly populated from live `StudioLinkMeterPayload.availableOutputs` reported by the paired Mac.
+    @Published public private(set) var availableOutputDevices: [StudioLinkOutputDevice] = []
+    @Published public private(set) var currentOutputUID: String?
     @Published public private(set) var lastError: String?
     @Published public private(set) var handoffStatus: String?
+    @Published public private(set) var activeViewers: Int = 0
+    @Published public private(set) var isSceneActive: Bool = true
 
     private var session: SyncClientSession?
     private var meterPollTask: Task<Void, Never>?
     private var connectionGeneration: UInt64 = 0
 
+    public var isPollingActive: Bool {
+        session != nil && connectionState.isConnected && activeViewers > 0 && isSceneActive
+    }
+
     public init() {}
+
+    // MARK: - Viewer & Scene Lifecycle (M3)
+
+    /// Called by visible console views on `.onAppear` so 30 Hz polling only runs while observed.
+    public func beginViewing() {
+        activeViewers += 1
+        updateMeterPollingState()
+    }
+
+    /// Called by console views on `.onDisappear` so polling suspends immediately when off-screen.
+    public func endViewing() {
+        activeViewers = max(0, activeViewers - 1)
+        updateMeterPollingState()
+    }
+
+    /// Suspends 30 Hz polling immediately whenever the app leaves `.active` scene phase.
+    public func setScenePhase(_ phase: ScenePhase) {
+        let nextActive = (phase == .active)
+        guard nextActive != isSceneActive else { return }
+        isSceneActive = nextActive
+        updateMeterPollingState()
+    }
+
+    // MARK: - Connection Management
 
     public func connect(peer: SyncPeerRecord, using syncManager: MobileSyncManager) async {
         disconnect()
@@ -47,8 +74,9 @@ public final class StudioLinkSessionController: ObservableObject {
         handoffStatus = nil
 
         guard let newSession = syncManager.makeStudioLinkSession(forPeerID: peer.peerID) else {
-            connectionState = .failed("\(peer.displayName) is not in range on local Wi-Fi.")
-            lastError = "\(peer.displayName) is not in range on local Wi-Fi."
+            let message = "\(peer.displayName) is not in range on local Wi-Fi."
+            connectionState = .failed(message)
+            lastError = message
             return
         }
 
@@ -66,10 +94,13 @@ public final class StudioLinkSessionController: ObservableObject {
             connectionState = .connected(peerID: peer.peerID, peerName: peer.displayName)
 
             if let initial = try? await newSession.requestStudioLinkMeters() {
+                guard connectionGeneration == gen else { return }
                 applyIncomingMeters(initial)
             }
-            start30HzMeterPolling(session: newSession, generation: gen)
+            guard connectionGeneration == gen else { return }
+            updateMeterPollingState()
         } catch {
+            await newSession.disconnect()
             guard connectionGeneration == gen else { return }
             let message = UserFacingErrorFormatter.format(
                 error,
@@ -88,34 +119,57 @@ public final class StudioLinkSessionController: ObservableObject {
             session = nil
             Task { await existing.disconnect() }
         }
+        availableOutputDevices = []
+        currentOutputUID = nil
+        eqBypassed = false
         connectionState = .disconnected
     }
 
-    public func sendControl(_ command: StudioLinkControlCommand) async {
-        guard let session else { return }
+    // MARK: - Control Commands (H10: Real UID & Explicit Ack Verification)
+
+    @discardableResult
+    public func sendControl(_ command: StudioLinkControlCommand) async -> StudioLinkControlAck? {
+        guard let session else { return nil }
+        let gen = connectionGeneration
         do {
             let updated = try await session.sendStudioLinkControl(command)
-            applyIncomingMeters(updated)
-            if command.action == .toggleEQBypass {
-                eqBypassed.toggle()
+            guard connectionGeneration == gen else { return nil }
+            let ack = updated.controlAck ?? StudioLinkControlAck(accepted: true)
+            if !ack.accepted {
+                lastError = ack.errorMessage ?? "Mac rejected control command."
+                if Self.hasTelemetryData(updated) {
+                    applyIncomingMeters(updated)
+                }
+                return ack
             }
+
             lastError = nil
+            if Self.hasTelemetryData(updated) {
+                applyIncomingMeters(updated)
+            } else if let refreshed = try? await session.requestStudioLinkMeters() {
+                guard connectionGeneration == gen else { return ack }
+                applyIncomingMeters(refreshed)
+            }
+            return ack
         } catch {
+            guard connectionGeneration == gen else { return nil }
             lastError = UserFacingErrorFormatter.format(error, fallback: "Control command failed.")
+            return nil
         }
     }
 
-    /// Requests the Mac's current queue & playhead over TLS-PSK and continues playback on this device.
+    /// Requests the Mac's current queue & playhead over TLS-PSK and continues playback on this device,
+    /// matching the active track by exact `(trackID, occurrenceIndex)` rather than array compaction offset.
     public func handOffFromMac(
         to playback: MobilePlaybackController,
         library: MobileLibraryStore,
         syncManager: MobileSyncManager
     ) async {
         guard let session else { return }
+        let gen = connectionGeneration
         handoffStatus = "Requesting queue from Mac…"
         lastError = nil
         do {
-            _ = try? await session.sendStudioLinkControl(StudioLinkControlCommand(action: .requestHandoff))
             let requestPayload = StudioLinkHandoffPayload(
                 originDeviceName: syncManager.localDisplayName,
                 queueTrackIDs: [],
@@ -124,27 +178,52 @@ public final class StudioLinkSessionController: ObservableObject {
                 isPlaying: false
             )
             let remote = try await session.sendStudioLinkHandoff(requestPayload)
-            let resolvedTracks = remote.queueTrackIDs.compactMap { library.track(by: $0) }
-            guard !resolvedTracks.isEmpty else {
+            guard connectionGeneration == gen else { return }
+
+            if let ack = remote.controlAck, !ack.accepted {
+                let message = ack.errorMessage ?? "Mac declined playback handoff."
+                lastError = message
+                handoffStatus = nil
+                return
+            }
+
+            guard let resolved = Self.resolveHandoffQueue(
+                remoteTrackIDs: remote.queueTrackIDs,
+                remoteCurrentIndex: remote.currentIndex,
+                resolveTrack: { library.track(by: $0) }
+            ) else {
                 handoffStatus = "No matching synced tracks found on this device for Mac's active queue."
                 return
             }
-            let safeIndex = max(0, min(resolvedTracks.count - 1, remote.currentIndex))
-            await playback.play(tracks: resolvedTracks, startingAt: safeIndex)
-            if remote.positionSeconds > 0.5 {
+
+            await playback.play(tracks: resolved.tracks, startingAt: resolved.activeIndex)
+            guard connectionGeneration == gen else { return }
+
+            if resolved.activeTrackMatched && remote.positionSeconds > 0.5 {
                 playback.seek(to: remote.positionSeconds)
             }
             if !remote.isPlaying {
                 playback.pausePlayback()
+            } else {
+                // Pause Mac only AFTER this device has accepted and started the handed-off queue.
+                _ = try? await session.sendStudioLinkControl(StudioLinkControlCommand(action: .pause))
             }
-            handoffStatus = "Handed off \(resolvedTracks.count) tracks from \(remote.originDeviceName.isEmpty ? "Mac" : remote.originDeviceName)."
+
+            let sourceName = remote.originDeviceName.isEmpty ? "Mac" : remote.originDeviceName
+            if resolved.activeTrackMatched {
+                handoffStatus = "Handed off \(resolved.tracks.count) tracks from \(sourceName)."
+            } else {
+                handoffStatus = "Active track from \(sourceName) isn't synced here; loaded \(resolved.tracks.count) available tracks."
+            }
         } catch {
+            guard connectionGeneration == gen else { return }
             lastError = UserFacingErrorFormatter.format(error, fallback: "Could not complete handoff from Mac.")
             handoffStatus = nil
         }
     }
 
     /// Sends this device's active queue, playhead, and playback state to the connected Mac over TLS-PSK.
+    /// Requires explicit `ack.accepted == true` from Mac BEFORE pausing local playback.
     public func sendQueueToMac(
         from playback: MobilePlaybackController,
         syncManager: MobileSyncManager
@@ -154,47 +233,109 @@ public final class StudioLinkSessionController: ObservableObject {
             handoffStatus = "Local queue is empty."
             return
         }
+        let gen = connectionGeneration
         handoffStatus = "Sending queue to Mac…"
         lastError = nil
+        let clampedIndex = max(0, min(playback.queue.count - 1, playback.currentQueueIndex))
         let albumKey = playback.currentTrack.map { AlbumGrouper.canonicalAlbumKey(for: $0) }
         let payload = StudioLinkHandoffPayload(
             originDeviceName: syncManager.localDisplayName,
             queueTrackIDs: playback.queue.map(\.id),
-            currentIndex: playback.currentQueueIndex,
+            currentIndex: clampedIndex,
             positionSeconds: playback.currentTime,
             isPlaying: playback.isPlaying,
             albumSessionAlbumKey: albumKey,
             capturedAt: Date()
         )
         do {
-            _ = try await session.sendStudioLinkHandoff(payload)
+            let ack = try await session.sendStudioLinkHandoffAck(payload)
+            guard connectionGeneration == gen else { return }
+            guard ack.accepted else {
+                let message = ack.errorMessage ?? "Mac could not accept the playback handoff."
+                lastError = message
+                handoffStatus = message
+                return
+            }
             if playback.isPlaying {
                 playback.pausePlayback()
             }
             handoffStatus = "Sent \(payload.queueTrackIDs.count) tracks to Mac."
         } catch {
+            guard connectionGeneration == gen else { return }
             lastError = UserFacingErrorFormatter.format(error, fallback: "Could not send queue to Mac.")
             handoffStatus = nil
         }
     }
 
-    public func registerCustomOutputDevice(_ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !availableOutputDevices.contains(trimmed) else { return }
-        availableOutputDevices.insert(trimmed, at: 0)
+    /// Resolves a remote handoff queue to locally available tracks and maps the active playhead by
+    /// exact `(trackID, occurrenceIndex)` rather than indexing into a compacted array.
+    public nonisolated static func resolveHandoffQueue(
+        remoteTrackIDs: [UUID],
+        remoteCurrentIndex: Int,
+        resolveTrack: (UUID) -> Track?
+    ) -> (tracks: [Track], activeIndex: Int, activeTrackMatched: Bool)? {
+        guard !remoteTrackIDs.isEmpty else { return nil }
+        let clampedRemoteIndex = max(0, min(remoteTrackIDs.count - 1, remoteCurrentIndex))
+        let targetTrackID = remoteTrackIDs[clampedRemoteIndex]
+
+        var targetOccurrence = 0
+        for idx in 0..<clampedRemoteIndex where remoteTrackIDs[idx] == targetTrackID {
+            targetOccurrence += 1
+        }
+
+        var resolvedTracks: [Track] = []
+        resolvedTracks.reserveCapacity(remoteTrackIDs.count)
+        var seenTargetOccurrences = 0
+        var matchedResolvedIndex: Int?
+
+        for id in remoteTrackIDs {
+            guard let track = resolveTrack(id) else { continue }
+            let resolvedIdx = resolvedTracks.count
+            resolvedTracks.append(track)
+            if id == targetTrackID {
+                if seenTargetOccurrences == targetOccurrence {
+                    matchedResolvedIndex = resolvedIdx
+                }
+                seenTargetOccurrences += 1
+            }
+        }
+
+        guard !resolvedTracks.isEmpty else { return nil }
+        if let matchedResolvedIndex {
+            return (tracks: resolvedTracks, activeIndex: matchedResolvedIndex, activeTrackMatched: true)
+        }
+        return (tracks: resolvedTracks, activeIndex: 0, activeTrackMatched: false)
     }
 
-    // MARK: - 30 Hz Polling Loop
+    // MARK: - Viewer & Scene Gated 30 Hz Polling Loop
+
+    private func updateMeterPollingState() {
+        if isPollingActive, let session {
+            guard meterPollTask == nil else { return }
+            start30HzMeterPolling(session: session, generation: connectionGeneration)
+        } else {
+            meterPollTask?.cancel()
+            meterPollTask = nil
+        }
+    }
 
     private func start30HzMeterPolling(session: SyncClientSession, generation: UInt64) {
         meterPollTask?.cancel()
         meterPollTask = Task { @MainActor [weak self] in
             var consecutiveErrors = 0
             while !Task.isCancelled {
-                guard let self, self.connectionGeneration == generation else { return }
+                guard let self,
+                      self.connectionGeneration == generation,
+                      self.isPollingActive else {
+                    return
+                }
                 do {
                     let frame = try await session.requestStudioLinkMeters()
-                    guard self.connectionGeneration == generation, !Task.isCancelled else { return }
+                    guard self.connectionGeneration == generation,
+                          !Task.isCancelled,
+                          self.isPollingActive else {
+                        return
+                    }
                     self.applyIncomingMeters(frame)
                     consecutiveErrors = 0
                     try? await Task.sleep(nanoseconds: 33_333_333) // 30 Hz
@@ -202,9 +343,7 @@ public final class StudioLinkSessionController: ObservableObject {
                     guard self.connectionGeneration == generation, !Task.isCancelled else { return }
                     consecutiveErrors += 1
                     if consecutiveErrors >= 10 {
-                        self.connectionState = .failed("Connection to Mac interrupted.")
-                        self.lastError = "Connection to Mac interrupted."
-                        self.session = nil
+                        self.handleFatalPollingFailure(for: session, generation: generation)
                         return
                     }
                     try? await Task.sleep(nanoseconds: 250_000_000)
@@ -213,18 +352,39 @@ public final class StudioLinkSessionController: ObservableObject {
         }
     }
 
+    private func handleFatalPollingFailure(for failedSession: SyncClientSession, generation: UInt64) {
+        guard connectionGeneration == generation else { return }
+        connectionGeneration &+= 1
+        meterPollTask?.cancel()
+        meterPollTask = nil
+        session = nil
+        availableOutputDevices = []
+        currentOutputUID = nil
+        connectionState = .failed("Connection to Mac interrupted.")
+        lastError = "Connection to Mac interrupted."
+        Task { await failedSession.disconnect() }
+    }
+
     private func applyIncomingMeters(_ frame: StudioLinkMeterPayload) {
         meters = frame
-        let name = frame.outputDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty && !availableOutputDevices.contains(name) {
-            availableOutputDevices.insert(name, at: 0)
-        }
+        availableOutputDevices = frame.availableOutputs
+        currentOutputUID = frame.currentOutputUID
+            ?? frame.availableOutputs.first(where: { $0.isActive })?.uid
+        eqBypassed = frame.isEQBypassed
+    }
+
+    private static func hasTelemetryData(_ payload: StudioLinkMeterPayload) -> Bool {
+        !payload.availableOutputs.isEmpty
+            || !payload.outputDeviceName.isEmpty
+            || !payload.trackTitle.isEmpty
+            || payload.currentOutputUID != nil
+            || payload.updatedAt.timeIntervalSince1970 > 0
     }
 }
 
 /// Wave N2 — Encrypted SKS2 TLS-PSK 30 Hz Live Mac Hi-Fi Console.
 /// Displays dual VU/peak meters, Momentary/Short-Term/Integrated LUFS, phase correlation bar,
-/// Signal Path & Bit-Perfect status, HAL output switcher, EQ bypass, and one-tap queue handoff.
+/// Signal Path & Bit-Perfect status, real Mac HAL output switcher, EQ bypass, and one-tap queue handoff.
 public struct StudioLinkConsoleView: View {
     @ObservedObject private var console: StudioLinkSessionController
     @Environment(\.mobileSyncManager) private var syncManager
@@ -233,11 +393,12 @@ public struct StudioLinkConsoleView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var isScrubbing = false
     @State private var draftSeekSeconds: Double = 0
-    @State private var draftVolume: Double = 0.85
-    @State private var customHALDeviceName = ""
+    @State private var isDraggingVolume = false
+    @State private var draftVolume: Double = 1.0
 
     public init(console: StudioLinkSessionController = .shared) {
         self.console = console
@@ -251,8 +412,19 @@ public struct StudioLinkConsoleView: View {
         max(0.5, 1.0 / max(1.0, displayScale))
     }
 
-    private var vermilionLED: Color {
-        Color(red: 0.85, green: 0.22, blue: 0.12)
+    private var criticalAlertColor: Color {
+        palette.oxblood.color
+    }
+
+    private var activeOutputDisplayName: String {
+        if let uid = console.currentOutputUID,
+           let matched = console.availableOutputDevices.first(where: { $0.uid == uid }) {
+            return matched.name
+        }
+        if let active = console.availableOutputDevices.first(where: { $0.isActive }) {
+            return active.name
+        }
+        return console.meters.outputDeviceName
     }
 
     public var body: some View {
@@ -276,7 +448,20 @@ public struct StudioLinkConsoleView: View {
         .navigationTitle("Studio Link Console")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            console.setScenePhase(scenePhase)
+            console.beginViewing()
+            draftVolume = console.meters.volumeLinear
             syncManager?.startDiscovery()
+        }
+        .onDisappear {
+            console.endViewing()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            console.setScenePhase(phase)
+        }
+        .onChange(of: console.meters.volumeLinear) { _, nextVolume in
+            guard !isDraggingVolume else { return }
+            draftVolume = nextVolume
         }
     }
 
@@ -285,7 +470,9 @@ public struct StudioLinkConsoleView: View {
     private var connectionHeaderCard: some View {
         consoleCard(
             title: "STUDIO LINK · TLS 1.2 PSK",
-            trailing: console.connectionState.isConnected ? "ENCRYPTED · 30 Hz" : "STANDBY"
+            trailing: console.connectionState.isConnected
+                ? (console.isPollingActive ? "ENCRYPTED · 30 Hz" : "ENCRYPTED · PAUSED")
+                : "STANDBY"
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if let syncManager {
@@ -319,8 +506,9 @@ public struct StudioLinkConsoleView: View {
                                     }
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 12)
-                                    .frame(minHeight: 40)
-                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color.opacity(0.6), lineWidth: hairline))
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.6), lineWidth: hairline))
                                     .buttonStyle(.plain)
                                 } else {
                                     Button("Connect") {
@@ -329,7 +517,8 @@ public struct StudioLinkConsoleView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(palette.instrumentPaper.color)
                                     .padding(.horizontal, 14)
-                                    .frame(minHeight: 40)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 4))
                                     .buttonStyle(.plain)
                                     .disabled(console.connectionState == .connecting)
@@ -344,9 +533,17 @@ public struct StudioLinkConsoleView: View {
                 }
 
                 if let error = console.lastError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(palette.oxblood.color)
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(criticalAlertColor)
+                            .accessibilityHidden(true)
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(criticalAlertColor)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.55), lineWidth: hairline))
                 }
             }
         }
@@ -389,7 +586,7 @@ public struct StudioLinkConsoleView: View {
                             } else {
                                 let target = draftSeekSeconds
                                 Task {
-                                    await console.sendControl(StudioLinkControlCommand(action: .seek, doubleValue: target))
+                                    _ = await console.sendControl(StudioLinkControlCommand(action: .seek, doubleValue: target))
                                 }
                             }
                         }
@@ -408,16 +605,16 @@ public struct StudioLinkConsoleView: View {
 
                 HStack(spacing: 14) {
                     transportButton(icon: "backward.fill", label: "Previous") {
-                        await console.sendControl(StudioLinkControlCommand(action: .previous))
+                        _ = await console.sendControl(StudioLinkControlCommand(action: .previous))
                     }
                     transportButton(icon: m.isPlaying ? "pause.fill" : "play.fill", label: m.isPlaying ? "Pause" : "Play", prominent: true) {
-                        await console.sendControl(StudioLinkControlCommand(action: .togglePlayPause))
+                        _ = await console.sendControl(StudioLinkControlCommand(action: .togglePlayPause))
                     }
                     transportButton(icon: "forward.fill", label: "Next") {
-                        await console.sendControl(StudioLinkControlCommand(action: .next))
+                        _ = await console.sendControl(StudioLinkControlCommand(action: .next))
                     }
                     transportButton(icon: "stop.fill", label: "Stop") {
-                        await console.sendControl(StudioLinkControlCommand(action: .stop))
+                        _ = await console.sendControl(StudioLinkControlCommand(action: .stop))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -427,9 +624,10 @@ public struct StudioLinkConsoleView: View {
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                     Slider(value: $draftVolume, in: 0...1) { editing in
+                        isDraggingVolume = editing
                         if !editing {
                             let v = draftVolume
-                            Task { await console.sendControl(StudioLinkControlCommand(action: .setVolume, doubleValue: v)) }
+                            Task { _ = await console.sendControl(StudioLinkControlCommand(action: .setVolume, doubleValue: v)) }
                         }
                     }
                     .tint(palette.steelReference.color)
@@ -488,12 +686,12 @@ public struct StudioLinkConsoleView: View {
                 let fillW = size.width * rmsFrac
                 if fillW > 0 {
                     let fillRect = CGRect(x: 0, y: 0, width: fillW, height: size.height)
-                    ctx.fill(Path(roundedRect: fillRect, cornerRadius: 2), with: .color(hot ? vermilionLED : palette.celadonHigh.color))
+                    ctx.fill(Path(roundedRect: fillRect, cornerRadius: 2), with: .color(hot ? criticalAlertColor : palette.celadonHigh.color))
                 }
 
                 let peakX = min(size.width - 2, max(0, size.width * peakFrac))
                 let peakRect = CGRect(x: peakX, y: 0, width: 2.5, height: size.height)
-                ctx.fill(Path(peakRect), with: .color(hot ? vermilionLED : palette.primaryInk.color))
+                ctx.fill(Path(peakRect), with: .color(hot ? criticalAlertColor : palette.primaryInk.color))
             }
             .frame(height: 14)
 
@@ -501,7 +699,7 @@ public struct StudioLinkConsoleView: View {
                 .font(.system(.caption2, design: .monospaced))
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
-                .foregroundStyle(hot ? vermilionLED : palette.secondaryInk.color)
+                .foregroundStyle(hot ? criticalAlertColor : palette.secondaryInk.color)
         }
     }
 
@@ -535,7 +733,7 @@ public struct StudioLinkConsoleView: View {
                                 .frame(width: 1)
                                 .offset(x: mid)
                             Rectangle()
-                                .fill(corr < 0 ? palette.oxblood.color : palette.celadonHigh.color)
+                                .fill(corr < 0 ? criticalAlertColor : palette.celadonHigh.color)
                                 .frame(width: max(3, abs(pos - mid)), height: 10)
                                 .offset(x: min(mid, pos))
                         }
@@ -573,70 +771,64 @@ public struct StudioLinkConsoleView: View {
                     Circle()
                         .fill(m.isBitPerfect ? palette.celadonHigh.color : palette.terracottaLow.color)
                         .frame(width: 8, height: 8)
-                    Text("\(m.bitDepth)-bit / \(rateStr) · \(m.outputDeviceName.isEmpty ? "Mac Output" : m.outputDeviceName)")
+                    Text("\(m.bitDepth)-bit / \(rateStr) · \(activeOutputDisplayName.isEmpty ? "Mac Output" : activeOutputDisplayName)")
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .lineLimit(1)
                     Spacer()
                 }
 
-                // HAL Device Switcher
-                Menu {
-                    ForEach(console.availableOutputDevices, id: \.self) { device in
-                        Button {
-                            Task {
-                                await console.sendControl(
-                                    StudioLinkControlCommand(action: .selectOutputDevice, stringValue: device)
-                                )
-                            }
-                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        } label: {
-                            Label(device, systemImage: device == m.outputDeviceName ? "checkmark" : "hifispeaker")
-                        }
-                    }
-                } label: {
+                // HAL Device Switcher populated strictly from Mac-advertised `availableOutputs` (uid, name).
+                if console.availableOutputDevices.isEmpty {
                     HStack {
                         Label("HAL Output Device", systemImage: "hifispeaker.2")
                             .font(.subheadline)
                         Spacer()
-                        Text(m.outputDeviceName.isEmpty ? "Select Output" : m.outputDeviceName)
+                        Text("No Mac outputs reported")
                             .font(.caption.monospaced())
-                            .foregroundStyle(palette.secondaryInk.color)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
                             .foregroundStyle(palette.secondaryInk.color)
                     }
                     .padding(10)
                     .frame(minHeight: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 8) {
-                    TextField("Switch to exact HAL device name…", text: $customHALDeviceName)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                    Button("Switch") {
-                        let name = customHALDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !name.isEmpty else { return }
-                        console.registerCustomOutputDevice(name)
-                        customHALDeviceName = ""
-                        Task {
-                            await console.sendControl(
-                                StudioLinkControlCommand(action: .selectOutputDevice, stringValue: name)
-                            )
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.35), lineWidth: hairline))
+                } else {
+                    Menu {
+                        ForEach(console.availableOutputDevices, id: \.uid) { device in
+                            let isSelected = device.isActive || device.uid == console.currentOutputUID
+                            Button {
+                                Task {
+                                    _ = await console.sendControl(
+                                        StudioLinkControlCommand(action: .selectOutputDevice, stringValue: device.uid)
+                                    )
+                                }
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                            } label: {
+                                Label(device.name, systemImage: isSelected ? "checkmark" : "hifispeaker")
+                            }
                         }
+                    } label: {
+                        HStack {
+                            Label("HAL Output Device", systemImage: "hifispeaker.2")
+                                .font(.subheadline)
+                            Spacer()
+                            Text(activeOutputDisplayName.isEmpty ? "Select Output" : activeOutputDisplayName)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(palette.secondaryInk.color)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryInk.color)
+                        }
+                        .padding(10)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                     }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 38)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     .buttonStyle(.plain)
-                    .disabled(customHALDeviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 Button {
                     Task {
-                        await console.sendControl(StudioLinkControlCommand(action: .toggleEQBypass))
+                        _ = await console.sendControl(StudioLinkControlCommand(action: .toggleEQBypass))
                     }
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 } label: {
@@ -650,6 +842,7 @@ public struct StudioLinkConsoleView: View {
                     }
                     .padding(10)
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
@@ -677,6 +870,7 @@ public struct StudioLinkConsoleView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.instrumentPaper.color)
                             .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                             .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
@@ -692,6 +886,7 @@ public struct StudioLinkConsoleView: View {
                         Label("Send Queue to Mac", systemImage: "laptopcomputer")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
@@ -723,6 +918,7 @@ public struct StudioLinkConsoleView: View {
                 .font(.system(size: prominent ? 22 : 17, weight: .semibold))
                 .foregroundStyle(prominent ? palette.instrumentPaper.color : palette.primaryInk.color)
                 .frame(width: prominent ? 56 : 48, height: 48)
+                .contentShape(Rectangle())
                 .background(prominent ? palette.primaryInk.color : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(
                     RoundedRectangle(cornerRadius: 6)

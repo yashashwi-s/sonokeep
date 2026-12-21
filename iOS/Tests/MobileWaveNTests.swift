@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import SonoKeepAudio
 import SonoKeepCore
@@ -510,5 +511,449 @@ final class MobileWaveNTests: XCTestCase {
             XCTAssertEqual(rendered.left.first, 0.0)
             XCTAssertEqual(rendered.left.last, 0.0)
         }
+    }
+
+    // MARK: - Astra Audit Regression Tests (M8, C2/H1/H2/M5, H7/H8/M6, H9/H10/M3/M4, Mini-Player)
+
+    private func writeSilentWAV(to url: URL, sampleRate: Int = 48_000, frameCount: Int = 24_000) throws {
+        let channels: UInt16 = 2
+        let bitsPerSample: UInt16 = 16
+        let blockAlign = channels * (bitsPerSample / 8)
+        let byteRate = UInt32(sampleRate) * UInt32(blockAlign)
+        let dataSize = UInt32(frameCount) * UInt32(blockAlign)
+        let riffSize = UInt32(36) + dataSize
+
+        var data = Data()
+        data.append(contentsOf: "RIFF".utf8)
+        var leRiff = riffSize.littleEndian
+        data.append(Data(bytes: &leRiff, count: 4))
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        var fmtSize = UInt32(16).littleEndian
+        data.append(Data(bytes: &fmtSize, count: 4))
+        var audioFormat = UInt16(1).littleEndian
+        data.append(Data(bytes: &audioFormat, count: 2))
+        var leChannels = channels.littleEndian
+        data.append(Data(bytes: &leChannels, count: 2))
+        var leSampleRate = UInt32(sampleRate).littleEndian
+        data.append(Data(bytes: &leSampleRate, count: 4))
+        var leByteRate = byteRate.littleEndian
+        data.append(Data(bytes: &leByteRate, count: 4))
+        var leBlockAlign = blockAlign.littleEndian
+        data.append(Data(bytes: &leBlockAlign, count: 2))
+        var leBits = bitsPerSample.littleEndian
+        data.append(Data(bytes: &leBits, count: 2))
+        data.append(contentsOf: "data".utf8)
+        var leDataSize = dataSize.littleEndian
+        data.append(Data(bytes: &leDataSize, count: 4))
+        data.append(Data(count: Int(dataSize)))
+        try data.write(to: url, options: .atomic)
+    }
+
+    @MainActor
+    func testSongCountSleepTimerTwoSongsAdvancesToSecondSongAndStopsAfterCompletion() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var tracks: [Track] = []
+        for idx in 1...3 {
+            let wavURL = dir.appendingPathComponent("sleep_\(idx).wav")
+            try writeSilentWAV(to: wavURL)
+            tracks.append(Track(
+                filePath: wavURL.path,
+                fileSize: 96_044,
+                format: .wav,
+                sampleRate: 48_000,
+                bitDepth: 16,
+                channels: 2,
+                durationSeconds: 0.5,
+                isLossless: true,
+                title: "Sleep Track \(idx)",
+                artists: ["Ensemble"],
+                album: "Nocturnes",
+                albumArtists: ["Ensemble"],
+                trackNumber: idx
+            ))
+        }
+
+        let db = try LibraryDatabase.inMemory()
+        try await db.upsertTracks(tracks)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: dir,
+            userDefaults: makeIsolatedDefaults(),
+            enableSystemIntegration: false
+        )
+
+        await controller.play(tracks: tracks, startingAt: 0)
+        XCTAssertEqual(controller.currentTrack?.id, tracks[0].id)
+        XCTAssertEqual(controller.currentQueueIndex, 0)
+
+        // Arm "Stop after 2 songs": track 1 completion MUST advance into track 2 (NOT stop prematurely).
+        controller.setSleepTimer(songs: 2)
+        XCTAssertEqual(controller.sleepTimerRemainingSongs, 2)
+        XCTAssertFalse(controller.sleepTimerEndOfSong)
+        XCTAssertEqual(controller.sleepTimerMode, .off)
+
+        await controller.handleStreamCompleted()
+
+        XCTAssertEqual(controller.currentQueueIndex, 1, "2-song sleep timer must advance to song 2 after song 1 completes")
+        XCTAssertEqual(controller.currentTrack?.id, tracks[1].id)
+        XCTAssertTrue(controller.isPlaying, "Song 2 must play to completion before stopping")
+        XCTAssertEqual(controller.sleepTimerRemainingSongs, 1)
+        XCTAssertTrue(controller.sleepTimerEndOfSong)
+        XCTAssertEqual(controller.sleepTimerMode, .endOfSong)
+
+        // Now song 2 completes: playback must stop cleanly without advancing to song 3.
+        await controller.handleStreamCompleted()
+
+        XCTAssertFalse(controller.isPlaying, "2-song sleep timer must stop after song 2 completes")
+        XCTAssertEqual(controller.currentTrack?.id, tracks[1].id, "Must not advance to track 3 after stopping")
+        XCTAssertNil(controller.sleepTimerRemainingSongs)
+        XCTAssertFalse(controller.sleepTimerEndOfSong)
+        XCTAssertEqual(controller.sleepTimerMode, .off)
+
+        // Mini-player swipe-down dismissal hides bar while preserving queue, and resets on resume.
+        controller.dismissMiniPlayer()
+        XCTAssertTrue(controller.isMiniPlayerDismissed)
+        XCTAssertEqual(controller.queue.count, 3)
+        XCTAssertEqual(controller.currentTrack?.id, tracks[1].id)
+
+        controller.resumePlayback()
+        XCTAssertFalse(controller.isMiniPlayerDismissed)
+        controller.stopPlayback()
+    }
+
+    @MainActor
+    func testSidecarMergeEngineStaleDeviceTimestampPrecedenceLinkPreservationAndScopeFiltering() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let db = try LibraryDatabase.inMemory()
+        let notesStore = LocalAlbumNotesStore(storageURL: dir.appendingPathComponent("mobile-notes.json"))
+        let syncManager = MobileSyncManager(
+            database: db,
+            stateDirectoryURL: dir.appendingPathComponent("mobile-state", isDirectory: true),
+            localPeerID: "iphone-local",
+            observeAppLifecycle: false,
+            albumNotesStore: notesStore
+        )
+
+        let tOld = Date(timeIntervalSince1970: 1_760_000_000)
+        let tNew = Date(timeIntervalSince1970: 1_760_010_000)
+        let tDeleted = Date(timeIntervalSince1970: 1_760_020_000)
+
+        let trackA = Track(
+            filePath: "/music/a.flac",
+            fileSize: 10_000_000,
+            format: .flac,
+            durationSeconds: 210,
+            isLossless: true,
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"]
+        )
+        let trackB = Track(
+            filePath: "/music/b.flac",
+            fileSize: 12_000_000,
+            format: .flac,
+            durationSeconds: 240,
+            isLossless: true,
+            title: "Freddie Freeloader",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"]
+        )
+        let trackOutOfScope = Track(
+            filePath: "/music/other.flac",
+            fileSize: 11_000_000,
+            format: .flac,
+            durationSeconds: 180,
+            isLossless: true,
+            title: "Take Five",
+            artists: ["Dave Brubeck"],
+            album: "Time Out",
+            albumArtists: ["Dave Brubeck"]
+        )
+        try await db.upsertTracks([trackA, trackB, trackOutOfScope])
+
+        // Seed newer local state on mobile
+        let marginaliaID = UUID()
+        let deletedMarginaliaID = UUID()
+        let editionID = UUID()
+        let albumKey = AlbumGrouper.canonicalAlbumKey(for: trackA)
+
+        try await db.upsertTrackMarginalia(TrackMarginalia(
+            id: marginaliaID,
+            trackID: trackA.id,
+            timestampSeconds: 30.0,
+            note: "Newer mobile mastering note",
+            category: .mastering,
+            createdAt: tOld,
+            updatedAt: tNew
+        ))
+        try await db.upsertTrackMarginalia(TrackMarginalia(
+            id: deletedMarginaliaID,
+            trackID: trackA.id,
+            timestampSeconds: 60.0,
+            note: "Soon tombstoned note",
+            category: .listening,
+            createdAt: tOld,
+            updatedAt: tOld
+        ))
+        try await db.upsertTrackMarginalia(TrackMarginalia(
+            trackID: trackOutOfScope.id,
+            timestampSeconds: 15.0,
+            note: "Out-of-scope note",
+            category: .listening,
+            createdAt: tNew,
+            updatedAt: tNew
+        ))
+        try await notesStore.save(
+            albumKey: albumKey,
+            albumTitle: "Kind of Blue",
+            albumArtist: "Miles Davis",
+            note: "Newer six-eye pressing note",
+            updatedAt: tNew
+        )
+        let newerEdition = PhysicalEdition(
+            id: editionID,
+            albumKey: albumKey,
+            artist: "Miles Davis",
+            title: "Kind of Blue (Six-Eye)",
+            format: .lp12,
+            label: "Columbia",
+            catalogNumber: "CL 1355",
+            createdAt: tOld,
+            updatedAt: tNew
+        )
+        try await db.upsertPhysicalEdition(newerEdition)
+        try await db.setPhysicalEditionLinks(editionID: editionID, links: [
+            PhysicalEditionLink(editionID: editionID, trackID: trackA.id, role: .needleDrop, createdAt: tNew),
+            PhysicalEditionLink(editionID: editionID, trackID: trackB.id, role: .needleDrop, createdAt: tNew)
+        ])
+
+        // Incoming bundle from a STALE device carrying older timestamps, a partial link subset (+1 new link),
+        // and a tombstone deleting `deletedMarginaliaID`.
+        let staleIncoming = SKS3SidecarBundle(
+            originDeviceID: "mac-stale",
+            playEvents: [
+                PlayEventRecord(trackID: trackA.id, playedAt: tOld, durationSeconds: 210, completed: true),
+                PlayEventRecord(trackID: trackA.id, playedAt: tOld, durationSeconds: 210, completed: true)
+            ],
+            albumNotes: [
+                AlbumNoteRecord(
+                    albumKey: albumKey,
+                    albumTitle: "Kind of Blue",
+                    albumArtist: "Miles Davis",
+                    note: "STALE note that must NOT win",
+                    updatedAt: tOld
+                )
+            ],
+            physicalEditions: [
+                PhysicalEdition(
+                    id: editionID,
+                    albumKey: albumKey,
+                    artist: "Miles Davis",
+                    title: "STALE edition title",
+                    format: .lp12,
+                    label: "Columbia",
+                    catalogNumber: "STALE-001",
+                    createdAt: tOld,
+                    updatedAt: tOld
+                )
+            ],
+            physicalEditionLinks: [
+                // Only references trackA + trackOutOfScope (omits trackB!) — merge must preserve trackB!
+                PhysicalEditionLink(editionID: editionID, trackID: trackA.id, role: .needleDrop, createdAt: tOld),
+                PhysicalEditionLink(editionID: editionID, trackID: trackOutOfScope.id, role: .matchedRelease, createdAt: tNew)
+            ],
+            marginalia: [
+                TrackMarginalia(
+                    id: marginaliaID,
+                    trackID: trackA.id,
+                    timestampSeconds: 30.0,
+                    note: "STALE marginalia that must NOT overwrite newer local note",
+                    category: .listening,
+                    createdAt: tOld,
+                    updatedAt: tOld
+                )
+            ],
+            tombstones: [
+                SidecarTombstone(
+                    entityKind: SidecarMergeEngine.EntityKind.marginalia,
+                    entityID: deletedMarginaliaID.uuidString,
+                    deletedAt: tDeleted
+                )
+            ]
+        )
+
+        _ = try await syncManager.applyRemoteSidecarBundle(staleIncoming)
+
+        // 1. Newer local records survive stale incoming overwrite
+        let mergedNotes = try await db.fetchTrackMarginalia(trackID: trackA.id)
+        XCTAssertEqual(mergedNotes.count, 1, "Tombstoned marginalia must be deleted and not resurrected")
+        XCTAssertEqual(mergedNotes.first?.id, marginaliaID)
+        XCTAssertEqual(mergedNotes.first?.note, "Newer mobile mastering note")
+
+        let storedAlbumNote = await notesStore.note(forKey: albumKey)
+        XCTAssertEqual(storedAlbumNote?.note, "Newer six-eye pressing note")
+
+        let storedEditions = try await db.fetchAllPhysicalEditions()
+        XCTAssertEqual(storedEditions.first?.catalogNumber, "CL 1355")
+
+        // 2. Physical edition links are union-merged (existing trackB link is NEVER dropped!)
+        let storedLinks = try await db.fetchPhysicalEditionLinks(editionID: editionID)
+        XCTAssertEqual(
+            Set(storedLinks.map(\.trackID)),
+            Set([trackA.id, trackB.id, trackOutOfScope.id]),
+            "Partial incoming link list must union-merge without dropping existing local links"
+        )
+
+        // 3. Play events deduplicate durably across replays
+        _ = try await syncManager.applyRemoteSidecarBundle(staleIncoming)
+        let allPlayEvents = try await db.fetchPlayEvents()
+        XCTAssertEqual(allPlayEvents.count, 1, "Duplicate play events must deduplicate durably")
+
+        // 4. Scoped export strictly filters out-of-scope tracks and library-wide records
+        try await db.upsertSavedQueue(SavedQueue(name: "Library-Wide Queue", trackIDs: [trackA.id]))
+        let albumOnlyScope = SyncScopeConfiguration(
+            syncEntireLibrary: false,
+            albumKeys: [albumKey]
+        )
+        let scopedBundle = try await syncManager.buildLocalSidecarBundle(forScope: albumOnlyScope)
+        XCTAssertFalse(scopedBundle.marginalia.contains(where: { $0.trackID == trackOutOfScope.id }))
+        XCTAssertTrue(scopedBundle.marginalia.contains(where: { $0.trackID == trackA.id }))
+        XCTAssertTrue(scopedBundle.savedQueues.isEmpty, "Library-wide saved queues must not leak into partial peer scopes")
+
+        // 5. Pagination splits large bundles safely under maxEncodedBytes
+        let pages = SidecarMergeEngine.paginate(scopedBundle, maxEncodedBytes: 512)
+        XCTAssertGreaterThanOrEqual(pages.count, 1)
+        for (idx, page) in pages.enumerated() {
+            XCTAssertEqual(page.pageIndex, idx)
+            XCTAssertEqual(page.totalPages, pages.count)
+        }
+    }
+
+    @MainActor
+    func testSingleOwnerHearingDoseLegacyMigrationAndUpstreamStereoMatrixHeadroom() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let defaults = makeIsolatedDefaults()
+
+        // Seed legacy MobileNightContourView UserDefaults keys before controller init
+        let legacyContour = NightContourSettings(
+            isEnabled: true,
+            referenceSPLdB: 82.0,
+            listeningVolumeLinear: 0.35,
+            maxBassBoostDb: 9.0,
+            maxTrebleBoostDb: 5.0
+        )
+        let legacyData = try JSONEncoder().encode(legacyContour)
+        defaults.set(legacyData, forKey: "audio.sonokeep.mobile.waveN.nightContour.v1")
+        defaults.set(-3.5, forKey: "audio.sonokeep.mobile.waveN.fineTrimDb.iPhone Speaker")
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let controller = MobilePlaybackController(
+            database: db,
+            engine: engine,
+            userDefaults: defaults,
+            enableSystemIntegration: false
+        )
+
+        // 1. Legacy keys migrated once into controller & engine, and legacy keys removed (H8)
+        XCTAssertTrue(controller.nightContourSettings.isEnabled)
+        XCTAssertEqual(controller.nightContourSettings.referenceSPLdB, 82.0, accuracy: 0.01)
+        XCTAssertEqual(controller.fineDigitalTrimDb, -3.5, accuracy: 0.01)
+        XCTAssertEqual(engine.nightContourSettings, controller.nightContourSettings)
+        XCTAssertEqual(engine.fineDigitalTrimDb, -3.5, accuracy: 0.01)
+        XCTAssertNil(defaults.object(forKey: "audio.sonokeep.mobile.waveN.nightContour.v1"))
+        XCTAssertNil(defaults.object(forKey: "audio.sonokeep.mobile.waveN.fineTrimDb.iPhone Speaker"))
+
+        // 2. Single-owner hearing dose record & reset routed through MobilePlaybackController (H7)
+        let fixedNow = Date()
+        let logged = try await controller.recordManualHearingDoseExposure(seconds: 900, atSPLdB: 85.0, now: fixedNow)
+        XCTAssertEqual(logged.listeningSeconds, 900, accuracy: 0.01)
+        XCTAssertEqual(controller.todayHearingDose?.listeningSeconds ?? 0, 900, accuracy: 0.01)
+
+        try await controller.resetTodayHearingDose(now: fixedNow)
+        XCTAssertNil(controller.todayHearingDose)
+        let dbRecordAfterReset = try await db.fetchHearingDoseDaily(dayKey: HearingDoseMath.dayKey(for: fixedNow))
+        XCTAssertNil(dbRecordAfterReset)
+        let tombstones = try await db.fetchSidecarTombstones()
+        XCTAssertTrue(tombstones.contains(where: {
+            $0.entityKind == SidecarMergeEngine.EntityKind.hearingDose
+                && $0.entityID == HearingDoseMath.dayKey(for: fixedNow)
+        }))
+
+        // 3. Upstream StereoMatrix headroom attenuation (M6) adjusts headroom BEFORE clipping detector,
+        // without altering post-detector fineDigitalTrimDb.
+        controller.fineDigitalTrimDb = -2.0
+        XCTAssertEqual(controller.stereoMatrixSettings.headroomDb, 0.0, accuracy: 0.01)
+
+        let clippingSnapshot = ClippingMetrics(
+            clippedSampleCount: 128,
+            peakLinear: 1.4125,
+            suggestedAttenuationDb: -3.5
+        )
+        let appliedHeadroom = controller.applySuggestedHeadroomAttenuation(overrideMetrics: clippingSnapshot)
+        XCTAssertEqual(appliedHeadroom, -3.5, accuracy: 0.01)
+        XCTAssertTrue(controller.stereoMatrixSettings.isEnabled)
+        XCTAssertEqual(controller.stereoMatrixSettings.headroomDb, -3.5, accuracy: 0.01)
+        XCTAssertEqual(engine.stereoMatrixDSP.currentSettings.headroomDb, -3.5, accuracy: 0.01)
+        XCTAssertEqual(controller.fineDigitalTrimDb, -2.0, accuracy: 0.01, "Post-detector fine trim must remain untouched")
+        XCTAssertEqual(controller.clippingMetrics.clippedSampleCount, 0)
+
+        // 4. EarMatch preview token clears cleanly on natural completion callback & stopPlayback (H9)
+        controller.stopEarMatchPreview()
+        XCTAssertNil(controller.activeEarMatchPreviewToken)
+        engine.onPrivatePreviewCompleted?()
+        XCTAssertNil(controller.activeEarMatchPreviewToken)
+    }
+
+    @MainActor
+    func testStudioLinkNoFictionalOutputsViewerGatedPollingAndExactHandoffOccurrence() {
+        let console = StudioLinkSessionController()
+        // H10: No hardcoded fictional output device names before Mac telemetry arrives.
+        XCTAssertTrue(console.availableOutputDevices.isEmpty)
+
+        // M3: Polling remains suspended when activeViewers == 0 or scenePhase != .active.
+        XCTAssertEqual(console.activeViewers, 0)
+        XCTAssertFalse(console.isPollingActive)
+        console.beginViewing()
+        XCTAssertEqual(console.activeViewers, 1)
+        console.setScenePhase(.background)
+        XCTAssertFalse(console.isSceneActive)
+        XCTAssertFalse(console.isPollingActive)
+        console.setScenePhase(.active)
+        XCTAssertTrue(console.isSceneActive)
+        console.endViewing()
+        XCTAssertEqual(console.activeViewers, 0)
+
+        // M4: Exact (trackID, occurrenceIndex) resolution when preceding tracks are missing locally
+        // and the active track appears multiple times in Mac's queue.
+        let missingID = UUID()
+        let trackA = Track(filePath: "/music/a.flac", format: .flac, title: "A")
+        let trackB = Track(filePath: "/music/b.flac", format: .flac, title: "B")
+        let localByID: [UUID: Track] = [trackA.id: trackA, trackB.id: trackB]
+
+        // Remote queue: [Missing, A (occ 0), B, A (occ 1)], active at index 3 -> must resolve to index 2 (A occ 1)
+        let resolvedSecondOcc = StudioLinkSessionController.resolveHandoffQueue(
+            remoteTrackIDs: [missingID, trackA.id, trackB.id, trackA.id],
+            remoteCurrentIndex: 3,
+            resolveTrack: { localByID[$0] }
+        )
+        XCTAssertEqual(resolvedSecondOcc?.tracks.map(\.id), [trackA.id, trackB.id, trackA.id])
+        XCTAssertEqual(resolvedSecondOcc?.activeIndex, 2)
+        XCTAssertEqual(resolvedSecondOcc?.activeTrackMatched, true)
+
+        // Remote queue: [Missing, A (occ 0), B, A (occ 1)], active at index 1 -> must resolve to index 0 (A occ 0)
+        let resolvedFirstOcc = StudioLinkSessionController.resolveHandoffQueue(
+            remoteTrackIDs: [missingID, trackA.id, trackB.id, trackA.id],
+            remoteCurrentIndex: 1,
+            resolveTrack: { localByID[$0] }
+        )
+        XCTAssertEqual(resolvedFirstOcc?.activeIndex, 0)
+        XCTAssertEqual(resolvedFirstOcc?.activeTrackMatched, true)
     }
 }

@@ -94,6 +94,10 @@ targets:
               - UISceneClassName: CPTemplateApplicationScene
                 UISceneConfigurationName: CarPlay
                 UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneClassName: UIWindowScene
+                UISceneConfigurationName: "External Display"
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SonoKeepExternalDisplaySceneDelegate"
         CFBundleDocumentTypes:
           - CFBundleTypeName: Audio File
             CFBundleTypeRole: Viewer

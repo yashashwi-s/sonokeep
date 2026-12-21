@@ -18,7 +18,6 @@ public struct MobileRemoteControlView: View {
     @State private var isScrubbingElapsed = false
     @State private var showsToken = false
     @State private var confirmingForget = false
-    @State private var selectedHALDevice: String = "System Default"
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nowPlayingLibrary) private var library
@@ -373,16 +372,49 @@ public struct MobileRemoteControlView: View {
 
     private var halAndDSPQuickControlsSection: some View {
         Section("Mac Output & DSP") {
-            Picker("HAL Output Device", selection: $selectedHALDevice) {
-                ForEach(studioLink.availableOutputDevices, id: \.self) { name in
-                    Text(name).tag(name)
+            if studioLink.availableOutputDevices.isEmpty {
+                HStack {
+                    Text("HAL Output Device")
+                    Spacer()
+                    if studioLink.connectionState.isConnected {
+                        Text("No Mac outputs reported")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let syncManager, !syncManager.pairedPeers.isEmpty {
+                        Button("Load Outputs") {
+                            Task { await connectStudioLinkIfNeeded() }
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(studioLink.connectionState == .connecting)
+                    } else {
+                        Text("Pair in Mac Sync")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .onChange(of: selectedHALDevice) { _, next in
-                Task {
-                    await ensureStudioLinkAndSend(
-                        StudioLinkControlCommand(action: .selectOutputDevice, stringValue: next)
+            } else {
+                Picker(
+                    "HAL Output Device",
+                    selection: Binding<String>(
+                        get: {
+                            studioLink.currentOutputUID
+                                ?? studioLink.availableOutputDevices.first(where: { $0.isActive })?.uid
+                                ?? studioLink.availableOutputDevices.first?.uid
+                                ?? ""
+                        },
+                        set: { nextUID in
+                            guard !nextUID.isEmpty, nextUID != studioLink.currentOutputUID else { return }
+                            Task {
+                                await ensureStudioLinkAndSend(
+                                    StudioLinkControlCommand(action: .selectOutputDevice, stringValue: nextUID)
+                                )
+                            }
+                        }
                     )
+                ) {
+                    ForEach(studioLink.availableOutputDevices, id: \.uid) { device in
+                        Text(device.name).tag(device.uid)
+                    }
                 }
             }
 
@@ -400,18 +432,29 @@ public struct MobileRemoteControlView: View {
                 )
             )
             .disabled((syncManager?.pairedPeers.isEmpty ?? true) && !studioLink.connectionState.isConnected)
+
+            if let error = studioLink.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
         }
     }
 
-    private func ensureStudioLinkAndSend(_ command: StudioLinkControlCommand) async {
-        if !studioLink.connectionState.isConnected,
-           let syncManager,
-           let peer = syncManager.pairedPeers.first(where: { syncManager.isPeerInRange($0.peerID) })
-                ?? syncManager.pairedPeers.first {
-            await studioLink.connect(peer: peer, using: syncManager)
+    private func connectStudioLinkIfNeeded() async {
+        guard !studioLink.connectionState.isConnected,
+              let syncManager,
+              let peer = syncManager.pairedPeers.first(where: { syncManager.isPeerInRange($0.peerID) })
+                ?? syncManager.pairedPeers.first else {
+            return
         }
+        await studioLink.connect(peer: peer, using: syncManager)
+    }
+
+    private func ensureStudioLinkAndSend(_ command: StudioLinkControlCommand) async {
+        await connectStudioLinkIfNeeded()
         guard studioLink.connectionState.isConnected else { return }
-        await studioLink.sendControl(command)
+        _ = await studioLink.sendControl(command)
     }
 
     private func commitVolume() {

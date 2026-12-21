@@ -569,7 +569,7 @@ public struct MobileAdaptiveShellView<
 
             if #available(iOS 26.1, *) {
                 baseTabView
-                    .tabViewBottomAccessory(isEnabled: nowPlayingState.currentTrack != nil) {
+                    .tabViewBottomAccessory(isEnabled: nowPlayingState.isMiniPlayerVisible) {
                         CompactMiniPlayerAccessoryView(
                             state: nowPlayingState,
                             actions: nowPlayingActions,
@@ -579,7 +579,7 @@ public struct MobileAdaptiveShellView<
                             }
                         )
                     }
-            } else if nowPlayingState.currentTrack != nil {
+            } else if nowPlayingState.isMiniPlayerVisible {
                 baseTabView
                     .tabViewBottomAccessory {
                         CompactMiniPlayerAccessoryView(
@@ -738,7 +738,7 @@ public struct MobileAdaptiveShellView<
         if enabled {
             content()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if nowPlayingState.currentTrack != nil {
+                    if nowPlayingState.isMiniPlayerVisible {
                         CompactLegacyMiniPlayerBar(
                             state: nowPlayingState,
                             actions: nowPlayingActions,
@@ -985,7 +985,8 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
         PhoneMiniPlayerRow(
             track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
             inline: placement == .inline, artwork: artwork(state.currentTrack), onExpand: onExpand,
-            onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack
+            onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,
+            onSwipeDownDismiss: actions.onDismissMiniPlayer
         )
     }
 }
@@ -1021,7 +1022,8 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
             PhoneMiniPlayerRow(
                 track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
                 inline: false, artwork: artwork(state.currentTrack), onExpand: onExpand,
-                onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack
+                onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,
+                onSwipeDownDismiss: actions.onDismissMiniPlayer
             )
             .padding(.vertical, MobileDesignTokens.space8)
 

@@ -6,6 +6,8 @@ import SonoKeepCore
 /// Result of a canonical binary PCM verification between two audio files or decoded PCM streams.
 public struct BinaryPCMCompareResult: Sendable, Hashable {
     public let isBitExact: Bool
+    public let isWithinTolerance: Bool
+    public let wasTruncated: Bool
     public let comparedFrames: Int
     public let differingSamples: Int
     public let maxSampleDelta: Double
@@ -32,9 +34,13 @@ public struct BinaryPCMCompareResult: Sendable, Hashable {
         sampleRateB: Double,
         channelsA: Int,
         channelsB: Int,
-        formatMismatchReason: String?
+        formatMismatchReason: String?,
+        wasTruncated: Bool = false,
+        isWithinTolerance: Bool = false
     ) {
         self.isBitExact = isBitExact
+        self.isWithinTolerance = isWithinTolerance
+        self.wasTruncated = wasTruncated
         self.comparedFrames = comparedFrames
         self.differingSamples = differingSamples
         self.maxSampleDelta = maxSampleDelta
@@ -50,19 +56,27 @@ public struct BinaryPCMCompareResult: Sendable, Hashable {
     }
 }
 
-/// Cross-platform (macOS + iOS) bit-exact PCM comparator with SHA-256 stream fingerprinting
-/// and optional FFT cross-correlation integer sample-lag alignment.
+/// Cross-platform (macOS + iOS) bit-exact PCM comparator with streaming full-file SHA-256 fingerprinting,
+/// bounded-memory (`< 10 MiB`) chunked comparison through EOF, and optional FFT cross-correlation sample-lag alignment.
 public enum BinaryPCMComparator {
-    /// 24-bit Float32 sample equality tolerance (`~ -120 dBFS`, safely above 24-bit LSB `1.19e-7`).
+    /// 24-bit Float32 near-exact tolerance (`~ -120 dBFS`, safely above 24-bit LSB `1.19e-7`).
+    /// Used exclusively for `isWithinTolerance`; `isBitExact` always requires strict `a == b` Float32 equality.
     public static let sampleTolerance: Double = 1e-6
 
-    private static let decodeChunkFrames: Int = 32_768
-    private static let maxFFTCorrelationSize: Int = 262_144
+    private static let streamChunkFrames: Int = 8_192
+    private static let maxAlignmentDurationSeconds: Double = 20.0
+    /// Caps mono-summed Float32 alignment scratch at ~3.66 MiB per stream (`960_000 * 4` bytes = 20 s at 48 kHz),
+    /// keeping total peak RAM well under 10 MiB even for two 60-minute 192 kHz files.
+    private static let maxAlignmentScratchFrames: Int = 960_000
+    /// Compact left-channel fallback window (`256 KiB`) for anti-phase stereo signals where `L + R == 0`.
+    private static let maxAntiPhaseFallbackFrames: Int = 65_536
+    private static let maxFFTCorrelationSize: Int = 131_072
     private static let floorDeltaDB: Double = -200.0
 
     /// Decodes `urlA` and `urlB` via `AudioDecoderFactory` (works on both macOS and iOS),
-    /// computes canonical Float32 stereo SHA-256 hashes, optionally recovers integer sample offset
-    /// via cross-correlation, and counts exact sample differences.
+    /// streams full-file canonical Float32 stereo SHA-256 hashes all the way to EOF,
+    /// optionally recovers integer sample offset via bounded cross-correlation,
+    /// and streams exact sample-by-sample comparison in bounded 8,192-frame chunks.
     public static func compare(
         urlA: URL,
         urlB: URL,
@@ -102,7 +116,7 @@ public enum BinaryPCMComparator {
         let hashA = canonicalStereoSHA256(left: leftA, right: rightA, frameCount: countA)
         let hashB = canonicalStereoSHA256(left: leftB, right: rightB, frameCount: countB)
 
-        return evaluateDecodedStreams(
+        return evaluateInMemoryStreams(
             leftA: leftA,
             rightA: rightA,
             frameCountA: countA,
@@ -119,14 +133,16 @@ public enum BinaryPCMComparator {
         )
     }
 
-    // MARK: - Synchronous Decode & Analysis
+    // MARK: - Pass 1: Bounded-Memory Full-File Streaming Hash & Alignment Capture
 
-    private struct DecodedStereoStream {
-        let left: [Float]
-        let right: [Float]
+    private struct StreamScanSummary {
+        let totalFrames: Int
         let sampleRate: Double
         let channels: Int
         let sha256Hex: String
+        let firstActiveFrame: Int?
+        var alignMono: [Float]
+        var alignFallbackLeft: [Float]
     }
 
     private static func compareSync(
@@ -136,32 +152,183 @@ public enum BinaryPCMComparator {
         maxFramesToCompare: Int
     ) throws -> BinaryPCMCompareResult {
         try Task.checkCancellation()
-        let streamA = try decodeCanonicalStereo(url: urlA, maxFrames: maxFramesToCompare)
+        var scanA = try scanStreamPass1(
+            url: urlA,
+            maxFramesToCompare: maxFramesToCompare,
+            captureAlignment: alignOffset
+        )
         try Task.checkCancellation()
-        let streamB = try decodeCanonicalStereo(url: urlB, maxFrames: maxFramesToCompare)
+        var scanB = try scanStreamPass1(
+            url: urlB,
+            maxFramesToCompare: maxFramesToCompare,
+            captureAlignment: alignOffset
+        )
         try Task.checkCancellation()
 
-        return evaluateDecodedStreams(
-            leftA: streamA.left,
-            rightA: streamA.right,
-            frameCountA: streamA.left.count,
-            sampleRateA: streamA.sampleRate,
-            channelsA: streamA.channels,
-            hashA: streamA.sha256Hex,
-            leftB: streamB.left,
-            rightB: streamB.right,
-            frameCountB: streamB.left.count,
-            sampleRateB: streamB.sampleRate,
-            channelsB: streamB.channels,
-            hashB: streamB.sha256Hex,
-            alignOffset: alignOffset
+        // 1. Validate format compatibility
+        if abs(scanA.sampleRate - scanB.sampleRate) >= 1.0 {
+            let reason = String(format: "Sample rate mismatch (%.0f Hz vs %.0f Hz)", scanA.sampleRate, scanB.sampleRate)
+            return BinaryPCMCompareResult(
+                isBitExact: false,
+                comparedFrames: 0,
+                differingSamples: 0,
+                maxSampleDelta: 0.0,
+                maxDeltaDB: floorDeltaDB,
+                offsetFrames: 0,
+                pcmSHA256A: scanA.sha256Hex,
+                pcmSHA256B: scanB.sha256Hex,
+                sampleRateA: scanA.sampleRate,
+                sampleRateB: scanB.sampleRate,
+                channelsA: scanA.channels,
+                channelsB: scanB.channels,
+                formatMismatchReason: reason,
+                wasTruncated: false,
+                isWithinTolerance: false
+            )
+        }
+
+        if scanA.channels != scanB.channels {
+            let reason = "Channel count mismatch (\(scanA.channels)ch vs \(scanB.channels)ch)"
+            return BinaryPCMCompareResult(
+                isBitExact: false,
+                comparedFrames: 0,
+                differingSamples: 0,
+                maxSampleDelta: 0.0,
+                maxDeltaDB: floorDeltaDB,
+                offsetFrames: 0,
+                pcmSHA256A: scanA.sha256Hex,
+                pcmSHA256B: scanB.sha256Hex,
+                sampleRateA: scanA.sampleRate,
+                sampleRateB: scanB.sampleRate,
+                channelsA: scanA.channels,
+                channelsB: scanB.channels,
+                formatMismatchReason: reason,
+                wasTruncated: false,
+                isWithinTolerance: false
+            )
+        }
+
+        // 2. Reject empty audio streams (even when both streams have 0 frames)
+        guard scanA.totalFrames > 0, scanB.totalFrames > 0 else {
+            return BinaryPCMCompareResult(
+                isBitExact: false,
+                comparedFrames: 0,
+                differingSamples: 0,
+                maxSampleDelta: 0.0,
+                maxDeltaDB: floorDeltaDB,
+                offsetFrames: 0,
+                pcmSHA256A: scanA.sha256Hex,
+                pcmSHA256B: scanB.sha256Hex,
+                sampleRateA: scanA.sampleRate,
+                sampleRateB: scanB.sampleRate,
+                channelsA: scanA.channels,
+                channelsB: scanB.channels,
+                formatMismatchReason: "Empty audio stream",
+                wasTruncated: false,
+                isWithinTolerance: false
+            )
+        }
+
+        // 3. Fast-path exact full-file hash match (only when full file fits within comparison cap)
+        if scanA.totalFrames == scanB.totalFrames
+            && scanA.sha256Hex == scanB.sha256Hex
+            && scanA.totalFrames <= maxFramesToCompare {
+            return BinaryPCMCompareResult(
+                isBitExact: true,
+                comparedFrames: scanA.totalFrames,
+                differingSamples: 0,
+                maxSampleDelta: 0.0,
+                maxDeltaDB: floorDeltaDB,
+                offsetFrames: 0,
+                pcmSHA256A: scanA.sha256Hex,
+                pcmSHA256B: scanB.sha256Hex,
+                sampleRateA: scanA.sampleRate,
+                sampleRateB: scanB.sampleRate,
+                channelsA: scanA.channels,
+                channelsB: scanB.channels,
+                formatMismatchReason: nil,
+                wasTruncated: false,
+                isWithinTolerance: true
+            )
+        }
+
+        // 4. Determine integer sample offset from bounded <= 20 s alignment scratch (then immediately release buffers!)
+        let chosenOffset: Int
+        if alignOffset {
+            chosenOffset = try estimateBestIntegerOffsetForFiles(
+                urlA: urlA,
+                urlB: urlB,
+                scanA: scanA,
+                scanB: scanB
+            )
+        } else {
+            chosenOffset = 0
+        }
+        scanA.alignMono.removeAll(keepingCapacity: false)
+        scanA.alignFallbackLeft.removeAll(keepingCapacity: false)
+        scanB.alignMono.removeAll(keepingCapacity: false)
+        scanB.alignFallbackLeft.removeAll(keepingCapacity: false)
+
+        // 5. Pass 2: Stream exact stereo comparison in bounded 8,192-frame chunks through EOF (up to maxFramesToCompare)
+        let isMono = (scanA.channels == 1 && scanB.channels == 1)
+        let stats = try streamCompareAtOffset(
+            urlA: urlA,
+            urlB: urlB,
+            totalFramesA: scanA.totalFrames,
+            totalFramesB: scanB.totalFrames,
+            channelsA: scanA.channels,
+            channelsB: scanB.channels,
+            offset: chosenOffset,
+            isMono: isMono,
+            maxFramesToCompare: maxFramesToCompare
+        )
+
+        let maxDeltaDB: Double = stats.maxDelta > 1e-10
+            ? max(floorDeltaDB, 20.0 * log10(stats.maxDelta))
+            : floorDeltaDB
+
+        // Strict truth: isBitExact requires zero truncation, non-empty comparison, identical lengths,
+        // zero sample lag, and exact Float32 bit equality across every sample.
+        let isBitExact = !stats.wasTruncated
+            && stats.comparedFrames > 0
+            && scanA.totalFrames == scanB.totalFrames
+            && chosenOffset == 0
+            && stats.exactBitDifferingSamples == 0
+
+        let lengthsAcceptableForTolerance = alignOffset
+            ? (chosenOffset != 0 || scanA.totalFrames == scanB.totalFrames)
+            : (scanA.totalFrames == scanB.totalFrames)
+        let isWithinTolerance = !stats.wasTruncated
+            && stats.comparedFrames > 0
+            && stats.toleranceDifferingSamples == 0
+            && lengthsAcceptableForTolerance
+
+        return BinaryPCMCompareResult(
+            isBitExact: isBitExact,
+            comparedFrames: stats.comparedFrames,
+            differingSamples: stats.exactBitDifferingSamples,
+            maxSampleDelta: stats.maxDelta,
+            maxDeltaDB: maxDeltaDB,
+            offsetFrames: chosenOffset,
+            pcmSHA256A: scanA.sha256Hex,
+            pcmSHA256B: scanB.sha256Hex,
+            sampleRateA: scanA.sampleRate,
+            sampleRateB: scanB.sampleRate,
+            channelsA: scanA.channels,
+            channelsB: scanB.channels,
+            formatMismatchReason: nil,
+            wasTruncated: stats.wasTruncated,
+            isWithinTolerance: isWithinTolerance
         )
     }
 
-    private static func decodeCanonicalStereo(
+    /// Streams canonical stereo Float32 PCM all the way to EOF (never stopping early) to compute the exact
+    /// full-file SHA-256 and capture a strictly bounded alignment scratch buffer (`<= 20 s` / `<= 3.66 MiB`).
+    private static func scanStreamPass1(
         url: URL,
-        maxFrames: Int
-    ) throws -> DecodedStereoStream {
+        maxFramesToCompare: Int,
+        captureAlignment: Bool
+    ) throws -> StreamScanSummary {
         let decoder = try AudioDecoderFactory.open(
             url: url,
             preferDoP: false,
@@ -173,27 +340,42 @@ public enum BinaryPCMComparator {
         let sampleRate = fmt.sampleRate > 0 ? fmt.sampleRate : 44_100.0
         let channels = max(1, fmt.channels)
 
-        let reserveHint = fmt.totalFrames > 0
-            ? min(maxFrames, Int(min(fmt.totalFrames, Int64(maxFrames))))
-            : min(maxFrames, 65_536)
+        let durationFrames = Int(min(Double(maxAlignmentScratchFrames), max(1.0, sampleRate) * maxAlignmentDurationSeconds))
+        let alignCap = captureAlignment ? min(maxFramesToCompare, durationFrames) : 0
+        let fallbackCap = captureAlignment ? min(alignCap, maxAntiPhaseFallbackFrames) : 0
 
-        var left: [Float] = []
-        var right: [Float] = []
-        left.reserveCapacity(reserveHint)
-        right.reserveCapacity(reserveHint)
+        let reserveHint: Int
+        if alignCap > 0 {
+            if fmt.totalFrames > 0 {
+                reserveHint = min(alignCap, Int(min(fmt.totalFrames, Int64(alignCap))))
+            } else {
+                reserveHint = min(alignCap, 65_536)
+            }
+        } else {
+            reserveHint = 0
+        }
 
-        var interleaved = [Float](repeating: 0.0, count: decodeChunkFrames * channels)
-        var chunkL = [Float](repeating: 0.0, count: decodeChunkFrames)
-        var chunkR = [Float](repeating: 0.0, count: decodeChunkFrames)
-        var canonicalHashWords = [UInt32](repeating: 0, count: decodeChunkFrames * 2)
+        var alignMono: [Float] = []
+        alignMono.reserveCapacity(reserveHint)
+        var alignFallbackLeft: [Float] = []
+        if fallbackCap > 0 {
+            alignFallbackLeft.reserveCapacity(min(reserveHint, fallbackCap))
+        }
+
+        var interleaved = [Float](repeating: 0.0, count: streamChunkFrames * channels)
+        var chunkL = [Float](repeating: 0.0, count: streamChunkFrames)
+        var chunkR = [Float](repeating: 0.0, count: streamChunkFrames)
+        var canonicalHashWords = [UInt32](repeating: 0, count: streamChunkFrames * 2)
         var hasher = SHA256()
 
-        var framesDecoded = 0
-        while framesDecoded < maxFrames {
+        var totalFrames = 0
+        var firstActiveFrame: Int? = nil
+        let onsetThreshold: Float = 1e-5
+
+        while true {
             try Task.checkCancellation()
-            let request = min(decodeChunkFrames, maxFrames - framesDecoded)
             let read = try interleaved.withUnsafeMutableBufferPointer { buf -> Int in
-                try decoder.readFrames(into: buf.baseAddress!, maxFrames: request)
+                try decoder.readFrames(into: buf.baseAddress!, maxFrames: streamChunkFrames)
             }
             guard read > 0 else { break }
 
@@ -213,28 +395,234 @@ public enum BinaryPCMComparator {
             for i in 0..<read {
                 let l = canonicalFloat(chunkL[i])
                 let r = canonicalFloat(chunkR[i])
-                left.append(l)
-                right.append(r)
                 canonicalHashWords[i * 2] = l.bitPattern.littleEndian
                 canonicalHashWords[i * 2 + 1] = r.bitPattern.littleEndian
+
+                if firstActiveFrame == nil && (abs(l) > onsetThreshold || abs(r) > onsetThreshold) {
+                    firstActiveFrame = totalFrames + i
+                }
+
+                if alignMono.count < alignCap {
+                    let mono = (channels == 1) ? l : (0.5 * (l + r))
+                    alignMono.append(mono)
+                }
+                if alignFallbackLeft.count < fallbackCap {
+                    alignFallbackLeft.append(l)
+                }
             }
+
             canonicalHashWords.withUnsafeBytes { raw in
                 hasher.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: read * 2 * MemoryLayout<UInt32>.size))
             }
 
-            framesDecoded += read
+            totalFrames += read
         }
 
         let digest = hasher.finalize()
         let hex = digest.map { String(format: "%02x", $0) }.joined()
-        return DecodedStereoStream(
-            left: left,
-            right: right,
+        return StreamScanSummary(
+            totalFrames: totalFrames,
             sampleRate: sampleRate,
             channels: channels,
-            sha256Hex: hex
+            sha256Hex: hex,
+            firstActiveFrame: firstActiveFrame,
+            alignMono: alignMono,
+            alignFallbackLeft: alignFallbackLeft
         )
     }
+
+    // MARK: - Pass 2: Bounded 8,192-Frame Chunked Streaming Comparison
+
+    private struct StreamComparisonStats {
+        let comparedFrames: Int
+        let exactBitDifferingSamples: Int
+        let toleranceDifferingSamples: Int
+        let maxDelta: Double
+        let mse: Double
+        let wasTruncated: Bool
+    }
+
+    private static func streamCompareAtOffset(
+        urlA: URL,
+        urlB: URL,
+        totalFramesA: Int,
+        totalFramesB: Int,
+        channelsA: Int,
+        channelsB: Int,
+        offset: Int,
+        isMono: Bool,
+        maxFramesToCompare: Int
+    ) throws -> StreamComparisonStats {
+        let startA = max(0, -offset)
+        let startB = max(0, offset)
+        let availableOverlap = max(0, min(totalFramesA - startA, totalFramesB - startB))
+        guard availableOverlap > 0 else {
+            return StreamComparisonStats(
+                comparedFrames: 0,
+                exactBitDifferingSamples: 0,
+                toleranceDifferingSamples: 0,
+                maxDelta: 0.0,
+                mse: Double.infinity,
+                wasTruncated: false
+            )
+        }
+
+        let targetCompare = min(availableOverlap, maxFramesToCompare)
+        let wasTruncated = availableOverlap > maxFramesToCompare
+
+        let decA = try AudioDecoderFactory.open(url: urlA, preferDoP: false, decimationFactor: .factor16)
+        defer { decA.close() }
+        let decB = try AudioDecoderFactory.open(url: urlB, preferDoP: false, decimationFactor: .factor16)
+        defer { decB.close() }
+
+        if startA > 0 {
+            try advanceDecoder(decA, byFrames: startA, channels: channelsA)
+        }
+        if startB > 0 {
+            try advanceDecoder(decB, byFrames: startB, channels: channelsB)
+        }
+
+        var interleavedA = [Float](repeating: 0.0, count: streamChunkFrames * channelsA)
+        var interleavedB = [Float](repeating: 0.0, count: streamChunkFrames * channelsB)
+        var bufLA = [Float](repeating: 0.0, count: streamChunkFrames)
+        var bufRA = [Float](repeating: 0.0, count: streamChunkFrames)
+        var bufLB = [Float](repeating: 0.0, count: streamChunkFrames)
+        var bufRB = [Float](repeating: 0.0, count: streamChunkFrames)
+
+        var comparedFrames = 0
+        var exactDiff = 0
+        var tolDiff = 0
+        var maxDelta = 0.0
+        var sumSq = 0.0
+
+        while comparedFrames < targetCompare {
+            try Task.checkCancellation()
+            let request = min(streamChunkFrames, targetCompare - comparedFrames)
+            let readA = try readStereoChunk(
+                from: decA,
+                channels: channelsA,
+                interleaved: &interleavedA,
+                left: &bufLA,
+                right: &bufRA,
+                targetFrames: request
+            )
+            let readB = try readStereoChunk(
+                from: decB,
+                channels: channelsB,
+                interleaved: &interleavedB,
+                left: &bufLB,
+                right: &bufRB,
+                targetFrames: request
+            )
+            let count = min(readA, readB)
+            guard count > 0 else { break }
+
+            if isMono {
+                for i in 0..<count {
+                    let a = canonicalFloat(bufLA[i])
+                    let b = canonicalFloat(bufLB[i])
+                    if a != b {
+                        exactDiff += 1
+                        let d = abs(Double(a) - Double(b))
+                        if d > sampleTolerance { tolDiff += 1 }
+                        if d > maxDelta { maxDelta = d }
+                        sumSq += d * d
+                    }
+                }
+            } else {
+                for i in 0..<count {
+                    let aL = canonicalFloat(bufLA[i])
+                    let bL = canonicalFloat(bufLB[i])
+                    if aL != bL {
+                        exactDiff += 1
+                        let dL = abs(Double(aL) - Double(bL))
+                        if dL > sampleTolerance { tolDiff += 1 }
+                        if dL > maxDelta { maxDelta = dL }
+                        sumSq += dL * dL
+                    }
+                    let aR = canonicalFloat(bufRA[i])
+                    let bR = canonicalFloat(bufRB[i])
+                    if aR != bR {
+                        exactDiff += 1
+                        let dR = abs(Double(aR) - Double(bR))
+                        if dR > sampleTolerance { tolDiff += 1 }
+                        if dR > maxDelta { maxDelta = dR }
+                        sumSq += dR * dR
+                    }
+                }
+            }
+
+            comparedFrames += count
+            if count < request { break }
+        }
+
+        let sampleDivisor = Double(max(1, comparedFrames * (isMono ? 1 : 2)))
+        return StreamComparisonStats(
+            comparedFrames: comparedFrames,
+            exactBitDifferingSamples: exactDiff,
+            toleranceDifferingSamples: tolDiff,
+            maxDelta: maxDelta,
+            mse: sumSq / sampleDivisor,
+            wasTruncated: wasTruncated
+        )
+    }
+
+    private static func advanceDecoder(
+        _ decoder: any PCMStreamDecoder,
+        byFrames framesToSkip: Int,
+        channels: Int
+    ) throws {
+        guard framesToSkip > 0 else { return }
+        // For moderate skips, drain decoded frames directly for guaranteed sample-exact positioning on every codec.
+        if framesToSkip <= 65_536 {
+            var scratch = [Float](repeating: 0.0, count: streamChunkFrames * channels)
+            var skipped = 0
+            while skipped < framesToSkip {
+                let req = min(streamChunkFrames, framesToSkip - skipped)
+                let read = try scratch.withUnsafeMutableBufferPointer { buf -> Int in
+                    try decoder.readFrames(into: buf.baseAddress!, maxFrames: req)
+                }
+                if read <= 0 { break }
+                skipped += read
+            }
+            return
+        }
+        try decoder.seek(toFrame: Int64(framesToSkip))
+    }
+
+    private static func readStereoChunk(
+        from decoder: any PCMStreamDecoder,
+        channels: Int,
+        interleaved: inout [Float],
+        left: inout [Float],
+        right: inout [Float],
+        targetFrames: Int
+    ) throws -> Int {
+        var filled = 0
+        while filled < targetFrames {
+            let need = targetFrames - filled
+            let read = try interleaved.withUnsafeMutableBufferPointer { buf -> Int in
+                try decoder.readFrames(into: buf.baseAddress!, maxFrames: need)
+            }
+            guard read > 0 else { break }
+            left.withUnsafeMutableBufferPointer { lBuf in
+                right.withUnsafeMutableBufferPointer { rBuf in
+                    StreamingStereoResampler.deinterleaveToStereo(
+                        interleaved: interleaved,
+                        channels: channels,
+                        frames: read,
+                        isDoP: false,
+                        left: lBuf.baseAddress!.advanced(by: filled),
+                        right: rBuf.baseAddress!.advanced(by: filled)
+                    )
+                }
+            }
+            filled += read
+        }
+        return filled
+    }
+
+    // MARK: - Canonical Float & Hashing Helpers
 
     @inline(__always)
     private static func canonicalFloat(_ value: Float) -> Float {
@@ -250,7 +638,7 @@ public enum BinaryPCMComparator {
         frameCount: Int
     ) -> String {
         var hasher = SHA256()
-        let blockSize = 16_384
+        let blockSize = streamChunkFrames
         var words = [UInt32](repeating: 0, count: blockSize * 2)
         var offset = 0
         while offset < frameCount {
@@ -269,7 +657,9 @@ public enum BinaryPCMComparator {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func evaluateDecodedStreams(
+    // MARK: - In-Memory Evaluation (Unit Test Helper)
+
+    private static func evaluateInMemoryStreams(
         leftA: [Float],
         rightA: [Float],
         frameCountA: Int,
@@ -284,7 +674,6 @@ public enum BinaryPCMComparator {
         hashB: String,
         alignOffset: Bool
     ) -> BinaryPCMCompareResult {
-        // 1. Validate format compatibility
         if abs(sampleRateA - sampleRateB) >= 1.0 {
             let reason = String(format: "Sample rate mismatch (%.0f Hz vs %.0f Hz)", sampleRateA, sampleRateB)
             return BinaryPCMCompareResult(
@@ -300,7 +689,9 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: reason
+                formatMismatchReason: reason,
+                wasTruncated: false,
+                isWithinTolerance: false
             )
         }
 
@@ -319,14 +710,15 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: reason
+                formatMismatchReason: reason,
+                wasTruncated: false,
+                isWithinTolerance: false
             )
         }
 
         guard frameCountA > 0, frameCountB > 0 else {
-            let bothEmpty = frameCountA == 0 && frameCountB == 0
             return BinaryPCMCompareResult(
-                isBitExact: bothEmpty,
+                isBitExact: false,
                 comparedFrames: 0,
                 differingSamples: 0,
                 maxSampleDelta: 0.0,
@@ -338,11 +730,12 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: bothEmpty ? nil : "Empty audio stream"
+                formatMismatchReason: "Empty audio stream",
+                wasTruncated: false,
+                isWithinTolerance: false
             )
         }
 
-        // 2. Fast-path exact hash match (zero correlation overhead on bit-identical files)
         if frameCountA == frameCountB && hashA == hashB {
             return BinaryPCMCompareResult(
                 isBitExact: true,
@@ -357,30 +750,29 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: nil
+                formatMismatchReason: nil,
+                wasTruncated: false,
+                isWithinTolerance: true
             )
         }
 
-        let isMonoComparison = (channelsA == 1 && channelsB == 1)
-
-        // 3. Determine integer sample offset (B[i + offset] aligns with A[i])
+        let isMono = (channelsA == 1 && channelsB == 1)
         let chosenOffset: Int
         if alignOffset {
-            chosenOffset = estimateBestIntegerOffset(
+            chosenOffset = estimateBestIntegerOffsetStereo(
                 leftA: leftA,
                 rightA: rightA,
                 frameCountA: frameCountA,
                 leftB: leftB,
                 rightB: rightB,
                 frameCountB: frameCountB,
-                isMono: isMonoComparison
+                isMono: isMono
             )
         } else {
             chosenOffset = 0
         }
 
-        // 4. Exact sample-by-sample comparison across the aligned overlap
-        let stats = compareAtOffset(
+        let stats = compareInMemoryAtOffset(
             leftA: leftA,
             rightA: rightA,
             frameCountA: frameCountA,
@@ -388,20 +780,29 @@ public enum BinaryPCMComparator {
             rightB: rightB,
             frameCountB: frameCountB,
             offset: chosenOffset,
-            isMono: isMonoComparison
+            isMono: isMono
         )
 
         let maxDeltaDB: Double = stats.maxDelta > 1e-10
             ? max(floorDeltaDB, 20.0 * log10(stats.maxDelta))
             : floorDeltaDB
 
-        let lengthsAcceptable = alignOffset ? (chosenOffset != 0 || frameCountA == frameCountB) : (frameCountA == frameCountB)
-        let isBitExact = stats.comparedFrames > 0 && stats.differingSamples == 0 && lengthsAcceptable
+        let isBitExact = stats.comparedFrames > 0
+            && frameCountA == frameCountB
+            && chosenOffset == 0
+            && stats.exactBitDifferingSamples == 0
+
+        let lengthsAcceptableForTolerance = alignOffset
+            ? (chosenOffset != 0 || frameCountA == frameCountB)
+            : (frameCountA == frameCountB)
+        let isWithinTolerance = stats.comparedFrames > 0
+            && stats.toleranceDifferingSamples == 0
+            && lengthsAcceptableForTolerance
 
         return BinaryPCMCompareResult(
             isBitExact: isBitExact,
             comparedFrames: stats.comparedFrames,
-            differingSamples: stats.differingSamples,
+            differingSamples: stats.exactBitDifferingSamples,
             maxSampleDelta: stats.maxDelta,
             maxDeltaDB: maxDeltaDB,
             offsetFrames: chosenOffset,
@@ -411,20 +812,23 @@ public enum BinaryPCMComparator {
             sampleRateB: sampleRateB,
             channelsA: channelsA,
             channelsB: channelsB,
-            formatMismatchReason: nil
+            formatMismatchReason: nil,
+            wasTruncated: false,
+            isWithinTolerance: isWithinTolerance
         )
     }
 
-    // MARK: - Sample Comparison & FFT Cross-Correlation Alignment
+    // MARK: - Sample Comparison & Bounded FFT Cross-Correlation Alignment
 
     private struct OffsetComparisonStats {
         let comparedFrames: Int
-        let differingSamples: Int
+        let exactBitDifferingSamples: Int
+        let toleranceDifferingSamples: Int
         let maxDelta: Double
         let mse: Double
     }
 
-    private static func compareAtOffset(
+    private static func compareInMemoryAtOffset(
         leftA: [Float],
         rightA: [Float],
         frameCountA: Int,
@@ -439,44 +843,223 @@ public enum BinaryPCMComparator {
         let startB = max(0, offset)
         let available = min(frameCountA - startA, frameCountB - startB)
         guard available > 0 else {
-            return OffsetComparisonStats(comparedFrames: 0, differingSamples: 0, maxDelta: 0.0, mse: Double.infinity)
+            return OffsetComparisonStats(
+                comparedFrames: 0,
+                exactBitDifferingSamples: 0,
+                toleranceDifferingSamples: 0,
+                maxDelta: 0.0,
+                mse: Double.infinity
+            )
         }
         let count = maxFramesCap.map { min(available, $0) } ?? available
 
-        var differing = 0
+        var exactDiff = 0
+        var tolDiff = 0
         var maxDelta = 0.0
         var sumSq = 0.0
 
         if isMono {
             for i in 0..<count {
-                let d = abs(Double(leftA[startA + i]) - Double(leftB[startB + i]))
-                if d > sampleTolerance { differing += 1 }
-                if d > maxDelta { maxDelta = d }
-                sumSq += d * d
+                let a = canonicalFloat(leftA[startA + i])
+                let b = canonicalFloat(leftB[startB + i])
+                if a != b {
+                    exactDiff += 1
+                    let d = abs(Double(a) - Double(b))
+                    if d > sampleTolerance { tolDiff += 1 }
+                    if d > maxDelta { maxDelta = d }
+                    sumSq += d * d
+                }
             }
             return OffsetComparisonStats(
                 comparedFrames: count,
-                differingSamples: differing,
+                exactBitDifferingSamples: exactDiff,
+                toleranceDifferingSamples: tolDiff,
                 maxDelta: maxDelta,
                 mse: sumSq / Double(count)
             )
         } else {
             for i in 0..<count {
-                let dL = abs(Double(leftA[startA + i]) - Double(leftB[startB + i]))
-                let dR = abs(Double(rightA[startA + i]) - Double(rightB[startB + i]))
-                if dL > sampleTolerance { differing += 1 }
-                if dR > sampleTolerance { differing += 1 }
-                if dL > maxDelta { maxDelta = dL }
-                if dR > maxDelta { maxDelta = dR }
-                sumSq += dL * dL + dR * dR
+                let aL = canonicalFloat(leftA[startA + i])
+                let bL = canonicalFloat(leftB[startB + i])
+                if aL != bL {
+                    exactDiff += 1
+                    let dL = abs(Double(aL) - Double(bL))
+                    if dL > sampleTolerance { tolDiff += 1 }
+                    if dL > maxDelta { maxDelta = dL }
+                    sumSq += dL * dL
+                }
+                let aR = canonicalFloat(rightA[startA + i])
+                let bR = canonicalFloat(rightB[startB + i])
+                if aR != bR {
+                    exactDiff += 1
+                    let dR = abs(Double(aR) - Double(bR))
+                    if dR > sampleTolerance { tolDiff += 1 }
+                    if dR > maxDelta { maxDelta = dR }
+                    sumSq += dR * dR
+                }
             }
             return OffsetComparisonStats(
                 comparedFrames: count,
-                differingSamples: differing,
+                exactBitDifferingSamples: exactDiff,
+                toleranceDifferingSamples: tolDiff,
                 maxDelta: maxDelta,
                 mse: sumSq / Double(count * 2)
             )
         }
+    }
+
+    private static func compareMonoAtOffset(
+        a: [Float],
+        b: [Float],
+        offset: Int,
+        maxFramesCap: Int
+    ) -> OffsetComparisonStats {
+        let startA = max(0, -offset)
+        let startB = max(0, offset)
+        let available = min(a.count - startA, b.count - startB)
+        guard available > 0 else {
+            return OffsetComparisonStats(
+                comparedFrames: 0,
+                exactBitDifferingSamples: 0,
+                toleranceDifferingSamples: 0,
+                maxDelta: 0.0,
+                mse: Double.infinity
+            )
+        }
+        let count = min(available, maxFramesCap)
+        var exactDiff = 0
+        var tolDiff = 0
+        var maxDelta = 0.0
+        var sumSq = 0.0
+        for i in 0..<count {
+            let va = a[startA + i]
+            let vb = b[startB + i]
+            if va != vb {
+                exactDiff += 1
+                let d = abs(Double(va) - Double(vb))
+                if d > sampleTolerance { tolDiff += 1 }
+                if d > maxDelta { maxDelta = d }
+                sumSq += d * d
+            }
+        }
+        return OffsetComparisonStats(
+            comparedFrames: count,
+            exactBitDifferingSamples: exactDiff,
+            toleranceDifferingSamples: tolDiff,
+            maxDelta: maxDelta,
+            mse: sumSq / Double(count)
+        )
+    }
+
+    private static func signalEnergy(_ buf: [Float], limit: Int) -> Double {
+        let n = min(buf.count, limit)
+        var e = 0.0
+        for i in 0..<n {
+            let v = Double(buf[i])
+            e += v * v
+        }
+        return e
+    }
+
+    private static func estimateBestIntegerOffsetForFiles(
+        urlA: URL,
+        urlB: URL,
+        scanA: StreamScanSummary,
+        scanB: StreamScanSummary
+    ) throws -> Int {
+        let useFallback = signalEnergy(scanA.alignMono, limit: scanA.alignMono.count) <= 1e-12
+            || signalEnergy(scanB.alignMono, limit: scanB.alignMono.count) <= 1e-12
+        let sigA = useFallback ? scanA.alignFallbackLeft : scanA.alignMono
+        let sigB = useFallback ? scanB.alignFallbackLeft : scanB.alignMono
+
+        let evalCap = min(max(sigA.count, sigB.count), 131_072)
+        let minRequiredTotalOverlap = max(1, min(scanA.totalFrames, scanB.totalFrames) / 4)
+        let minRequiredScratchOverlap = max(1, min(sigA.count, sigB.count) / 4)
+
+        var candidates: [Int] = [0]
+        var seen: Set<Int> = [0]
+        func addCandidate(_ lag: Int) {
+            if !seen.contains(lag) {
+                seen.insert(lag)
+                candidates.append(lag)
+            }
+        }
+
+        // 1. Onset-based coarse offset catches arbitrarily large leading-silence shifts
+        var coarseOffset = 0
+        if let oA = scanA.firstActiveFrame, let oB = scanB.firstActiveFrame {
+            coarseOffset = oB - oA
+            addCandidate(coarseOffset)
+        }
+
+        // 2. Zero-padded FFT cross-correlation over bounded alignment window
+        let winA = min(sigA.count, maxFFTCorrelationSize / 2)
+        let winB = min(sigB.count, maxFFTCorrelationSize / 2)
+        if let fftLag = fftCrossCorrelationLagMono(a: sigA, startA: 0, lenA: winA, b: sigB, startB: 0, lenB: winB) {
+            addCandidate(fftLag)
+        }
+
+        // 3. Onset-centered FFT refinement when onset falls inside the bounded window
+        if let oA = scanA.firstActiveFrame,
+           let oB = scanB.firstActiveFrame,
+           abs(coarseOffset) > 1024,
+           oA < sigA.count,
+           oB < sigB.count {
+            let maxWin = maxFFTCorrelationSize / 4
+            let rWinA = min(sigA.count - oA, maxWin)
+            let rWinB = min(sigB.count - oB, maxWin)
+            if rWinA >= 64, rWinB >= 64,
+               let delta = fftCrossCorrelationLagMono(a: sigA, startA: oA, lenA: rWinA, b: sigB, startB: oB, lenB: rWinB) {
+                addCandidate(coarseOffset + delta)
+            }
+        }
+
+        let stats0 = compareMonoAtOffset(a: sigA, b: sigB, offset: 0, maxFramesCap: evalCap)
+        var bestOffset = 0
+        var bestStats = stats0
+        let isMono = (scanA.channels == 1 && scanB.channels == 1)
+
+        for candidate in candidates where candidate != 0 {
+            let startA = max(0, -candidate)
+            let startB = max(0, candidate)
+            let totalOverlap = min(scanA.totalFrames - startA, scanB.totalFrames - startB)
+            guard totalOverlap >= minRequiredTotalOverlap else { continue }
+
+            let scratchOverlap = min(sigA.count - startA, sigB.count - startB)
+            let s: OffsetComparisonStats
+            if scratchOverlap >= minRequiredScratchOverlap {
+                s = compareMonoAtOffset(a: sigA, b: sigB, offset: candidate, maxFramesCap: evalCap)
+            } else {
+                // Candidate shift exceeds the 20s scratch window: verify via bounded 16,384-frame streaming peek.
+                let peek = try streamCompareAtOffset(
+                    urlA: urlA,
+                    urlB: urlB,
+                    totalFramesA: scanA.totalFrames,
+                    totalFramesB: scanB.totalFrames,
+                    channelsA: scanA.channels,
+                    channelsB: scanB.channels,
+                    offset: candidate,
+                    isMono: isMono,
+                    maxFramesToCompare: 16_384
+                )
+                s = OffsetComparisonStats(
+                    comparedFrames: peek.comparedFrames,
+                    exactBitDifferingSamples: peek.exactBitDifferingSamples,
+                    toleranceDifferingSamples: peek.toleranceDifferingSamples,
+                    maxDelta: peek.maxDelta,
+                    mse: peek.mse
+                )
+            }
+
+            let strictlyBetterTol = s.toleranceDifferingSamples < bestStats.toleranceDifferingSamples && s.mse < bestStats.mse * 0.5
+            let strictlyBetterMSE = s.toleranceDifferingSamples == bestStats.toleranceDifferingSamples && s.mse < bestStats.mse * 0.5
+            if strictlyBetterTol || strictlyBetterMSE {
+                bestOffset = candidate
+                bestStats = s
+            }
+        }
+
+        return bestOffset
     }
 
     private static func firstActiveFrame(
@@ -493,7 +1076,7 @@ public enum BinaryPCMComparator {
         return nil
     }
 
-    private static func estimateBestIntegerOffset(
+    private static func estimateBestIntegerOffsetStereo(
         leftA: [Float],
         rightA: [Float],
         frameCountA: Int,
@@ -502,10 +1085,9 @@ public enum BinaryPCMComparator {
         frameCountB: Int,
         isMono: Bool
     ) -> Int {
-        // Baseline evaluation at offset 0
         let minRequiredOverlap = max(1, min(frameCountA, frameCountB) / 4)
         let evalCap = min(max(frameCountA, frameCountB), 131_072)
-        let stats0 = compareAtOffset(
+        let stats0 = compareInMemoryAtOffset(
             leftA: leftA,
             rightA: rightA,
             frameCountA: frameCountA,
@@ -526,7 +1108,6 @@ public enum BinaryPCMComparator {
             }
         }
 
-        // 1. Onset-based coarse offset catches arbitrarily large leading-silence shifts
         let onsetA = firstActiveFrame(left: leftA, right: rightA, frameCount: frameCountA)
         let onsetB = firstActiveFrame(left: leftB, right: rightB, frameCount: frameCountB)
         var coarseOffset = 0
@@ -535,45 +1116,44 @@ public enum BinaryPCMComparator {
             addCandidate(coarseOffset)
         }
 
-        // 2. Zero-padded FFT cross-correlation around origin (recovers exact lag for short & standard clips)
-        let windowLenA = min(frameCountA, maxFFTCorrelationSize / 2)
-        let windowLenB = min(frameCountB, maxFFTCorrelationSize / 2)
-        if let fftLag = fftCrossCorrelationLag(
-            leftA: leftA,
-            rightA: rightA,
-            startA: 0,
-            lenA: windowLenA,
-            leftB: leftB,
-            rightB: rightB,
-            startB: 0,
-            lenB: windowLenB,
-            isMono: isMono
-        ) {
+        // Build bounded mono-summed scratch (<= maxAlignmentScratchFrames) for FFT cross-correlation
+        let capA = min(frameCountA, maxAlignmentScratchFrames)
+        let capB = min(frameCountB, maxAlignmentScratchFrames)
+        var monoA = [Float](repeating: 0.0, count: capA)
+        var monoB = [Float](repeating: 0.0, count: capB)
+        var energyA = 0.0
+        var energyB = 0.0
+        for i in 0..<capA {
+            let v = isMono ? leftA[i] : 0.5 * (leftA[i] + rightA[i])
+            monoA[i] = v
+            energyA += Double(v) * Double(v)
+        }
+        for i in 0..<capB {
+            let v = isMono ? leftB[i] : 0.5 * (leftB[i] + rightB[i])
+            monoB[i] = v
+            energyB += Double(v) * Double(v)
+        }
+        if !isMono && (energyA <= 1e-12 || energyB <= 1e-12) {
+            for i in 0..<capA { monoA[i] = leftA[i] }
+            for i in 0..<capB { monoB[i] = leftB[i] }
+        }
+
+        let winA = min(capA, maxFFTCorrelationSize / 2)
+        let winB = min(capB, maxFFTCorrelationSize / 2)
+        if let fftLag = fftCrossCorrelationLagMono(a: monoA, startA: 0, lenA: winA, b: monoB, startB: 0, lenB: winB) {
             addCandidate(fftLag)
         }
 
-        // 3. Onset-centered FFT refinement when coarse onset shift is large
-        if let oA = onsetA, let oB = onsetB, abs(coarseOffset) > 1024 {
+        if let oA = onsetA, let oB = onsetB, abs(coarseOffset) > 1024, oA < capA, oB < capB {
             let maxWin = maxFFTCorrelationSize / 4
-            let winA = min(frameCountA - oA, maxWin)
-            let winB = min(frameCountB - oB, maxWin)
-            if winA >= 64 && winB >= 64,
-               let refinedDelta = fftCrossCorrelationLag(
-                   leftA: leftA,
-                   rightA: rightA,
-                   startA: oA,
-                   lenA: winA,
-                   leftB: leftB,
-                   rightB: rightB,
-                   startB: oB,
-                   lenB: winB,
-                   isMono: isMono
-               ) {
+            let rWinA = min(capA - oA, maxWin)
+            let rWinB = min(capB - oB, maxWin)
+            if rWinA >= 64, rWinB >= 64,
+               let refinedDelta = fftCrossCorrelationLagMono(a: monoA, startA: oA, lenA: rWinA, b: monoB, startB: oB, lenB: rWinB) {
                 addCandidate(coarseOffset + refinedDelta)
             }
         }
 
-        // 4. Verify each candidate with exact stereo MSE & differing sample count so we never pick a false lag
         var bestOffset = 0
         var bestStats = stats0
         for candidate in candidates where candidate != 0 {
@@ -582,7 +1162,7 @@ public enum BinaryPCMComparator {
             let overlap = min(frameCountA - startA, frameCountB - startB)
             guard overlap >= minRequiredOverlap else { continue }
 
-            let s = compareAtOffset(
+            let s = compareInMemoryAtOffset(
                 leftA: leftA,
                 rightA: rightA,
                 frameCountA: frameCountA,
@@ -593,10 +1173,9 @@ public enum BinaryPCMComparator {
                 isMono: isMono,
                 maxFramesCap: evalCap
             )
-            // Require a genuine improvement over zero lag (prevents shifting unrelated signals)
-            let strictlyBetterDiff = s.differingSamples < bestStats.differingSamples && s.mse < bestStats.mse * 0.5
-            let strictlyBetterMSE = s.differingSamples == bestStats.differingSamples && s.mse < bestStats.mse * 0.5
-            if strictlyBetterDiff || strictlyBetterMSE {
+            let strictlyBetterTol = s.toleranceDifferingSamples < bestStats.toleranceDifferingSamples && s.mse < bestStats.mse * 0.5
+            let strictlyBetterMSE = s.toleranceDifferingSamples == bestStats.toleranceDifferingSamples && s.mse < bestStats.mse * 0.5
+            if strictlyBetterTol || strictlyBetterMSE {
                 bestOffset = candidate
                 bestStats = s
             }
@@ -607,16 +1186,13 @@ public enum BinaryPCMComparator {
 
     /// Computes linear cross-correlation `R[k] = sum_n x[n] * y[n + k]` using zero-padded `vDSP_fft_zrip`
     /// and returns the integer lag `k` maximizing `R[k]` (zero circular aliasing).
-    private static func fftCrossCorrelationLag(
-        leftA: [Float],
-        rightA: [Float],
+    private static func fftCrossCorrelationLagMono(
+        a: [Float],
         startA: Int,
         lenA: Int,
-        leftB: [Float],
-        rightB: [Float],
+        b: [Float],
         startB: Int,
-        lenB: Int,
-        isMono: Bool
+        lenB: Int
     ) -> Int? {
         guard lenA >= 16, lenB >= 16 else { return nil }
         let linearLen = lenA + lenB - 1
@@ -624,7 +1200,6 @@ public enum BinaryPCMComparator {
         while fftN < linearLen && fftN < maxFFTCorrelationSize {
             fftN <<= 1
         }
-        // If linearLen exceeds maxFFTCorrelationSize, trim both windows equally so zero-padding stays alias-free
         let effLenA = min(lenA, fftN / 2)
         let effLenB = min(lenB, fftN / 2)
         let halfN = fftN / 2
@@ -637,60 +1212,17 @@ public enum BinaryPCMComparator {
 
         var xBuf = [Float](repeating: 0.0, count: fftN)
         var yBuf = [Float](repeating: 0.0, count: fftN)
-
         var energyA = 0.0
         var energyB = 0.0
-        if isMono {
-            for i in 0..<effLenA {
-                let v = leftA[startA + i]
-                xBuf[i] = v
-                energyA += Double(v) * Double(v)
-            }
-            for i in 0..<effLenB {
-                let v = leftB[startB + i]
-                yBuf[i] = v
-                energyB += Double(v) * Double(v)
-            }
-        } else {
-            for i in 0..<effLenA {
-                let v = 0.5 * (leftA[startA + i] + rightA[startA + i])
-                xBuf[i] = v
-                energyA += Double(v) * Double(v)
-            }
-            for i in 0..<effLenB {
-                let v = 0.5 * (leftB[startB + i] + rightB[startB + i])
-                yBuf[i] = v
-                energyB += Double(v) * Double(v)
-            }
-            // Fallback to left/right channel for pure anti-phase stereo signals where L + R == 0
-            if energyA <= 1e-12 || energyB <= 1e-12 {
-                energyA = 0.0
-                energyB = 0.0
-                for i in 0..<effLenA {
-                    let v = leftA[startA + i]
-                    xBuf[i] = v
-                    energyA += Double(v) * Double(v)
-                }
-                for i in 0..<effLenB {
-                    let v = leftB[startB + i]
-                    yBuf[i] = v
-                    energyB += Double(v) * Double(v)
-                }
-            }
-            if energyA <= 1e-12 || energyB <= 1e-12 {
-                energyA = 0.0
-                energyB = 0.0
-                for i in 0..<effLenA {
-                    let v = rightA[startA + i]
-                    xBuf[i] = v
-                    energyA += Double(v) * Double(v)
-                }
-                for i in 0..<effLenB {
-                    let v = rightB[startB + i]
-                    yBuf[i] = v
-                    energyB += Double(v) * Double(v)
-                }
-            }
+        for i in 0..<effLenA {
+            let v = a[startA + i]
+            xBuf[i] = v
+            energyA += Double(v) * Double(v)
+        }
+        for i in 0..<effLenB {
+            let v = b[startB + i]
+            yBuf[i] = v
+            energyB += Double(v) * Double(v)
         }
         guard energyA > 1e-12, energyB > 1e-12 else { return nil }
 
@@ -698,9 +1230,6 @@ public enum BinaryPCMComparator {
         var xImag = [Float](repeating: 0.0, count: halfN)
         var yReal = [Float](repeating: 0.0, count: halfN)
         var yImag = [Float](repeating: 0.0, count: halfN)
-        var rReal = [Float](repeating: 0.0, count: halfN)
-        var rImag = [Float](repeating: 0.0, count: halfN)
-        var corr = [Float](repeating: 0.0, count: fftN)
 
         xBuf.withUnsafeBufferPointer { xPtr in
             xReal.withUnsafeMutableBufferPointer { xr in
@@ -726,22 +1255,21 @@ public enum BinaryPCMComparator {
             }
         }
 
-        // Packed real-FFT spectrum: bin 0 = DC (real), imag[0] = Nyquist (real), bins 1..<halfN = complex
-        // R = conj(X) * Y so IFFT(R)[k] = sum_n x[n] * y[n + k]
-        rReal[0] = xReal[0] * yReal[0]
-        rImag[0] = xImag[0] * yImag[0]
+        // In-place R = conj(X) * Y stored back into (xReal, xImag), then IFFT back into xBuf (reuses memory!).
+        xReal[0] = xReal[0] * yReal[0]
+        xImag[0] = xImag[0] * yImag[0]
         for k in 1..<halfN {
             let xr = xReal[k]
             let xi = xImag[k]
             let yr = yReal[k]
             let yi = yImag[k]
-            rReal[k] = xr * yr + xi * yi
-            rImag[k] = xr * yi - xi * yr
+            xReal[k] = xr * yr + xi * yi
+            xImag[k] = xr * yi - xi * yr
         }
 
-        rReal.withUnsafeMutableBufferPointer { rr in
-            rImag.withUnsafeMutableBufferPointer { ri in
-                corr.withUnsafeMutableBufferPointer { outPtr in
+        xReal.withUnsafeMutableBufferPointer { rr in
+            xImag.withUnsafeMutableBufferPointer { ri in
+                xBuf.withUnsafeMutableBufferPointer { outPtr in
                     var split = DSPSplitComplex(realp: rr.baseAddress!, imagp: ri.baseAddress!)
                     vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_INVERSE))
                     outPtr.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cPtr in
@@ -755,20 +1283,24 @@ public enum BinaryPCMComparator {
         let maxNegLag = min(effLenA - 1, fftN / 2 - 1)
 
         var bestLag = 0
-        var bestVal = corr[0]
+        var bestVal = xBuf[0]
 
-        for lag in 1...maxPosLag {
-            let v = corr[lag]
-            if v > bestVal {
-                bestVal = v
-                bestLag = lag
+        if maxPosLag >= 1 {
+            for lag in 1...maxPosLag {
+                let v = xBuf[lag]
+                if v > bestVal {
+                    bestVal = v
+                    bestLag = lag
+                }
             }
         }
-        for neg in 1...maxNegLag {
-            let v = corr[fftN - neg]
-            if v > bestVal {
-                bestVal = v
-                bestLag = -neg
+        if maxNegLag >= 1 {
+            for neg in 1...maxNegLag {
+                let v = xBuf[fftN - neg]
+                if v > bestVal {
+                    bestVal = v
+                    bestLag = -neg
+                }
             }
         }
 

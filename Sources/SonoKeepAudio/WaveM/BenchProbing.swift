@@ -376,7 +376,12 @@ private final class BenchWorker: @unchecked Sendable {
         try Task.checkCancellation()
         guard !isProtectedOutput(), request == lease, outputRate() == slice.sampleRate else { throw BenchError.stale }
         try ensurePrivateOutputRunning?(slice.sampleRate)
-        try replay.play(pcm)
+        do {
+            try replay.play(pcm)
+        } catch {
+            onPrivateOutputStopped?()
+            throw error
+        }
     }
 
     public func preview(track: Track, range: Range<Double>) async throws {
@@ -387,7 +392,12 @@ private final class BenchWorker: @unchecked Sendable {
         try Task.checkCancellation()
         guard !isProtectedOutput(), request == lease, outputRate() == fs else { throw BenchError.stale }
         try ensurePrivateOutputRunning?(fs)
-        try replay.play(pcm)
+        do {
+            try replay.play(pcm)
+        } catch {
+            onPrivateOutputStopped?()
+            throw error
+        }
     }
 
     /// Renders and plays a safety-capped (`<= -24 dBFS`) EarMatch psychoacoustic probe through
@@ -403,7 +413,12 @@ private final class BenchWorker: @unchecked Sendable {
         try Task.checkCancellation()
         guard !isProtectedOutput(), request == lease, outputRate() == fs else { throw BenchError.stale }
         try ensurePrivateOutputRunning?(fs)
-        try replay.play(pcm)
+        do {
+            try replay.play(pcm)
+        } catch {
+            onPrivateOutputStopped?()
+            throw error
+        }
     }
 
     public func stopListening() {
