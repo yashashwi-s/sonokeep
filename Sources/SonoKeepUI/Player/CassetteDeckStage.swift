@@ -75,7 +75,8 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             visible: visible && inWindow,
             reduceMotion: reduceMotion,
             rate: state.effectivePlaybackSpeedRate,
-            phaseCorrelation: activeFrame.isAvailable ? activeFrame.phaseCorrelation : 0
+            phaseCorrelation: activeFrame.isAvailable ? activeFrame.phaseCorrelation : 0,
+            sessionSideLabel: state.activeAlbumSessionSideLabel
         )
         .id(state.currentTrack?.id)
     }
@@ -91,29 +92,41 @@ private struct CassetteClock: View {
     let reduceMotion: Bool
     let rate: Double
     let phaseCorrelation: Float
+    let sessionSideLabel: String?
 
     @State private var anchor = Date()
     @State private var seconds = 0.0
     @State private var length = 0.0
     @State private var lastCounterUpdate = -Double.infinity
 
-    private func makeGeometry(at elapsed: Double) -> CassetteDeckGeometry {
-        if let track {
-            if length > 0 && abs(length - track.durationSeconds) > 0.5 {
-                let prog = programSeconds ?? length
-                return CassetteDeckGeometry(
-                    tapeType: CassetteTapeType.classify(track: track),
-                    side: CassetteSide.forDisc(track.discNumber),
-                    designation: CassetteDesignation.forProgram(seconds: prog),
-                    elapsedSeconds: elapsed,
-                    durationSeconds: length
-                )
+    private func resolvedCassetteSide(for track: Track?) -> CassetteSide {
+        if let label = sessionSideLabel?.uppercased() {
+            if label.contains("SIDE B") || label.contains("SIDE D") || label.contains("SIDE F") || label.contains("DISC 2") || label.contains("DISC 4") {
+                return .b
             }
-            return CassetteDeckGeometry(track: track, elapsedSeconds: elapsed, programSeconds: programSeconds)
+            if label.contains("SIDE A") || label.contains("SIDE C") || label.contains("SIDE E") || label.contains("DISC 1") || label.contains("DISC 3") {
+                return .a
+            }
+        }
+        return CassetteSide.forDisc(track?.discNumber)
+    }
+
+    private func makeGeometry(at elapsed: Double) -> CassetteDeckGeometry {
+        let side = resolvedCassetteSide(for: track)
+        if let track {
+            let effectiveLength = length > 0 ? length : track.effectiveDurationSeconds
+            let prog = programSeconds ?? effectiveLength
+            return CassetteDeckGeometry(
+                tapeType: CassetteTapeType.classify(track: track),
+                side: side,
+                designation: CassetteDesignation.forProgram(seconds: prog),
+                elapsedSeconds: elapsed,
+                durationSeconds: effectiveLength
+            )
         }
         return CassetteDeckGeometry(
             tapeType: .typeIIChrome,
-            side: .a,
+            side: side,
             designation: .c90,
             elapsedSeconds: elapsed,
             durationSeconds: length

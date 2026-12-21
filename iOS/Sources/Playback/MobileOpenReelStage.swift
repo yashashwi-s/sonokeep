@@ -12,9 +12,10 @@ struct MobileOpenReelStage: View {
         Group {
             if let controller {
                 ReelClock(controller: controller, clock: controller.clock,
+                          sessionController: controller.albumSessionController,
                           active: phase == .active, reduced: reduceMotion)
             } else {
-                ReelDeck(time: 0, duration: nil, reduced: true)
+                ReelDeck(time: 0, duration: nil, sessionSideLabel: nil, isLeaderCue: false, reduced: true)
             }
         }
         .aspectRatio(480.0 / 304, contentMode: .fit)
@@ -24,6 +25,7 @@ struct MobileOpenReelStage: View {
 private struct ReelClock: View {
     @ObservedObject var controller: MobilePlaybackController
     @ObservedObject var clock: MobilePlaybackClock
+    @ObservedObject var sessionController: MobileAlbumSessionController
     let active: Bool
     let reduced: Bool
     @State private var origin = Date()
@@ -31,15 +33,24 @@ private struct ReelClock: View {
     var body: some View {
         let time = clock.currentTime
         let running = controller.isPlaying && active
+        let sideLabel = sessionController.sessionSideLabel
+        let leaderCue = sessionController.isSessionActive && sessionController.isAtSideTail
         Group {
             if running && !reduced && clock.duration > 0 {
                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                     let delta = min(0.15, max(0, context.date.timeIntervalSince(origin)))
                     ReelDeck(time: min(clock.duration, time + delta * controller.playbackRate),
-                             duration: clock.duration, reduced: false)
+                             duration: clock.duration,
+                             sessionSideLabel: sideLabel,
+                             isLeaderCue: leaderCue,
+                             reduced: false)
                 }
             } else {
-                ReelDeck(time: reduced && running ? floor(time) : time, duration: clock.duration, reduced: reduced)
+                ReelDeck(time: reduced && running ? floor(time) : time,
+                         duration: clock.duration,
+                         sessionSideLabel: sideLabel,
+                         isLeaderCue: leaderCue,
+                         reduced: reduced)
                     .equatable()
             }
         }
@@ -52,11 +63,17 @@ private struct ReelClock: View {
 private struct ReelDeck: View, Equatable {
     let time: Double
     let duration: Double?
+    let sessionSideLabel: String?
+    let isLeaderCue: Bool
     let reduced: Bool
     @Environment(\.displayScale) private var scale
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.time == rhs.time && lhs.duration == rhs.duration && lhs.reduced == rhs.reduced
+        lhs.time == rhs.time
+            && lhs.duration == rhs.duration
+            && lhs.sessionSideLabel == rhs.sessionSideLabel
+            && lhs.isLeaderCue == rhs.isLeaderCue
+            && lhs.reduced == rhs.reduced
     }
 
     var body: some View {
@@ -67,7 +84,29 @@ private struct ReelDeck: View, Equatable {
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
                     context.scaleBy(x: unit, y: unit)
-                    ReelDrawing.draw(&context, geometry: drawing, pixel: 1 / max(0.01, scale * unit))
+                    ReelDrawing.draw(
+                        &context,
+                        geometry: drawing,
+                        isLeaderCue: isLeaderCue && !reduced,
+                        pixel: 1 / max(0.01, scale * unit)
+                    )
+                }
+                if let sessionSideLabel {
+                    Text(verbatim: isLeaderCue ? "\(sessionSideLabel) · LEADER" : sessionSideLabel)
+                        .id("\(sessionSideLabel)-\(isLeaderCue)")
+                        .font(.system(size: 11 * unit, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(isLeaderCue ? ReelDrawing.mark : ReelDrawing.hub)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8 * unit)
+                        .padding(.vertical, 4 * unit)
+                        .background(ReelDrawing.flange.opacity(0.92), in: RoundedRectangle(cornerRadius: 3 * unit))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3 * unit)
+                                .strokeBorder(ReelDrawing.hub.opacity(0.35), lineWidth: 1 / scale)
+                        )
+                        .position(x: 94 * unit, y: 278 * unit)
+                        .transition(.opacity)
+                        .animation(.easeInOut(duration: 0.2), value: sessionSideLabel)
                 }
                 Text(verbatim: transport.counter)
                     .font(.system(size: 20 * unit, weight: .medium, design: .monospaced))
@@ -86,8 +125,8 @@ private struct ReelDeck: View, Equatable {
                 .strokeBorder(ReelDrawing.hub.opacity(0.6), lineWidth: 1 / scale))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Open Reel")
-        .accessibilityValue(Text(verbatim: transport.counter))
+        .accessibilityLabel(sessionSideLabel.map { "Open Reel, \($0)" } ?? "Open Reel")
+        .accessibilityValue(Text(verbatim: isLeaderCue ? "\(transport.counter), approaching end of side" : transport.counter))
     }
 }
 
@@ -105,7 +144,7 @@ private enum ReelDrawing {
         Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
     }
 
-    static func draw(_ ctx: inout GraphicsContext, geometry g: G, pixel: CGFloat) {
+    static func draw(_ ctx: inout GraphicsContext, geometry g: G, isLeaderCue: Bool = false, pixel: CGFloat) {
         let block = Path(roundedRect: CGRect(x: 182, y: 216, width: 116, height: 28), cornerRadius: 3)
         ctx.fill(block, with: .color(recess))
         ctx.stroke(block, with: .color(hub), lineWidth: pixel)
@@ -126,6 +165,18 @@ private enum ReelDrawing {
         tape.move(to: point(g.supplyGuide.headContact))
         tape.addLine(to: point(g.takeUpGuide.headContact))
         ctx.stroke(tape, with: .color(oxide), lineWidth: G.tapeWidth)
+        if isLeaderCue {
+            // Leader tape cue: high-contrast white/red studio leader strip approaching the head block
+            var leader = Path()
+            leader.move(to: point(g.supplyGuide.rollerExit))
+            leader.addLine(to: point(g.supplyGuide.headContact))
+            ctx.stroke(leader, with: .color(flange), lineWidth: G.tapeWidth + 0.5)
+            ctx.stroke(
+                leader,
+                with: .color(mark),
+                style: StrokeStyle(lineWidth: G.tapeWidth, dash: [6, 6])
+            )
+        }
         reel(&ctx, G.supplyCenter, g.supplyRadius, g.supplyAngleRadians, pixel)
         reel(&ctx, G.takeUpCenter, g.takeUpRadius, g.takeUpAngleRadians, pixel)
     }

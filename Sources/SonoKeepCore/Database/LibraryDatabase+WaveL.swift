@@ -173,6 +173,39 @@ extension LibraryDatabase {
         return result
     }
 
+    /// Batch-fetches stored `sonic_features.energy` values keyed by track ID, chunked to stay well
+    /// below SQLite's bind-variable limit. Returns finite values clamped to `0...1`.
+    public func fetchSonicEnergies(trackIDs: [UUID]) throws -> [UUID: Double] {
+        guard !trackIDs.isEmpty else { return [:] }
+        var result: [UUID: Double] = [:]
+        result.reserveCapacity(trackIDs.count)
+        let unique = Array(Set(trackIDs.map(\.uuidString))).sorted()
+        let chunkSize = 500
+        var start = 0
+        while start < unique.count {
+            let chunk = Array(unique[start..<min(unique.count, start + chunkSize)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let stmt = try prepare("""
+            SELECT track_id, energy FROM sonic_features
+            WHERE energy IS NOT NULL AND track_id IN (\(placeholders));
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for (offset, id) in chunk.enumerated() {
+                Self.bindText(stmt, Int32(offset + 1), id)
+            }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let trackID = UUID(uuidString: Self.columnString(stmt, 0)),
+                      let energy = Self.columnOptionalDouble(stmt, 1),
+                      energy.isFinite else {
+                    continue
+                }
+                result[trackID] = min(1.0, max(0.0, energy))
+            }
+            start += chunkSize
+        }
+        return result
+    }
+
     /// Online, readable tracks with no analysis, an older analyzer version, or a changed file size.
     public func countTracksMissingHarmonicAnalysis(analyzerVersion: Int = TrackHarmonicAnalysis.currentAnalyzerVersion) throws -> Int {
         let stmt = try prepare("""

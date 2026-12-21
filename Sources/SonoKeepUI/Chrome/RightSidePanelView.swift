@@ -85,8 +85,11 @@ public struct RightSidePanelView: View {
                     case .upNext: RightPanelQueueView(showSectionHeader: false)
                     case .meters:
                         ScrollView {
-                            AnalyticalMetersView(visible: true, compact: true)
-                                .padding(14)
+                            VStack(spacing: 12) {
+                                AnalyticalMetersView(visible: true, compact: true)
+                                HarmonicDialView(compact: true)
+                            }
+                            .padding(14)
                         }
                     case .inspector: EmptyView()
                     case .artwork, .trackInfo, .liveLyrics:

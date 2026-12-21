@@ -163,18 +163,69 @@ public struct HarmonicTransition: Codable, Sendable, Hashable {
 /// Result of `HarmonicFlowPlanner.plan(profiles:startingWith:shape:seed:)`.
 public struct HarmonicFlowPlan: Codable, Sendable, Hashable {
     public let orderedTrackIDs: [UUID]
+    /// Permutation of input profile indices (`0..<profiles.count`) in planned order.
+    public let orderedIndices: [Int]
     public let transitions: [HarmonicTransition]
     public let shape: HarmonicFlowShape
     public let seed: UInt64
     /// Sum of transition and energy-contour scores the planner maximized.
     public let objectiveScore: Double
 
-    public init(orderedTrackIDs: [UUID], transitions: [HarmonicTransition], shape: HarmonicFlowShape, seed: UInt64, objectiveScore: Double) {
+    public init(
+        orderedTrackIDs: [UUID],
+        orderedIndices: [Int]? = nil,
+        transitions: [HarmonicTransition],
+        shape: HarmonicFlowShape,
+        seed: UInt64,
+        objectiveScore: Double
+    ) {
         self.orderedTrackIDs = orderedTrackIDs
+        if let orderedIndices, orderedIndices.count == orderedTrackIDs.count {
+            self.orderedIndices = orderedIndices
+        } else {
+            self.orderedIndices = Array(0..<orderedTrackIDs.count)
+        }
         self.transitions = transitions
         self.shape = shape
         self.seed = seed
         self.objectiveScore = objectiveScore
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case orderedTrackIDs
+        case orderedIndices
+        case transitions
+        case shape
+        case seed
+        case objectiveScore
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let orderedTrackIDs = try container.decode([UUID].self, forKey: .orderedTrackIDs)
+        let decodedIndices = try container.decodeIfPresent([Int].self, forKey: .orderedIndices)
+        let transitions = try container.decode([HarmonicTransition].self, forKey: .transitions)
+        let shape = try container.decode(HarmonicFlowShape.self, forKey: .shape)
+        let seed = try container.decode(UInt64.self, forKey: .seed)
+        let objectiveScore = try container.decode(Double.self, forKey: .objectiveScore)
+        self.init(
+            orderedTrackIDs: orderedTrackIDs,
+            orderedIndices: decodedIndices,
+            transitions: transitions,
+            shape: shape,
+            seed: seed,
+            objectiveScore: objectiveScore
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(orderedTrackIDs, forKey: .orderedTrackIDs)
+        try container.encode(orderedIndices, forKey: .orderedIndices)
+        try container.encode(transitions, forKey: .transitions)
+        try container.encode(shape, forKey: .shape)
+        try container.encode(seed, forKey: .seed)
+        try container.encode(objectiveScore, forKey: .objectiveScore)
     }
 
     public var smoothCount: Int { transitions.filter { $0.grade == .smooth }.count }
@@ -300,9 +351,46 @@ public enum HarmonicFlowPlanner {
 
     // MARK: Planning
 
-    /// Orders `profiles` for harmonic flow.
+    private static let exactThreshold: Int = 256
+    private static let largeGreedyCandidateBudget: Int = 64
+    private static let largeTwoOptWindow: Int = 32
+    private static let unknownKeyBucket: Int = 24
+    private static let totalKeyBuckets: Int = 25
+
+    /// Numeric harmonic + tempo transition score in `0...1` computed on-the-fly with zero allocations.
+    /// Matches `transition(from:to:).score` identically.
+    private static func transitionScore(from: HarmonicTrackProfile, to: HarmonicTrackProfile) -> Double {
+        let keyScore: Double
+        if let a = from.key, let b = to.key {
+            keyScore = a.compatibility(with: b).score
+        } else {
+            keyScore = 0.5
+        }
+        let tempoScore: Double
+        if let a = from.bpm, let b = to.bpm, a > 0, b > 0 {
+            var deviation = abs(b / a - 1.0)
+            let dHalf = abs((b * 2.0) / a - 1.0)
+            if dHalf < deviation - 1e-12 { deviation = dHalf }
+            let dDouble = abs((b / 2.0) / a - 1.0)
+            if dDouble < deviation - 1e-12 { deviation = dDouble }
+
+            if deviation <= smoothTempoTolerance {
+                tempoScore = 1.0 - 0.5 * (deviation / smoothTempoTolerance)
+            } else if deviation <= workableTempoTolerance {
+                tempoScore = 0.25
+            } else {
+                tempoScore = 0.0
+            }
+        } else {
+            tempoScore = 0.5
+        }
+        return (keyWeight * keyScore + tempoWeight * tempoScore) / (keyWeight + tempoWeight)
+    }
+
+    /// Orders `profiles` for harmonic flow while preserving every input occurrence (including duplicates)
+    /// in O(N) memory.
     /// - Parameters:
-    ///   - startingWith: optional fixed opening track (stays first after refinement).
+    ///   - startingWith: optional fixed opening track (first matching occurrence stays first after refinement).
     ///   - shape: energy contour target.
     ///   - seed: 2-opt seed. The same inputs and seed always give the same plan.
     public static func plan(
@@ -311,20 +399,28 @@ public enum HarmonicFlowPlanner {
         shape: HarmonicFlowShape = .steady,
         seed: UInt64 = HarmonicFlowPlanner.defaultSeed
     ) -> HarmonicFlowPlan {
-        // De-duplicate while keeping first occurrence order.
-        var seen = Set<UUID>()
-        let unique = profiles.filter { seen.insert($0.trackID).inserted }
-        let n = unique.count
+        let n = profiles.count
         guard n > 0 else {
-            return HarmonicFlowPlan(orderedTrackIDs: [], transitions: [], shape: shape, seed: seed, objectiveScore: 0)
+            return HarmonicFlowPlan(
+                orderedTrackIDs: [],
+                orderedIndices: [],
+                transitions: [],
+                shape: shape,
+                seed: seed,
+                objectiveScore: 0
+            )
         }
 
-        let energies = unique.map(\.energy)
-        let lowest = energies.min() ?? 0
-        let highest = energies.max() ?? 1
+        var lowest = profiles[0].energy
+        var highest = profiles[0].energy
+        for i in 1..<n {
+            let e = profiles[i].energy
+            if e < lowest { lowest = e }
+            if e > highest { highest = e }
+        }
 
-        // Opening track: explicit start, else the lowest-energy track for rise/arc, else input order.
-        let fixedStart: Int? = startTrackID.flatMap { id in unique.firstIndex { $0.trackID == id } }
+        // Opening track: explicit start (first occurrence), else lowest-energy track for rise/arc, else index 0.
+        let fixedStart: Int? = startTrackID.flatMap { id in profiles.firstIndex { $0.trackID == id } }
         let openingIndex: Int = {
             if let fixedStart { return fixedStart }
             switch shape {
@@ -332,29 +428,22 @@ public enum HarmonicFlowPlanner {
                 return 0
             case .rise, .arc:
                 var best = 0
-                for i in 1..<n where unique[i].energy < unique[best].energy - 1e-12 {
+                for i in 1..<n where profiles[i].energy < profiles[best].energy - 1e-12 {
                     best = i
                 }
                 return best
             }
         }()
-        let openingEnergy = unique[openingIndex].energy
-
-        // Precompute the pairwise transition score matrix (harmonic + tempo).
-        var pair = [[Double]](repeating: [Double](repeating: 0, count: n), count: n)
-        for i in 0..<n {
-            for j in 0..<n where i != j {
-                pair[i][j] = transition(from: unique[i], to: unique[j]).score
-            }
-        }
+        let openingEnergy = profiles[openingIndex].energy
+        let pairWeight = keyWeight + tempoWeight
 
         func energyScore(index: Int, position: Int) -> Double {
             let target = shape.targetEnergy(position: position, count: n, opening: openingEnergy, lowest: lowest, highest: highest)
-            return 1.0 - min(1.0, abs(unique[index].energy - target))
+            return 1.0 - min(1.0, abs(profiles[index].energy - target))
         }
 
         func stepScore(from i: Int, to j: Int, position: Int) -> Double {
-            (keyWeight + tempoWeight) * pair[i][j] + energyWeight * energyScore(index: j, position: position)
+            pairWeight * transitionScore(from: profiles[i], to: profiles[j]) + energyWeight * energyScore(index: j, position: position)
         }
 
         func objective(_ order: [Int]) -> Double {
@@ -368,77 +457,237 @@ public enum HarmonicFlowPlanner {
             return total
         }
 
-        // 1. Greedy construction (ties break on input order).
-        var order: [Int] = [openingIndex]
-        order.reserveCapacity(n)
-        var remaining = Array(0..<n).filter { $0 != openingIndex }
-        while !remaining.isEmpty {
-            let last = order[order.count - 1]
-            let position = order.count
-            var bestSlot = 0
-            var bestScore = -Double.infinity
-            for (slot, candidate) in remaining.enumerated() {
-                let s = stepScore(from: last, to: candidate, position: position)
-                if s > bestScore + 1e-12 {
-                    bestScore = s
-                    bestSlot = slot
-                }
+        // Exact objective delta for reversing order[i...j] (1 <= i < j < n) in O(j - i) with zero allocations.
+        func reversalDelta(_ order: [Int], i: Int, j: Int) -> Double {
+            var oldVal = pairWeight * transitionScore(from: profiles[order[i - 1]], to: profiles[order[i]])
+            var newVal = pairWeight * transitionScore(from: profiles[order[i - 1]], to: profiles[order[j]])
+            if j + 1 < n {
+                oldVal += pairWeight * transitionScore(from: profiles[order[j]], to: profiles[order[j + 1]])
+                newVal += pairWeight * transitionScore(from: profiles[order[i]], to: profiles[order[j + 1]])
             }
-            order.append(remaining.remove(at: bestSlot))
+            for k in i..<j {
+                oldVal += pairWeight * transitionScore(from: profiles[order[k]], to: profiles[order[k + 1]])
+                newVal += pairWeight * transitionScore(from: profiles[order[k + 1]], to: profiles[order[k]])
+            }
+            for p in i...j {
+                oldVal += energyWeight * energyScore(index: order[p], position: p)
+                newVal += energyWeight * energyScore(index: order[i + j - p], position: p)
+            }
+            return newVal - oldVal
         }
 
-        // 2. Seeded 2-opt refinement (segment reversal), opening track pinned.
-        var bestObjective = objective(order)
+        // 1. Greedy construction by occurrence index (strictly O(N) memory, no dense transition matrix).
+        var order: [Int] = []
+        order.reserveCapacity(n)
+        order.append(openingIndex)
+
+        if n <= exactThreshold {
+            // Exact on-the-fly greedy (ties break on input occurrence order).
+            var remaining: [Int] = []
+            remaining.reserveCapacity(max(0, n - 1))
+            for idx in 0..<n where idx != openingIndex {
+                remaining.append(idx)
+            }
+            while !remaining.isEmpty {
+                let last = order[order.count - 1]
+                let position = order.count
+                var bestSlot = 0
+                var bestScore = -Double.infinity
+                for (slot, candidate) in remaining.enumerated() {
+                    let s = stepScore(from: last, to: candidate, position: position)
+                    if s > bestScore + 1e-12 {
+                        bestScore = s
+                        bestSlot = slot
+                    }
+                }
+                order.append(remaining.remove(at: bestSlot))
+            }
+        } else {
+            // Deterministic bounded-candidate key-bucketed greedy for large queues (O(N) memory and time).
+            var buckets = [[Int]](repeating: [], count: totalKeyBuckets)
+            for idx in 0..<n where idx != openingIndex {
+                let bucketIndex = profiles[idx].key?.keyIndex ?? unknownKeyBucket
+                buckets[bucketIndex].append(idx)
+            }
+
+            var visitedBucket = [Bool](repeating: false, count: totalKeyBuckets)
+            var preferredBuckets: [Int] = []
+            preferredBuckets.reserveCapacity(6)
+
+            for position in 1..<n {
+                let last = order[position - 1]
+                let lastKey = profiles[last].key
+
+                for b in 0..<totalKeyBuckets { visitedBucket[b] = false }
+                preferredBuckets.removeAll(keepingCapacity: true)
+
+                func addPreferred(_ b: Int) {
+                    if !visitedBucket[b] && !buckets[b].isEmpty {
+                        visitedBucket[b] = true
+                        preferredBuckets.append(b)
+                    }
+                }
+
+                if let k = lastKey {
+                    addPreferred(k.keyIndex)
+                    addPreferred(k.relative.keyIndex)
+                    addPreferred(k.movedAroundWheel(by: 1).keyIndex)
+                    addPreferred(k.movedAroundWheel(by: -1).keyIndex)
+                    addPreferred(unknownKeyBucket)
+                    addPreferred(k.movedAroundWheel(by: 2).keyIndex)
+                }
+
+                var bestBucket = -1
+                var bestSlot = -1
+                var bestCandidate = Int.max
+                var bestScore = -Double.infinity
+                var evaluated = 0
+
+                func inspectBucket(_ b: Int, quota: Int) {
+                    let count = buckets[b].count
+                    guard count > 0, quota > 0 else { return }
+                    if count <= quota {
+                        for slot in 0..<count {
+                            let candidate = buckets[b][slot]
+                            let s = stepScore(from: last, to: candidate, position: position)
+                            evaluated += 1
+                            if s > bestScore + 1e-12 || (abs(s - bestScore) <= 1e-12 && candidate < bestCandidate) {
+                                bestScore = s
+                                bestCandidate = candidate
+                                bestBucket = b
+                                bestSlot = slot
+                            }
+                        }
+                    } else {
+                        for k in 0..<quota {
+                            let slot = (k * count) / quota
+                            let candidate = buckets[b][slot]
+                            let s = stepScore(from: last, to: candidate, position: position)
+                            evaluated += 1
+                            if s > bestScore + 1e-12 || (abs(s - bestScore) <= 1e-12 && candidate < bestCandidate) {
+                                bestScore = s
+                                bestCandidate = candidate
+                                bestBucket = b
+                                bestSlot = slot
+                            }
+                        }
+                    }
+                }
+
+                let prefCount = preferredBuckets.count
+                if prefCount > 0 {
+                    let perPrefQuota = max(8, largeGreedyCandidateBudget / prefCount)
+                    for b in preferredBuckets {
+                        let remainingBudget = largeGreedyCandidateBudget - evaluated
+                        guard remainingBudget > 0 else { break }
+                        inspectBucket(b, quota: min(perPrefQuota, remainingBudget))
+                    }
+                }
+
+                if evaluated < largeGreedyCandidateBudget {
+                    var otherNonEmpty = 0
+                    for b in 0..<totalKeyBuckets where !visitedBucket[b] && !buckets[b].isEmpty {
+                        otherNonEmpty += 1
+                    }
+                    if otherNonEmpty > 0 {
+                        let remainingBudget = largeGreedyCandidateBudget - evaluated
+                        let perOtherQuota = max(1, remainingBudget / otherNonEmpty)
+                        for b in 0..<totalKeyBuckets where !visitedBucket[b] && !buckets[b].isEmpty {
+                            let budgetLeft = largeGreedyCandidateBudget - evaluated
+                            if budgetLeft <= 0 && bestBucket >= 0 { break }
+                            inspectBucket(b, quota: max(1, min(perOtherQuota, max(1, budgetLeft))))
+                        }
+                    }
+                }
+
+                if bestBucket < 0 {
+                    for b in 0..<totalKeyBuckets where !buckets[b].isEmpty {
+                        bestBucket = b
+                        bestSlot = 0
+                        break
+                    }
+                }
+
+                let chosen = buckets[bestBucket][bestSlot]
+                let lastSlot = buckets[bestBucket].count - 1
+                if bestSlot != lastSlot {
+                    buckets[bestBucket][bestSlot] = buckets[bestBucket][lastSlot]
+                }
+                buckets[bestBucket].removeLast()
+                order.append(chosen)
+            }
+        }
+
+        // 2. Seeded 2-opt refinement (in-place segment reversal, opening track pinned).
         if n >= 4 {
             var rng = SeededRandomGenerator(seed: seed)
             let firstMovable = 1
-            let randomAttempts = min(4_000, n * n * 4)
-            for _ in 0..<randomAttempts {
-                let a = firstMovable + Int(rng.next() % UInt64(n - firstMovable))
-                let b = firstMovable + Int(rng.next() % UInt64(n - firstMovable))
-                let i = min(a, b), j = max(a, b)
-                guard j > i else { continue }
-                var candidate = order
-                candidate[i...j].reverse()
-                let value = objective(candidate)
-                if value > bestObjective + 1e-9 {
-                    order = candidate
-                    bestObjective = value
+            if n <= exactThreshold {
+                let randomAttempts = min(4_000, n * n * 4)
+                for _ in 0..<randomAttempts {
+                    let a = firstMovable + Int(rng.next() % UInt64(n - firstMovable))
+                    let b = firstMovable + Int(rng.next() % UInt64(n - firstMovable))
+                    let i = min(a, b), j = max(a, b)
+                    guard j > i else { continue }
+                    if reversalDelta(order, i: i, j: j) > 1e-9 {
+                        order[i...j].reverse()
+                    }
                 }
-            }
-            // Deterministic first-improvement sweeps until a local optimum (bounded for large sets).
-            if n <= 120 {
-                var improved = true
-                var passes = 0
-                while improved && passes < 8 {
-                    improved = false
-                    passes += 1
-                    for i in firstMovable..<(n - 1) {
-                        for j in (i + 1)..<n {
-                            var candidate = order
-                            candidate[i...j].reverse()
-                            let value = objective(candidate)
-                            if value > bestObjective + 1e-9 {
-                                order = candidate
-                                bestObjective = value
-                                improved = true
+                // Deterministic first-improvement sweeps until a local optimum (bounded for small/medium sets).
+                if n <= 120 {
+                    var improved = true
+                    var passes = 0
+                    while improved && passes < 8 {
+                        improved = false
+                        passes += 1
+                        for i in firstMovable..<(n - 1) {
+                            for j in (i + 1)..<n {
+                                if reversalDelta(order, i: i, j: j) > 1e-9 {
+                                    order[i...j].reverse()
+                                    improved = true
+                                }
                             }
+                        }
+                    }
+                }
+            } else {
+                // Window-bounded seeded 2-opt for large queues.
+                let randomAttempts = min(2_000, n * 2)
+                let movableSpan = UInt64(n - firstMovable - 1)
+                for _ in 0..<randomAttempts {
+                    let i = firstMovable + Int(rng.next() % movableSpan)
+                    let maxSpan = min(largeTwoOptWindow, n - 1 - i)
+                    let span = 1 + Int(rng.next() % UInt64(maxSpan))
+                    let j = i + span
+                    if reversalDelta(order, i: i, j: j) > 1e-9 {
+                        order[i...j].reverse()
+                    }
+                }
+                // Single bounded local sliding-window pass.
+                for i in firstMovable..<(n - 1) {
+                    let upper = min(n - 1, i + 4)
+                    for j in (i + 1)...upper {
+                        if reversalDelta(order, i: i, j: j) > 1e-9 {
+                            order[i...j].reverse()
                         }
                     }
                 }
             }
         }
 
+        let bestObjective = objective(order)
+
         var transitions: [HarmonicTransition] = []
         transitions.reserveCapacity(max(0, n - 1))
         if n > 1 {
             for p in 1..<n {
-                transitions.append(transition(from: unique[order[p - 1]], to: unique[order[p]]))
+                transitions.append(transition(from: profiles[order[p - 1]], to: profiles[order[p]]))
             }
         }
 
         return HarmonicFlowPlan(
-            orderedTrackIDs: order.map { unique[$0].trackID },
+            orderedTrackIDs: order.map { profiles[$0].trackID },
+            orderedIndices: order,
             transitions: transitions,
             shape: shape,
             seed: seed,

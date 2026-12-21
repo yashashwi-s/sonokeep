@@ -96,57 +96,118 @@ struct RecordRackView: View {
     @State private var preview: String?
     @State private var visible = Set<Int>()
     @State private var representative: Track?
+    @State private var ownedPhysicallyOnly: Bool = false
 
     private var dark: Bool { scheme == .dark }
     private var ref: WaveKReferencePalette { .resolved(isDark: dark) }
     private let surface = RecordRackSurface.mac
+    private var filteredAlbums: [AlbumSummaryCardModel] {
+        guard ownedPhysicallyOnly else { return model.albums }
+        return model.albums.filter { state.physicalEditionGlyph(forAlbumKey: $0.id) != nil }
+    }
     private var inspected: AlbumSummaryCardModel? {
+        let list = filteredAlbums
         guard let id = preview ?? selectedID, let index = rack.indices[id],
-              model.albums.indices.contains(index), model.albums[index].id == id else { return model.albums.first }
-        return model.albums[index]
+              list.indices.contains(index), list[index].id == id else { return list.first }
+        return list[index]
     }
 
     private struct LayoutKey: Equatable {
         let width: Int
         let sort: AlbumGridSortOption
         let alphabet: Bool
+        let ownedPhysicallyOnly: Bool
+        let physicalCount: Int
         let albums: [AlbumSummaryCardModel]
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            GeometryReader { geometry in
-                let alphabet = state.studioWorkspace.showAlphabetIndex && (sort == .artist || sort == .title)
-                let width = max(40, Int(geometry.size.width) - (alphabet ? 24 : 0))
-                HStack(spacing: 0) {
-                    shelves
-                    if alphabet, !rack.anchors.isEmpty {
-                        AlphabetIndexRail(anchors: rack.anchors, activeLetter: activeLetter) { anchor in
-                            if model.albums.indices.contains(anchor.firstRowIndex) { select(model.albums[anchor.firstRowIndex]) }
-                        }.frame(width: 24)
+        VStack(spacing: 0) {
+            rackFilterStrip
+            Rectangle().fill(ref.secondaryInk.color.opacity(0.35)).frame(height: 1 / scale)
+            HStack(spacing: 0) {
+                GeometryReader { geometry in
+                    let alphabet = state.studioWorkspace.showAlphabetIndex && (sort == .artist || sort == .title)
+                    let width = max(40, Int(geometry.size.width) - (alphabet ? 24 : 0))
+                    HStack(spacing: 0) {
+                        shelves
+                        if alphabet, !rack.anchors.isEmpty {
+                            AlphabetIndexRail(anchors: rack.anchors, activeLetter: activeLetter) { anchor in
+                                let list = filteredAlbums
+                                if list.indices.contains(anchor.firstRowIndex) { select(list[anchor.firstRowIndex]) }
+                            }.frame(width: 24)
+                        }
+                    }
+                    .task(id: LayoutKey(width: width, sort: sort, alphabet: alphabet, ownedPhysicallyOnly: ownedPhysicallyOnly, physicalCount: state.physicalEditions.count, albums: model.albums)) {
+                        do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+                        let source = filteredAlbums
+                        let result = await RecordRackSnapshot.make(albums: source, width: CGFloat(width),
+                                                                   sort: sort, alphabet: alphabet)
+                        guard !Task.isCancelled else { return }
+                        hovering = nil
+                        preview = nil
+                        rack = result
+                        if selectedID.flatMap({ result.indices[$0] }) == nil { selectedID = result.items.first?.id }
                     }
                 }
-                .task(id: LayoutKey(width: width, sort: sort, alphabet: alphabet, albums: model.albums)) {
-                    do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-                    let result = await RecordRackSnapshot.make(albums: model.albums, width: CGFloat(width),
-                                                               sort: sort, alphabet: alphabet)
-                    guard !Task.isCancelled else { return }
-                    hovering = nil
-                    preview = nil
-                    rack = result
-                    if selectedID.flatMap({ result.indices[$0] }) == nil { selectedID = result.items.first?.id }
-                }
+                Rectangle().fill(ref.secondaryInk.color).frame(width: 1 / scale)
+                if let album = inspected { inspector(album).frame(width: surface.sleeveInspectionSize) }
             }
-            Rectangle().fill(ref.secondaryInk.color).frame(width: 1 / scale)
-            if let album = inspected { inspector(album).frame(width: surface.sleeveInspectionSize) }
         }
         .foregroundStyle(ref.primaryInk.color)
         .background(ref.instrumentPaper.color)
+        .task {
+            if state.physicalEditions.isEmpty {
+                await state.refreshPhysicalEditions()
+            }
+        }
         .task(id: hovering) {
             guard let hovering else { preview = nil; return }
             do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
             preview = hovering
         }
+    }
+
+    private var rackFilterStrip: some View {
+        let ownedCount = model.albums.filter { state.physicalEditionGlyph(forAlbumKey: $0.id) != nil }.count
+        return HStack(spacing: 10) {
+            Button {
+                ownedPhysicallyOnly.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: ownedPhysicallyOnly ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 11))
+                    Text("Owned Physically")
+                        .font(.system(size: 11, weight: .medium))
+                    if ownedCount > 0 {
+                        Text("\(ownedCount)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(ownedPhysicallyOnly ? ref.instrumentPaper.color : ref.secondaryInk.color)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .foregroundStyle(ownedPhysicallyOnly ? ref.instrumentPaper.color : ref.primaryInk.color)
+                .background(ownedPhysicallyOnly ? ref.primaryInk.color : Color.clear)
+                .overlay(Rectangle().strokeBorder(ref.secondaryInk.color.opacity(0.6), lineWidth: 1 / scale))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Filter Record Rack to Owned Physically")
+            .accessibilityValue(ownedPhysicallyOnly ? "On, \(ownedCount) albums" : "Off")
+
+            Spacer()
+
+            Button("Import Discogs CSV…") {
+                state.isDiscogsImportSheetPresented = true
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(ref.secondaryInk.color)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(ref.instrumentPaper.color)
     }
 
     private var activeLetter: String? {
@@ -166,9 +227,10 @@ struct RecordRackView: View {
                     ForEach(rack.rows) { row in
                         RecordShelf(items: rack.items[row.itemRange], selectedID: selectedID, finish: finish,
                                     hovering: $hovering) { item in
-                            guard let i = rack.indices[item.id], model.albums.indices.contains(i),
-                                  model.albums[i].id == item.id else { return }
-                            select(model.albums[i])
+                            let list = filteredAlbums
+                            guard let i = rack.indices[item.id], list.indices.contains(i),
+                                  list[i].id == item.id else { return }
+                            select(list[i])
                         }
                         .id(row.index)
                         .onAppear { visible.insert(row.index) }
@@ -218,8 +280,27 @@ struct RecordRackView: View {
                         select(album)
                         Task { await model.playAlbum(album, appState: state) }
                     }
+                    Button("Play as Album Session", systemImage: "opticaldisc") {
+                        select(album)
+                        Task {
+                            let tracks = await model.loadTracks(for: album, appState: state)
+                            await state.startAlbumSession(
+                                albumKey: album.id,
+                                title: album.album,
+                                artist: album.displayArtist,
+                                tracks: tracks,
+                                medium: .vinylLP12
+                            )
+                        }
+                    }
                     Button("Open Album", systemImage: "rectangle.expand.vertical") { open(album) }
                     Button("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath") { flip(album) }
+                    if let phys = state.physicalEditions(forAlbumKey: album.id).first {
+                        Divider().padding(.vertical, 4)
+                        Text("OWNED · \(phys.catalogueLine)")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(ref.secondaryInk.color)
+                    }
                 }.padding(.horizontal, 16).padding(.bottom, 16)
             }.frame(width: surface.sleeveInspectionSize, alignment: .leading)
         }
@@ -270,12 +351,21 @@ private struct RecordShelf: View {
         let color = RecordRackLayout.spinePalette(signature: signature?.classification == .missingArtwork ? nil : signature,
                                                  isDark: scheme == .dark)
         let quality = item.isHiRes ? "Hi-Res" : (item.isLossless ? "Lossless" : "")
+        let physicalGlyph = state.physicalEditionGlyph(forAlbumKey: item.id)
         return Button { select(item) } label: {
             HStack(spacing: 6) {
                 Text(item.artist).frame(minWidth: 44, maxWidth: 82, alignment: .leading)
                 Rectangle().frame(width: 1 / scale, height: 10)
                 Text(item.title)
                 Spacer(minLength: 0)
+                if let physicalGlyph {
+                    Text(physicalGlyph)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(color.paper.color)
+                        .padding(.horizontal, 3)
+                        .padding(.vertical, 0.5)
+                        .background(color.primaryInk.color)
+                }
                 if item.isLossless || item.isHiRes {
                     Circle().fill(color.statusDot.color).frame(width: 5, height: 5)
                         .overlay(Circle().strokeBorder(color.primaryInk.color, lineWidth: 1 / scale))
@@ -306,8 +396,8 @@ private struct RecordShelf: View {
         .onHover { inside in
             if inside { hovering = item.id } else if hovering == item.id { hovering = nil }
         }
-        .help("\(item.artist) · \(item.title) — \(item.trackCount) tracks")
-        .accessibilityLabel("\(item.title), \(item.artist), \(item.trackCount) tracks, \(quality)")
+        .help("\(item.artist) · \(item.title) — \(item.trackCount) tracks\(physicalGlyph.map { " · Owned (\($0))" } ?? "")")
+        .accessibilityLabel("\(item.title), \(item.artist), \(item.trackCount) tracks, \(quality)\(physicalGlyph.map { ", owned physically \($0)" } ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

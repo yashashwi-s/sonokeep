@@ -868,6 +868,13 @@ public struct PlayQueueView: View {
 
             Divider()
 
+            if queueEntries.count >= 2 {
+                FlowStripView()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                Divider()
+            }
+
             if queueEntries.isEmpty {
                 VStack(spacing: 6) {
                     Text("Queue Is Empty")

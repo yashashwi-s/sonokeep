@@ -22,6 +22,9 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
         public var artworkFilePath: String?
         public var hideTrackTitleOnLockScreen: Bool
         public var accentRawValue: String
+        public var sessionSideLabel: String?
+        public var sideRemainingSeconds: Double?
+        public var sideEndDate: Date?
 
         public init(
             trackTitle: String,
@@ -38,7 +41,10 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
             trackEndDate: Date? = nil,
             artworkFilePath: String? = nil,
             hideTrackTitleOnLockScreen: Bool = false,
-            accentRawValue: String
+            accentRawValue: String,
+            sessionSideLabel: String? = nil,
+            sideRemainingSeconds: Double? = nil,
+            sideEndDate: Date? = nil
         ) {
             self.trackTitle = trackTitle
             self.artistName = artistName
@@ -55,12 +61,16 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
             self.artworkFilePath = artworkFilePath
             self.hideTrackTitleOnLockScreen = hideTrackTitleOnLockScreen
             self.accentRawValue = accentRawValue
+            self.sessionSideLabel = sessionSideLabel
+            self.sideRemainingSeconds = sideRemainingSeconds.flatMap { $0.isFinite ? max(0.0, $0) : nil }
+            self.sideEndDate = sideEndDate
         }
 
         private enum CodingKeys: String, CodingKey {
             case trackTitle, artistName, albumName, formatBadge, isPlaying, isLoved
             case progress, elapsedSeconds, durationSeconds, playbackRate
             case trackStartDate, trackEndDate, artworkFilePath, hideTrackTitleOnLockScreen, accentRawValue
+            case sessionSideLabel, sideRemainingSeconds, sideEndDate
         }
 
         public init(from decoder: Decoder) throws {
@@ -80,6 +90,10 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
             self.artworkFilePath = try c.decodeIfPresent(String.self, forKey: .artworkFilePath)
             self.hideTrackTitleOnLockScreen = try c.decodeIfPresent(Bool.self, forKey: .hideTrackTitleOnLockScreen) ?? false
             self.accentRawValue = try c.decodeIfPresent(String.self, forKey: .accentRawValue) ?? "system"
+            self.sessionSideLabel = try c.decodeIfPresent(String.self, forKey: .sessionSideLabel)
+            let rawRemaining = try c.decodeIfPresent(Double.self, forKey: .sideRemainingSeconds)
+            self.sideRemainingSeconds = rawRemaining.flatMap { $0.isFinite ? max(0.0, $0) : nil }
+            self.sideEndDate = try c.decodeIfPresent(Date.self, forKey: .sideEndDate)
         }
 
         /// Live OS progress interval used by `ProgressView(timerInterval:countsDown:)` when playing so
@@ -110,6 +124,34 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
         /// Privacy-aware artist line for compact Dynamic Island views.
         public var displayArtist: String {
             hideTrackTitleOnLockScreen ? (isPlaying ? "Playing" : "Paused") : artistName
+        }
+
+        /// Privacy-aware Album Session side label without time suffix (e.g., `"Side A · 3 of 6"`), or `nil` outside sessions.
+        public var displaySessionSideLabel: String? {
+            guard !hideTrackTitleOnLockScreen,
+                  let label = sessionSideLabel,
+                  !label.isEmpty else {
+                return nil
+            }
+            return label
+        }
+
+        /// Privacy-aware Album Session side line (e.g., `"Side A · 3 of 6 · 14:02 left"`), or `nil` outside sessions.
+        public var formattedSessionLine: String? {
+            guard !hideTrackTitleOnLockScreen,
+                  let label = sessionSideLabel,
+                  !label.isEmpty else {
+                return nil
+            }
+            if let remaining = sideRemainingSeconds, remaining.isFinite {
+                let total = Int(max(0, remaining).rounded())
+                let h = total / 3600
+                let m = (total % 3600) / 60
+                let s = total % 60
+                let timeText = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+                return "\(label) · \(timeText) left"
+            }
+            return label
         }
     }
 

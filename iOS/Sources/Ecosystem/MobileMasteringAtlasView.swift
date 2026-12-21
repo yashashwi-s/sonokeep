@@ -1,0 +1,553 @@
+import Accessibility
+import SonoKeepAudio
+import SonoKeepCore
+import SwiftUI
+
+/// Wave L1 Mastering Atlas — library-wide DR-by-Year scatter plot with per-year median & IQR band
+/// plus thermally respectful background measurement of unmeasured tracks.
+public struct MobileMasteringAtlasView: View {
+    @ObservedObject private var store: MobileLibraryStore
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    @State private var summary: MasteringAtlasSummary = .empty
+    @State private var isLoading: Bool = true
+    @State private var selectedPoint: MasteringAtlasAlbumPoint?
+
+    @State private var isScanning: Bool = false
+    @State private var scanCompleted: Int = 0
+    @State private var scanTotal: Int = 0
+    @State private var scanPauseReason: String?
+    @State private var scanTask: Task<Void, Never>?
+
+    public init(store: MobileLibraryStore) {
+        self.store = store
+    }
+
+    private var palette: WaveKReferencePalette {
+        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
+    }
+
+    private var hairline: CGFloat {
+        max(0.5, 1.0 / max(1.0, displayScale))
+    }
+
+    private var plottedPoints: [MasteringAtlasAlbumPoint] {
+        summary.points.filter { $0.year != nil }
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                headerBlock
+
+                if summary.missingTrackCount > 0 || isScanning {
+                    measurementBanner
+                }
+
+                if isLoading && summary.points.isEmpty {
+                    ProgressView("Loading Mastering Atlas…")
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                } else if plottedPoints.isEmpty {
+                    emptyPlotCard
+                } else {
+                    scatterPlotCard
+                }
+
+                if let selected = selectedPoint {
+                    selectedAlbumCard(selected)
+                }
+
+                if !summary.points.isEmpty {
+                    unplottedOrTopList
+                }
+            }
+            .padding(16)
+        }
+        .background(palette.instrumentPaper.color.ignoresSafeArea())
+        .foregroundStyle(palette.primaryInk.color)
+        .navigationTitle("Mastering Atlas")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: store.searchIndexVersion) {
+            await loadSummary()
+        }
+        .onDisappear {
+            scanTask?.cancel()
+            scanTask = nil
+            isScanning = false
+        }
+    }
+
+    // MARK: - Header & Measurement Controls
+
+    private var headerBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Mastering Atlas")
+                .font(.system(.title2, design: .serif, weight: .semibold))
+            HStack(spacing: 12) {
+                Text("\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured")
+                    .font(.system(.caption, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk.color)
+                if let medianDR = MasteringAtlasBuilder.median(summary.points.map(\.medianDR)) {
+                    Text(String(format: "· Median DR %.1f", medianDR))
+                        .font(.system(.caption, design: .monospaced, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.terracottaLow.color)
+                }
+            }
+        }
+    }
+
+    private var measurementBanner: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if isScanning {
+                        Text("Measuring dynamic range (\(scanCompleted) / \(scanTotal))")
+                            .font(.system(.subheadline, design: .monospaced, weight: .medium))
+                            .monospacedDigit()
+                    } else {
+                        Text("\(summary.missingTrackCount) songs haven’t been measured yet")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    if let reason = scanPauseReason {
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundStyle(palette.terracottaLow.color)
+                    } else {
+                        Text("Computed locally using streaming DR14 analysis. Automatically pauses on Low Power Mode or thermal load.")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                if isScanning {
+                    Button("Stop") {
+                        scanTask?.cancel()
+                        scanTask = nil
+                        isScanning = false
+                    }
+                    .font(.system(.caption, design: .monospaced, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color, lineWidth: hairline))
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        startBackgroundMeasurement()
+                    } label: {
+                        Text("Measure Missing (\(summary.missingTrackCount))")
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if isScanning, scanTotal > 0 {
+                ProgressView(value: Double(scanCompleted), total: Double(scanTotal))
+                    .tint(palette.celadonHigh.color)
+            }
+        }
+        .padding(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+        )
+    }
+
+    // MARK: - DR-by-Year Scatter Plot
+
+    private var scatterPlotCard: some View {
+        let span = summary.yearSpan ?? (1970...Calendar.current.component(.year, from: Date()))
+        let minYear = span.lowerBound
+        let maxYear = max(minYear + 1, span.upperBound)
+        let points = plottedPoints
+        let bands = summary.yearBands
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("DYNAMIC RANGE BY YEAR (DR14)")
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(palette.secondaryInk.color)
+                Spacer()
+                Text("\(minYear)–\(span.upperBound)")
+                    .font(.system(.caption2, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.secondaryInk.color)
+            }
+
+            Rectangle()
+                .fill(palette.steelReference.color.opacity(0.35))
+                .frame(height: hairline)
+
+            GeometryReader { geo in
+                let size = geo.size
+                let padL: CGFloat = 28
+                let padR: CGFloat = 12
+                let padT: CGFloat = 10
+                let padB: CGFloat = 22
+                let plotW = max(1, size.width - padL - padR)
+                let plotH = max(1, size.height - padT - padB)
+
+                let xForYear: (Int) -> CGFloat = { year in
+                    let t = Double(year - minYear) / Double(maxYear - minYear)
+                    return padL + CGFloat(min(1, max(0, t))) * plotW
+                }
+                let yForDR: (Double) -> CGFloat = { dr in
+                    let clamped = min(20.0, max(0.0, dr))
+                    return padT + CGFloat((20.0 - clamped) / 20.0) * plotH
+                }
+
+                Canvas { ctx, _ in
+                    // Horizontal DR gridlines (5, 10, 15, 20)
+                    for dr in [5.0, 10.0, 15.0, 20.0] {
+                        let y = yForDR(dr)
+                        var grid = Path()
+                        grid.move(to: CGPoint(x: padL, y: y))
+                        grid.addLine(to: CGPoint(x: padL + plotW, y: y))
+                        ctx.stroke(grid, with: .color(palette.steelReference.color.opacity(0.25)), lineWidth: hairline)
+
+                        let label = Text("\(Int(dr))")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(palette.secondaryInk.color)
+                        ctx.draw(label, at: CGPoint(x: 12, y: y), anchor: .center)
+                    }
+
+                    // Interquartile range shaded band (Q1..Q3)
+                    if bands.count >= 2 {
+                        var iqr = Path()
+                        iqr.move(to: CGPoint(x: xForYear(bands[0].year), y: yForDR(bands[0].q3DR)))
+                        for band in bands.dropFirst() {
+                            iqr.addLine(to: CGPoint(x: xForYear(band.year), y: yForDR(band.q3DR)))
+                        }
+                        for band in bands.reversed() {
+                            iqr.addLine(to: CGPoint(x: xForYear(band.year), y: yForDR(band.q1DR)))
+                        }
+                        iqr.closeSubpath()
+                        ctx.fill(iqr, with: .color(palette.steelReference.color.opacity(0.16)))
+
+                        // Median hairline
+                        var medianLine = Path()
+                        medianLine.move(to: CGPoint(x: xForYear(bands[0].year), y: yForDR(bands[0].medianDR)))
+                        for band in bands.dropFirst() {
+                            medianLine.addLine(to: CGPoint(x: xForYear(band.year), y: yForDR(band.medianDR)))
+                        }
+                        let style = differentiateWithoutColor
+                            ? StrokeStyle(lineWidth: 1.5, dash: [4, 2])
+                            : StrokeStyle(lineWidth: 1.5)
+                        ctx.stroke(medianLine, with: .color(palette.terracottaLow.color), style: style)
+                    } else if let only = bands.first {
+                        let x = xForYear(only.year)
+                        var whisker = Path()
+                        whisker.move(to: CGPoint(x: x, y: yForDR(only.q1DR)))
+                        whisker.addLine(to: CGPoint(x: x, y: yForDR(only.q3DR)))
+                        ctx.stroke(whisker, with: .color(palette.terracottaLow.color), lineWidth: 2)
+                    }
+
+                    // Album dots (2pt ink dots; selected dot ringed)
+                    for point in points {
+                        guard let year = point.year else { continue }
+                        let cx = xForYear(year)
+                        let cy = yForDR(point.medianDR)
+                        let isSelected = selectedPoint?.albumKey == point.albumKey
+                        let radius: CGFloat = isSelected ? 4.5 : 2.5
+                        let dotRect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
+                        ctx.fill(Path(ellipseIn: dotRect), with: .color(isSelected ? palette.oxblood.color : palette.primaryInk.color))
+                        if isSelected {
+                            let ringRect = CGRect(x: cx - 8, y: cy - 8, width: 16, height: 16)
+                            ctx.stroke(Path(ellipseIn: ringRect), with: .color(palette.oxblood.color), lineWidth: 1.2)
+                        }
+                    }
+
+                    // Year axis ticks
+                    let yearTickLabels = Array(Set([minYear, (minYear + span.upperBound) / 2, span.upperBound])).sorted()
+                    for yr in yearTickLabels {
+                        let label = Text(String(yr))
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(palette.secondaryInk.color)
+                        ctx.draw(label, at: CGPoint(x: xForYear(yr), y: padT + plotH + 12), anchor: .center)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onEnded { value in
+                            let tap = value.location
+                            var best: (point: MasteringAtlasAlbumPoint, dist: CGFloat)?
+                            for pt in points {
+                                guard let yr = pt.year else { continue }
+                                let dx = xForYear(yr) - tap.x
+                                let dy = yForDR(pt.medianDR) - tap.y
+                                let dist = hypot(dx, dy)
+                                if dist <= 32, (best == nil || dist < best!.dist) {
+                                    best = (pt, dist)
+                                }
+                            }
+                            if let found = best?.point {
+                                selectedPoint = found
+                                MobileHaptics.selectionConfirmed()
+                            }
+                        }
+                )
+            }
+            .frame(height: 240)
+            .accessibilityChartDescriptor(MasteringAtlasChartDescriptor(summary: summary))
+            .accessibilityLabel("Mastering Atlas scatter plot, \(summary.measuredAlbumCount) measured albums")
+        }
+        .padding(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+        )
+    }
+
+    private func selectedAlbumCard(_ point: MasteringAtlasAlbumPoint) -> some View {
+        let matchedAlbum = store.groupedAlbums.first { album in
+            if let first = album.tracks.first, AlbumGrouper.canonicalAlbumKey(for: first) == point.albumKey {
+                return true
+            }
+            return album.title.caseInsensitiveCompare(point.title) == .orderedSame
+                && album.albumArtist.caseInsensitiveCompare(point.artist) == .orderedSame
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(point.title)
+                        .font(.system(.headline, design: .serif, weight: .semibold))
+                    Text(point.artist)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+                Spacer()
+                Text(String(format: "DR %.1f", point.medianDR))
+                    .font(.system(.headline, design: .monospaced, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.terracottaLow.color)
+            }
+
+            HStack(spacing: 12) {
+                if let yr = point.year {
+                    Text(String(yr))
+                }
+                if let lufs = point.medianLUFS {
+                    Text(String(format: "%.1f LUFS", lufs))
+                }
+                Text("\(point.trackCount) \(point.trackCount == 1 ? "track" : "tracks")")
+            }
+            .font(.system(.caption, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondaryInk.color)
+
+            if let matchedAlbum {
+                NavigationLink {
+                    AlbumDetailView(albumID: matchedAlbum.id, store: store)
+                } label: {
+                    Label("Open Album", systemImage: "arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.oxblood.color.opacity(0.6), lineWidth: hairline)
+        )
+    }
+
+    private var unplottedOrTopList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("MEASURED ALBUMS")
+                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                .tracking(0.8)
+                .foregroundStyle(palette.secondaryInk.color)
+
+            ForEach(summary.points.prefix(60)) { point in
+                Button {
+                    selectedPoint = point
+                    MobileHaptics.selectionConfirmed()
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(point.year.map(String.init) ?? "—")
+                            .font(.system(.caption, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk.color)
+                            .frame(width: 40, alignment: .leading)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(point.title)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Text(point.artist)
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk.color)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 6)
+
+                        Text(String(format: "DR %.1f", point.medianDR))
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Rectangle()
+                    .fill(palette.steelReference.color.opacity(0.25))
+                    .frame(height: hairline)
+            }
+        }
+    }
+
+    private var emptyPlotCard: some View {
+        VStack(spacing: 10) {
+            Text("No Measured Albums Yet")
+                .font(.system(.title3, design: .serif, weight: .semibold))
+            Text("Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.")
+                .font(.subheadline)
+                .foregroundStyle(palette.secondaryInk.color)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
+        )
+    }
+
+    // MARK: - Data & Background Measurement
+
+    private func loadSummary() async {
+        isLoading = true
+        defer { isLoading = false }
+        if let fetched = try? await store.database.fetchMasteringAtlasSummary() {
+            summary = fetched
+        }
+    }
+
+    private func startBackgroundMeasurement() {
+        scanTask?.cancel()
+        scanPauseReason = nil
+
+        let pending = store.tracks.filter { !$0.isOffline && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
+        guard !pending.isEmpty else { return }
+
+        if ProcessInfo.processInfo.isLowPowerModeEnabled {
+            scanPauseReason = "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums."
+            return
+        }
+        let thermal = ProcessInfo.processInfo.thermalState
+        if thermal == .serious || thermal == .critical {
+            scanPauseReason = "Paused to keep your device cool. Try again once temperatures drop."
+            return
+        }
+
+        isScanning = true
+        scanCompleted = 0
+        scanTotal = pending.count
+
+        let db = store.database
+        let cache = MasterFingerprintCache()
+        scanTask = Task(priority: .background) {
+            let analyzer = MasterFingerprintAnalyzer()
+            var completed = 0
+            for track in pending {
+                guard !Task.isCancelled else { break }
+
+                // Respect Low Power Mode & thermal headroom between files
+                if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    await MainActor.run {
+                        self.scanPauseReason = "Paused automatically in Low Power Mode."
+                        self.isScanning = false
+                    }
+                    break
+                }
+                let state = ProcessInfo.processInfo.thermalState
+                if state == .serious || state == .critical {
+                    await MainActor.run {
+                        self.scanPauseReason = "Paused automatically due to device thermal state."
+                        self.isScanning = false
+                    }
+                    break
+                }
+
+                if let fp = try? await analyzer.analyze(track: track, cache: cache),
+                   fp.dynamicRangeDR > 0 {
+                    var updated = (try? await db.fetchTrack(id: track.id)) ?? track
+                    updated.dynamicRangeDR = max(1, Int(fp.dynamicRangeDR.rounded()))
+                    updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
+                    try? await db.upsertTrack(updated)
+                }
+
+                completed += 1
+                let countSnapshot = completed
+                await MainActor.run {
+                    self.scanCompleted = countSnapshot
+                }
+                if countSnapshot % 4 == 0 {
+                    await loadSummary()
+                }
+            }
+
+            await loadSummary()
+            await store.reload()
+            await MainActor.run {
+                self.isScanning = false
+            }
+        }
+    }
+}
+
+private struct MasteringAtlasChartDescriptor: AXChartDescriptorRepresentable {
+    let summary: MasteringAtlasSummary
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let span = summary.yearSpan ?? (1970...2026)
+        let xAxis = AXNumericDataAxisDescriptor(
+            title: "Release Year",
+            range: Double(span.lowerBound)...Double(max(span.lowerBound + 1, span.upperBound)),
+            gridlinePositions: []
+        ) { "\(Int($0))" }
+
+        let yAxis = AXNumericDataAxisDescriptor(
+            title: "Median Dynamic Range",
+            range: 0...20,
+            gridlinePositions: []
+        ) { String(format: "DR %.1f", $0) }
+
+        let medianPoints = summary.yearBands.map { band in
+            AXDataPoint(
+                x: Double(band.year),
+                y: band.medianDR,
+                label: "\(band.year), \(band.albumCount) albums"
+            )
+        }
+        let series = AXDataSeriesDescriptor(name: "Median DR by Year", isContinuous: true, dataPoints: medianPoints)
+
+        return AXChartDescriptor(
+            title: "Mastering Atlas",
+            summary: "\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured.",
+            xAxis: xAxis,
+            yAxis: yAxis,
+            additionalAxes: [],
+            series: [series]
+        )
+    }
+}

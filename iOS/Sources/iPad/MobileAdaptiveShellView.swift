@@ -664,6 +664,8 @@ public struct MobileAdaptiveShellView<
         switch source {
         case .home: homeContent()
         case .library(let category): libraryCategoryContent(category)
+        case .collection(let item):
+            if let library { item.destination(store: library) }
         case .playlist(let id): playlistDetailContent(id)
         case .smartPlaylist(let id): smartPlaylistDetailContent(id)
         case .openSubsonic: MobileOpenSubsonicView()
@@ -849,6 +851,22 @@ public struct MobileAdaptiveShellView<
             },
             onSyncWithMacNow: {
                 onSyncWithMacNow()
+            },
+            onPlayAlbumSession: {
+                guard let controller = playback ?? studio.playback,
+                      let current = nowPlayingState.currentTrack,
+                      let library,
+                      let album = library.album(containing: current.id) else { return }
+                let key = album.tracks.first.map { AlbumGrouper.canonicalAlbumKey(for: $0) } ?? album.id
+                Task {
+                    await controller.albumSessionController.startSession(
+                        albumKey: key,
+                        albumTitle: album.title,
+                        albumArtist: album.albumArtist,
+                        tracks: album.tracks,
+                        playback: controller
+                    )
+                }
             }
         )
     }

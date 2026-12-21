@@ -37,6 +37,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        sessionSideLine(context.state, opacity: 0.75)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -75,6 +76,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
+                    sessionSideLine(state, opacity: 0.68)
                 }
 
                 Spacer(minLength: 6)
@@ -95,6 +97,35 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .widgetURL(URL(string: "sonokeep://now-playing"))
+    }
+
+    @ViewBuilder
+    private func sessionSideLine(
+        _ state: SonoKeepPlaybackAttributes.ContentState,
+        opacity: Double
+    ) -> some View {
+        if let sideLabel = state.displaySessionSideLabel {
+            if state.isPlaying, let endDate = state.sideEndDate, endDate > Date() {
+                HStack(spacing: 3) {
+                    Text("\(sideLabel) ·")
+                        .lineLimit(1)
+                    Text(timerInterval: Date()...endDate, countsDown: true)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("left")
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.white.opacity(opacity))
+            } else if let sessionLine = state.formattedSessionLine {
+                Text(sessionLine)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(opacity))
+                    .lineLimit(1)
+            }
+        }
     }
 
     private func artwork(_ state: SonoKeepPlaybackAttributes.ContentState, size: CGFloat, accent: Color) -> some View {

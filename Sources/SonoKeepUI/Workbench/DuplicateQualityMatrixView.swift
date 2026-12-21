@@ -611,6 +611,17 @@ public struct DuplicateQualityMatrixView: View {
                     .font(SKTokens.monoCaption(textSize).monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
 
+                if cluster.copies.count >= 2 {
+                    Button("Compare Editions…") {
+                        let kept = cluster.copies.first(where: { $0.track.id == keepID })?.track ?? cluster.copies[0].track
+                        let partner = cluster.copies.first(where: { $0.track.id != kept.id })?.track ?? cluster.copies[1].track
+                        appState.openEditionCompare(trackA: kept, trackB: partner)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Open Master Diff comparing loudness, dynamics, spectrum, and matched A/B")
+                }
+
                 Button("Trash Others ⌘⌫") {
                     pendingSingleClusterTrash = cluster
                 }

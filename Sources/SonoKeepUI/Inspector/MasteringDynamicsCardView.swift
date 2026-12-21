@@ -6,6 +6,7 @@ import SonoKeepCore
 /// 4× Oversampled True Peak (dBTP), K-weighted Integrated LUFS, Loudness Range (LRA), Crest Factor,
 /// DC Offset check, Clipped Sample Count, Stereo Phase Correlation meter, and 3s LUFS sparkline.
 public struct MasteringDynamicsCardView: View {
+    @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
@@ -26,6 +27,18 @@ public struct MasteringDynamicsCardView: View {
                     .font(SKTokens.captionFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
 
+                Text("BS.1770-4")
+                    .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                    .foregroundStyle(palette.secondaryInk)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(palette.background, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 0.5)
+                    )
+                    .help("ITU-R BS.1770-4 gated loudness, EBU Tech 3342 LRA & 4× polyphase True Peak")
+
                 if let report {
                     metricPill("LUFS", String(format: "%.1f", report.integratedLUFS))
                     metricPill("True Peak", String(format: "%+.2f dBTP", report.truePeakDbTP), highlight: report.hasInterSampleOvers)
@@ -41,6 +54,8 @@ public struct MasteringDynamicsCardView: View {
                 }
 
                 Spacer()
+
+                compareWithMenu
 
                 if isAnalyzing {
                     ProgressView().controlSize(.small)
@@ -79,6 +94,28 @@ public struct MasteringDynamicsCardView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(palette.hairline, lineWidth: 1)
         )
+    }
+
+    private var compareWithMenu: some View {
+        let candidates = appState.findEditionCandidates(for: track)
+        return Menu("Compare with…") {
+            if !candidates.isEmpty {
+                Section("Detected Editions") {
+                    ForEach(candidates.prefix(8)) { candidate in
+                        Button("\(candidate.track.displayTitle) · \(candidate.track.format.displayName) (\(candidate.confidence.displayName))") {
+                            appState.openEditionCompare(trackA: track, trackB: candidate.track)
+                        }
+                    }
+                }
+                Divider()
+            }
+            Button("Open Edition Compare…") {
+                appState.openEditionCompare(trackA: track, trackB: candidates.first?.track)
+            }
+        }
+        .controlSize(.mini)
+        .fixedSize()
+        .accessibilityLabel("Compare this track with another edition")
     }
 
     private func metricPill(_ label: String, _ value: String, highlight: Bool = false) -> some View {

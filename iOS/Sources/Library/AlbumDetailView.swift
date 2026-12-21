@@ -28,6 +28,12 @@ public struct AlbumDetailView: View {
     @State private var albumNote: AlbumNoteRecord?
     @State private var isEditingAlbumNote: Bool = false
     @State private var navigatedArtistKey: String?
+    @State private var physicalEditions: [PhysicalEdition] = []
+    @State private var editingPhysicalEdition: PhysicalEdition? = nil
+    @State private var showingNewPhysicalCopy: Bool = false
+    @State private var editionCompareTrack: Track? = nil
+    @State private var hasAlternateEditions: Bool = false
+    @State private var showingSessionDialog: Bool = false
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -116,6 +122,42 @@ public struct AlbumDetailView: View {
         .navigationDestination(item: $navigatedArtistKey) { key in
             ArtistDetailView(artistKey: key, store: store)
         }
+        .sheet(item: $editionCompareTrack) { track in
+            MobileEditionCompareView(trackA: track, store: store, playback: studio.playback)
+                .mobileSheetTheme()
+        }
+        .sheet(isPresented: $showingNewPhysicalCopy) {
+            if let album {
+                PhysicalEditionEditorSheet(existing: nil, initialAlbum: album, store: store) { saved, links in
+                    try? await store.database.upsertPhysicalEdition(saved)
+                    try? await store.database.setPhysicalEditionLinks(editionID: saved.id, links: links)
+                    await reloadPhysicalEditions(for: album)
+                }
+                .mobileSheetTheme()
+            }
+        }
+        .sheet(item: $editingPhysicalEdition) { edition in
+            if let album {
+                PhysicalEditionEditorSheet(existing: edition, initialAlbum: album, store: store) { saved, links in
+                    try? await store.database.upsertPhysicalEdition(saved)
+                    try? await store.database.setPhysicalEditionLinks(editionID: saved.id, links: links)
+                    await reloadPhysicalEditions(for: album)
+                }
+                .mobileSheetTheme()
+            }
+        }
+        .confirmationDialog("Start Album Session", isPresented: $showingSessionDialog, titleVisibility: .visible) {
+            if let album {
+                ForEach(AlbumSideMedium.allCases) { medium in
+                    Button(medium.displayName) {
+                        startAlbumSession(album, medium: medium)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Locks shuffle, crossfade, skip-silence, and repeat off while tracking sides and Heard in Full.")
+        }
     }
 
     private func albumListContent(_ album: GroupedAlbum) -> some View {
@@ -164,6 +206,8 @@ public struct AlbumDetailView: View {
             if let credits, credits.focalTrack.id == album.tracks.first?.id {
                 creditsSection(credits)
             }
+
+            physicalCopiesSection(album)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -187,6 +231,18 @@ public struct AlbumDetailView: View {
                         tracksToAddToPlaylist = album.trackIDs
                     } label: {
                         Label("Add Album to Playlist", systemImage: "text.badge.plus")
+                    }
+                    if hasAlternateEditions, let firstTrack = album.tracks.first {
+                        Button {
+                            editionCompareTrack = firstTrack
+                        } label: {
+                            Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
+                        }
+                    }
+                    Button {
+                        showingNewPhysicalCopy = true
+                    } label: {
+                        Label("Add Physical Copy", systemImage: "books.vertical")
                     }
                     Divider()
                     Button {
@@ -239,8 +295,10 @@ public struct AlbumDetailView: View {
         }
         .task(id: album.id) {
             albumNote = await store.albumNotesStore.note(for: album)
+            await reloadPhysicalEditions(for: album)
             guard !Task.isCancelled, let firstTrack = album.tracks.first else { return }
             credits = store.creditsReport(for: firstTrack)
+            hasAlternateEditions = !EditionMatcher.findCandidates(for: firstTrack, in: store.tracks).isEmpty
         }
     }
 
@@ -511,8 +569,92 @@ public struct AlbumDetailView: View {
             }
             .buttonStyle(.bordered)
             .mobilePointerHover(.highlight)
+
+            Button {
+                showingSessionDialog = true
+            } label: {
+                Label("Session", systemImage: "record.circle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .mobilePointerHover(.highlight)
+            .accessibilityHint("Plays the album straight through in album order with side tracking.")
         }
         .controlSize(.large)
+    }
+
+    @ViewBuilder
+    private func physicalCopiesSection(_ album: GroupedAlbum) -> some View {
+        let ref = WaveKReferencePalette.resolved(isDark: palette.studio.isDark)
+        Section {
+            HStack {
+                Text("Physical Copies")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    showingNewPhysicalCopy = true
+                } label: {
+                    Label("Add Copy", systemImage: "plus")
+                        .font(.caption.weight(.semibold))
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if physicalEditions.isEmpty {
+                Text("No physical LP, CD, cassette, or reel copy linked to this album yet.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(physicalEditions) { edition in
+                    PhysicalAccessionCardView(
+                        edition: edition,
+                        linkedAlbum: nil,
+                        store: store,
+                        palette: ref,
+                        cardStockColor: ref.instrumentPaper.color,
+                        hairline: 0.5,
+                        onEdit: { editingPhysicalEdition = edition },
+                        onDelete: {
+                            Task {
+                                try? await store.database.deletePhysicalEdition(id: edition.id)
+                                await reloadPhysicalEditions(for: album)
+                            }
+                        }
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowSeparator(.hidden)
+                }
+            }
+        }
+    }
+
+    private func reloadPhysicalEditions(for album: GroupedAlbum) async {
+        let canonical = album.tracks.first.map { AlbumGrouper.canonicalAlbumKey(for: $0) } ?? album.id
+        let matched = (try? await store.database.fetchPhysicalEditions(albumKey: canonical)) ?? []
+        if !Task.isCancelled {
+            physicalEditions = matched
+        }
+    }
+
+    private func startAlbumSession(_ album: GroupedAlbum, medium: AlbumSideMedium) {
+        guard let playback = studio.playback else {
+            store.playAlbum(album, shuffled: false)
+            return
+        }
+        let key = album.tracks.first.map { AlbumGrouper.canonicalAlbumKey(for: $0) } ?? album.id
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        Task {
+            await playback.albumSessionController.startSession(
+                albumKey: key,
+                albumTitle: album.title,
+                albumArtist: album.albumArtist,
+                tracks: album.tracks,
+                medium: medium,
+                playback: playback
+            )
+        }
     }
 
     private func albumHeaderMetadataLine(_ album: GroupedAlbum) -> String {

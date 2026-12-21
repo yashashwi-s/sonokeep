@@ -320,7 +320,13 @@ public struct IPadWorkspaceView<
             }
 
             Section("Explore Your Library") {
-                ForEach(MobileCollectionDestination.allCases, id: \.self) { item in
+                ForEach([MobileCollectionDestination.focus, .bookmarks, .discover, .insights], id: \.self) { item in
+                    sidebarRow(title: item.rawValue, systemImage: item.icon, destination: .collection(item))
+                }
+            }
+
+            Section("Archive & Mastering") {
+                ForEach([MobileCollectionDestination.heardInFull, .masteringAtlas, .physicalShelf], id: \.self) { item in
                     sidebarRow(title: item.rawValue, systemImage: item.icon, destination: .collection(item))
                 }
             }

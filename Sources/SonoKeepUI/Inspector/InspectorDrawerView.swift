@@ -3170,6 +3170,7 @@ private struct InspectorDetailsAndQualityTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let track = primaryTrack {
                     qualitySectionCard(for: track)
+                    PhysicalEditionInspectorSection(track: track)
                     WorkbenchCard(title: "Bookmarks") {
                         BookmarksPopoverView(trackFilter: track, embedded: true)
                             .environmentObject(appState)

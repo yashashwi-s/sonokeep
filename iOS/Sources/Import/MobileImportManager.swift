@@ -385,12 +385,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     // MARK: - Sample Music
 
-    /// Generates and imports the lossless multi-track gapless sample album with embedded cover art and `.lrc` lyrics.
+    /// Generates and imports the 3-album lossless sample library (*Quiet Harbor*, *Quiet Harbor (2026 Loud Remaster)*,
+    /// and *Nocturnes & Preludes*) with embedded cover art, classical tags, and `.lrc` lyrics.
     public func importSampleMusic() async {
         guard let database else { return }
 
         isImporting = true
-        importProgressText = "Preparing sample album"
+        importProgressText = "Preparing sample library"
         lastRefusalMessage = nil
         defer {
             isImporting = false
@@ -398,22 +399,23 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         let targetDir = musicDirectoryURL
-        let generated: SampleMusicGenerator.GeneratedSampleAlbum
+        let generatedAlbums: [SampleMusicGenerator.GeneratedSampleAlbum]
         do {
-            generated = try await Task.detached(priority: .userInitiated) {
-                try SampleMusicGenerator().generateAlbum(in: targetDir)
+            generatedAlbums = try await Task.detached(priority: .userInitiated) {
+                try SampleMusicGenerator().generateSampleLibrary(in: targetDir)
             }.value
         } catch {
             lastImportSummary = "Could not create sample music."
             return
         }
 
+        let allAudioURLs = generatedAlbums.flatMap(\.audioFileURLs)
         var report = MobileImportReport()
         var newlyImported: [Track] = []
         var seenHashes = Set<String>()
 
-        for (index, audioURL) in generated.audioFileURLs.enumerated() {
-            importProgressText = "Importing sample track \(index + 1) of \(generated.audioFileURLs.count)"
+        for (index, audioURL) in allAudioURLs.enumerated() {
+            importProgressText = "Importing sample track \(index + 1) of \(allAudioURLs.count)"
             let outcome = await importSingleFileWithSecurityScope(
                 sourceURL: audioURL,
                 preferredFilename: audioURL.lastPathComponent,
@@ -426,7 +428,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             applySingleOutcome(outcome, filename: audioURL.lastPathComponent, to: &report, newlyImported: &newlyImported)
         }
 
-        // Preserve explicit gapless & studio album classification on the sample album.
+        // Preserve explicit gapless & studio album classification across all sample albums.
         for i in newlyImported.indices {
             newlyImported[i].isGapless = true
             newlyImported[i].albumType = "album"

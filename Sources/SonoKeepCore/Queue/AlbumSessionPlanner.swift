@@ -345,11 +345,20 @@ public struct AlbumSessionRecord: Codable, Sendable, Equatable, Hashable, Identi
 
 /// Pure "Heard in Full" state machine. Feed it player events; it never touches playback itself.
 ///
-/// An album is **Heard in Full** when every track reached at least 90% in album order, nothing was
-/// skipped, and no single pause lasted 6 hours or more.
+/// An album is **Heard in Full** when every track accumulated at least 90% of its duration through
+/// contiguous forward playback in album order (seeking straight to 90%+ does not count), nothing
+/// was skipped, and no single pause lasted 6 hours or more.
 public struct AlbumSessionTracker: Sendable, Equatable {
     public static let heardFraction: Double = 0.9
     public static let maximumPauseSeconds: TimeInterval = 6 * 3600
+    /// Largest single forward position delta treated as continuous playback rather than a seek.
+    public static let maximumContinuousStepSeconds: Double = 6.0
+
+    private struct TrackPlaybackProgress: Sendable, Equatable {
+        var accumulatedHeardSeconds: Double = 0
+        var lastSamplePosition: Double? = nil
+        var lastSampleTimestamp: Date? = nil
+    }
 
     public let sessionID: UUID
     public let albumKey: String
@@ -372,6 +381,7 @@ public struct AlbumSessionTracker: Sendable, Equatable {
     public private(set) var endedAt: Date?
 
     private let trackIndex: [UUID: Int]
+    private var trackProgress: [TrackPlaybackProgress]
     private var currentSkipRecorded = false
 
     public init(
@@ -393,6 +403,7 @@ public struct AlbumSessionTracker: Sendable, Equatable {
         self.restoredPlaybackState = previousPlaybackState
         self.signalPathSummary = signalPathSummary
         self.heard = Array(repeating: false, count: plan.entries.count)
+        self.trackProgress = Array(repeating: TrackPlaybackProgress(), count: plan.entries.count)
         var index: [UUID: Int] = [:]
         for (i, entry) in plan.entries.enumerated() where index[entry.trackID] == nil {
             index[entry.trackID] = i
@@ -441,15 +452,27 @@ public struct AlbumSessionTracker: Sendable, Equatable {
         currentIndex = index
     }
 
+    /// Genuine forward playback seconds accumulated for `trackID` so far.
+    public func accumulatedHeardSeconds(for trackID: UUID) -> Double {
+        guard let index = trackIndex[trackID] else { return 0 }
+        return trackProgress[index].accumulatedHeardSeconds
+    }
+
     /// Playback progress for `trackID` as a fraction `0...1` of its duration.
     public mutating func progress(_ trackID: UUID, fraction: Double, at date: Date) {
-        guard isActive, let index = trackIndex[trackID] else { return }
+        guard isActive, let index = trackIndex[trackID], fraction.isFinite else { return }
+        let clamped = max(0, min(1, fraction))
+        let entryDuration = plan.entries[index].durationSeconds
+        if entryDuration > 0 {
+            progress(trackID, positionSeconds: clamped * entryDuration, durationSeconds: entryDuration, at: date)
+            return
+        }
         resumeIfPaused(at: date)
         if currentIndex == nil {
             currentIndex = index
             if index != expectedIndex { outOfOrder = true }
         }
-        guard fraction.isFinite, fraction >= Self.heardFraction, !heard[index] else { return }
+        guard clamped >= 1.0, !heard[index] else { return }
         if index == expectedIndex {
             heard[index] = true
             expectedIndex += 1
@@ -458,10 +481,53 @@ public struct AlbumSessionTracker: Sendable, Equatable {
         }
     }
 
-    /// Progress expressed in seconds.
+    /// Progress expressed in seconds. Accumulates only genuine forward playback ticks;
+    /// large forward jumps (seeks) advance the cursor without adding heard credit.
     public mutating func progress(_ trackID: UUID, positionSeconds: Double, durationSeconds: Double, at date: Date) {
-        guard durationSeconds > 0 else { return }
-        progress(trackID, fraction: positionSeconds / durationSeconds, at: date)
+        guard isActive, let index = trackIndex[trackID] else { return }
+        guard positionSeconds.isFinite, durationSeconds.isFinite else { return }
+        let effectiveDuration = durationSeconds > 0 ? durationSeconds : plan.entries[index].durationSeconds
+        guard effectiveDuration > 0 else { return }
+
+        resumeIfPaused(at: date)
+        if currentIndex == nil {
+            currentIndex = index
+            if index != expectedIndex { outOfOrder = true }
+        }
+
+        let pos = max(0, min(effectiveDuration, positionSeconds))
+        var state = trackProgress[index]
+        if let lastPos = state.lastSamplePosition {
+            let deltaPos = pos - lastPos
+            if deltaPos > 0 && deltaPos <= Self.maximumContinuousStepSeconds {
+                var credit = deltaPos
+                if let lastTime = state.lastSampleTimestamp {
+                    let wallElapsed = date.timeIntervalSince(lastTime)
+                    if wallElapsed > 0.001 {
+                        credit = min(credit, wallElapsed + 2.0)
+                    } else if wallElapsed < -0.001 {
+                        credit = 0
+                    }
+                }
+                state.accumulatedHeardSeconds = min(effectiveDuration, state.accumulatedHeardSeconds + credit)
+            }
+        } else if pos <= Self.maximumContinuousStepSeconds {
+            state.accumulatedHeardSeconds = min(effectiveDuration, state.accumulatedHeardSeconds + pos)
+        }
+        state.lastSamplePosition = pos
+        state.lastSampleTimestamp = date
+        trackProgress[index] = state
+
+        guard !heard[index],
+              state.accumulatedHeardSeconds + 1e-6 >= effectiveDuration * Self.heardFraction else {
+            return
+        }
+        if index == expectedIndex {
+            heard[index] = true
+            expectedIndex += 1
+        } else {
+            outOfOrder = true
+        }
     }
 
     /// The listener explicitly skipped (next button, seek past the end, queue jump).
@@ -526,5 +592,10 @@ public struct AlbumSessionTracker: Sendable, Equatable {
         guard let pausedAt else { return }
         longestPauseSeconds = max(longestPauseSeconds, max(0, date.timeIntervalSince(pausedAt)))
         self.pausedAt = nil
+        if let current = currentIndex,
+           trackProgress.indices.contains(current),
+           trackProgress[current].lastSampleTimestamp != nil {
+            trackProgress[current].lastSampleTimestamp = date
+        }
     }
 }

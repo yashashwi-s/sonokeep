@@ -381,6 +381,34 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var showAutoEQRoutingPopover: Bool = false
     @Published public var openRawTagsTrackID: UUID? = nil
 
+    // MARK: - Wave L: Edition Compare, Key & Tempo Lab, Album Sessions & Physical Shelf (All Free)
+    @Published public var editionCompareState: WaveLEditionCompareState = WaveLEditionCompareState()
+    @Published public var isEditionComparePresented: Bool = false
+    @Published public var pendingABXSessionConfig: ABXSessionConfig? = nil
+    @Published public var masteringAtlasSummary: MasteringAtlasSummary = .empty
+    @Published public var isMeasuringMasteringAtlas: Bool = false
+    @Published public var masteringAtlasMeasureProgress: (completed: Int, total: Int)? = nil
+    @Published public var harmonicAnalysesByTrackID: [UUID: TrackHarmonicAnalysis] = [:]
+    @Published public var isAnalyzingHarmonicLibrary: Bool = false
+    @Published public var harmonicAnalysisProgress: (completed: Int, total: Int)? = nil
+    @Published public var activeAlbumSessionTracker: AlbumSessionTracker? = nil
+    @Published public var activeAlbumSessionPauseAtSideBreak: Bool = false
+    @Published public var heardInFullSessions: [AlbumSessionRecord] = []
+    @Published public var physicalEditions: [PhysicalEdition] = []
+    @Published public var physicalEditionLinksByEditionID: [UUID: [PhysicalEditionLink]] = [:]
+    @Published public var isDiscogsImportSheetPresented: Bool = false
+    internal var activeAlbumSessionSavedCrossfadeSeconds: Double? = nil
+    internal var activeAlbumSessionSavedShuffleMode: ShuffleMode? = nil
+    @Published public var sonicEnergyByTrackID: [UUID: Double] = [:]
+    @Published public internal(set) var waveLLibraryGeneration: UInt64 = 0
+    internal let masterFingerprintCache = MasterFingerprintCache()
+    internal let editionCompareWaveformCache = SpectralWaveformCache()
+    internal var editionCompareTask: Task<Void, Never>?
+    internal var masteringAtlasMeasureTask: Task<Void, Never>?
+    internal var harmonicAnalysisTask: Task<Void, Never>?
+    internal var harmonicFlowPlanTask: Task<Void, Never>?
+    internal var suppressNextEngineStopAlbumSessionEnd: Bool = false
+
     // C4 Multi-Library Switcher State
     @Published public var libraryCatalog: [LibraryCatalogEntry] = []
     @Published public var activeLibraryEntry: LibraryCatalogEntry? = nil
@@ -1291,13 +1319,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if oldValue?.id != currentTrack?.id {
                 refreshBookmarksForCurrentTrack()
                 refreshPracticeLoopsForCurrentTrack()
+                handleAlbumSessionCurrentTrackChanged(currentTrack)
             }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
             }
         }
     }
-    @Published public var playbackStatus: PlaybackStatus = .stopped
+    @Published public var playbackStatus: PlaybackStatus = .stopped {
+        didSet {
+            guard !isSecondaryWindow, !isSyncingFromPrimary else { return }
+            if playbackStatus == .stopped,
+               !isABXBlindSessionActive,
+               !playbackEngine.isPrivateABXAuditionActive,
+               !suppressNextEngineStopAlbumSessionEnd,
+               !isSwitchingLibrary,
+               activeAlbumSessionTracker != nil {
+                endAlbumSessionOnInterrupt()
+            }
+        }
+    }
     /// Non-publishing accessors forwarded to `playbackProgress` so playback ticks never re-render the main library UI.
     public var currentTimeSeconds: Double { playbackProgress.currentTimeSeconds }
     public var durationSeconds: Double { playbackProgress.durationSeconds }
@@ -2236,6 +2277,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.hasUnsavedWorkbenchDrafts = false
                 self.discardPendingDeferredEditPrompts()
                 self.invalidateAllRegisteredUndoManagers()
+                self.resetWaveLStateForLibrarySwitch()
                 self.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -2479,8 +2521,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
                 guard let self else { return }
+                if status == .stopped && self.suppressNextEngineStopAlbumSessionEnd {
+                    self.playbackStatus = status
+                    self.suppressNextEngineStopAlbumSessionEnd = false
+                    return
+                }
+                if status != .stopped {
+                    self.suppressNextEngineStopAlbumSessionEnd = false
+                }
                 self.playbackStatus = status
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                self.handleAlbumSessionPlaybackStatusChanged(status)
                 self.updateExternalNowPlaying()
                 self.updateDockProgressBadgeIfNeeded()
                 #if !MAC_APP_STORE
@@ -2498,6 +2549,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.playbackProgress.currentTimeSeconds = t
                 guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.checkScrobbleThresholdIfNeeded(elapsed: t)
+                if let activeTrack = self.currentTrack {
+                    let dur = max(self.playbackProgress.durationSeconds, activeTrack.effectiveDurationSeconds)
+                    self.recordAlbumSessionProgress(trackID: activeTrack.id, positionSeconds: t, durationSeconds: dur)
+                }
                 self.updateDockProgressBadgeIfNeeded()
             }
             .store(in: &cancellables)
@@ -3526,6 +3581,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
             return
         }
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
@@ -3554,6 +3612,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !track.isOffline else {
             showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
             return
+        }
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
         }
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
@@ -3613,6 +3674,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let online = tracks.filter { !$0.isOffline }
         guard !online.isEmpty else { return }
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
         let previousQueue = queueManager.snapshot()
         let previousTime = currentTimeSeconds
         let wasPlaying = (playbackStatus == .playing)
@@ -3670,6 +3734,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let saved = lastReplacedQueueSnapshot else { return false }
         lastReplacedQueueSnapshot = nil
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
         queueManager.restore(from: saved.queueSnapshot)
         syncQueueSnapshot()
         if let currentID = queueManager.currentTrackID,
@@ -3691,7 +3758,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return true
     }
 
-    private func pushQueueMutationUndo(actionName: String, previous: PlayQueueSnapshot) {
+    internal func pushQueueMutationUndo(actionName: String, previous: PlayQueueSnapshot) {
         let current = queueManager.snapshot()
         guard previous != current else { return }
         let entry = QueueMutationUndoEntry(
@@ -3825,6 +3892,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !orderedTracks.isEmpty else {
             showToast("Session Unavailable", detail: "Tracks in “\(session.name)” are currently offline or missing.")
             return false
+        }
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
         }
         cacheResolvedTracks(orderedTracks)
         let clampedIndex = min(max(0, session.currentIndex), orderedTracks.count - 1)
@@ -3965,6 +4035,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.clearQueue()
             return
         }
+        if activeAlbumSessionTracker != nil {
+            endAlbumSessionOnInterrupt()
+        }
         let previous = queueManager.snapshot()
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
@@ -4010,8 +4083,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.playInternetRadioStation(station)
             return
         }
-        if isABXBlindSessionActive {
-            endABXBlindSession()
+        if isABXBlindSessionActive || editionCompareState.isAuditioning {
+            stopEditionCompareAudition()
+        }
+        if activeAlbumSessionTracker != nil {
+            endAlbumSessionOnInterrupt()
         }
         if playbackStatus == .playing {
             playbackEngine.pause()
@@ -4128,6 +4204,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         if let prev = currentTrack {
+            recordAlbumSessionSkip(trackID: prev.id)
             let elapsed = currentTimeSeconds
             let duration = max(durationSeconds, prev.effectiveDurationSeconds)
             await persistResumePositionIfNeeded(for: prev, elapsedSeconds: elapsed, durationSeconds: duration)
@@ -4151,6 +4228,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await startPlaybackOfCurrentQueueTrack()
         } else {
             playbackEngine.stop()
+            if activeAlbumSessionTracker != nil {
+                _ = await endAlbumSession()
+            }
         }
     }
 
@@ -4197,7 +4277,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if internetRadioPlayer.activeStation != nil {
             internetRadioPlayer.stop()
         }
-        if isABXBlindSessionActive {
+        if isABXBlindSessionActive || editionCompareState.isAuditioning {
+            editionCompareState.isAuditioning = false
+            editionCompareState.isSwitching = false
             isABXBlindSessionActive = false
             playbackEngine.setABXGainTrimDb(0.0)
         }
@@ -4429,6 +4511,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if stopAfterCurrent {
             stopAfterCurrent = false
             playbackEngine.stop()
+            if activeAlbumSessionTracker != nil {
+                _ = await endAlbumSession()
+            }
             return
         }
 
@@ -4466,6 +4551,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             scheduleAutoDJTopUpIfNeeded()
         } else {
             playbackEngine.stop()
+            if activeAlbumSessionTracker != nil {
+                _ = await endAlbumSession()
+            }
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
                 await discordPresence.clearPresence()

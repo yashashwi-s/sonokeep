@@ -59,7 +59,9 @@ struct OpenReelStage<Sleeve: View, Credits: View>: View {
                               duration: state.currentTrack?.effectiveDurationSeconds ?? 0,
                               playing: state.playbackStatus == .playing,
                               visible: visible && inWindow, reduceMotion: reduceMotion,
-                              rate: state.effectivePlaybackSpeedRate)
+                              rate: state.effectivePlaybackSpeedRate,
+                              sessionSideLabel: state.activeAlbumSessionSideLabel,
+                              sessionSideRemainingSeconds: state.activeAlbumSessionSideRemainingSeconds)
                         .id(state.currentTrack?.id)
                         .frame(width: deck, height: deck * 304 / 480)
                 }
@@ -82,6 +84,8 @@ private struct ReelClock: View {
     let visible: Bool
     let reduceMotion: Bool
     let rate: Double
+    let sessionSideLabel: String?
+    let sessionSideRemainingSeconds: Double?
     @State private var anchor = Date()
     @State private var seconds = 0.0
     @State private var length = 0.0
@@ -92,10 +96,12 @@ private struct ReelClock: View {
             if playing && visible && !reduceMotion && length > 0 {
                 TimelineView(.animation(minimumInterval: 1 / 30)) { frame in
                     let delta = min(0.25, max(0, frame.date.timeIntervalSince(anchor)))
-                    ReelDeck(time: min(length, seconds + delta * rate), duration: length, stationary: false)
+                    ReelDeck(time: min(length, seconds + delta * rate), duration: length, stationary: false,
+                             sessionSideLabel: sessionSideLabel, sessionSideRemainingSeconds: sessionSideRemainingSeconds)
                 }
             } else {
-                ReelDeck(time: seconds, duration: length, stationary: reduceMotion)
+                ReelDeck(time: seconds, duration: length, stationary: reduceMotion,
+                         sessionSideLabel: sessionSideLabel, sessionSideRemainingSeconds: sessionSideRemainingSeconds)
             }
         }
         .onReceive(progress.$currentTimeSeconds) { time in
@@ -124,6 +130,13 @@ private struct ReelDeck: View {
     let time: Double
     let duration: Double
     let stationary: Bool
+    let sessionSideLabel: String?
+    let sessionSideRemainingSeconds: Double?
+
+    private var isNearSideTail: Bool {
+        guard let rem = sessionSideRemainingSeconds else { return false }
+        return rem >= 0 && rem <= 18.0
+    }
 
     private let oxide = Color(red: 57/255, green: 48/255, blue: 42/255)
     private let hub = Color(red: 37/255, green: 39/255, blue: 37/255)
@@ -153,9 +166,25 @@ private struct ReelDeck: View {
             drawGuide(&context, guide: mechanism.supplyGuide, roller: Geometry.leftRoller, left: true, pixel: pixel)
             drawGuide(&context, guide: mechanism.takeUpGuide, roller: Geometry.rightRoller, left: false, pixel: pixel)
             context.fill(Path(CGRect(x: 182, y: 243.25, width: 116, height: Geometry.tapeWidth)), with: .color(oxide))
+            // L3 Album Session tail leader tape cue near side end (crossfades to static label under Reduce Motion)
+            if isNearSideTail && !stationary {
+                let leaderRect = CGRect(x: 240, y: 243.25, width: 58, height: Geometry.tapeWidth)
+                context.fill(Path(leaderRect), with: .color(metal))
+                for stripe in stride(from: 244.0, to: 296.0, by: 8.0) {
+                    context.fill(Path(CGRect(x: stripe, y: 243.25, width: 3.5, height: Geometry.tapeWidth)), with: .color(index))
+                }
+            }
             // The tape runs behind both flanges, even at the smallest pack radius.
             drawFlange(&context, center: Geometry.supplyCenter, angle: -mechanism.supplyAngleRadians, pixel: pixel)
             drawFlange(&context, center: Geometry.takeUpCenter, angle: -mechanism.takeUpAngleRadians, pixel: pixel)
+            if let sideLabel = sessionSideLabel {
+                let badgeText = isNearSideTail ? "\(sideLabel.uppercased()) · TAIL LEADER" : sideLabel.uppercased()
+                let badge = Text(verbatim: badgeText)
+                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                    .tracking(0.6)
+                    .foregroundColor(isNearSideTail ? index : hub)
+                context.draw(badge, at: CGPoint(x: 240, y: 204))
+            }
             let window = Path(roundedRect: CGRect(x: 166, y: 262, width: 148, height: 32), cornerRadius: 3)
             context.fill(window, with: .color(hub))
             let counter = Text(verbatim: position.counter).font(.system(size: 19, weight: .medium, design: .monospaced))

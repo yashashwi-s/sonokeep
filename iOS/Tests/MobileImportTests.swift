@@ -312,14 +312,15 @@ final class MobileImportTests: XCTestCase {
         await manager.importSampleMusic()
 
         let tracks = try await database.fetchAllTracks()
-        XCTAssertEqual(tracks.count, 4, "Sample album should include 4 gapless lossless tracks")
+        XCTAssertEqual(tracks.count, 7, "Sample library should include 3 lossless albums (7 tracks total)")
 
+        var hydrated: [Track] = []
         for summaryTrack in tracks {
             let fetchedTrack = try await database.fetchTrack(id: summaryTrack.id)
             let track = try XCTUnwrap(fetchedTrack)
+            hydrated.append(track)
             XCTAssertTrue(track.isLossless)
             XCTAssertTrue(track.isGapless)
-            XCTAssertEqual(track.album, SampleMusicGenerator.albumTitle)
             XCTAssertNotNil(track.contentSHA256)
 
             let fileURL = URL(fileURLWithPath: track.filePath)
@@ -353,10 +354,17 @@ final class MobileImportTests: XCTestCase {
             XCTAssertNotNil(track.lyricsSyncedLRC)
         }
 
+        let quietHarbor = hydrated.filter { $0.album == SampleMusicGenerator.albumTitle }
+        let remaster = hydrated.filter { $0.album == SampleMusicGenerator.remasterAlbumTitle }
+        let classical = hydrated.filter { $0.album == SampleMusicGenerator.classicalAlbumTitle }
+        XCTAssertEqual(quietHarbor.count, 4)
+        XCTAssertEqual(remaster.count, 1)
+        XCTAssertEqual(classical.count, 2)
+
         // Importing sample music again must deduplicate by SHA-256 without adding duplicate tracks
         await manager.importSampleMusic()
         let countAfterRepeat = try await database.fetchTrackCount()
-        XCTAssertEqual(countAfterRepeat, 4)
+        XCTAssertEqual(countAfterRepeat, 7)
     }
 
     // MARK: - Test 5: Live Loopback HTTP Upload Against WiFiBrowserTransferServer

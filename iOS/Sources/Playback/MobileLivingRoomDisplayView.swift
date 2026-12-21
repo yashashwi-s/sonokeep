@@ -496,6 +496,12 @@ public struct MobileLivingRoomDisplayView: View {
                     .multilineTextAlignment(textAlignment)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
+
+            LivingRoomSessionSideLine(
+                sessionController: controller.albumSessionController,
+                palette: palette,
+                textAlignment: textAlignment
+            )
         }
         .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
         .accessibilityElement(children: .combine)
@@ -1414,5 +1420,25 @@ private struct LivingRoomTechnicalColophon: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+private struct LivingRoomSessionSideLine: View {
+    @ObservedObject var sessionController: MobileAlbumSessionController
+    let palette: LivingRoomPalette
+    let textAlignment: TextAlignment
+
+    var body: some View {
+        if let glance = sessionController.formattedGlanceLine {
+            Text(glance.uppercased())
+                .font(.caption2.weight(.medium).monospaced())
+                .monospacedDigit()
+                .tracking(0.8)
+                .foregroundStyle(palette.tertiaryInk)
+                .multilineTextAlignment(textAlignment)
+                .lineLimit(1)
+                .padding(.top, 2)
+                .accessibilityLabel("Album session, \(glance)")
+        }
     }
 }

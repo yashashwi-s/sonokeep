@@ -1117,6 +1117,14 @@ extension AppState {
 
             // H7 PHASE B: All fallible destination I/O succeeded! Stop playback, cancel tasks, close `previousDB`,
             // then commit DB identity AND `activeLibraryGeneration` TOGETHER synchronously before any further suspension!
+            if let activeSession = activeAlbumSessionTracker {
+                let restored = activeSession.restoredPlaybackState
+                destPrefs.crossfadeSeconds = restored.crossfadeEnabled
+                    ? (activeAlbumSessionSavedCrossfadeSeconds ?? 3.0)
+                    : 0.0
+                destPrefs.transitionIntelligence.skipSilenceEnabled = restored.skipSilenceEnabled
+            }
+            resetWaveLStateForLibrarySwitch()
             stopPlayback()
             hasUnsavedInspectorChanges = false
             hasUnsavedWorkbenchDrafts = false
@@ -1213,6 +1221,7 @@ extension AppState {
             self.activeLibraryEntry = updatedEntry
             // H7: Increment generation IMMEDIATELY with DB swap BEFORE any subsequent await!
             self.activeLibraryGeneration &+= 1
+            self.waveLLibraryGeneration &+= 1
             self.libraryDataRevision &+= 1
             persistLibraryCatalog()
 

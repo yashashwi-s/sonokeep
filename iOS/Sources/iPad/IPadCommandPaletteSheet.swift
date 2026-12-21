@@ -57,6 +57,7 @@ struct IPadCommandPaletteSheet: View {
     private var groups: [Grouping] {
         var destinations: [IPadSidebarDestination] = [.home]
         destinations += MobileLibraryCategory.allCases.map { .library($0) }
+        destinations += MobileCollectionDestination.allCases.map { .collection($0) }
         destinations += [.search, .openSubsonic, .radio, .listeningJournal, .macSync, .importMusic, .settings]
         let navigation = destinations.map { item in
             Result(.navigate(item), item.title, item.systemImage,

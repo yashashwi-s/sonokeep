@@ -5,6 +5,8 @@ private struct RackLayoutKey: Equatable {
     let revision: Int
     let width: Int
     let surface: RecordRackSurface
+    let ownedOnly: Bool
+    let ownedCount: Int
 }
 
 private struct RackLayout {
@@ -57,7 +59,14 @@ struct MobileRecordRackView: View {
     @State private var selection: String?
     @State private var destination: String?
     @State private var reverse: GroupedAlbum?
+    @State private var ownedPhysicallyOnly = false
+    @State private var physicalFormatByAlbumID: [String: PhysicalMediaFormat] = [:]
     @GestureState private var browsing = false
+
+    private var displayedAlbums: [GroupedAlbum] {
+        guard ownedPhysicallyOnly else { return albums }
+        return albums.filter { physicalFormatByAlbumID[$0.id] != nil }
+    }
 
     private var surface: RecordRackSurface { UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone }
     private var finish: RecordRackShelfFinish {
@@ -71,35 +80,80 @@ struct MobileRecordRackView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            GeometryReader { space in
-                let key = RackLayoutKey(revision: revision, width: max(1, Int(space.size.width) - 24), surface: surface)
-                shelves
-                    .task(id: key) {
-                        guard key != loaded, key.width > 1 else { return }
-                        let result = await RackLayout.make(albums, key: key)
-                        guard !Task.isCancelled else { return }
-                        if let selection, !result.items.contains(where: { $0.id == selection }) { self.selection = nil }
-                        layout = result
-                        loaded = key
+        VStack(spacing: 0) {
+            if !physicalFormatByAlbumID.isEmpty || ownedPhysicallyOnly {
+                HStack(spacing: 10) {
+                    Button {
+                        ownedPhysicallyOnly.toggle()
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduced)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: ownedPhysicallyOnly ? "books.vertical.fill" : "books.vertical")
+                            Text("Owned Physically (\(physicalFormatByAlbumID.count))")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(ownedPhysicallyOnly ? theme.canvasBackground : theme.primaryInk)
+                        .background(
+                            ownedPhysicallyOnly ? theme.primaryInk : theme.surfaceBackground,
+                            in: Capsule()
+                        )
                     }
-                    .task(id: Window(layout: loaded, rows: visible)) { await loadWindow() }
-                    .onChange(of: visible.min()) { _, top in
-                        guard let top, layout.shelves.indices.contains(top) else { return }
-                        let first = layout.shelves[top].itemRange.lowerBound
-                        activeLetter = anchors.last(where: { $0.firstRowIndex <= first })?.letter
-                    }
-                    .overlay {
-                        if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
-                        else if loaded == nil { ProgressView("Arranging records…") }
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(ownedPhysicallyOnly ? [.isSelected] : [])
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
             }
-            if !anchors.isEmpty && !type.isAccessibilitySize {
-                MobileAlphabetIndexRail(anchors: anchors, activeLetter: activeLetter) { anchor in
-                    activeLetter = anchor.letter
-                    if albums.indices.contains(anchor.firstRowIndex) { pendingID = albums[anchor.firstRowIndex].id }
+
+            HStack(spacing: 0) {
+                GeometryReader { space in
+                    let activeAlbums = displayedAlbums
+                    let key = RackLayoutKey(
+                        revision: revision,
+                        width: max(1, Int(space.size.width) - 24),
+                        surface: surface,
+                        ownedOnly: ownedPhysicallyOnly,
+                        ownedCount: physicalFormatByAlbumID.count
+                    )
+                    shelves
+                        .task(id: key) {
+                            guard key != loaded, key.width > 1 else { return }
+                            let result = await RackLayout.make(activeAlbums, key: key)
+                            guard !Task.isCancelled else { return }
+                            if let selection, !result.items.contains(where: { $0.id == selection }) { self.selection = nil }
+                            layout = result
+                            loaded = key
+                        }
+                        .task(id: Window(layout: loaded, rows: visible)) { await loadWindow() }
+                        .onChange(of: visible.min()) { _, top in
+                            guard let top, layout.shelves.indices.contains(top) else { return }
+                            let first = layout.shelves[top].itemRange.lowerBound
+                            activeLetter = anchors.last(where: { $0.firstRowIndex <= first })?.letter
+                        }
+                        .overlay {
+                            if activeAlbums.isEmpty {
+                                ContentUnavailableView(
+                                    ownedPhysicallyOnly ? "No Physically Owned Albums" : "No Albums",
+                                    systemImage: ownedPhysicallyOnly ? "books.vertical" : "square.stack"
+                                )
+                            } else if loaded == nil {
+                                ProgressView("Arranging records…")
+                            }
+                        }
+                }
+                if !anchors.isEmpty && !type.isAccessibilitySize && !ownedPhysicallyOnly {
+                    MobileAlphabetIndexRail(anchors: anchors, activeLetter: activeLetter) { anchor in
+                        activeLetter = anchor.letter
+                        if albums.indices.contains(anchor.firstRowIndex) { pendingID = albums[anchor.firstRowIndex].id }
+                    }
                 }
             }
+        }
+        .task(id: revision) {
+            await loadPhysicalOwnership()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let selection, let album = store.album(by: selection) { inspection(album) }
@@ -212,13 +266,24 @@ struct MobileRecordRackView: View {
         let w = CGFloat(width(item))
         let h = CGFloat(surface.spineHeight)
         let status = item.isHiRes ? "High resolution" : (item.isLossless ? "Lossless" : "")
-        let accessibilitySummary = [item.title, item.artist, status].filter { !$0.isEmpty }.joined(separator: ", ")
+        let physicalFormat = physicalFormatByAlbumID[item.id]
+        let ownedLabel = physicalFormat.map { "Owned on \($0.displayName)" } ?? ""
+        let accessibilitySummary = [item.title, item.artist, status, ownedLabel].filter { !$0.isEmpty }.joined(separator: ", ")
 
         return Button {
             guard !browsing else { return }
             if selected { destination = item.id } else { selection = item.id }
         } label: {
-            spineFace(item: item, palette: palette, ink: ink, detail: detail, width: w, height: h, selected: selected)
+            spineFace(
+                item: item,
+                palette: palette,
+                ink: ink,
+                detail: detail,
+                width: w,
+                height: h,
+                selected: selected,
+                physicalGlyph: physicalFormat?.spineGlyph
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilitySummary)
@@ -241,7 +306,8 @@ struct MobileRecordRackView: View {
         detail: Color,
         width w: CGFloat,
         height h: CGFloat,
-        selected: Bool
+        selected: Bool,
+        physicalGlyph: String?
     ) -> some View {
         let hairline: CGFloat = 1.0 / max(1.0, scale)
         let liftOffset: CGFloat = (selected && !reduced) ? -CGFloat(surface.selectedLift) : 0
@@ -250,6 +316,18 @@ struct MobileRecordRackView: View {
 
         ZStack {
             Rectangle().fill(palette.paper.color)
+
+            if let physicalGlyph {
+                VStack {
+                    Text(physicalGlyph)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.top, 5)
+                    Spacer()
+                }
+            }
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
@@ -331,5 +409,25 @@ struct MobileRecordRackView: View {
         .foregroundStyle(theme.primaryInk)
         .background(theme.canvasBackground)
         .overlay(alignment: .top) { theme.separator.frame(height: 1 / scale) }
+    }
+
+    private func loadPhysicalOwnership() async {
+        guard let editions = try? await store.database.fetchAllPhysicalEditions(), !Task.isCancelled else { return }
+        var byKey: [String: PhysicalMediaFormat] = [:]
+        for edition in editions {
+            if let key = edition.albumKey, !key.isEmpty, byKey[key] == nil {
+                byKey[key] = edition.format
+            }
+        }
+        var mapped: [String: PhysicalMediaFormat] = [:]
+        for album in albums {
+            if let format = byKey[album.id] {
+                mapped[album.id] = format
+            } else if let first = album.tracks.first,
+                      let format = byKey[AlbumGrouper.canonicalAlbumKey(for: first)] {
+                mapped[album.id] = format
+            }
+        }
+        physicalFormatByAlbumID = mapped
     }
 }

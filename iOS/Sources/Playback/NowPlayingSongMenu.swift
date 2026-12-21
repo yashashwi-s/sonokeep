@@ -23,6 +23,7 @@ struct NowPlayingSongMenu: View {
 
     private enum Destination: Identifiable {
         case album(String), artist(String), playlist(UUID), tags(Track)
+        case harmonicDial(Track), editionCompare(Track), blindABX(Track)
 
         var id: String {
             switch self {
@@ -30,6 +31,9 @@ struct NowPlayingSongMenu: View {
             case .artist(let key): return "artist-\(key)"
             case .playlist(let id): return "playlist-\(id)"
             case .tags(let song): return "tags-\(song.id)"
+            case .harmonicDial(let song): return "harmonic-\(song.id)"
+            case .editionCompare(let song): return "compare-\(song.id)"
+            case .blindABX(let song): return "abx-\(song.id)"
             }
         }
     }
@@ -37,6 +41,11 @@ struct NowPlayingSongMenu: View {
     var body: some View {
         Menu {
             Button("Customize Player", systemImage: "slider.horizontal.3") { customizing = true }
+            Button("Harmonic Dial", systemImage: "dial.medium") { destination = .harmonicDial(track) }
+            Button("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath") {
+                destination = .editionCompare(track)
+            }
+            Button("Blind ABX Test", systemImage: "ear.badge.checkmark") { destination = .blindABX(track) }
             Divider()
             if let album = store.album(containing: track.id) {
                 Button {
@@ -91,6 +100,12 @@ struct NowPlayingSongMenu: View {
                     AddToPlaylistSheet(trackIDs: [id], store: store)
                 case .tags(let song):
                     MobileTagEditorSheet(tracks: [song], store: store)
+                case .harmonicDial(let song):
+                    MobileHarmonicDial(track: song, store: store)
+                case .editionCompare(let song):
+                    MobileEditionCompareView(trackA: song, store: store)
+                case .blindABX(let song):
+                    MobileABXView(trackA: song, store: store)
                 }
             }
             .mobileSheetTheme()

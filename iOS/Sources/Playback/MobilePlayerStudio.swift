@@ -147,11 +147,36 @@ struct MobileListeningRoomControls: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
+    @State private var showingHarmonicDial = false
+    @State private var showingEditionCompare = false
+    @State private var showingABX = false
 
     var body: some View {
         let controller = playback ?? studio.playback
         let look = studio.value.look
         Section("The Listening Room") {
+            if let library {
+                Button {
+                    showingHarmonicDial = true
+                } label: {
+                    Label("Harmonic Dial", systemImage: "dial.medium")
+                        .frame(minHeight: 44)
+                }
+                if controller?.currentTrack != nil {
+                    Button {
+                        showingEditionCompare = true
+                    } label: {
+                        Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
+                            .frame(minHeight: 44)
+                    }
+                }
+                Button {
+                    showingABX = true
+                } label: {
+                    Label("Blind ABX Test", systemImage: "ear.badge.checkmark")
+                        .frame(minHeight: 44)
+                }
+            }
             MobileMeterFacePicker()
             if look.meterFace != .standard, let controller {
                 MobileMeterPanel(controller: controller, face: look.meterFace)
@@ -167,6 +192,24 @@ struct MobileListeningRoomControls: View {
                 MobileLyricsPreview(controller: controller, clock: controller.clock)
                     .frame(height: 240)
                     .listRowInsets(EdgeInsets())
+            }
+        }
+        .sheet(isPresented: $showingHarmonicDial) {
+            if let library {
+                MobileHarmonicDial(track: controller?.currentTrack, store: library, playback: controller)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: $showingEditionCompare) {
+            if let library, let track = controller?.currentTrack {
+                MobileEditionCompareView(trackA: track, store: library, playback: controller)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: $showingABX) {
+            if let library {
+                MobileABXView(trackA: controller?.currentTrack, store: library, playback: controller)
+                    .mobileSheetTheme()
             }
         }
     }
@@ -276,6 +319,24 @@ struct MobilePlayerBadges: View {
     var showsDR = true
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.nowPlayingLibrary) private var library
+    @State private var showingHarmonicDial = false
+    @State private var harmonicAnalysis: TrackHarmonicAnalysis?
+
+    private var harmonicTechnicalLine: String? {
+        var parts: [String] = []
+        if let key = harmonicAnalysis?.key ?? track.musicalKey.flatMap(HarmonicKey.parse) {
+            parts.append(key.camelotCode)
+        }
+        if let analysis = harmonicAnalysis {
+            parts.append(String(format: "A = %.0f", analysis.referencePitchHz))
+        }
+        if let bpm = harmonicAnalysis?.bpm ?? track.bpm.map(Double.init), bpm > 0 {
+            parts.append("\(Int(bpm.rounded())) BPM")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let flags = studio.value.badges
         let stars = max(0, min(5, Int((Double(track.rating) / 20).rounded())))
@@ -283,6 +344,18 @@ struct MobilePlayerBadges: View {
             if flags.file && !technical { Text(PlayerFormat.summary(track)) }
             if flags.route && !technical { Label(telemetry.outputRouteName, systemImage: telemetry.outputRouteKind.systemImage) }
             if showsDR, flags.dr, let dr = track.dynamicRangeDR { Text("DR\(dr)") }
+            if let line = harmonicTechnicalLine {
+                Button {
+                    if library != nil { showingHarmonicDial = true }
+                } label: {
+                    Text(line)
+                        .font(.caption2.monospaced().monospacedDigit())
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Harmonic analysis, \(line)")
+                .accessibilityHint("Opens Harmonic Dial")
+            }
             if flags.rating {
                 HStack(spacing: 3) {
                     if palette.studio.ratingGlyph == .numbers { Text("\(stars) / 5") }
@@ -292,7 +365,17 @@ struct MobilePlayerBadges: View {
                     }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("Rating \(stars) of 5")
             }
-        }.font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryInk)
+        }
+        .font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryInk)
+        .task(id: track.id) {
+            harmonicAnalysis = try? await library?.database.fetchHarmonicAnalysis(trackID: track.id)
+        }
+        .sheet(isPresented: $showingHarmonicDial) {
+            if let library {
+                MobileHarmonicDial(track: track, store: library, playback: studio.playback)
+                    .mobileSheetTheme()
+            }
+        }
     }
 }
 

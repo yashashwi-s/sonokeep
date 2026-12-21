@@ -128,6 +128,28 @@ struct TheaterModeView: View {
                 Button("Exit Theater", systemImage: "arrow.down.right.and.arrow.up.left") { state.toggleTheater() }
             }
             Spacer(minLength: 4)
+            if let sideLabel = state.activeAlbumSessionSideLabel {
+                let remText = state.activeAlbumSessionSideRemainingSeconds.map { " · \(HeardInFullIndexEntry.formatDuration($0)) left" } ?? ""
+                HStack(spacing: 6) {
+                    Text(sideLabel + remText)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(p.secondaryInk)
+                        .lineLimit(1)
+                    Button("End") {
+                        Task { _ = await state.endAlbumSession() }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(p.playerAccent)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(p.background, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(p.hairline, lineWidth: 0.5))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Album Session \(sideLabel)\(remText)")
+            }
             Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }.labelsHidden().fixedSize()

@@ -20,8 +20,28 @@ public struct ABXComparatorView: View {
     @State private var searchQueryB: String = ""
     @State private var trialCount: Int = 16
     @State private var loudnessMatchEnabled: Bool = true
+    @State private var loudnessMatchOverrideDb: Double? = nil
+    @State private var alignmentOffsetSeconds: Double = 0.0
+    @State private var alignmentDriftPPM: Double = 0.0
     @State private var engine = ABXComparatorEngine()
     @State private var tick: Int = 0
+
+    private var draftSessionConfig: ABXSessionConfig? {
+        guard let a = trackA, let b = trackB else { return nil }
+        return ABXSessionConfig(
+            trackA: a,
+            trackB: b,
+            trialCount: trialCount,
+            loudnessMatchEnabled: loudnessMatchEnabled,
+            loudnessMatchOverrideDb: loudnessMatchOverrideDb,
+            alignmentOffsetSeconds: alignmentOffsetSeconds,
+            alignmentDriftPPM: alignmentDriftPPM
+        )
+    }
+
+    private var hasNonZeroAlignment: Bool {
+        abs(alignmentOffsetSeconds) > 1e-5 || abs(alignmentDriftPPM) > 1e-2
+    }
 
     public init() {}
 
@@ -77,17 +97,22 @@ public struct ABXComparatorView: View {
             }
         }
         .onAppear {
-            if trackAID == nil {
-                trackAID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? appState.allTracks.first?.id
-            }
-            if trackBID == nil {
-                let selected = appState.selectedTracks
-                if selected.count >= 2 {
-                    trackBID = selected[1].id
-                } else {
-                    trackBID = appState.allTracks.first(where: { $0.id != trackAID })?.id
+            if !applyPendingEditionCompareConfigIfPresent() {
+                if trackAID == nil {
+                    trackAID = appState.selectedTracks.first?.id ?? appState.currentTrack?.id ?? appState.allTracks.first?.id
+                }
+                if trackBID == nil {
+                    let selected = appState.selectedTracks
+                    if selected.count >= 2 {
+                        trackBID = selected[1].id
+                    } else {
+                        trackBID = appState.allTracks.first(where: { $0.id != trackAID })?.id
+                    }
                 }
             }
+        }
+        .onChange(of: appState.pendingABXSessionConfig) { _, _ in
+            _ = applyPendingEditionCompareConfigIfPresent()
         }
         .onDisappear {
             if appState.isABXBlindSessionActive {
@@ -189,7 +214,7 @@ public struct ABXComparatorView: View {
                     .controlSize(.small)
                 }
 
-                Toggle("Loudness match via ReplayGain", isOn: $loudnessMatchEnabled)
+                Toggle("Loudness match (Fingerprint / ReplayGain)", isOn: $loudnessMatchEnabled)
                     .font(SKTokens.captionFont(textSize))
 
                 Spacer()
@@ -201,12 +226,47 @@ public struct ABXComparatorView: View {
                         trackA: a,
                         trackB: b,
                         trialCount: trialCount,
-                        loudnessMatchEnabled: loudnessMatchEnabled
+                        loudnessMatchEnabled: loudnessMatchEnabled,
+                        loudnessMatchOverrideDb: loudnessMatchOverrideDb,
+                        alignmentOffsetSeconds: alignmentOffsetSeconds,
+                        alignmentDriftPPM: alignmentDriftPPM
                     ))
                     tick &+= 1
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(trackA == nil || trackB == nil || trackA?.id == trackB?.id)
+            }
+
+            if loudnessMatchOverrideDb != nil || hasNonZeroAlignment {
+                HStack(spacing: 12) {
+                    if let overrideDb = loudnessMatchOverrideDb {
+                        Label(
+                            String(format: "Measured Fingerprint Trim on B: %+.2f dB", overrideDb),
+                            systemImage: "checkmark.seal"
+                        )
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.accentText)
+                    }
+                    if hasNonZeroAlignment {
+                        Text(String(format: "Time Alignment: %+.3f s · drift %+.0f ppm", alignmentOffsetSeconds, alignmentDriftPPM))
+                            .font(SKTokens.monoCaption(textSize))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(palette.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 0.75)
+                )
+            }
+
+            if let warning = draftSessionConfig?.missingLoudnessMatchWarning {
+                loudnessWarningBanner(warning)
             }
         }
         .padding(14)
@@ -227,9 +287,17 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 if loudnessMatchEnabled {
-                    Text(String(format: "Loudness match B: %+.2f dB", engine.loudnessMatchGainDbForB))
+                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? "Measured" : "RG"
+                    Text(String(format: "Loudness match B (%@): %+.2f dB", sourceTag, engine.loudnessMatchGainDbForB))
                         .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
+                }
+                if let cfg = engine.config, (abs(cfg.alignmentOffsetSeconds) > 1e-5 || abs(cfg.alignmentDriftPPM) > 1e-2) {
+                    Text(String(format: "Align %+.3f s · %+.0f ppm", cfg.alignmentOffsetSeconds, cfg.alignmentDriftPPM))
+                        .font(SKTokens.monoCaption(textSize))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.tertiaryInk)
                 }
                 Button("Finish Early") {
                     engine.finishEarly()
@@ -242,6 +310,10 @@ public struct ABXComparatorView: View {
 
             ProgressView(value: Double(engine.currentTrialIndex), total: Double(max(1, engine.totalTrials)))
                 .tint(palette.accent)
+
+            if let warning = engine.config?.missingLoudnessMatchWarning {
+                loudnessWarningBanner(warning)
+            }
 
             Text("Audition A, B, X (hidden), and Y (opposite of X) at the same timestamp, then identify X:")
                 .font(SKTokens.captionFont(textSize))
@@ -400,6 +472,11 @@ public struct ABXComparatorView: View {
                         ForEach(matches) { track in
                             let isChosen = selectedID.wrappedValue == track.id
                             Button {
+                                if selectedID.wrappedValue != track.id {
+                                    loudnessMatchOverrideDb = nil
+                                    alignmentOffsetSeconds = 0.0
+                                    alignmentDriftPPM = 0.0
+                                }
                                 selectedID.wrappedValue = track.id
                                 isPresented.wrappedValue = false
                             } label: {
@@ -441,15 +518,68 @@ public struct ABXComparatorView: View {
     }
 
     private func audition(_ slot: ABXAuditionSlot) {
-        guard let config = engine.config,
-              let target = engine.trackForAuditionSlot(slot) else { return }
-        let currentPos = appState.playbackProgress.currentTimeSeconds
-        let preserveOffset = currentPos > 0.25 && currentPos + 2.0 < target.durationSeconds ? currentPos : 0.0
+        guard let config = engine.config else { return }
+        let prevSlot = engine.activeSlot
+        let rawCurrent = max(0.0, appState.playbackProgress.currentTimeSeconds)
+        // Map previous playback time back to Track A's timeline when switching out of a Track B slot
+        let prevPosA: Double
+        if let prevTrack = engine.trackForAuditionSlot(prevSlot), prevTrack.id == config.trackB.id {
+            let scale = 1.0 + config.alignmentDriftPPM * 1e-6
+            prevPosA = scale > 0 ? max(0.0, (rawCurrent - config.alignmentOffsetSeconds) / scale) : max(0.0, rawCurrent - config.alignmentOffsetSeconds)
+        } else {
+            prevPosA = rawCurrent
+        }
+
+        guard let target = engine.trackForAuditionSlot(slot) else { return }
+        let basePosA = prevPosA > 0.25 && prevPosA + 2.0 < config.trackA.effectiveDurationSeconds ? prevPosA : 0.0
+        let alignedStart = engine.alignedStartPosition(for: slot, fromPositionA: basePosA)
+        let clampedStart = target.effectiveDurationSeconds > 1.0
+            ? min(max(0.0, alignedStart), max(0.0, target.effectiveDurationSeconds - 0.5))
+            : max(0.0, alignedStart)
         let gainTrimDb: Double = (target.id == config.trackB.id) ? engine.loudnessMatchGainDbForB : 0.0
         tick &+= 1
         Task {
-            await appState.auditionABXTrack(target, startAt: preserveOffset, gainTrimDb: gainTrimDb)
+            await appState.auditionABXTrack(target, startAt: clampedStart, gainTrimDb: gainTrimDb)
         }
+    }
+
+    private func applyPendingEditionCompareConfigIfPresent() -> Bool {
+        guard let pending = appState.pendingABXSessionConfig else { return false }
+        appState.pendingABXSessionConfig = nil
+        if engine.phase != .idle {
+            appState.endABXBlindSession()
+            engine.reset()
+        }
+        trackAID = pending.trackA.id
+        trackBID = pending.trackB.id
+        trialCount = pending.trialCount
+        loudnessMatchEnabled = pending.loudnessMatchEnabled
+        loudnessMatchOverrideDb = pending.loudnessMatchOverrideDb
+        alignmentOffsetSeconds = pending.alignmentOffsetSeconds
+        alignmentDriftPPM = pending.alignmentDriftPPM
+        tick &+= 1
+        return true
+    }
+
+    private func loudnessWarningBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(palette.cautionTextColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.cautionTextColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SKTokens.cautionColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(SKTokens.cautionColor.opacity(0.45), lineWidth: 0.75)
+        )
     }
 
     private func slotSubtitle(_ slot: ABXAuditionSlot) -> String {

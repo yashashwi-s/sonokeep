@@ -517,6 +517,10 @@ public struct MainWindowView: View {
             LibraryManagerSheetView()
                 .skThemedPresentation(appState: appState)
         }
+        .sheet(isPresented: $appState.isDiscogsImportSheetPresented) {
+            DiscogsImportSheet()
+                .skThemedPresentation(appState: appState)
+        }
         .task(id: focusFacetSignature) {
             guard isFilterBarVisible else { return }
             let snapshot = appState.allTracks

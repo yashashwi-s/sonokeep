@@ -1,0 +1,1715 @@
+import AppKit
+import Foundation
+import SonoKeepAudio
+import SonoKeepCore
+import SonoKeepMetadata
+
+// MARK: - Wave L1 Edition Compare State
+
+public struct WaveLEditionCompareState: Equatable, Sendable {
+    public var trackA: Track?
+    public var trackB: Track?
+    public var fingerprintA: MasterFingerprint?
+    public var fingerprintB: MasterFingerprint?
+    public var waveformA: WaveformEnvelope?
+    public var waveformB: WaveformEnvelope?
+    public var alignment: EditionAlignmentResult?
+    public var diff: EditionDiff?
+    public var activePosition: EditionRockerPosition
+    public var manualNudgeSeconds: Double
+    public var isAnalyzing: Bool
+    public var isSwitching: Bool
+    public var isAuditioning: Bool
+    public var errorMessage: String?
+    public var physicalLabelA: String?
+    public var physicalLabelB: String?
+
+    public init(
+        trackA: Track? = nil,
+        trackB: Track? = nil,
+        fingerprintA: MasterFingerprint? = nil,
+        fingerprintB: MasterFingerprint? = nil,
+        waveformA: WaveformEnvelope? = nil,
+        waveformB: WaveformEnvelope? = nil,
+        alignment: EditionAlignmentResult? = nil,
+        diff: EditionDiff? = nil,
+        activePosition: EditionRockerPosition = .a,
+        manualNudgeSeconds: Double = 0.0,
+        isAnalyzing: Bool = false,
+        isSwitching: Bool = false,
+        isAuditioning: Bool = false,
+        errorMessage: String? = nil,
+        physicalLabelA: String? = nil,
+        physicalLabelB: String? = nil
+    ) {
+        self.trackA = trackA
+        self.trackB = trackB
+        self.fingerprintA = fingerprintA
+        self.fingerprintB = fingerprintB
+        self.waveformA = waveformA
+        self.waveformB = waveformB
+        self.alignment = alignment
+        self.diff = diff
+        self.activePosition = activePosition
+        self.manualNudgeSeconds = manualNudgeSeconds
+        self.isAnalyzing = isAnalyzing
+        self.isSwitching = isSwitching
+        self.isAuditioning = isAuditioning
+        self.errorMessage = errorMessage
+        self.physicalLabelA = physicalLabelA
+        self.physicalLabelB = physicalLabelB
+    }
+
+    /// Alignment adjusted by any manual ±10 ms user nudge when automatic alignment was uncertain.
+    public var effectiveAlignment: EditionAlignmentResult? {
+        guard let alignment else {
+            guard abs(manualNudgeSeconds) > 1e-6 else { return nil }
+            return EditionAlignmentResult(
+                offsetSeconds: manualNudgeSeconds,
+                speedDriftPPM: 0,
+                confidence: 0,
+                isReliable: false
+            )
+        }
+        guard abs(manualNudgeSeconds) > 1e-6 else { return alignment }
+        return EditionAlignmentResult(
+            offsetSeconds: alignment.offsetSeconds + manualNudgeSeconds,
+            speedDriftPPM: alignment.speedDriftPPM,
+            confidence: alignment.confidence,
+            isReliable: alignment.isReliable
+        )
+    }
+
+    public var isReady: Bool {
+        fingerprintA != nil && fingerprintB != nil && diff != nil
+    }
+}
+
+// MARK: - Wave L State & Workflows (L1–L4, All Functional Features 100% Free)
+
+@MainActor
+public extension AppState {
+
+    /// Convenience read-only alias matching Studio Pass entitlement state.
+    var isStudioPassUnlocked: Bool {
+        hasStudioPassEntitlement
+    }
+
+    // MARK: - Cross-Library Isolation
+
+    /// Returns `true` only when the active library generation and database instance still match
+    /// the generation and database captured before an async Wave L operation began.
+    internal func isWaveLLibraryCurrent(expectedGeneration: UInt64, expectedDBID: ObjectIdentifier) -> Bool {
+        waveLLibraryGeneration == expectedGeneration && ObjectIdentifier(self.database) == expectedDBID
+    }
+
+    /// Cancels all in-flight Wave L background tasks, bumps `waveLLibraryGeneration`, stops any active
+    /// Edition Compare audition, restores any locked Album Session settings, and clears all library-scoped
+    /// Wave L caches so outgoing library data can never leak into a newly switched destination library.
+    func resetWaveLStateForLibrarySwitch() {
+        waveLLibraryGeneration &+= 1
+
+        masteringAtlasMeasureTask?.cancel()
+        masteringAtlasMeasureTask = nil
+        isMeasuringMasteringAtlas = false
+        masteringAtlasMeasureProgress = nil
+
+        harmonicAnalysisTask?.cancel()
+        harmonicAnalysisTask = nil
+        isAnalyzingHarmonicLibrary = false
+        harmonicAnalysisProgress = nil
+
+        editionCompareTask?.cancel()
+        editionCompareTask = nil
+
+        harmonicFlowPlanTask?.cancel()
+        harmonicFlowPlanTask = nil
+
+        if !isSecondaryWindow {
+            stopEditionCompareAudition()
+            if isEditionComparePresented {
+                isEditionComparePresented = false
+                EditionCompareWindowController.shared.close()
+            }
+            if activeAlbumSessionTracker != nil {
+                _ = finalizeAndRestoreActiveAlbumSession()
+            }
+        } else {
+            isEditionComparePresented = false
+            activeAlbumSessionTracker = nil
+            activeAlbumSessionPauseAtSideBreak = false
+        }
+
+        editionCompareState = WaveLEditionCompareState()
+        pendingABXSessionConfig = nil
+        masteringAtlasSummary = .empty
+        harmonicAnalysesByTrackID = [:]
+        sonicEnergyByTrackID = [:]
+        heardInFullSessions = []
+        physicalEditions = []
+        physicalEditionLinksByEditionID = [:]
+        isDiscogsImportSheetPresented = false
+    }
+
+    // MARK: - L1: Edition Compare & Mastering Atlas
+
+    /// Opens the Master Diff surface for `trackA` and `trackB` (auto-selecting the top local candidate if `trackB` is nil).
+    func openEditionCompare(trackA: Track, trackB: Track? = nil) {
+        if let primary = primaryState {
+            primary.openEditionCompare(trackA: trackA, trackB: trackB)
+            return
+        }
+        stopEditionCompareAudition()
+        let resolvedB = trackB ?? findEditionCandidates(for: trackA).first?.track
+        editionCompareState = WaveLEditionCompareState(
+            trackA: trackA,
+            trackB: resolvedB,
+            activePosition: .a,
+            manualNudgeSeconds: 0.0,
+            isAnalyzing: resolvedB != nil,
+            isSwitching: false,
+            isAuditioning: false,
+            errorMessage: resolvedB == nil ? "Select a second edition to compare." : nil,
+            physicalLabelA: physicalCatalogueLabel(for: trackA),
+            physicalLabelB: resolvedB.flatMap { physicalCatalogueLabel(for: $0) }
+        )
+        isEditionComparePresented = true
+        EditionCompareWindowController.shared.present(appState: self)
+
+        if let resolvedB {
+            let expectedGeneration = waveLLibraryGeneration
+            let expectedDBID = ObjectIdentifier(database)
+            editionCompareTask?.cancel()
+            editionCompareTask = Task { @MainActor [weak self] in
+                guard let self,
+                      !Task.isCancelled,
+                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    return
+                }
+                await self.analyzeEditionPair(trackA: trackA, trackB: resolvedB)
+            }
+        }
+    }
+
+    /// Finds local library candidates representing other editions of `track`, ranked strictly by `EditionMatcher`.
+    func findEditionCandidates(for track: Track) -> [EditionCandidate] {
+        if let primary = primaryState {
+            return primary.findEditionCandidates(for: track)
+        }
+        let scorer: EditionMatcher.FingerprintSimilarity = { reference, candidate in
+            guard let fpA = reference.audioFingerprint, !fpA.isEmpty,
+                  let fpB = candidate.audioFingerprint, !fpB.isEmpty else {
+                return nil
+            }
+            return AudioFingerprinter.similarity(between: fpA, and: fpB)
+        }
+        return EditionMatcher.findCandidates(
+            for: track,
+            in: allTracks,
+            fingerprintSimilarity: scorer
+        )
+    }
+
+    /// Streams both editions through `MasterFingerprintAnalyzer` + `MasterFingerprintCache`, aligns their
+    /// 100 Hz envelopes via `EditionAligner`, computes deterministic `EditionDiff`, and loads K1 spectral strips.
+    func analyzeEditionPair(trackA: Track, trackB: Track) async {
+        if let primary = primaryState {
+            await primary.analyzeEditionPair(trackA: trackA, trackB: trackB)
+            return
+        }
+
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        if editionCompareState.isAuditioning,
+           editionCompareState.trackA?.id != trackA.id || editionCompareState.trackB?.id != trackB.id {
+            stopEditionCompareAudition()
+        }
+
+        let labelA = await resolvePhysicalCatalogueLabel(
+            for: trackA,
+            expectedGeneration: expectedGeneration,
+            targetDB: targetDB,
+            expectedDBID: expectedDBID
+        )
+        guard !Task.isCancelled, isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        let labelB = await resolvePhysicalCatalogueLabel(
+            for: trackB,
+            expectedGeneration: expectedGeneration,
+            targetDB: targetDB,
+            expectedDBID: expectedDBID
+        )
+        guard !Task.isCancelled, isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+
+        editionCompareState.trackA = trackA
+        editionCompareState.trackB = trackB
+        editionCompareState.physicalLabelA = labelA
+        editionCompareState.physicalLabelB = labelB
+        editionCompareState.manualNudgeSeconds = 0.0
+        editionCompareState.isAnalyzing = true
+        editionCompareState.errorMessage = nil
+
+        let cache = masterFingerprintCache
+        let wfCache = editionCompareWaveformCache
+        let analyzer = MasterFingerprintAnalyzer()
+        let wfAnalyzer = WaveformAnalyzer()
+
+        do {
+            async let fpATask = analyzer.analyze(track: trackA, cache: cache)
+            async let fpBTask = analyzer.analyze(track: trackB, cache: cache)
+            async let wfATask = Self.loadEditionWaveformBestEffort(for: trackA, analyzer: wfAnalyzer, cache: wfCache)
+            async let wfBTask = Self.loadEditionWaveformBestEffort(for: trackB, analyzer: wfAnalyzer, cache: wfCache)
+
+            let fpA = try await fpATask
+            let fpB = try await fpBTask
+            let wfA = await wfATask
+            let wfB = await wfBTask
+            try Task.checkCancellation()
+            guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+
+            let alignment = EditionAligner.align(fingerprintA: fpA, fingerprintB: fpB)
+            let diff = EditionDiff.compute(editionA: fpA, editionB: fpB, alignment: alignment)
+
+            guard editionCompareState.trackA?.id == trackA.id,
+                  editionCompareState.trackB?.id == trackB.id else {
+                return
+            }
+
+            editionCompareState.fingerprintA = fpA
+            editionCompareState.fingerprintB = fpB
+            editionCompareState.waveformA = wfA
+            editionCompareState.waveformB = wfB
+            editionCompareState.alignment = alignment
+            editionCompareState.diff = diff
+            editionCompareState.isAnalyzing = false
+            editionCompareState.errorMessage = nil
+        } catch is CancellationError {
+            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                editionCompareState.isAnalyzing = false
+            }
+        } catch {
+            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                editionCompareState.isAnalyzing = false
+                editionCompareState.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Auditions edition A or B using the private ABX audition path with measured `diff.loudnessMatchGainDbForB`
+    /// and aligned timestamp mapping `t_B = t_A + offset + drift · t_A`. Sets honest `isSwitching` during decoder reopen.
+    func auditionEditionCompare(_ position: EditionRockerPosition, atPositionASeconds explicitPositionA: Double? = nil) async {
+        if let primary = primaryState {
+            await primary.auditionEditionCompare(position, atPositionASeconds: explicitPositionA)
+            return
+        }
+        guard let trackA = editionCompareState.trackA,
+              let trackB = editionCompareState.trackB else {
+            return
+        }
+
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+
+        let previousPosition = editionCompareState.activePosition
+        let effAlignment = editionCompareState.effectiveAlignment
+
+        let positionA: Double
+        if let explicitPositionA, explicitPositionA.isFinite {
+            positionA = max(0, explicitPositionA)
+        } else {
+            let liveTime = max(0, playbackProgress.currentTimeSeconds)
+            if previousPosition == .b, let effAlignment {
+                positionA = max(0, effAlignment.mappedPositionInA(fromB: liveTime))
+            } else {
+                positionA = liveTime
+            }
+        }
+
+        editionCompareState.activePosition = position
+        editionCompareState.isSwitching = true
+        editionCompareState.isAuditioning = true
+        defer {
+            if isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                editionCompareState.isSwitching = false
+            }
+        }
+
+        switch position {
+        case .a:
+            let clampedA = trackA.effectiveDurationSeconds > 0
+                ? min(max(0, positionA), max(0, trackA.effectiveDurationSeconds - 0.5))
+                : max(0, positionA)
+            await auditionABXTrack(trackA, startAt: clampedA, gainTrimDb: 0.0)
+        case .b:
+            let mappedB = effAlignment?.mappedPositionInB(fromA: positionA) ?? positionA
+            let clampedB = trackB.effectiveDurationSeconds > 0
+                ? min(max(0, mappedB), max(0, trackB.effectiveDurationSeconds - 0.5))
+                : max(0, mappedB)
+            let gainTrim = editionCompareState.diff?.loudnessMatchGainDbForB ?? 0.0
+            await auditionABXTrack(trackB, startAt: clampedB, gainTrimDb: gainTrim)
+        }
+
+        if !isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID)
+            || !editionCompareState.isAuditioning {
+            let wasPrivateEngineAudition = playbackEngine.isPrivateABXAuditionActive
+            if wasPrivateEngineAudition {
+                suppressNextEngineStopAlbumSessionEnd = true
+            }
+            endABXBlindSession()
+            return
+        }
+        editionCompareState.isAuditioning = isABXBlindSessionActive || playbackEngine.isPrivateABXAuditionActive
+    }
+
+    /// Cleanly stops any active Edition Compare private audition, resets loudness-match gain trim
+    /// and private ABX isolation flags, and clears `editionCompareState.isAuditioning`.
+    func stopEditionCompareAudition() {
+        if let primary = primaryState {
+            primary.stopEditionCompareAudition()
+            return
+        }
+        let wasPrivateEngineAudition = playbackEngine.isPrivateABXAuditionActive
+        let wasAuditioning = editionCompareState.isAuditioning
+            || isABXBlindSessionActive
+            || wasPrivateEngineAudition
+        editionCompareState.isAuditioning = false
+        editionCompareState.isSwitching = false
+        if wasAuditioning {
+            if wasPrivateEngineAudition {
+                suppressNextEngineStopAlbumSessionEnd = true
+            }
+            endABXBlindSession()
+        }
+    }
+
+    /// Applies a manual ±10 ms (or custom) alignment nudge when automatic alignment confidence is uncertain.
+    func nudgeEditionCompareAlignment(by deltaSeconds: Double) {
+        if let primary = primaryState {
+            primary.nudgeEditionCompareAlignment(by: deltaSeconds)
+            return
+        }
+        let next = min(10.0, max(-10.0, editionCompareState.manualNudgeSeconds + deltaSeconds))
+        editionCompareState.manualNudgeSeconds = (next * 1000.0).rounded() / 1000.0
+        if let fpA = editionCompareState.fingerprintA,
+           let fpB = editionCompareState.fingerprintB {
+            editionCompareState.diff = EditionDiff.compute(
+                editionA: fpA,
+                editionB: fpB,
+                alignment: editionCompareState.effectiveAlignment
+            )
+        }
+    }
+
+    /// Populates `pendingABXSessionConfig` with measured loudness override and alignment offset/drift,
+    /// then navigates straight to the Double-Blind ABX Comparator tab.
+    func openABXForEditionCompare() {
+        if let primary = primaryState {
+            primary.openABXForEditionCompare()
+            return
+        }
+        guard let trackA = editionCompareState.trackA,
+              let trackB = editionCompareState.trackB else {
+            return
+        }
+        let effAlignment = editionCompareState.effectiveAlignment
+        let config = ABXSessionConfig(
+            trackA: trackA,
+            trackB: trackB,
+            trialCount: 16,
+            loudnessMatchEnabled: true,
+            loudnessMatchOverrideDb: editionCompareState.diff?.loudnessMatchGainDbForB,
+            alignmentOffsetSeconds: effAlignment?.offsetSeconds ?? 0.0,
+            alignmentDriftPPM: effAlignment?.speedDriftPPM ?? 0.0
+        )
+        pendingABXSessionConfig = config
+        stopEditionCompareAudition()
+        isEditionComparePresented = false
+        EditionCompareWindowController.shared.close()
+        eqConsoleTab = .abxComparator
+        destination = .eqAndDSP
+    }
+
+    /// Refreshes the SQL-aggregated Mastering Atlas summary.
+    func refreshMasteringAtlas() async {
+        if let primary = primaryState {
+            await primary.refreshMasteringAtlas()
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        if let summary = try? await targetDB.fetchMasteringAtlasSummary() {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            masteringAtlasSummary = summary
+        }
+    }
+
+    /// Background cancellable scan measuring missing DR/LUFS via `MasterFingerprintAnalyzer` (never modifies files on disk).
+    func measureMissingMasteringAtlasTracks() {
+        if let primary = primaryState {
+            primary.measureMissingMasteringAtlasTracks()
+            return
+        }
+        masteringAtlasMeasureTask?.cancel()
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+
+        let missing = allTracks.filter { !$0.isOffline && !$0.isCorrupt && ($0.dynamicRangeDR == nil || ($0.dynamicRangeDR ?? 0) <= 0) }
+        guard !missing.isEmpty else {
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    return
+                }
+                await self.refreshMasteringAtlas()
+            }
+            return
+        }
+
+        isMeasuringMasteringAtlas = true
+        masteringAtlasMeasureProgress = (0, missing.count)
+        let cache = masterFingerprintCache
+        let analyzer = MasterFingerprintAnalyzer()
+
+        masteringAtlasMeasureTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                    self.isMeasuringMasteringAtlas = false
+                    self.masteringAtlasMeasureProgress = nil
+                }
+            }
+            var updatedBatch: [Track] = []
+            for (idx, track) in missing.enumerated() {
+                if Task.isCancelled || !self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                    break
+                }
+                let fp = try? await analyzer.analyze(track: track, cache: cache)
+                guard !Task.isCancelled,
+                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    break
+                }
+                if let fp, fp.dynamicRangeDR > 0 {
+                    var updated = self.tracksByID[track.id] ?? track
+                    updated.dynamicRangeDR = max(1, Int(fp.dynamicRangeDR.rounded()))
+                    updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
+                    if updated.replayGainTrackDb == nil && fp.integratedLUFS > MasterFingerprint.silenceFloorLUFS + 0.5 {
+                        updated.replayGainTrackDb = -18.0 - fp.integratedLUFS
+                    }
+                    updatedBatch.append(updated)
+                }
+                self.masteringAtlasMeasureProgress = (idx + 1, missing.count)
+                if updatedBatch.count >= 16 {
+                    guard !Task.isCancelled,
+                          self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                        break
+                    }
+                    try? await targetDB.upsertTracks(updatedBatch)
+                    guard !Task.isCancelled,
+                          self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                        break
+                    }
+                    self.mergeUpdatedTracksInMemory(updatedBatch)
+                    updatedBatch.removeAll(keepingCapacity: true)
+                    await self.refreshMasteringAtlas()
+                }
+            }
+            if !updatedBatch.isEmpty,
+               !Task.isCancelled,
+               self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                try? await targetDB.upsertTracks(updatedBatch)
+                guard !Task.isCancelled,
+                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    return
+                }
+                self.mergeUpdatedTracksInMemory(updatedBatch)
+            }
+            if !Task.isCancelled,
+               self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                await self.refreshMasteringAtlas()
+            }
+        }
+    }
+
+    func cancelMasteringAtlasMeasurement() {
+        if let primary = primaryState {
+            primary.cancelMasteringAtlasMeasurement()
+            return
+        }
+        masteringAtlasMeasureTask?.cancel()
+        masteringAtlasMeasureTask = nil
+        isMeasuringMasteringAtlas = false
+        masteringAtlasMeasureProgress = nil
+    }
+
+    private nonisolated static func loadEditionWaveformBestEffort(
+        for track: Track,
+        analyzer: WaveformAnalyzer,
+        cache: SpectralWaveformCache
+    ) async -> WaveformEnvelope? {
+        try? await analyzer.analyzeUnified(
+            for: track,
+            cache: cache,
+            bins: SpectralWaveformLayout.canonicalAnalysisBuckets,
+            legacyPeakBins: 360
+        ).envelope
+    }
+
+    private func mergeUpdatedTracksInMemory(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        for (id, t) in byID {
+            tracksByID[id] = t
+            if currentTrack?.id == id { currentTrack = t }
+        }
+        for idx in allTracks.indices {
+            if let replacement = byID[allTracks[idx].id] {
+                allTracks[idx] = replacement
+            }
+        }
+    }
+
+    private func physicalCatalogueLabel(for track: Track) -> String? {
+        let albumKey = AlbumGrouper.canonicalAlbumKey(for: track)
+        for edition in physicalEditions {
+            let links = physicalEditionLinksByEditionID[edition.id] ?? []
+            if links.contains(where: { $0.trackID == track.id }) {
+                return edition.catalogueLine
+            }
+        }
+        if let byAlbum = physicalEditions(forAlbumKey: albumKey).first {
+            return byAlbum.catalogueLine
+        }
+        return nil
+    }
+
+    private func resolvePhysicalCatalogueLabel(
+        for track: Track,
+        expectedGeneration: UInt64,
+        targetDB: LibraryDatabase,
+        expectedDBID: ObjectIdentifier
+    ) async -> String? {
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+        if let links = try? await targetDB.fetchPhysicalEditionLinks(trackID: track.id),
+           let firstLink = links.first {
+            guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return nil
+            }
+            if let cached = physicalEditions.first(where: { $0.id == firstLink.editionID }) {
+                return cached.catalogueLine
+            }
+            if let all = try? await targetDB.fetchAllPhysicalEditions(),
+               let match = all.first(where: { $0.id == firstLink.editionID }) {
+                guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    return nil
+                }
+                physicalEditions = all
+                return match.catalogueLine
+            }
+        }
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+        if let local = physicalCatalogueLabel(for: track) {
+            return local
+        }
+        let albumKey = AlbumGrouper.canonicalAlbumKey(for: track)
+        if let dbEditions = try? await targetDB.fetchPhysicalEditions(albumKey: albumKey),
+           let first = dbEditions.first {
+            guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return nil
+            }
+            return first.catalogueLine
+        }
+        return nil
+    }
+
+    // MARK: - L2: Key & Tempo Lab ("Crate & Flow")
+
+    /// Analyzes a single track's musical key, tuning offset (cents), and tempo on-device and stores it in SQLite.
+    /// NEVER mutates tags or audio files automatically.
+    @discardableResult
+    func analyzeHarmonicTrack(_ track: Track) async -> TrackHarmonicAnalysis? {
+        if let primary = primaryState {
+            return await primary.analyzeHarmonicTrack(track)
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+
+        let attrs = try? FileManager.default.attributesOfItem(atPath: track.filePath)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+        let mtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? track.dateModified.timeIntervalSince1970
+
+        if let cached = harmonicAnalysesByTrackID[track.id],
+           cached.isFresh(fileSize: size, modificationTime: mtime) {
+            return cached
+        }
+        if let persisted = try? await targetDB.fetchHarmonicAnalysis(trackID: track.id),
+           persisted.isFresh(fileSize: size, modificationTime: mtime) {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return nil
+            }
+            harmonicAnalysesByTrackID[track.id] = persisted
+            return persisted
+        }
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+        guard !track.isOffline, !track.isCorrupt else { return nil }
+        do {
+            let result = try await HarmonicKeyAnalyzer().analyze(track: track)
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return nil
+            }
+            try? await targetDB.upsertHarmonicAnalysis(result)
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return nil
+            }
+            harmonicAnalysesByTrackID[track.id] = result
+            return result
+        } catch {
+            return nil
+        }
+    }
+
+    /// Hydrates stored harmonic analyses for `trackIDs` from SQLite into `harmonicAnalysesByTrackID`.
+    func loadHarmonicAnalyses(for trackIDs: [UUID]) async {
+        if let primary = primaryState {
+            await primary.loadHarmonicAnalyses(for: trackIDs)
+            return
+        }
+        guard !trackIDs.isEmpty else { return }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        if let fetched = try? await targetDB.fetchHarmonicAnalyses(trackIDs: trackIDs) {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            for (id, analysis) in fetched {
+                harmonicAnalysesByTrackID[id] = analysis
+            }
+        }
+    }
+
+    /// Hydrates stored `sonic_features.energy` values for uncached `trackIDs` into `sonicEnergyByTrackID`
+    /// so `Steady`, `Rise`, and `Arc` flow contours reflect real acoustic energy measurements.
+    func hydrateSonicEnergiesIfNeeded(for trackIDs: [UUID]) async {
+        if let primary = primaryState {
+            await primary.hydrateSonicEnergiesIfNeeded(for: trackIDs)
+            return
+        }
+        var uniqueMissing: [UUID] = []
+        var seen = Set<UUID>()
+        for id in trackIDs {
+            if sonicEnergyByTrackID[id] == nil && seen.insert(id).inserted {
+                uniqueMissing.append(id)
+            }
+        }
+        guard !uniqueMissing.isEmpty else { return }
+
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        guard let fetched = try? await targetDB.fetchSonicEnergies(trackIDs: uniqueMissing) else { return }
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID),
+              !fetched.isEmpty else {
+            return
+        }
+        for (id, energy) in fetched {
+            guard energy.isFinite else { continue }
+            sonicEnergyByTrackID[id] = min(1.0, max(0.0, energy))
+        }
+    }
+
+    /// Background cancellable scan analyzing tracks missing fresh harmonic key/BPM records.
+    func analyzeMissingHarmonicTracks() {
+        if let primary = primaryState {
+            primary.analyzeMissingHarmonicTracks()
+            return
+        }
+        harmonicAnalysisTask?.cancel()
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+
+        let candidates = allTracks.filter { !$0.isOffline && !$0.isCorrupt }
+        guard !candidates.isEmpty else { return }
+
+        isAnalyzingHarmonicLibrary = true
+        harmonicAnalysisTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                    self.isAnalyzingHarmonicLibrary = false
+                    self.harmonicAnalysisProgress = nil
+                }
+            }
+            guard !Task.isCancelled,
+                  self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            let existing = (try? await targetDB.fetchHarmonicAnalyses(trackIDs: candidates.map(\.id))) ?? [:]
+            guard !Task.isCancelled,
+                  self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            for (id, record) in existing {
+                self.harmonicAnalysesByTrackID[id] = record
+            }
+            let missing = candidates.filter { track in
+                guard let record = existing[track.id] else { return true }
+                return !record.isFresh(fileSize: track.fileSize, modificationTime: track.dateModified.timeIntervalSince1970)
+            }
+            guard !missing.isEmpty else { return }
+            self.harmonicAnalysisProgress = (0, missing.count)
+
+            let analyzer = HarmonicKeyAnalyzer()
+            var batch: [TrackHarmonicAnalysis] = []
+            for (idx, track) in missing.enumerated() {
+                if Task.isCancelled || !self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                    break
+                }
+                let result = try? await analyzer.analyze(track: track)
+                guard !Task.isCancelled,
+                      self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                    break
+                }
+                if let result {
+                    batch.append(result)
+                    self.harmonicAnalysesByTrackID[track.id] = result
+                }
+                self.harmonicAnalysisProgress = (idx + 1, missing.count)
+                if batch.count >= 12 {
+                    guard !Task.isCancelled,
+                          self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                        break
+                    }
+                    try? await targetDB.upsertHarmonicAnalyses(batch)
+                    guard !Task.isCancelled,
+                          self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                        break
+                    }
+                    batch.removeAll(keepingCapacity: true)
+                }
+            }
+            if !batch.isEmpty,
+               !Task.isCancelled,
+               self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                try? await targetDB.upsertHarmonicAnalyses(batch)
+            }
+        }
+    }
+
+    func cancelHarmonicLibraryAnalysis() {
+        if let primary = primaryState {
+            primary.cancelHarmonicLibraryAnalysis()
+            return
+        }
+        harmonicAnalysisTask?.cancel()
+        harmonicAnalysisTask = nil
+        isAnalyzingHarmonicLibrary = false
+        harmonicAnalysisProgress = nil
+    }
+
+    /// Returns cached on-device harmonic analysis for `trackID`, if present.
+    func harmonicAnalysis(for trackID: UUID) -> TrackHarmonicAnalysis? {
+        if let primary = primaryState {
+            return primary.harmonicAnalysis(for: trackID)
+        }
+        return harmonicAnalysesByTrackID[trackID]
+    }
+
+    /// Effective musical key for UI display: prefers on-device analysis, falls back to parsed track tag.
+    func resolvedHarmonicKey(for track: Track) -> HarmonicKey? {
+        if let detected = harmonicAnalysis(for: track.id)?.key {
+            return detected
+        }
+        return track.musicalKey.flatMap(HarmonicKey.parse)
+    }
+
+    /// Effective BPM for UI display: prefers on-device analysis, falls back to track BPM tag.
+    func resolvedBPM(for track: Track) -> Double? {
+        if let detected = harmonicAnalysis(for: track.id)?.bpm {
+            return detected
+        }
+        return track.bpm.map(Double.init)
+    }
+
+    /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
+    func libraryHarmonicKeyCounts() -> [HarmonicKey: Int] {
+        if let primary = primaryState {
+            return primary.libraryHarmonicKeyCounts()
+        }
+        var counts: [HarmonicKey: Int] = [:]
+        for track in allTracks {
+            if let key = resolvedHarmonicKey(for: track) {
+                counts[key, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
+    private func buildHarmonicProfiles(for tracks: [Track]) -> [HarmonicTrackProfile] {
+        tracks.map { track in
+            let energy = sonicEnergyByTrackID[track.id] ?? 0.5
+            if let analysis = harmonicAnalysesByTrackID[track.id] {
+                let resolvedKey = analysis.key ?? track.musicalKey.flatMap(HarmonicKey.parse)
+                let resolvedBPM = analysis.bpm ?? track.bpm.map(Double.init)
+                return HarmonicTrackProfile(
+                    trackID: track.id,
+                    key: resolvedKey,
+                    keyConfidence: analysis.key != nil ? analysis.confidence : (resolvedKey != nil ? 1.0 : 0.0),
+                    tuningCents: analysis.tuningCents,
+                    bpm: resolvedBPM,
+                    bpmConfidence: analysis.bpm != nil ? analysis.bpmConfidence : (resolvedBPM != nil ? 1.0 : 0.0),
+                    energy: energy
+                )
+            }
+            return HarmonicTrackProfile(track: track, energy: energy)
+        }
+    }
+
+    private func partitionResolvedTailTracks(_ tailIDs: [UUID]) -> (resolved: [Track], unresolved: [UUID]) {
+        var resolved: [Track] = []
+        var unresolved: [UUID] = []
+        resolved.reserveCapacity(tailIDs.count)
+        for id in tailIDs {
+            if let track = queuedTrack(for: id) {
+                resolved.append(track)
+            } else {
+                unresolved.append(id)
+            }
+        }
+        return (resolved, unresolved)
+    }
+
+    /// Reorders `tracks` by `plan.orderedIndices`, guaranteeing every occurrence (including duplicate track IDs
+    /// like `[A, B, B, C]`) is preserved with zero dropped items.
+    internal nonisolated static func reorderedTrackIDs(
+        for tracks: [Track],
+        using plan: HarmonicFlowPlan
+    ) -> [UUID] {
+        guard !tracks.isEmpty else { return [] }
+        let indices = plan.orderedIndices
+        if indices.count == tracks.count {
+            var seen = Array(repeating: false, count: tracks.count)
+            var valid = true
+            var ordered: [UUID] = []
+            ordered.reserveCapacity(tracks.count)
+            for idx in indices {
+                guard tracks.indices.contains(idx), !seen[idx] else {
+                    valid = false
+                    break
+                }
+                seen[idx] = true
+                ordered.append(tracks[idx].id)
+            }
+            if valid {
+                return ordered
+            }
+        }
+
+        // Defensive occurrence-preserving fallback
+        var remainingByID: [UUID: [Int]] = [:]
+        for (idx, track) in tracks.enumerated() {
+            remainingByID[track.id, default: []].append(idx)
+        }
+        var used = Array(repeating: false, count: tracks.count)
+        var fallback: [UUID] = []
+        fallback.reserveCapacity(tracks.count)
+        for id in plan.orderedTrackIDs {
+            if var bucket = remainingByID[id], !bucket.isEmpty {
+                let idx = bucket.removeFirst()
+                remainingByID[id] = bucket
+                used[idx] = true
+                fallback.append(tracks[idx].id)
+            }
+        }
+        for (idx, track) in tracks.enumerated() where !used[idx] {
+            fallback.append(track.id)
+        }
+        return fallback
+    }
+
+    /// Builds a deterministic harmonic flow plan for `tracks` using stored analyses, tag fallbacks, and energy.
+    func computeHarmonicFlow(
+        tracks: [Track],
+        startingWith startTrackID: UUID? = nil,
+        shape: HarmonicFlowShape = .steady,
+        seed: UInt64 = HarmonicFlowPlanner.defaultSeed
+    ) -> HarmonicFlowPlan {
+        if let primary = primaryState {
+            return primary.computeHarmonicFlow(tracks: tracks, startingWith: startTrackID, shape: shape, seed: seed)
+        }
+        let profiles = buildHarmonicProfiles(for: tracks)
+        return HarmonicFlowPlanner.plan(
+            profiles: profiles,
+            startingWith: startTrackID,
+            shape: shape,
+            seed: seed
+        )
+    }
+
+    /// Hydrates real `sonic_features.energy` and harmonic records from SQLite, then plans harmonic flow
+    /// off `@MainActor` so large playlists/queues never hitch the UI thread.
+    func computeHarmonicFlowAsync(
+        tracks: [Track],
+        startingWith startTrackID: UUID? = nil,
+        shape: HarmonicFlowShape = .steady,
+        seed: UInt64 = HarmonicFlowPlanner.defaultSeed
+    ) async -> HarmonicFlowPlan {
+        if let primary = primaryState {
+            return await primary.computeHarmonicFlowAsync(tracks: tracks, startingWith: startTrackID, shape: shape, seed: seed)
+        }
+        let ids = tracks.map(\.id)
+        await loadHarmonicAnalyses(for: ids)
+        await hydrateSonicEnergiesIfNeeded(for: ids)
+        let profiles = buildHarmonicProfiles(for: tracks)
+        return await Task.detached(priority: .userInitiated) {
+            HarmonicFlowPlanner.plan(
+                profiles: profiles,
+                startingWith: startTrackID,
+                shape: shape,
+                seed: seed
+            )
+        }.value
+    }
+
+    private func applyHarmonicFlowPlan(
+        _ plan: HarmonicFlowPlan,
+        prefixIDs: [UUID],
+        tailTracks: [Track],
+        unresolvedTail: [UUID],
+        currentIDs: [UUID],
+        shape: HarmonicFlowShape
+    ) -> HarmonicFlowPlan {
+        let reorderedTail = Self.reorderedTrackIDs(for: tailTracks, using: plan)
+        let reordered = prefixIDs + reorderedTail + unresolvedTail
+
+        guard reordered != currentIDs else { return plan }
+
+        let previous = queueManager.snapshot()
+        var updated = previous
+        updated.queue = reordered
+        updated.originalOrder = reordered
+        queueManager.restore(from: updated)
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        pushQueueMutationUndo(actionName: "Arrange Queue by Flow", previous: previous)
+        showToast(
+            "Queue Arranged by Flow",
+            detail: "\(shape.displayName) · \(plan.smoothCount) smooth, \(plan.workableCount) workable"
+        )
+        return plan
+    }
+
+    /// Reorders the active play queue by harmonic flow with full Undo & Redo support (`undoQueueMutation`,
+    /// `redoQueueMutation`, & `undoManager`), preserving every duplicate occurrence via `plan.orderedIndices`.
+    /// Never writes tags to audio files.
+    @discardableResult
+    func arrangeQueueByHarmonicFlow(shape: HarmonicFlowShape = .steady) -> HarmonicFlowPlan? {
+        if let primary = primaryState {
+            return primary.arrangeQueueByHarmonicFlow(shape: shape)
+        }
+        let currentIDs = queueManager.queue
+        guard currentIDs.count >= 2 else { return nil }
+
+        let anchorIndex = queueManager.currentIndex.flatMap { currentIDs.indices.contains($0) ? $0 : nil } ?? 0
+        let prefixIDs = Array(currentIDs.prefix(anchorIndex))
+        let tailIDs = Array(currentIDs.dropFirst(anchorIndex))
+        let (tailTracks, unresolvedTail) = partitionResolvedTailTracks(tailIDs)
+        guard tailTracks.count >= 2 else { return nil }
+
+        let startID = (queueManager.currentIndex != nil) ? tailTracks.first?.id : nil
+        let plan = computeHarmonicFlow(tracks: tailTracks, startingWith: startID, shape: shape)
+        return applyHarmonicFlowPlan(
+            plan,
+            prefixIDs: prefixIDs,
+            tailTracks: tailTracks,
+            unresolvedTail: unresolvedTail,
+            currentIDs: currentIDs,
+            shape: shape
+        )
+    }
+
+    /// Asynchronously hydrates stored harmonic analyses & `sonic_features.energy`, runs `HarmonicFlowPlanner`
+    /// off `@MainActor`, and applies the occurrence-preserving queue reorder with full Undo/Redo support.
+    @discardableResult
+    func arrangeQueueByHarmonicFlowAsync(shape: HarmonicFlowShape = .steady) async -> HarmonicFlowPlan? {
+        if let primary = primaryState {
+            return await primary.arrangeQueueByHarmonicFlowAsync(shape: shape)
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+
+        let initialIDs = queueManager.queue
+        guard initialIDs.count >= 2 else { return nil }
+        let initialAnchor = queueManager.currentIndex.flatMap { initialIDs.indices.contains($0) ? $0 : nil } ?? 0
+        let hydrationIDs = Array(initialIDs.dropFirst(initialAnchor))
+        await loadHarmonicAnalyses(for: hydrationIDs)
+        await hydrateSonicEnergiesIfNeeded(for: hydrationIDs)
+
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return nil
+        }
+
+        let currentIDs = queueManager.queue
+        guard currentIDs.count >= 2 else { return nil }
+        let anchorIndex = queueManager.currentIndex.flatMap { currentIDs.indices.contains($0) ? $0 : nil } ?? 0
+        let prefixIDs = Array(currentIDs.prefix(anchorIndex))
+        let tailIDs = Array(currentIDs.dropFirst(anchorIndex))
+        let (tailTracks, unresolvedTail) = partitionResolvedTailTracks(tailIDs)
+        guard tailTracks.count >= 2 else { return nil }
+
+        let startID = (queueManager.currentIndex != nil) ? tailTracks.first?.id : nil
+        let profiles = buildHarmonicProfiles(for: tailTracks)
+
+        let plan: HarmonicFlowPlan = await Task.detached(priority: .userInitiated) {
+            HarmonicFlowPlanner.plan(
+                profiles: profiles,
+                startingWith: startID,
+                shape: shape,
+                seed: HarmonicFlowPlanner.defaultSeed
+            )
+        }.value
+
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID),
+              queueManager.queue == currentIDs else {
+            return nil
+        }
+
+        return applyHarmonicFlowPlan(
+            plan,
+            prefixIDs: prefixIDs,
+            tailTracks: tailTracks,
+            unresolvedTail: unresolvedTail,
+            currentIDs: currentIDs,
+            shape: shape
+        )
+    }
+
+    /// Strictly opt-in write-back of detected key & BPM values into tags through `requestTagEditCommit`
+    /// (honoring First-Tag-Edit policy prompt, Safe Tag Writing, and Snapshot Undo).
+    @discardableResult
+    func requestWriteHarmonicTags(for tracks: [Track]) async -> TagEditCommitOutcome {
+        if let primary = primaryState {
+            return await primary.requestWriteHarmonicTags(for: tracks)
+        }
+        var updatedTracks: [Track] = []
+        for track in tracks {
+            guard let analysis = harmonicAnalysesByTrackID[track.id] else { continue }
+            var copy = tracksByID[track.id] ?? track
+            var changed = false
+            if let key = analysis.key {
+                let code = key.camelotCode
+                if copy.musicalKey != code {
+                    copy.musicalKey = code
+                    changed = true
+                }
+            }
+            if let bpm = analysis.bpm, bpm > 0 {
+                let rounded = Int(bpm.rounded())
+                if copy.bpm != rounded {
+                    copy.bpm = rounded
+                    changed = true
+                }
+            }
+            if changed {
+                updatedTracks.append(copy)
+            }
+        }
+        guard !updatedTracks.isEmpty else {
+            return .committed(false)
+        }
+        return await requestTagEditCommit(
+            updatedTracks: updatedTracks,
+            operationName: "Write Detected Key & BPM"
+        )
+    }
+
+    // MARK: - L3: Album Sessions ("Sides" and "Heard in Full")
+
+    /// Starts an end-to-end Album Session, locking shuffle, crossfade, skip-silence, and repeat off
+    /// while preserving prior playback settings for restoration on exit.
+    func startAlbumSession(
+        albumKey: String,
+        title: String,
+        artist: String,
+        tracks: [Track],
+        medium: AlbumSideMedium = .vinylLP12,
+        pauseAtSideBreak: Bool = false
+    ) async {
+        if let primary = primaryState {
+            await primary.startAlbumSession(
+                albumKey: albumKey,
+                title: title,
+                artist: artist,
+                tracks: tracks,
+                medium: medium,
+                pauseAtSideBreak: pauseAtSideBreak
+            )
+            return
+        }
+        let ordered = EditionMatcher.playOrder(tracks)
+        guard !ordered.isEmpty else { return }
+
+        if activeAlbumSessionTracker != nil {
+            _ = await endAlbumSession()
+        }
+
+        let plan = AlbumSessionPlanner.plan(tracks: ordered, medium: medium)
+        let prevCrossfade = max(preferences.crossfadeSeconds, playbackEngine.crossfadeSeconds)
+        let prevState = AlbumSessionPlaybackState(
+            shuffleEnabled: shuffleMode != .off,
+            crossfadeEnabled: prevCrossfade > 0.05,
+            skipSilenceEnabled: preferences.transitionIntelligence.skipSilenceEnabled,
+            repeatMode: repeatMode.rawValue
+        )
+        activeAlbumSessionSavedCrossfadeSeconds = prevCrossfade
+        activeAlbumSessionSavedShuffleMode = shuffleMode
+        activeAlbumSessionPauseAtSideBreak = pauseAtSideBreak
+
+        // Lock session playback controls off
+        shuffleMode = .off
+        repeatMode = .off
+        preferences.crossfadeSeconds = 0.0
+        playbackEngine.crossfadeSeconds = 0.0
+        var ti = preferences.transitionIntelligence
+        ti.skipSilenceEnabled = false
+        preferences.transitionIntelligence = ti
+        playbackEngine.transitionIntelligence = ti
+
+        let summary = buildAlbumSessionSignalPathSummary(firstTrack: ordered.first)
+        var tracker = AlbumSessionTracker(
+            albumKey: albumKey,
+            albumTitle: title,
+            albumArtist: artist,
+            plan: plan,
+            startedAt: Date(),
+            previousPlaybackState: prevState,
+            signalPathSummary: summary
+        )
+        if let firstID = plan.orderedTrackIDs.first {
+            tracker.trackStarted(firstID, at: Date())
+        }
+        activeAlbumSessionTracker = tracker
+
+        invalidateContinuousAutoDJ(clearSelectedSource: true)
+        autoDJPreviewTask?.cancel()
+        cacheResolvedTracks(ordered)
+        var metaMap = tracksByID
+        for t in ordered { metaMap[t.id] = t }
+        queueManager.replaceQueue(plan.orderedTrackIDs, startAt: 0, tracksByID: metaMap, preserveOrder: true)
+        syncQueueSnapshot()
+
+        if let first = ordered.first {
+            if FileManager.default.fileExists(atPath: first.filePath) {
+                await startPlaybackOfCurrentQueueTrack()
+            } else {
+                currentTrack = first
+                preloadNextInEngine()
+            }
+        }
+        showToast("Album Session Started", detail: "\(title) · \(plan.sides.count) \(plan.sides.count == 1 ? "side" : "sides")")
+    }
+
+    /// Current side glance label during an active Album Session, e.g. `"Side A · 2 of 5"`.
+    var activeAlbumSessionSideLabel: String? {
+        if let primary = primaryState { return primary.activeAlbumSessionSideLabel }
+        guard let tracker = activeAlbumSessionTracker, tracker.isActive else { return nil }
+        if let trackID = currentTrack?.id, let glance = tracker.plan.glanceLabel(forTrackID: trackID) {
+            return glance
+        }
+        return tracker.plan.sides.first?.label
+    }
+
+    /// Remaining duration in seconds on the current side during an active Album Session.
+    var activeAlbumSessionSideRemainingSeconds: Double? {
+        if let primary = primaryState { return primary.activeAlbumSessionSideRemainingSeconds }
+        guard let tracker = activeAlbumSessionTracker, tracker.isActive else { return nil }
+        guard let trackID = currentTrack?.id else { return nil }
+        return tracker.plan.remainingSecondsOnSide(
+            forTrackID: trackID,
+            elapsedInTrack: playbackProgress.currentTimeSeconds
+        )
+    }
+
+    /// Active `AlbumSide` containing `currentTrack` (or `nil` outside an Album Session).
+    var activeAlbumSessionCurrentSide: AlbumSide? {
+        if let primary = primaryState { return primary.activeAlbumSessionCurrentSide }
+        guard let tracker = activeAlbumSessionTracker, tracker.isActive, let trackID = currentTrack?.id else { return nil }
+        return tracker.plan.side(containingTrackID: trackID)
+    }
+
+    /// Feeds track playback progress into the active `AlbumSessionTracker`.
+    func recordAlbumSessionProgress(
+        trackID: UUID,
+        positionSeconds: Double,
+        durationSeconds: Double,
+        at date: Date = Date()
+    ) {
+        if let primary = primaryState {
+            primary.recordAlbumSessionProgress(trackID: trackID, positionSeconds: positionSeconds, durationSeconds: durationSeconds, at: date)
+            return
+        }
+        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        let previousSideIndex: Int? = tracker.currentIndex.flatMap { idx in
+            guard tracker.plan.entries.indices.contains(idx) else { return nil }
+            return tracker.plan.side(containingTrackID: tracker.plan.entries[idx].trackID)?.index
+        }
+        let targetSideIndex = tracker.plan.side(containingTrackID: trackID)?.index
+
+        if let curIdx = tracker.currentIndex,
+           tracker.plan.entries.indices.contains(curIdx),
+           tracker.plan.entries[curIdx].trackID != trackID {
+            tracker.trackStarted(trackID, at: date)
+        } else if tracker.currentIndex == nil {
+            tracker.trackStarted(trackID, at: date)
+        }
+        tracker.progress(trackID, positionSeconds: positionSeconds, durationSeconds: durationSeconds, at: date)
+        activeAlbumSessionTracker = tracker
+
+        if activeAlbumSessionPauseAtSideBreak,
+           let prevSide = previousSideIndex,
+           let nextSide = targetSideIndex,
+           nextSide == prevSide + 1,
+           playbackStatus == .playing {
+            playbackEngine.pause()
+            showToast("Side Break", detail: tracker.plan.sides[safe: nextSide]?.label ?? "Turn record over")
+        }
+    }
+
+    func recordAlbumSessionSkip(trackID: UUID, at date: Date = Date()) {
+        if let primary = primaryState {
+            primary.recordAlbumSessionSkip(trackID: trackID, at: date)
+            return
+        }
+        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        tracker.skipped(trackID, at: date)
+        activeAlbumSessionTracker = tracker
+    }
+
+    internal func handleAlbumSessionCurrentTrackChanged(_ track: Track?) {
+        guard var tracker = activeAlbumSessionTracker, tracker.isActive, let track else { return }
+        let prevSide = tracker.currentIndex.flatMap { idx -> Int? in
+            guard tracker.plan.entries.indices.contains(idx) else { return nil }
+            return tracker.plan.side(containingTrackID: tracker.plan.entries[idx].trackID)?.index
+        }
+        let nextSide = tracker.plan.side(containingTrackID: track.id)?.index
+        tracker.trackStarted(track.id, at: Date())
+        activeAlbumSessionTracker = tracker
+        if activeAlbumSessionPauseAtSideBreak,
+           let prevSide,
+           let nextSide,
+           nextSide == prevSide + 1,
+           playbackStatus == .playing {
+            playbackEngine.pause()
+        }
+    }
+
+    internal func handleAlbumSessionPlaybackStatusChanged(_ status: PlaybackStatus) {
+        guard var tracker = activeAlbumSessionTracker, tracker.isActive else { return }
+        switch status {
+        case .paused:
+            tracker.paused(at: Date())
+            activeAlbumSessionTracker = tracker
+        case .playing:
+            tracker.resumed(at: Date())
+            activeAlbumSessionTracker = tracker
+        case .stopped:
+            if !isSwitchingLibrary && !suppressNextEngineStopAlbumSessionEnd {
+                endAlbumSessionOnInterrupt()
+            }
+        case .loading:
+            break
+        }
+    }
+
+    /// Synchronously finishes the active Album Session tracker, clears active state, and restores
+    /// prior playback controls (`shuffleMode`, `repeatMode`, `crossfadeSeconds`, `skipSilenceEnabled`).
+    @discardableResult
+    internal func finalizeAndRestoreActiveAlbumSession(at date: Date = Date()) -> AlbumSessionRecord? {
+        guard var tracker = activeAlbumSessionTracker else { return nil }
+        let record = tracker.finish(at: date)
+        let restored = tracker.restoredPlaybackState
+
+        activeAlbumSessionTracker = nil
+        activeAlbumSessionPauseAtSideBreak = false
+
+        // Restore exact prior playback settings
+        shuffleMode = restored.shuffleEnabled ? (activeAlbumSessionSavedShuffleMode ?? .tracks) : .off
+        repeatMode = RepeatMode(rawValue: restored.repeatMode) ?? .off
+        let restoredCrossfade = restored.crossfadeEnabled ? (activeAlbumSessionSavedCrossfadeSeconds ?? 3.0) : 0.0
+        preferences.crossfadeSeconds = restoredCrossfade
+        playbackEngine.crossfadeSeconds = restoredCrossfade
+        var ti = preferences.transitionIntelligence
+        ti.skipSilenceEnabled = restored.skipSilenceEnabled
+        preferences.transitionIntelligence = ti
+        playbackEngine.transitionIntelligence = ti
+
+        activeAlbumSessionSavedCrossfadeSeconds = nil
+        activeAlbumSessionSavedShuffleMode = nil
+        return record
+    }
+
+    /// Synchronous entry point for stop/clear interrupts: immediately restores playback settings and
+    /// clears `activeAlbumSessionTracker`, then persists the finished record asynchronously to the bound DB.
+    internal func endAlbumSessionOnInterrupt(at date: Date = Date()) {
+        if let primary = primaryState {
+            primary.endAlbumSessionOnInterrupt(at: date)
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard let record = finalizeAndRestoreActiveAlbumSession(at: date) else { return }
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self,
+                  self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            try? await targetDB.insertAlbumSession(record)
+            guard self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            let year = Calendar.current.component(.year, from: record.startedAt)
+            await self.refreshHeardInFullSessions(year: year)
+        }
+    }
+
+    /// Ends the active Album Session, persists the `AlbumSessionRecord` to SQLite, restores prior
+    /// playback settings (`shuffleMode`, `repeatMode`, `crossfadeSeconds`, `skipSilenceEnabled`),
+    /// and refreshes the Heard in Full ledger.
+    @discardableResult
+    func endAlbumSession(at date: Date = Date()) async -> AlbumSessionRecord? {
+        if let primary = primaryState {
+            return await primary.endAlbumSession(at: date)
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard let record = finalizeAndRestoreActiveAlbumSession(at: date) else { return nil }
+
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return record
+        }
+        try? await targetDB.insertAlbumSession(record)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return record
+        }
+        let year = Calendar.current.component(.year, from: record.startedAt)
+        await refreshHeardInFullSessions(year: year)
+        return record
+    }
+
+    /// Loads Heard in Full sessions for calendar `year` from SQLite.
+    func refreshHeardInFullSessions(year: Int? = nil) async {
+        if let primary = primaryState {
+            await primary.refreshHeardInFullSessions(year: year)
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        let targetYear = year ?? Calendar.current.component(.year, from: Date())
+        if let fetched = try? await targetDB.fetchAlbumSessions(year: targetYear, heardInFullOnly: true) {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            heardInFullSessions = fetched
+        }
+    }
+
+    /// Renders the yearly "Heard in Full" Swiss typographic index PNG.
+    /// Free in `.standard`; paid `StudioLinerTreatment` finishes cleanly fall back to `.standard` when non-entitled.
+    func exportHeardInFullIndexPNG(
+        year: Int,
+        treatment: StudioLinerTreatment = .standard,
+        format: ArchiveEditionFormat = .portrait
+    ) throws -> Data? {
+        if let primary = primaryState {
+            return try primary.exportHeardInFullIndexPNG(year: year, treatment: treatment, format: format)
+        }
+        let cal = Calendar.current
+        let filtered = heardInFullSessions.filter {
+            $0.heardInFull && cal.component(.year, from: $0.startedAt) == year
+        }
+        let entries = HeardInFullIndexEntry.entries(from: filtered)
+        return try ArchiveEditionRenderer.renderHeardInFullIndexPNGData(
+            year: year,
+            entries: entries,
+            treatment: treatment,
+            format: format,
+            hasStudioPass: isStudioPassUnlocked
+        )
+    }
+
+    private func buildAlbumSessionSignalPathSummary(firstTrack: Track?) -> String? {
+        var parts: [String] = []
+        if !signalPath.sourceSummary.isEmpty {
+            parts.append(signalPath.sourceSummary)
+        } else if let track = firstTrack {
+            let khz = Double(track.sampleRate) / 1000.0
+            let rate = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : String(format: "%.1f", khz)
+            parts.append("\(track.format.displayName) \(track.bitDepth)/\(rate)")
+        }
+        if let dev = activeOutputDevice?.name, !dev.isEmpty {
+            parts.append("→ \(dev)")
+        }
+        if signalPath.badge == .bitPerfect || signalPath.isExclusiveMode {
+            parts.append("· bit-perfect")
+        }
+        let joined = parts.joined(separator: " ")
+        return joined.isEmpty ? nil : joined
+    }
+
+    // MARK: - L4: Collector Provenance ("Physical Shelf")
+
+    /// Reloads all physical editions and track links from SQLite.
+    func refreshPhysicalEditions() async {
+        if let primary = primaryState {
+            await primary.refreshPhysicalEditions()
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        guard let fetched = try? await targetDB.fetchAllPhysicalEditions() else { return }
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        var linkMap: [UUID: [PhysicalEditionLink]] = [:]
+        for edition in fetched {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                return
+            }
+            if let links = try? await targetDB.fetchPhysicalEditionLinks(editionID: edition.id) {
+                linkMap[edition.id] = links
+            }
+        }
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        physicalEditions = fetched
+        physicalEditionLinksByEditionID = linkMap
+    }
+
+    /// Saves or updates a `PhysicalEdition` and replaces its linked track IDs.
+    func savePhysicalEdition(
+        _ edition: PhysicalEdition,
+        linkedTrackIDs: [UUID] = [],
+        role: PhysicalEditionLinkRole = .matchedRelease
+    ) async {
+        if let primary = primaryState {
+            await primary.savePhysicalEdition(edition, linkedTrackIDs: linkedTrackIDs, role: role)
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        var updated = edition
+        updated.updatedAt = Date()
+        try? await targetDB.upsertPhysicalEdition(updated)
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        let links = linkedTrackIDs.map {
+            PhysicalEditionLink(editionID: updated.id, trackID: $0, role: role)
+        }
+        try? await targetDB.setPhysicalEditionLinks(editionID: updated.id, links: links)
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        await refreshPhysicalEditions()
+    }
+
+    /// Deletes a physical edition and its links.
+    func deletePhysicalEdition(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deletePhysicalEdition(id: id)
+            return
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        try? await targetDB.deletePhysicalEdition(id: id)
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return
+        }
+        await refreshPhysicalEditions()
+    }
+
+    /// Offline Discogs collection CSV import against local library tracks (zero network calls).
+    @discardableResult
+    func importDiscogsCollectionCSV(_ csvText: String) async throws -> DiscogsCollectionImportResult {
+        if let primary = primaryState {
+            return try await primary.importDiscogsCollectionCSV(csvText)
+        }
+        let expectedGeneration = waveLLibraryGeneration
+        let targetDB = database
+        let expectedDBID = ObjectIdentifier(targetDB)
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            throw CancellationError()
+        }
+        let result = try DiscogsCollectionCSVImporter.importCollection(
+            csvText: csvText,
+            libraryTracks: allTracks
+        )
+        if !result.editions.isEmpty {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                throw CancellationError()
+            }
+            try await targetDB.upsertPhysicalEditions(result.editions)
+        }
+        let linksByEdition = Dictionary(grouping: result.links, by: \.editionID)
+        for (editionID, links) in linksByEdition {
+            guard !Task.isCancelled,
+                  isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+                throw CancellationError()
+            }
+            try await targetDB.setPhysicalEditionLinks(editionID: editionID, links: links)
+        }
+        guard !Task.isCancelled,
+              isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            throw CancellationError()
+        }
+        await refreshPhysicalEditions()
+        guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
+            return result
+        }
+        showToast(
+            "Discogs Collection Imported",
+            detail: "\(result.editions.count) editions · \(result.matches.count) matched locally"
+        )
+        return result
+    }
+
+    /// Convenience URL-based offline Discogs CSV import.
+    @discardableResult
+    func importDiscogsCollectionCSV(from url: URL) async throws -> DiscogsCollectionImportResult {
+        let data = try Data(contentsOf: url)
+        let text = try RFC4180CSV.decode(data)
+        return try await importDiscogsCollectionCSV(text)
+    }
+
+    /// Exports all physical editions and links in lossless SonoKeep RFC 4180 CSV format.
+    func exportPhysicalShelfCSV() -> String {
+        if let primary = primaryState {
+            return primary.exportPhysicalShelfCSV()
+        }
+        let allLinks = physicalEditionLinksByEditionID.values.flatMap { $0 }
+        return PhysicalShelfExporter.exportCSV(editions: physicalEditions, links: allLinks)
+    }
+
+    /// Exports all physical editions and links as portable JSON.
+    func exportPhysicalShelfJSON() throws -> Data {
+        if let primary = primaryState {
+            return try primary.exportPhysicalShelfJSON()
+        }
+        let allLinks = physicalEditionLinksByEditionID.values.flatMap { $0 }
+        return try PhysicalShelfExporter.exportJSON(editions: physicalEditions, links: allLinks)
+    }
+
+    /// Physical editions linked to `albumKey` (accepts either `AlbumGrouper.canonicalAlbumKey` or `AlbumSummaryCardModel.id`).
+    func physicalEditions(forAlbumKey albumKey: String) -> [PhysicalEdition] {
+        if let primary = primaryState {
+            return primary.physicalEditions(forAlbumKey: albumKey)
+        }
+        let normalizedTarget = Self.normalizedPhysicalAlbumLookupKey(albumKey)
+        return physicalEditions.filter { edition in
+            guard let key = edition.albumKey, !key.isEmpty else { return false }
+            if key == albumKey { return true }
+            return Self.normalizedPhysicalAlbumLookupKey(key) == normalizedTarget
+        }
+    }
+
+    /// Tiny spine format glyph (`"LP"`, `"CD"`, `"C"`, `"R"`, etc.) for Record Rack when owned physically.
+    func physicalEditionGlyph(forAlbumKey albumKey: String) -> String? {
+        physicalEditions(forAlbumKey: albumKey).first?.format.spineGlyph
+    }
+
+    private static func normalizedPhysicalAlbumLookupKey(_ raw: String) -> String {
+        let parts = raw.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else {
+            return AlbumGrouper.normalizeGroupingToken(raw)
+        }
+        let artist = AlbumGrouper.normalizeGroupingToken(parts[0])
+        let baseAlbum = AlbumGrouper.stripDiscSuffix(from: parts[1]).baseTitle
+        let album = AlbumGrouper.normalizeGroupingToken(baseAlbum)
+        return "\(artist)|\(album)"
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

@@ -6,6 +6,14 @@ options:
   xcodeVersion: "16.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
+  knownRegions:
+    - en
+    - de
+    - es
+    - fr
+    - ja
+    - ko
+    - zh-Hans
 
 settings:
   base:
@@ -29,6 +37,10 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Sources
+        excludes:
+          - Resources/PrivacyInfo.xcprivacy
+      - path: Sources/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Widgets/SonoKeepWidgetPlaybackIntents.swift
     entitlements:
       path: Sources/App/SonoKeepMobile.entitlements
@@ -47,6 +59,14 @@ targets:
       path: Sources/App/Info.plist
       properties:
         CFBundleDisplayName: SonoKeep
+        CFBundleLocalizations:
+          - en
+          - de
+          - es
+          - fr
+          - ja
+          - ko
+          - zh-Hans
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
@@ -147,6 +167,10 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Widgets
+        excludes:
+          - PrivacyInfo.xcprivacy
+      - path: Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Sources/Shared/SonoKeepLiveActivityAttributes.swift
     entitlements:
       path: Widgets/SonoKeepWidgets.entitlements
@@ -179,6 +203,10 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: ShareExtension
+        excludes:
+          - PrivacyInfo.xcprivacy
+      - path: ShareExtension/PrivacyInfo.xcprivacy
+        buildPhase: resources
     entitlements:
       path: ShareExtension/SonoKeepShareExtension.entitlements
       properties:

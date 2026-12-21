@@ -53,6 +53,8 @@ public struct MobileInsightsAndYearInReviewView: View {
     @State private var hasPlays = false
     @State private var retry = 0
     @State private var showingEdition = false
+    @State private var heardInFullYearCount = 0
+    @State private var heardInFullTotalCount = 0
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -127,11 +129,15 @@ public struct MobileInsightsAndYearInReviewView: View {
         do {
             let source = try await MobileListeningHistory(database: store.database, tracks: store.tracks)
             let report = try await source.insights(.allTime)
+            let totalFull = (try? await store.database.fetchHeardInFullCount(year: nil)) ?? 0
+            let yearFull = (try? await store.database.fetchHeardInFullCount(year: year)) ?? 0
             guard !Task.isCancelled, store.searchIndexVersion == revision else { return }
             history = source
             hasPlays = report.totalPlays > 0
             insights = report
             review = nil
+            heardInFullTotalCount = totalFull
+            heardInFullYearCount = yearFull
             if !report.availableYears.contains(year), let latest = report.availableYears.first { year = latest }
             if case let .customYear(y) = period, !report.availableYears.contains(y) { period = .allTime }
         } catch {
@@ -151,8 +157,10 @@ public struct MobileInsightsAndYearInReviewView: View {
             case let .review(_, year):
                 guard review?.year != year else { return }
                 let report = try await history.yearInReview(year)
+                let yearFull = (try? await store.database.fetchHeardInFullCount(year: year)) ?? 0
                 guard !Task.isCancelled, self.history === history, self.selection == selection else { return }
                 review = report
+                heardInFullYearCount = yearFull
             }
         } catch {
             if !Task.isCancelled { loadError = error.localizedDescription }
@@ -181,6 +189,24 @@ public struct MobileInsightsAndYearInReviewView: View {
                 stat("Unique Albums", report.uniqueAlbumsCount.formatted())
             }
             purity(report.purity, dr: report.averageDR14)
+            Section("Mastering & Archival Index") {
+                NavigationLink {
+                    MobileMasteringAtlasView(store: store)
+                } label: {
+                    Label("Mastering Atlas", systemImage: "chart.xyaxis.line")
+                }
+                NavigationLink {
+                    MobileHeardInFullView(store: store)
+                } label: {
+                    LabeledContent {
+                        Text("\(heardInFullTotalCount)")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Label("Heard in Full Index", systemImage: "record.circle")
+                    }
+                }
+            }
             DisclosureGroup("Listening summary") { Text(report.accessibilitySummary) }
             rankings(artists: report.topArtists, albums: report.topAlbums, tracks: report.topTracks)
         }
@@ -196,6 +222,7 @@ public struct MobileInsightsAndYearInReviewView: View {
                 stat("Completed Plays", review.totalPlayCount.formatted())
                 stat("Plays vs. \(String(year - 1))", delta(review))
                 stat("New Albums", review.newAlbumsAddedCount.formatted())
+                stat("Heard in Full", heardInFullYearCount.formatted())
             }
             if review.totalPlayCount == 0 {
                 Text("No completed plays in \(String(year)). Choose another year to revisit your listening.")

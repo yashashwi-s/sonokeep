@@ -17,6 +17,7 @@ struct MobileCassetteDeckStage: View {
                 CassetteClockStage(
                     controller: controller,
                     clock: controller.clock,
+                    sessionController: controller.albumSessionController,
                     programSeconds: programSeconds,
                     active: phase == .active,
                     reduced: reduceMotion
@@ -27,6 +28,9 @@ struct MobileCassetteDeckStage: View {
                     time: 0,
                     duration: 240,
                     programSeconds: programSeconds,
+                    sessionSide: nil,
+                    sessionDesignation: nil,
+                    sessionSideLabel: nil,
                     phaseCorrelation: 0,
                     reduced: true
                 )
@@ -39,6 +43,7 @@ struct MobileCassetteDeckStage: View {
 private struct CassetteClockStage: View {
     @ObservedObject var controller: MobilePlaybackController
     @ObservedObject var clock: MobilePlaybackClock
+    @ObservedObject var sessionController: MobileAlbumSessionController
     let programSeconds: Double?
     let active: Bool
     let reduced: Bool
@@ -48,6 +53,10 @@ private struct CassetteClockStage: View {
         let time = clock.currentTime
         let duration = max(clock.duration, controller.currentTrack?.effectiveDurationSeconds ?? 0)
         let running = controller.isPlaying && active
+        let sessionSide = sessionController.cassetteSideOverride
+        let sessionDesignation = sessionController.cassetteDesignationOverride
+        let sessionSideLabel = sessionController.sessionSideLabel
+        let effectiveProgram = sessionController.currentSide?.totalDurationSeconds ?? programSeconds
 
         MobileTelemetryDisplay(controller: controller) { frame in
             Group {
@@ -59,7 +68,10 @@ private struct CassetteClockStage: View {
                             track: controller.currentTrack,
                             time: liveTime,
                             duration: duration,
-                            programSeconds: programSeconds,
+                            programSeconds: effectiveProgram,
+                            sessionSide: sessionSide,
+                            sessionDesignation: sessionDesignation,
+                            sessionSideLabel: sessionSideLabel,
                             phaseCorrelation: frame.isAvailable ? frame.phaseCorrelation : 0,
                             reduced: false
                         )
@@ -69,7 +81,10 @@ private struct CassetteClockStage: View {
                         track: controller.currentTrack,
                         time: reduced && running ? floor(time) : time,
                         duration: duration,
-                        programSeconds: programSeconds,
+                        programSeconds: effectiveProgram,
+                        sessionSide: sessionSide,
+                        sessionDesignation: sessionDesignation,
+                        sessionSideLabel: sessionSideLabel,
                         phaseCorrelation: frame.isAvailable && controller.isPlaying ? frame.phaseCorrelation : 0,
                         reduced: reduced
                     )
@@ -88,6 +103,9 @@ private struct CassetteShellView: View, Equatable {
     let time: Double
     let duration: Double
     let programSeconds: Double?
+    let sessionSide: CassetteSide?
+    let sessionDesignation: CassetteDesignation?
+    let sessionSideLabel: String?
     let phaseCorrelation: Float
     let reduced: Bool
 
@@ -102,6 +120,9 @@ private struct CassetteShellView: View, Equatable {
             && lhs.time == rhs.time
             && lhs.duration == rhs.duration
             && lhs.programSeconds == rhs.programSeconds
+            && lhs.sessionSide == rhs.sessionSide
+            && lhs.sessionDesignation == rhs.sessionDesignation
+            && lhs.sessionSideLabel == rhs.sessionSideLabel
             && lhs.phaseCorrelation == rhs.phaseCorrelation
             && lhs.reduced == rhs.reduced
     }
@@ -109,22 +130,21 @@ private struct CassetteShellView: View, Equatable {
     private var geometry: CassetteDeckGeometry {
         if let track {
             let effectiveDuration = duration > 0 ? duration : track.durationSeconds
-            if effectiveDuration != track.durationSeconds {
-                let program = programSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? effectiveDuration
-                return CassetteDeckGeometry(
-                    tapeType: CassetteTapeType.classify(track: track),
-                    side: CassetteSide.forDisc(track.discNumber),
-                    designation: CassetteDesignation.forProgram(seconds: program),
-                    elapsedSeconds: time,
-                    durationSeconds: effectiveDuration
-                )
-            }
-            return CassetteDeckGeometry(track: track, elapsedSeconds: time, programSeconds: programSeconds)
+            let side = sessionSide ?? CassetteSide.forDisc(track.discNumber)
+            let program = programSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? effectiveDuration
+            let designation = sessionDesignation ?? CassetteDesignation.forProgram(seconds: program)
+            return CassetteDeckGeometry(
+                tapeType: CassetteTapeType.classify(track: track),
+                side: side,
+                designation: designation,
+                elapsedSeconds: time,
+                durationSeconds: effectiveDuration
+            )
         }
         return CassetteDeckGeometry(
             tapeType: .typeIIChrome,
-            side: .a,
-            designation: .c90,
+            side: sessionSide ?? .a,
+            designation: sessionDesignation ?? .c90,
             elapsedSeconds: time,
             durationSeconds: duration
         )
@@ -179,7 +199,11 @@ private struct CassetteShellView: View, Equatable {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cassette Deck, \(g.tapeLabel)")
-        .accessibilityValue("\(titleText), \(g.runtimeLabel), \(formatSpecText)")
+        .accessibilityValue(
+            [titleText, sessionSideLabel, g.runtimeLabel, formatSpecText]
+                .compactMap { $0 }
+                .joined(separator: ", ")
+        )
     }
 
     @ViewBuilder
@@ -188,10 +212,13 @@ private struct CassetteShellView: View, Equatable {
             // Top index bar inside label plate (x: 46...454, y: 34...102)
             HStack(alignment: .center, spacing: 10 * unit) {
                 Text(g.side.letter)
+                    .id(g.side.letter)
                     .font(.system(size: 16 * unit, weight: .bold, design: .monospaced))
                     .foregroundStyle(palette.sideText)
                     .frame(width: 26 * unit, height: 26 * unit)
                     .background(palette.sideBadge, in: RoundedRectangle(cornerRadius: 4 * unit))
+                    .transition(.opacity)
+                    .animation(reduced ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 1.0), value: g.side.letter)
 
                 VStack(alignment: .leading, spacing: 2 * unit) {
                     Text(titleText)
@@ -221,7 +248,7 @@ private struct CassetteShellView: View, Equatable {
 
             // Bottom label strip below smoked window (y: 196...226)
             HStack(spacing: 8 * unit) {
-                Text(formatSpecText)
+                Text(sessionSideLabel ?? formatSpecText)
                     .font(.system(size: 9.5 * unit, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.stripeInk)
                     .lineLimit(1)

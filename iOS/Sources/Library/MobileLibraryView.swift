@@ -6,6 +6,9 @@ public enum MobileCollectionDestination: String, CaseIterable, Hashable, Sendabl
     case bookmarks = "Bookmarks"
     case discover = "Sonic Discover"
     case insights = "Insights & Year in Review"
+    case masteringAtlas = "Mastering Atlas"
+    case heardInFull = "Heard in Full"
+    case physicalShelf = "Physical Shelf"
 
     var icon: String {
         switch self {
@@ -13,6 +16,9 @@ public enum MobileCollectionDestination: String, CaseIterable, Hashable, Sendabl
         case .bookmarks: "bookmark"
         case .discover: "waveform.path.ecg"
         case .insights: "chart.bar.xaxis"
+        case .masteringAtlas: "chart.xyaxis.line"
+        case .heardInFull: "record.circle"
+        case .physicalShelf: "books.vertical"
         }
     }
 
@@ -23,6 +29,9 @@ public enum MobileCollectionDestination: String, CaseIterable, Hashable, Sendabl
         case .bookmarks: MobileBookmarksHubView(store: store)
         case .discover: MobileDiscoverView(store: store)
         case .insights: MobileInsightsAndYearInReviewView(store: store)
+        case .masteringAtlas: MobileMasteringAtlasView(store: store)
+        case .heardInFull: MobileHeardInFullView(store: store)
+        case .physicalShelf: MobilePhysicalShelfView(store: store)
         }
     }
 }

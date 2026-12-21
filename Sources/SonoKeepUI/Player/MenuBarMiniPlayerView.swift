@@ -77,8 +77,25 @@ public struct MenuBarMiniPlayerView: View {
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
+
+                            if let harmonicMicro = harmonicMicroReadout(for: track) {
+                                Text("· \(harmonicMicro)")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.tertiaryInk)
+                                    .lineLimit(1)
+                            }
                         }
                         .padding(.top, 1)
+
+                        if let sideLine = albumSessionSideProgressLine {
+                            Text(sideLine)
+                                .font(SKTokens.monoCaption(textSize, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                                .padding(.top, 1)
+                        }
                     } else {
                         Text("SonoKeep")
                             .font(SKTokens.bodyFont(textSize, weight: .semibold))
@@ -259,6 +276,25 @@ public struct MenuBarMiniPlayerView: View {
         let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
         if track.album.isEmpty { return artist }
         return "\(artist) · \(track.album)"
+    }
+
+    private func harmonicMicroReadout(for track: Track) -> String? {
+        var parts: [String] = []
+        if let key = appState.resolvedHarmonicKey(for: track) {
+            parts.append(key.camelotCode)
+        }
+        if let bpm = appState.resolvedBPM(for: track), bpm > 0 {
+            parts.append("\(Int(bpm.rounded())) BPM")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var albumSessionSideProgressLine: String? {
+        guard let side = appState.activeAlbumSessionSideLabel else { return nil }
+        if let rem = appState.activeAlbumSessionSideRemainingSeconds {
+            return "\(side) · \(HeardInFullIndexEntry.formatDuration(rem)) left"
+        }
+        return side
     }
 }
 

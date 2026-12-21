@@ -261,10 +261,68 @@ final class WaveLFoundationTests: XCTestCase {
             let plan2 = HarmonicFlowPlanner.plan(profiles: profiles, startingWith: ids[0], shape: shape, seed: 42)
             XCTAssertEqual(plan1, plan2, "Flow planner must be strictly deterministic for fixed seed")
             XCTAssertEqual(plan1.orderedTrackIDs.first, ids[0])
+            XCTAssertEqual(plan1.orderedIndices.count, profiles.count)
+            XCTAssertEqual(Set(plan1.orderedIndices), Set(0..<profiles.count))
+            XCTAssertEqual(plan1.orderedIndices.map { profiles[$0].trackID }, plan1.orderedTrackIDs)
             XCTAssertEqual(Set(plan1.orderedTrackIDs), Set(ids))
             XCTAssertEqual(plan1.transitions.count, ids.count - 1)
             XCTAssertTrue(plan1.transitions.allSatisfy { !$0.reason.isEmpty })
         }
+    }
+
+    func testHarmonicFlowPlannerPreservesDuplicateOccurrencesAndOrderedIndices() throws {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let profiles = [
+            HarmonicTrackProfile(trackID: idA, key: HarmonicKey.parse("8A"), bpm: 120, energy: 0.30),
+            HarmonicTrackProfile(trackID: idB, key: HarmonicKey.parse("9A"), bpm: 122, energy: 0.55),
+            HarmonicTrackProfile(trackID: idB, key: HarmonicKey.parse("9A"), bpm: 122, energy: 0.55),
+            HarmonicTrackProfile(trackID: idC, key: HarmonicKey.parse("10A"), bpm: 124, energy: 0.80),
+        ]
+
+        for shape in HarmonicFlowShape.allCases {
+            let plan = HarmonicFlowPlanner.plan(profiles: profiles, startingWith: idA, shape: shape, seed: 7)
+            XCTAssertEqual(plan.orderedIndices.count, 4)
+            XCTAssertEqual(Set(plan.orderedIndices), Set(0..<4), "orderedIndices must be an exact permutation of 0..<4")
+            XCTAssertEqual(plan.orderedTrackIDs.count, 4)
+            XCTAssertEqual(plan.orderedTrackIDs, plan.orderedIndices.map { profiles[$0].trackID })
+            XCTAssertEqual(plan.orderedTrackIDs.first, idA)
+            XCTAssertEqual(plan.orderedTrackIDs.filter { $0 == idB }.count, 2, "Both occurrences of B must be preserved")
+            XCTAssertEqual(plan.transitions.count, 3)
+
+            // Verify Codable round-trip preserves orderedIndices cleanly.
+            let encoded = try JSONEncoder().encode(plan)
+            let decoded = try JSONDecoder().decode(HarmonicFlowPlan.self, from: encoded)
+            XCTAssertEqual(decoded, plan)
+        }
+    }
+
+    func testHarmonicFlowPlannerScalesToTwoThousandProfilesWithONMemory() {
+        let count = 2_000
+        let allKeys = HarmonicKey.allKeys
+        let sharedDuplicateID = UUID()
+        let profiles: [HarmonicTrackProfile] = (0..<count).map { idx in
+            let id = (idx % 250 == 0) ? sharedDuplicateID : UUID()
+            let key: HarmonicKey? = (idx % 17 == 0) ? nil : allKeys[idx % allKeys.count]
+            let bpm: Double? = (idx % 23 == 0) ? nil : Double(95 + (idx * 7) % 45)
+            let energy = Double((idx * 37) % 100) / 100.0
+            return HarmonicTrackProfile(trackID: id, key: key, bpm: bpm, energy: energy)
+        }
+
+        let started = Date()
+        let plan1 = HarmonicFlowPlanner.plan(profiles: profiles, startingWith: profiles[0].trackID, shape: .arc, seed: 1_337)
+        let elapsed = Date().timeIntervalSince(started)
+        let plan2 = HarmonicFlowPlanner.plan(profiles: profiles, startingWith: profiles[0].trackID, shape: .arc, seed: 1_337)
+
+        XCTAssertEqual(plan1, plan2, "Large-queue harmonic planning must remain strictly deterministic")
+        XCTAssertEqual(plan1.orderedIndices.count, count)
+        XCTAssertEqual(Set(plan1.orderedIndices), Set(0..<count))
+        XCTAssertEqual(plan1.orderedTrackIDs.count, count)
+        XCTAssertEqual(plan1.orderedTrackIDs, plan1.orderedIndices.map { profiles[$0].trackID })
+        XCTAssertEqual(plan1.orderedIndices.first, 0)
+        XCTAssertEqual(plan1.transitions.count, count - 1)
+        XCTAssertLessThan(elapsed, 5.0, "O(N)-memory bounded planner should plan 2,000 tracks quickly")
     }
 
     // MARK: - L3: AlbumSessionPlanner, Heard in Full & ArchiveEditionRenderer
@@ -308,16 +366,48 @@ final class WaveLFoundationTests: XCTestCase {
         XCTAssertEqual(tracker.sessionPlaybackState, .sessionLocked)
         XCTAssertEqual(tracker.restoredPlaybackState, priorState)
 
+        func playContiguously(
+            tracker: inout AlbumSessionTracker,
+            entry: AlbumSessionEntry,
+            clock: inout Date,
+            targetFraction: Double,
+            pauseAtSeconds: Double? = nil,
+            pauseDuration: TimeInterval = 0
+        ) {
+            tracker.trackStarted(entry.trackID, at: clock)
+            let targetSeconds = entry.durationSeconds * targetFraction
+            var pos = 0.0
+            var paused = false
+            while pos + 1e-9 < targetSeconds {
+                let step = min(5.0, targetSeconds - pos)
+                pos += step
+                clock = clock.addingTimeInterval(step)
+                tracker.progress(entry.trackID, positionSeconds: pos, durationSeconds: entry.durationSeconds, at: clock)
+                if !paused, let pauseMark = pauseAtSeconds, pos >= pauseMark {
+                    paused = true
+                    tracker.paused(at: clock)
+                    clock = clock.addingTimeInterval(pauseDuration)
+                    tracker.resumed(at: clock)
+                }
+            }
+            let remaining = max(0, entry.durationSeconds - pos)
+            clock = clock.addingTimeInterval(remaining)
+        }
+
         var clock = t0
         for (idx, entry) in entries.enumerated() {
-            tracker.trackStarted(entry.trackID, at: clock)
             if idx == 3 {
-                tracker.paused(at: clock.addingTimeInterval(60))
-                clock = clock.addingTimeInterval(60 + 2 * 3600) // 2h pause (< 6h allowed)
-                tracker.resumed(at: clock)
+                playContiguously(
+                    tracker: &tracker,
+                    entry: entry,
+                    clock: &clock,
+                    targetFraction: 0.92,
+                    pauseAtSeconds: 60.0,
+                    pauseDuration: 2 * 3600 // 2h pause (< 6h allowed)
+                )
+            } else {
+                playContiguously(tracker: &tracker, entry: entry, clock: &clock, targetFraction: 0.92)
             }
-            tracker.progress(entry.trackID, fraction: 0.92, at: clock.addingTimeInterval(entry.durationSeconds * 0.92))
-            clock = clock.addingTimeInterval(entry.durationSeconds)
         }
         let fullRecord = tracker.finish(at: clock)
         XCTAssertTrue(fullRecord.heardInFull)
@@ -336,23 +426,24 @@ final class WaveLFoundationTests: XCTestCase {
         XCTAssertFalse(skippedRecord.heardInFull)
         XCTAssertEqual(skippedRecord.skipped, 1)
 
-        // Pause >= 6 hours invalidates Heard in Full
+        // Pause >= 6 hours invalidates Heard in Full even when all tracks are heard contiguously
         var longPauseTracker = AlbumSessionTracker(
             albumKey: "k", albumTitle: "T", albumArtist: "A", plan: vinylPlan,
             startedAt: t0, previousPlaybackState: priorState
         )
         var c2 = t0
         for (idx, entry) in entries.enumerated() {
-            longPauseTracker.trackStarted(entry.trackID, at: c2)
             if idx == 1 {
+                longPauseTracker.trackStarted(entry.trackID, at: c2)
                 longPauseTracker.paused(at: c2)
                 c2 = c2.addingTimeInterval(6 * 3600 + 60)
                 longPauseTracker.resumed(at: c2)
             }
-            longPauseTracker.progress(entry.trackID, fraction: 0.95, at: c2.addingTimeInterval(100))
-            c2 = c2.addingTimeInterval(entry.durationSeconds)
+            playContiguously(tracker: &longPauseTracker, entry: entry, clock: &c2, targetFraction: 0.95)
         }
-        XCTAssertFalse(longPauseTracker.finish(at: c2).heardInFull)
+        let longPauseRecord = longPauseTracker.finish(at: c2)
+        XCTAssertEqual(longPauseRecord.tracksHeard, 6)
+        XCTAssertFalse(longPauseRecord.heardInFull)
 
         // ArchiveEditionRenderer Heard in Full Index PNG (free standard fallback enforced when hasStudioPass = false)
         let indexEntries = HeardInFullIndexEntry.entries(from: [fullRecord, skippedRecord])
@@ -366,6 +457,81 @@ final class WaveLFoundationTests: XCTestCase {
         )
         XCTAssertNotNil(pngData)
         XCTAssertGreaterThan(pngData?.count ?? 0, 1_000)
+    }
+
+    func testAlbumSessionTrackerRejectsDirectSeekAndAcceptsContiguousPlayback() {
+        let entry = AlbumSessionEntry(trackID: UUID(), durationSeconds: 480.0, discNumber: 1)
+        let plan = AlbumSessionPlanner.plan(entries: [entry], medium: .cd)
+        let t0 = Date(timeIntervalSince1970: 1_767_225_600)
+        let priorState = AlbumSessionPlaybackState(shuffleEnabled: false, crossfadeEnabled: false, skipSilenceEnabled: false, repeatMode: "off")
+
+        // 1. Direct seek from 0s straight to 91% (437s / 480s) must NOT qualify Heard in Full.
+        var seekTracker = AlbumSessionTracker(
+            albumKey: "seek||test",
+            albumTitle: "Seek Test",
+            albumArtist: "Tester",
+            plan: plan,
+            startedAt: t0,
+            previousPlaybackState: priorState
+        )
+        seekTracker.trackStarted(entry.trackID, at: t0)
+        seekTracker.progress(entry.trackID, positionSeconds: 0.0, durationSeconds: 480.0, at: t0)
+        seekTracker.progress(entry.trackID, positionSeconds: 437.0, durationSeconds: 480.0, at: t0.addingTimeInterval(1.0))
+        XCTAssertEqual(seekTracker.accumulatedHeardSeconds(for: entry.trackID), 0.0, accuracy: 1e-6)
+        let seekRecord = seekTracker.finish(at: t0.addingTimeInterval(2.0))
+        XCTAssertFalse(seekRecord.heardInFull)
+        XCTAssertEqual(seekRecord.tracksHeard, 0)
+
+        // 2. First sample already at 91% (without an initial 0s tick) must also NOT qualify.
+        var coldSeekTracker = AlbumSessionTracker(
+            albumKey: "seek||cold",
+            albumTitle: "Cold Seek",
+            albumArtist: "Tester",
+            plan: plan,
+            startedAt: t0,
+            previousPlaybackState: priorState
+        )
+        coldSeekTracker.trackStarted(entry.trackID, at: t0)
+        coldSeekTracker.progress(entry.trackID, positionSeconds: 437.0, durationSeconds: 480.0, at: t0.addingTimeInterval(1.0))
+        XCTAssertFalse(coldSeekTracker.finish(at: t0.addingTimeInterval(2.0)).heardInFull)
+
+        // 3. Rapid seek-stepping (+6s every 0.1s wall time) must also be blocked by wall-time cap.
+        var rapidSkipTracker = AlbumSessionTracker(
+            albumKey: "seek||rapid",
+            albumTitle: "Rapid Skip",
+            albumArtist: "Tester",
+            plan: plan,
+            startedAt: t0,
+            previousPlaybackState: priorState
+        )
+        rapidSkipTracker.trackStarted(entry.trackID, at: t0)
+        var rapidClock = t0
+        for step in stride(from: 6.0, through: 480.0, by: 6.0) {
+            rapidClock = rapidClock.addingTimeInterval(0.1)
+            rapidSkipTracker.progress(entry.trackID, positionSeconds: step, durationSeconds: 480.0, at: rapidClock)
+        }
+        XCTAssertFalse(rapidSkipTracker.finish(at: rapidClock.addingTimeInterval(1.0)).heardInFull)
+
+        // 4. Genuine contiguous playback in <= 5s increments across >= 90% MUST qualify Heard in Full.
+        var genuineTracker = AlbumSessionTracker(
+            albumKey: "genuine||test",
+            albumTitle: "Genuine Listen",
+            albumArtist: "Tester",
+            plan: plan,
+            startedAt: t0,
+            previousPlaybackState: priorState
+        )
+        genuineTracker.trackStarted(entry.trackID, at: t0)
+        var clock = t0
+        for pos in stride(from: 5.0, through: 440.0, by: 5.0) {
+            clock = clock.addingTimeInterval(5.0)
+            genuineTracker.progress(entry.trackID, positionSeconds: pos, durationSeconds: 480.0, at: clock)
+        }
+        XCTAssertGreaterThanOrEqual(genuineTracker.accumulatedHeardSeconds(for: entry.trackID), 432.0)
+        let genuineRecord = genuineTracker.finish(at: clock.addingTimeInterval(40.0))
+        XCTAssertTrue(genuineRecord.heardInFull)
+        XCTAssertEqual(genuineRecord.tracksHeard, 1)
+        XCTAssertEqual(genuineRecord.skipped, 0)
     }
 
     // MARK: - L4: PhysicalEdition & Discogs RFC 4180 CSV Importer
@@ -533,5 +699,43 @@ final class WaveLFoundationTests: XCTestCase {
         XCTAssertEqual(reopenedCount, 0)
         let reopenedMissing = try await reopened.countTracksMissingHarmonicAnalysis()
         XCTAssertEqual(reopenedMissing, 1)
+    }
+
+    func testFetchSonicEnergiesRoundTripsStoredClampedAndChunkedValues() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("WaveLSonic-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let dbURL = dir.appendingPathComponent("library.sqlite")
+        let db = try LibraryDatabase(url: dbURL)
+
+        let empty = try await db.fetchSonicEnergies(trackIDs: [])
+        XCTAssertTrue(empty.isEmpty)
+
+        let idNormalA = UUID()
+        let idNormalB = UUID()
+        let idClampLow = UUID()
+        let idClampHigh = UUID()
+        let idNilEnergy = UUID()
+        let idMissing = UUID()
+
+        try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: idNormalA, vector: Data([1, 2]), bpm: 120, energy: 0.25))
+        try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: idNormalB, vector: Data([3, 4]), bpm: 128, energy: 0.82))
+        try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: idClampLow, vector: Data([5]), bpm: 90, energy: -0.3))
+        try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: idClampHigh, vector: Data([6]), bpm: 140, energy: 1.45))
+        try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: idNilEnergy, vector: Data([7]), bpm: 110, energy: nil))
+
+        // Query across > 500 IDs (plus duplicates) to exercise chunked IN (...) batching.
+        var queryIDs: [UUID] = [idNormalA, idClampLow, idNilEnergy, idMissing, idNormalA]
+        queryIDs.append(contentsOf: (0..<540).map { _ in UUID() })
+        queryIDs.append(contentsOf: [idNormalB, idClampHigh])
+
+        let fetched = try await db.fetchSonicEnergies(trackIDs: queryIDs)
+        XCTAssertEqual(fetched.count, 4)
+        XCTAssertEqual(try XCTUnwrap(fetched[idNormalA]), 0.25, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(fetched[idNormalB]), 0.82, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(fetched[idClampLow]), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(fetched[idClampHigh]), 1.0, accuracy: 1e-6)
+        XCTAssertNil(fetched[idNilEnergy])
+        XCTAssertNil(fetched[idMissing])
     }
 }

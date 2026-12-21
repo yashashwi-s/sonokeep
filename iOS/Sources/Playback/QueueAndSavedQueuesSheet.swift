@@ -34,6 +34,11 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
     @State private var deletingQueue: SavedQueue?
+    @State private var harmonicAnalyses: [UUID: TrackHarmonicAnalysis] = [:]
+    @State private var sonicEnergies: [UUID: Double] = [:]
+    @State private var activeFlowShape: HarmonicFlowShape? = nil
+    @State private var isArrangingFlow = false
+    @State private var flowArrangeTask: Task<Void, Never>?
 
     public init(controller: MobilePlaybackController, initialTab: Tab = .upNext) {
         self.controller = controller
@@ -74,18 +79,41 @@ public struct QueueAndSavedQueuesSheet: View {
                     queueSearch = ""
                 }
 
-                if controller.canUndoQueueMutation {
-                    Button {
-                        controller.undoLastQueueMutation()
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
+                if controller.canUndoQueueMutation || controller.canRedoQueueMutation {
+                    HStack(spacing: 8) {
+                        if controller.canUndoQueueMutation {
+                            Button {
+                                controller.undoLastQueueMutation()
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                            } label: {
+                                Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(transferring || isArrangingFlow)
+                        }
+                        if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
+                            Divider()
+                                .frame(height: 24)
+                        }
+                        if controller.canRedoQueueMutation {
+                            Button {
+                                controller.redoLastQueueMutation()
+                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                            } label: {
+                                Label("Redo \(controller.queueRedoDescription ?? "Change")", systemImage: "arrow.uturn.forward")
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(transferring || isArrangingFlow)
+                        }
                     }
+                    .padding(.horizontal, 12)
                     .background(palette.accentColor.opacity(0.10))
-                    .disabled(transferring)
                 }
                 if selectedTab == .upNext {
                     if !controller.savedQueues.isEmpty { sessionStrip }
@@ -117,6 +145,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !controller.queue.isEmpty {
                         Menu {
+                            Menu("Arrange by Flow", systemImage: "dial.medium") {
+                                ForEach(HarmonicFlowShape.allCases) { shape in
+                                    Button(shape.displayName) {
+                                        arrangeUpcomingByFlow(shape: shape)
+                                    }
+                                }
+                            }
+                            .disabled(isArrangingFlow || controller.currentQueueIndex + 2 >= controller.queue.count)
+                            Divider()
                             Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
                                 controller.clearUpcoming()
                                 queueSearch = ""
@@ -222,6 +259,10 @@ public struct QueueAndSavedQueuesSheet: View {
             }
             .task {
                 await controller.refreshSavedQueues()
+                await refreshHarmonicAnalyses()
+            }
+            .onChange(of: controller.queue.map(\.id)) { _, _ in
+                Task { await refreshHarmonicAnalyses() }
             }
         }
         .presentationBackground(.regularMaterial)
@@ -368,7 +409,30 @@ public struct QueueAndSavedQueuesSheet: View {
                                 controller.removeQueueItem(at: IndexSet(offsets.map { upcoming[$0] }))
                             }
                         } header: {
-                            Text("Up Next (\(upcoming.count))")
+                            HStack {
+                                Text("Up Next (\(upcoming.count))")
+                                Spacer()
+                                if upcoming.count >= 2 && query.isEmpty {
+                                    if isArrangingFlow {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Menu {
+                                            ForEach(HarmonicFlowShape.allCases) { shape in
+                                                Button {
+                                                    arrangeUpcomingByFlow(shape: shape)
+                                                } label: {
+                                                    Label(shape.displayName, systemImage: activeFlowShape == shape ? "checkmark" : "dial.medium")
+                                                }
+                                            }
+                                        } label: {
+                                            Label("Arrange by Flow", systemImage: "dial.medium")
+                                                .font(.caption.weight(.semibold))
+                                                .textCase(nil)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -414,6 +478,18 @@ public struct QueueAndSavedQueuesSheet: View {
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    if let transition = incomingTransition(forQueueIndex: index) {
+                        HStack(spacing: 4) {
+                            Text(transition.grade.glyph)
+                                .font(.caption2.weight(.bold).monospaced())
+                                .foregroundStyle(transitionGradeColor(transition.grade))
+                            Text(transition.reason)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                 }
 
                 Spacer(minLength: 8)
@@ -592,6 +668,70 @@ public struct QueueAndSavedQueuesSheet: View {
         let mins = total / 60
         let secs = total % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+
+    // MARK: - Wave L2 Harmonic Flow Arrangement & Transition Marks
+
+    private func refreshHarmonicAnalyses() async {
+        guard let library else { return }
+        let ids = controller.queue.map(\.id)
+        guard !ids.isEmpty else {
+            harmonicAnalyses = [:]
+            sonicEnergies = [:]
+            return
+        }
+        if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
+            harmonicAnalyses = fetched
+        }
+        if let fetchedEnergies = try? await library.database.fetchSonicEnergies(trackIDs: ids) {
+            sonicEnergies = fetchedEnergies
+        }
+    }
+
+    private func profile(for track: Track) -> HarmonicTrackProfile {
+        let energy = sonicEnergies[track.id] ?? 0.5
+        if let analysis = harmonicAnalyses[track.id] {
+            return HarmonicTrackProfile(analysis: analysis, energy: energy)
+        }
+        return HarmonicTrackProfile(track: track, energy: energy)
+    }
+
+    private func incomingTransition(forQueueIndex index: Int) -> HarmonicTransition? {
+        guard index > 0, index < controller.queue.count else { return nil }
+        let prev = profile(for: controller.queue[index - 1])
+        let cur = profile(for: controller.queue[index])
+        guard (prev.key != nil && cur.key != nil) || (prev.bpm != nil && cur.bpm != nil) else {
+            return nil
+        }
+        return HarmonicFlowPlanner.transition(from: prev, to: cur)
+    }
+
+    private func transitionGradeColor(_ grade: HarmonicTransitionGrade) -> Color {
+        let ref = WaveKReferencePalette.resolved(isDark: palette.studio.isDark)
+        switch grade {
+        case .smooth: return ref.celadonHigh.color
+        case .workable: return ref.terracottaLow.color
+        case .clash: return ref.oxblood.color
+        }
+    }
+
+    private func arrangeUpcomingByFlow(shape: HarmonicFlowShape) {
+        let currentIdx = max(0, min(controller.queue.count - 1, controller.currentQueueIndex))
+        let upcomingStart = currentIdx + 1
+        guard upcomingStart + 1 < controller.queue.count else { return }
+
+        flowArrangeTask?.cancel()
+        isArrangingFlow = true
+        flowArrangeTask = Task { @MainActor in
+            defer { isArrangingFlow = false }
+            let didArrange = await controller.arrangeUpcomingByFlow(
+                shape: shape,
+                database: library?.database
+            )
+            guard !Task.isCancelled, didArrange else { return }
+            activeFlowShape = shape
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        }
     }
 }
 

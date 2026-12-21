@@ -7,6 +7,7 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
     case upNext
     case savedQueues
     case lyrics
+    case harmonic
 
     public var id: String { rawValue }
 
@@ -15,6 +16,7 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
         case .upNext: return "Up Next"
         case .savedQueues: return "Saved Queues"
         case .lyrics: return "Lyrics"
+        case .harmonic: return "Harmonic"
         }
     }
 
@@ -23,6 +25,7 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
         case .upNext: return "list.bullet"
         case .savedQueues: return "list.bullet.rectangle"
         case .lyrics: return "quote.bubble"
+        case .harmonic: return "dial.medium"
         }
     }
 }
@@ -231,6 +234,7 @@ public struct IPadNowPlayingSplitView<
         case upNext
         case savedQueues
         case lyrics
+        case harmonic
 
         var id: String { rawValue }
 
@@ -240,6 +244,7 @@ public struct IPadNowPlayingSplitView<
             case .upNext: return "Up Next"
             case .savedQueues: return "Saved"
             case .lyrics: return "Lyrics"
+            case .harmonic: return "Harmonic"
             }
         }
 
@@ -249,6 +254,7 @@ public struct IPadNowPlayingSplitView<
             case .upNext: return "list.bullet"
             case .savedQueues: return "list.bullet.rectangle"
             case .lyrics: return "quote.bubble"
+            case .harmonic: return "dial.medium"
             }
         }
     }
@@ -384,6 +390,7 @@ public struct IPadNowPlayingSplitView<
                     switch panel {
                     case .lyrics: stackedSection = .lyrics
                     case .savedQueues: stackedSection = .savedQueues
+                    case .harmonic: stackedSection = .harmonic
                     case .upNext:
                         if stackedSection != .player { stackedSection = .upNext }
                     }
@@ -458,6 +465,7 @@ public struct IPadNowPlayingSplitView<
                 case .upNext: selectedPanel = .upNext
                 case .savedQueues: selectedPanel = .savedQueues
                 case .lyrics: selectedPanel = .lyrics
+                case .harmonic: selectedPanel = .harmonic
                 }
             }
 
@@ -489,6 +497,8 @@ public struct IPadNowPlayingSplitView<
                     } else {
                         lyricsBuilder(state.currentTrack, state.currentTime, actions.onSeek)
                     }
+                case .harmonic:
+                    harmonicPanelContent
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -544,6 +554,14 @@ public struct IPadNowPlayingSplitView<
                 .font(.headline)
                 .foregroundStyle(palette.primaryInk)
                 .accessibilityAddTraits(.isHeader)
+
+            if let controller = playback ?? studio.playback {
+                IPadSessionSideBadge(
+                    sessionController: controller.albumSessionController,
+                    playback: controller,
+                    palette: palette
+                )
+            }
 
             Spacer()
 
@@ -1472,12 +1490,67 @@ public struct IPadNowPlayingSplitView<
                     } else {
                         lyricsBuilder(state.currentTrack, state.currentTime, actions.onSeek)
                     }
+                case .harmonic:
+                    harmonicPanelContent
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.canvasBackground)
         }
         .background(palette.canvasBackground)
+    }
+
+    @ViewBuilder
+    private var harmonicPanelContent: some View {
+        if let library {
+            ScrollView {
+                MobileHarmonicDial(
+                    track: state.currentTrack,
+                    store: library,
+                    playback: playback ?? studio.playback,
+                    embedded: true
+                )
+                .padding(16)
+            }
+            .background(palette.canvasBackground)
+        } else {
+            ContentUnavailableView("Harmonic Dial Unavailable", systemImage: "dial.medium")
+        }
+    }
+}
+
+private struct IPadSessionSideBadge: View {
+    @ObservedObject var sessionController: MobileAlbumSessionController
+    let playback: MobilePlaybackController
+    let palette: MobileThemePalette
+
+    var body: some View {
+        if let glance = sessionController.formattedGlanceLine {
+            Menu {
+                if let breakLabel = sessionController.pendingSideBreakLabel {
+                    Button("Continue to \(breakLabel)", systemImage: "play.fill") {
+                        sessionController.resumeAfterSideBreak(playback: playback)
+                    }
+                }
+                Button("End Album Session", systemImage: "stop.circle", role: .destructive) {
+                    Task { _ = await sessionController.endSession(playback: playback) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "record.circle")
+                        .font(.caption.weight(.semibold))
+                    Text(glance)
+                        .font(.caption.monospaced().monospacedDigit())
+                        .lineLimit(1)
+                }
+                .foregroundStyle(palette.primaryInk)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(palette.surfaceBackground, in: Capsule())
+                .overlay(Capsule().stroke(palette.separator, lineWidth: 0.5))
+            }
+            .accessibilityLabel("Active album session, \(glance)")
+        }
     }
 }
 

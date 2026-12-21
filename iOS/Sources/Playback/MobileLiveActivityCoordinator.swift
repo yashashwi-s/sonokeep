@@ -11,6 +11,9 @@ import SonoKeepCore
 public final class MobileLiveActivityCoordinator {
     public static let shared = MobileLiveActivityCoordinator()
 
+    /// Conservative JSON byte cap enforced before ActivityKit serialization (strictly under ActivityKit's 4,096-byte limit).
+    public nonisolated static let maxEncodedJSONBytes: Int = 3_200
+
     private struct UpdateKey: Equatable {
         let trackID: UUID
         let trackTitle: String
@@ -22,6 +25,7 @@ public final class MobileLiveActivityCoordinator {
         let hideTrackTitleOnLockScreen: Bool
         let playbackRateTenths: Int
         let accentRawValue: String
+        let sessionSideLabel: String?
     }
 
     private var lastKey: UpdateKey?
@@ -45,6 +49,8 @@ public final class MobileLiveActivityCoordinator {
         playbackRate: Double = 1.0,
         isLoved: Bool? = nil,
         hideTrackTitleOnLockScreen: Bool = false,
+        sessionSideLabel: String? = nil,
+        sideRemainingSeconds: Double? = nil,
         now: Date = Date()
     ) -> (state: SonoKeepPlaybackAttributes.ContentState, staleDate: Date) {
         let safeDuration = max(0.0, durationSeconds)
@@ -69,7 +75,18 @@ public final class MobileLiveActivityCoordinator {
             staleDate = now.addingTimeInterval(1800)
         }
 
-        let state = SonoKeepPlaybackAttributes.ContentState(
+        let resolvedSideRemaining: Double? = hideTrackTitleOnLockScreen
+            ? nil
+            : sideRemainingSeconds.flatMap { $0.isFinite ? max(0.0, $0) : nil }
+        let sideEndDate: Date?
+        if isPlaying, let remaining = resolvedSideRemaining, remaining > 0.5 {
+            let scaledSideRemaining = max(0.5, remaining / effectiveRate)
+            sideEndDate = now.addingTimeInterval(scaledSideRemaining)
+        } else {
+            sideEndDate = nil
+        }
+
+        let rawState = SonoKeepPlaybackAttributes.ContentState(
             trackTitle: title,
             artistName: artist,
             albumName: track.album,
@@ -84,9 +101,130 @@ public final class MobileLiveActivityCoordinator {
             trackEndDate: endDate,
             artworkFilePath: hideTrackTitleOnLockScreen ? nil : artworkFilePath,
             hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
-            accentRawValue: accentRawValue
+            accentRawValue: accentRawValue,
+            sessionSideLabel: hideTrackTitleOnLockScreen ? nil : sessionSideLabel,
+            sideRemainingSeconds: resolvedSideRemaining,
+            sideEndDate: sideEndDate
         )
-        return (state, staleDate)
+        let boundedState = Self.boundedContentState(rawState)
+        return (boundedState, staleDate)
+    }
+
+    /// Enforces a strict combined encoded-JSON byte budget (`<= 3,200` bytes by default, well below
+    /// ActivityKit's 4,096-byte cap) by progressively truncating long Unicode strings on grapheme/character
+    /// boundaries until `JSONEncoder().encode(state).count <= maxBytes`.
+    @available(iOS 16.2, *)
+    public nonisolated static func boundedContentState(
+        _ state: SonoKeepPlaybackAttributes.ContentState,
+        maxBytes: Int = maxEncodedJSONBytes
+    ) -> SonoKeepPlaybackAttributes.ContentState {
+        let limit = max(512, maxBytes)
+        let encoder = JSONEncoder()
+        func encodedCount(_ candidate: SonoKeepPlaybackAttributes.ContentState) -> Int {
+            (try? encoder.encode(candidate))?.count ?? Int.max
+        }
+
+        var bounded = state
+        if encodedCount(bounded) <= limit {
+            return bounded
+        }
+
+        // Pass 1: apply generous initial UTF-8 byte caps on secondary fields first so short fields stay intact.
+        bounded.albumName = truncateToUTF8Bytes(bounded.albumName, maxUTF8Bytes: 512)
+        if encodedCount(bounded) <= limit { return bounded }
+
+        if let label = bounded.sessionSideLabel {
+            bounded.sessionSideLabel = truncateToUTF8Bytes(label, maxUTF8Bytes: 256)
+            if encodedCount(bounded) <= limit { return bounded }
+        }
+
+        bounded.artistName = truncateToUTF8Bytes(bounded.artistName, maxUTF8Bytes: 512)
+        if encodedCount(bounded) <= limit { return bounded }
+
+        bounded.trackTitle = truncateToUTF8Bytes(bounded.trackTitle, maxUTF8Bytes: 640)
+        if encodedCount(bounded) <= limit { return bounded }
+
+        // Pass 2: progressively halve character lengths (handles heavy JSON escaping or tighter caps).
+        for _ in 0..<16 {
+            guard encodedCount(bounded) > limit else { return bounded }
+            var shrankAny = false
+
+            if !bounded.albumName.isEmpty {
+                bounded.albumName = shrinkCharactersByHalf(bounded.albumName)
+                shrankAny = true
+                if encodedCount(bounded) <= limit { return bounded }
+            }
+            if let label = bounded.sessionSideLabel, !label.isEmpty {
+                let next = shrinkCharactersByHalf(label)
+                bounded.sessionSideLabel = next.isEmpty ? nil : next
+                shrankAny = true
+                if encodedCount(bounded) <= limit { return bounded }
+            }
+            if bounded.artistName.count > 1 {
+                bounded.artistName = shrinkCharactersByHalf(bounded.artistName)
+                shrankAny = true
+                if encodedCount(bounded) <= limit { return bounded }
+            }
+            if bounded.trackTitle.count > 1 {
+                bounded.trackTitle = shrinkCharactersByHalf(bounded.trackTitle)
+                shrankAny = true
+                if encodedCount(bounded) <= limit { return bounded }
+            }
+
+            if !shrankAny {
+                break
+            }
+        }
+
+        // Pass 3: extreme fallback if formatBadge or artworkFilePath alone exceeded budget.
+        if encodedCount(bounded) > limit, !bounded.formatBadge.isEmpty {
+            bounded.formatBadge = truncateToUTF8Bytes(bounded.formatBadge, maxUTF8Bytes: 64)
+            if encodedCount(bounded) <= limit { return bounded }
+        }
+        if encodedCount(bounded) > limit, bounded.artworkFilePath != nil {
+            bounded.artworkFilePath = nil
+            if encodedCount(bounded) <= limit { return bounded }
+        }
+        if encodedCount(bounded) > limit {
+            bounded.albumName = ""
+            bounded.sessionSideLabel = nil
+            bounded.formatBadge = ""
+            bounded.artistName = truncateToUTF8Bytes(bounded.artistName, maxUTF8Bytes: 64)
+            bounded.trackTitle = truncateToUTF8Bytes(bounded.trackTitle, maxUTF8Bytes: 64)
+        }
+        return bounded
+    }
+
+    private nonisolated static func truncateToUTF8Bytes(_ string: String, maxUTF8Bytes: Int) -> String {
+        guard maxUTF8Bytes > 0 else { return "" }
+        guard string.utf8.count > maxUTF8Bytes else { return string }
+        let ellipsis = "…"
+        let ellipsisBytes = ellipsis.utf8.count // 3 UTF-8 bytes
+        let budget = maxUTF8Bytes > ellipsisBytes ? (maxUTF8Bytes - ellipsisBytes) : maxUTF8Bytes
+
+        var used = 0
+        var endIndex = string.startIndex
+        for idx in string.indices {
+            let charBytes = string[idx].utf8.count
+            if used + charBytes > budget {
+                break
+            }
+            used += charBytes
+            endIndex = string.index(after: idx)
+        }
+        let prefix = String(string[..<endIndex])
+        return maxUTF8Bytes > ellipsisBytes ? prefix + ellipsis : prefix
+    }
+
+    private nonisolated static func shrinkCharactersByHalf(_ string: String) -> String {
+        let count = string.count
+        guard count > 1 else { return "" }
+        let target = count / 2
+        if target <= 1 {
+            return String(string.prefix(1))
+        }
+        let keep = max(1, target - 1)
+        return String(string.prefix(keep)) + "…"
     }
     #endif
 
@@ -101,6 +239,8 @@ public final class MobileLiveActivityCoordinator {
         playbackRate: Double = 1.0,
         isLoved: Bool? = nil,
         hideTrackTitleOnLockScreen: Bool = false,
+        sessionSideLabel: String? = nil,
+        sideRemainingSeconds: Double? = nil,
         now: Date = Date()
     ) {
         #if canImport(ActivityKit) && !os(macOS)
@@ -123,9 +263,13 @@ public final class MobileLiveActivityCoordinator {
             playbackRate: playbackRate,
             isLoved: isLoved,
             hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
+            sessionSideLabel: sessionSideLabel,
+            sideRemainingSeconds: sideRemainingSeconds,
             now: now
         )
 
+        // Note: `sideRemainingSeconds` is intentionally excluded from `UpdateKey` so ActivityKit
+        // updates only on track or side transitions (never per-second ticking).
         let key = UpdateKey(
             trackID: track.id,
             trackTitle: payload.state.trackTitle,
@@ -136,7 +280,8 @@ public final class MobileLiveActivityCoordinator {
             artworkFilePath: payload.state.artworkFilePath,
             hideTrackTitleOnLockScreen: hideTrackTitleOnLockScreen,
             playbackRateTenths: Int((payload.state.playbackRate * 10.0).rounded()),
-            accentRawValue: accentRawValue
+            accentRawValue: accentRawValue,
+            sessionSideLabel: payload.state.sessionSideLabel
         )
 
         // When playing, OS ProgressView(timerInterval:) advances automatically.
@@ -173,7 +318,7 @@ public final class MobileLiveActivityCoordinator {
             )
         }
         #else
-        _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, now)
+        _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, sessionSideLabel, sideRemainingSeconds, now)
         #endif
     }
 

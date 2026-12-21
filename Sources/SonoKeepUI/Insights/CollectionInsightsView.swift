@@ -597,13 +597,18 @@ public struct CollectionInsightsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: gridColumns, spacing: SKTokens.space16) {
-                        formatCard
-                        resolutionCard
-                        dynamicRangeCard
-                        spectralIntegrityCard
-                        storageCard
-                        topArtistsCard
+                    VStack(alignment: .leading, spacing: SKTokens.space16) {
+                        LazyVGrid(columns: gridColumns, spacing: SKTokens.space16) {
+                            formatCard
+                            resolutionCard
+                            dynamicRangeCard
+                            spectralIntegrityCard
+                            storageCard
+                            topArtistsCard
+                        }
+
+                        MasteringAtlasCard()
+                        HeardInFullIndexView()
                     }
                     .padding(SKTokens.space24)
                 }
@@ -1371,6 +1376,7 @@ public struct CollectionInsightsView: View {
         isComputing = true
         let tracks = appState.allTracks
         let volumeURL: URL = appState.sources.first.map { URL(fileURLWithPath: $0.rootPath) } ?? appState.appDataDirectory
+        let state = appState
 
         computeTask = Task.detached(priority: .userInitiated) {
             let freeBytes = CollectionInsightsAggregator.queryVolumeFreeBytes(for: volumeURL)
@@ -1384,6 +1390,8 @@ public struct CollectionInsightsView: View {
                 self.snapshot = computed
                 self.isComputing = false
             }
+            await state.refreshMasteringAtlas()
+            await state.refreshHeardInFullSessions()
         }
     }
 }

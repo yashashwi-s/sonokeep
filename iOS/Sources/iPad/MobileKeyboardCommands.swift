@@ -130,6 +130,10 @@ public struct MobileKeyboardCommandActions {
     public var onOpenSettings: (() -> Void)?
     public var onImportFromFiles: (() -> Void)?
     public var onSyncWithMacNow: (() -> Void)?
+    public var onPlayAlbumSession: (() -> Void)?
+    public var onEditionCompareSelectA: (() -> Void)?
+    public var onEditionCompareSelectB: (() -> Void)?
+    public var onEditionCompareToggleAB: (() -> Void)?
 
     public init(
         isPlaying: Bool = false,
@@ -159,7 +163,11 @@ public struct MobileKeyboardCommandActions {
         onToggleQueue: (() -> Void)? = nil,
         onOpenSettings: (() -> Void)? = nil,
         onImportFromFiles: (() -> Void)? = nil,
-        onSyncWithMacNow: (() -> Void)? = nil
+        onSyncWithMacNow: (() -> Void)? = nil,
+        onPlayAlbumSession: (() -> Void)? = nil,
+        onEditionCompareSelectA: (() -> Void)? = nil,
+        onEditionCompareSelectB: (() -> Void)? = nil,
+        onEditionCompareToggleAB: (() -> Void)? = nil
     ) {
         self.isPlaying = isPlaying
         self.canNavigateTracks = canNavigateTracks
@@ -189,6 +197,10 @@ public struct MobileKeyboardCommandActions {
         self.onOpenSettings = onOpenSettings
         self.onImportFromFiles = onImportFromFiles
         self.onSyncWithMacNow = onSyncWithMacNow
+        self.onPlayAlbumSession = onPlayAlbumSession
+        self.onEditionCompareSelectA = onEditionCompareSelectA
+        self.onEditionCompareSelectB = onEditionCompareSelectB
+        self.onEditionCompareToggleAB = onEditionCompareToggleAB
     }
 }
 
@@ -351,6 +363,35 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
             .disabled(actions?.onOpenAudioLab == nil)
+
+            Button("Play as Album Session") {
+                actions?.onPlayAlbumSession?()
+            }
+            .keyboardShortcut("p", modifiers: [.option, .command])
+            .disabled(actions?.onPlayAlbumSession == nil)
+
+            Divider()
+
+            Button("Compare Edition A") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onEditionCompareSelectA?()
+            }
+            .keyboardShortcut("a", modifiers: [])
+            .disabled(actions?.onEditionCompareSelectA == nil || focusObserver.isEditingText)
+
+            Button("Compare Edition B") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onEditionCompareSelectB?()
+            }
+            .keyboardShortcut("b", modifiers: [])
+            .disabled(actions?.onEditionCompareSelectB == nil || focusObserver.isEditingText)
+
+            Button("Switch Edition A / B") {
+                guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
+                actions?.onEditionCompareToggleAB?()
+            }
+            .keyboardShortcut(.tab, modifiers: [])
+            .disabled(actions?.onEditionCompareToggleAB == nil || focusObserver.isEditingText)
         }
 
         CommandMenu("Practice") {
