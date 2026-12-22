@@ -39,7 +39,7 @@ Choose what's in the sidebar, how dense the list is, which columns you see, and 
 - **Row density & columns:** Pick Compact, Standard, or Comfortable rows and configure columns per layout.
 - **Right side panel:** Keep Queue, Lyrics, Artwork/Inspector, or None beside your music.
 - **Named layouts:** Save, Rename, Duplicate, Delete, or Reset layouts, and jump between the 4 built-ins with `^⌘1` to `^⌘4`.
-- **All 5 core accents & 4 core themes included free:** System, Vermilion, Slate Blue, Forest, and Graphite alongside Paper, Graphite Dark, Studio, and Studio Mono themes, 4 text sizes (`⌘=` / `⌘-`), and Album Grid arrow-key navigation.
+- **5 accents & 4 themes included free:** System, Vermilion, Slate Blue, Forest, and Graphite alongside Paper, Graphite Dark, Studio, and Studio Mono themes, 4 text sizes (`⌘=` / `⌘-`), and Album Grid arrow-key navigation.
 
 ### Find the Missing Covers
 
@@ -76,8 +76,7 @@ Take your albums, playlists, ratings, and play counts with you without a streami
 
 ## Price
 
-- **Free on Mac, iPhone, and iPad:** Every playback, library, navigation, Audio Units/DSP, tagging, and Wi-Fi/DAP sync feature is free, including all 5 core accents and 4 core themes, with no account and no subscription.
-- **Optional Studio Pass ($19.99 once · cosmetics only):** One-time Universal Purchase (Mac + iPhone + iPad, Apple Family Shareable) unlocking extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons, synced across devices over local Wi-Fi. Never gates any listening, curation, navigation, or sync feature.
+- **Free on Mac, iPhone, and iPad:** Every playback, library, navigation, Audio Units/DSP, tagging, and Wi-Fi/DAP sync feature is free, including 5 accents and 4 themes, with no account and no subscription.
 
 **It's your music. Keep it.**
 
@@ -103,7 +102,7 @@ The workspace is organized into nine SwiftPM targets, a native iOS/iPadOS Xcode 
 - `Sources/SonoKeepIntegrations`: Keychain credential store, Spotlight, Now Playing, global hotkeys, AppleScript, Shortcuts intents, URL router, MusicBrainz/Discogs/Cover Art Archive/LRCLIB clients, and optional Last.fm/ListenBrainz scrobbling (plus source-build-only AcoustID/Discord helpers excluded from `SONOKEEP_MAC_APP_STORE=1` builds).
 - `Sources/SonoKeepUI`: AppKit `NSTableView` browser, SwiftUI window chrome, customizable sidebar, unified layouts, searchable Settings window, inspector, transport bar, EQ/DSP console, workbench tools, local-only diagnostics exporter, and searchable in-app Help window.
 - `Sources/SonoKeepApp`: `@main` macOS app entry point, menu bar commands, window lifecycle, `SonoKeep.sdef`, and `PrivacyInfo.xcprivacy`.
-- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), CarPlay integration, Home Screen & Control Center widgets, PIN-protected browser Wi-Fi transfer, and StoreKit 2 cosmetics-only Studio Pass module (`iOS/project.yml`).
+- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), CarPlay integration, Home Screen & Control Center widgets, and PIN-protected browser Wi-Fi transfer (`iOS/project.yml`).
 - `docs/APP_INTERACTION_GRAPH.md`: Complete control-to-state architecture and interaction graph across every menu, button, shortcut, and view.
 - `website/`: Next.js 15 App Router static marketing, comparison, guides, changelog, press kit, FAQ, support, and privacy site (zero external scripts or external CDNs).
 

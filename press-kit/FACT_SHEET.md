@@ -9,12 +9,12 @@
 - **Category:** Music / Audio (macOS, iOS, iPadOS)
 - **Developer:** Yashashwi Singhania (`https://yashashwi.me`)
 - **Version:** `1.1.0`
-- **Price:** Free on Mac, iPhone, and iPad. Every playback, library, navigation, and Wi-Fi/DAP sync feature is free, including all 5 core accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 core themes (Paper, Graphite Dark, Studio, Studio Mono). Optional `$19.99` one-time Universal Purchase **Studio Pass** (cosmetics only, Apple Family Shareable) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons across Mac, iPhone, and iPad, synced over local Wi-Fi.
+- **Price:** Free on Mac, iPhone, and iPad. Every playback, library, navigation, and Wi-Fi/DAP sync feature is free, including 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 themes (Paper, Graphite Dark, Studio, Studio Mono).
 - **Platforms & Minimum OS:**
   - macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
   - iPhone & iPad: iOS 17.0 / iPadOS 17.0 or later
 - **License:** Apache-2.0 (open source; trademark rights to the SonoKeep name and icon are reserved)
-- **Universal Bundle Identifier:** `audio.sonokeep.mac` (macOS, iOS & iPadOS Universal Purchase)
+- **Universal Bundle Identifier:** `audio.sonokeep.mac` (macOS, iOS & iPadOS)
 - **Closing Line:** It's your music. Keep it.
 
 ## What's New in 1.1.0

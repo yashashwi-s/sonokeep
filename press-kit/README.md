@@ -2,7 +2,7 @@
 
 Press assets, product facts, and contact information for **SonoKeep 1.1** ("Your music. Yours to keep.").
 
-Play the music you own across Mac (`macOS 14.0+`), iPhone, and iPad (`iOS/iPadOS 17.0+`), with direct local Wi-Fi sync over the open `SKS2` protocol. Bring your playlists, ratings, and play counts from the app you use now. No subscription, no account, and your files stay untouched unless you say so. Every playback, library, navigation, and sync feature is free across Mac, iPhone, and iPad, with an optional `$19.99` one-time Universal Purchase cosmetics-only Studio Pass (Apple Family Sharing) that syncs your look over Wi-Fi.
+Play the music you own across Mac (`macOS 14.0+`), iPhone, and iPad (`iOS/iPadOS 17.0+`), with direct local Wi-Fi sync over the open `SKS2` protocol. Bring your playlists, ratings, and play counts from the app you use now. No subscription, no account, and your files stay untouched unless you say so. Every playback, library, navigation, and sync feature is free across Mac, iPhone, and iPad.
 
 ## Included Assets
 

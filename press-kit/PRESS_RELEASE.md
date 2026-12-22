@@ -26,7 +26,7 @@ On Mac, the sandboxed audio engine decodes 12 built-in formats in-process with z
 
 ### Pricing & Open Source
 
-Every playback, library, navigation, DSP/Audio Units, and Wi-Fi/DAP sync feature is free across Mac, iPhone, and iPad with no account and no subscription — including all 5 core accents and 4 core themes. An optional `$19.99` one-time Universal Purchase **Studio Pass** (with Apple Family Sharing, cosmetics only) unlocks extra Studio skins, custom accents, typography, Theater Mode, Now Playing stages, Home shelf styles, and alternate app icons, synced across devices over local Wi-Fi. Full source code is available under Apache-2.0 on GitHub.
+Every playback, library, navigation, DSP/Audio Units, and Wi-Fi/DAP sync feature is free across Mac, iPhone, and iPad with no account and no subscription, including 5 accents and 4 themes. Full source code is available under Apache-2.0 on GitHub.
 
 It's your music. Keep it.
 
