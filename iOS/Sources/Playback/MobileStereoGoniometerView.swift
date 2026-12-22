@@ -524,7 +524,7 @@ private final class WaterfallBitmapBuffer {
                 for band in 0..<limit {
                     let mag = bands[band]
                     guard mag > 0.01 else { continue }
-                    let idx = min(255, max(0, Int((mag * 255).rounded())))
+                    let idx = min(255, max(0, Int(clamped: (mag * 255).rounded())))
                     let color = lut[idx]
                     let y = (rows - 1) - band
                     let p = (y * cols + col) * 4

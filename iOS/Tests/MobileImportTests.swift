@@ -71,6 +71,7 @@ final class MobileImportTests: XCTestCase {
         let playlist = focus.toSmartPlaylist(name: "Favourite Masters")
         try await database.upsertTracks(tracks)
         let store = MobileLibraryStore(database: database, inMemory: true)
+        await store.reload()
         try await store.upsertSmartPlaylist(playlist)
         let fetched = try await database.fetchSmartPlaylist(id: playlist.id)
         let saved = try XCTUnwrap(fetched)

@@ -353,6 +353,14 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
         copy.deletedProfileTombstones = [:]
         copy.activeProfileID = nil
         copy.updatedAt = nil
+        // Only notes on what to fall back to. `free` has already applied them, so they are not a change to keep.
+        copy.look.lastFreeSkin = copy.look.skin
+        copy.look.lastFreeAccent = copy.look.accentSource
+        copy.lastFreePlayerSkin = copy.playerSkin
+        copy.lastFreeWidgetSkin = copy.widgetSkin
+        copy.lastFreeTimeline = copy.timeline
+        copy.lastFreeArtworkMatching = nil
+        copy.lastFreeAccentScope = nil
         return copy
     }
 

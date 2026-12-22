@@ -25,7 +25,11 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install ffmpeg for full codec test matrix
-        run: brew install ffmpeg
+        # Homebrew has no ready-made ffmpeg for Intel any more and takes over an hour to build it.
+        run: |
+          python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
+          sudo ln -sf "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+          ffmpeg -version | head -1
 
       - name: Print toolchain info
         run: |
@@ -150,7 +154,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath .build/ios-derived \
             -IDEBuildingContinueBuildingAfterErrors=YES \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             build-for-testing
 
       - name: Run every iPhone and iPad test
@@ -167,7 +171,7 @@ jobs:
               -parallel-testing-enabled NO \
               -only-testing:SonoKeepMobileTests \
               -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests \
-              ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+              ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
               test-without-building > "tests-${device// /-}.log" 2>&1 || status=1
             grep -E "error: -\[|Fatal error|Executed [0-9]+ tests|crash" "tests-${device// /-}.log" | sort -u | head -80
             xcrun simctl shutdown "$udid" || true

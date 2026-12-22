@@ -624,19 +624,22 @@ public extension AppState {
         let waitNanos = UInt64(clamped: (clampedDuration * 1_000_000_000.0).rounded())
 
         fadeOutStopTask = Task { @MainActor [weak self] in
-            defer {
-                if let self {
-                    self.fadeOutStopTask = nil
-                }
-            }
             do {
                 try await Task.sleep(nanoseconds: max(20_000_000, waitNanos))
             } catch {
                 return
             }
-            guard !Task.isCancelled, let self, self.waveNLibraryGeneration == startGen else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.fadeOutStopTask = nil
+            guard self.waveNLibraryGeneration == startGen else { return }
             self.stopPlayback()
         }
+    }
+
+    /// The next song may already be buffered or mixed in when "stop after this one" is chosen.
+    internal func dropBufferedTransitionIfStoppingNow() {
+        guard let current = currentTrack, shouldStopAfterTrackFinished(current).shouldStop else { return }
+        playbackEngine.dropBufferedTransition()
     }
 
     internal func cancelFadeOutAndStop(restoreVolume: Bool) {
@@ -738,11 +741,18 @@ public extension AppState {
         return live
     }
 
+    /// The level Hearing Dose counts with. Every dB in the track or from ReplayGain is a dB at the ear, while Night
+    /// Contour goes only half way so that its tone does not jump between the tracks of an album.
+    internal var hearingDoseLevelDb: Double {
+        let live = liveNightContourSettings
+        let trackLUFS = live.targetTrackLUFS + playbackEngine.audibleReplayGainDb
+        return max(30.0, live.referenceSPLdB - live.volumeAttenuationDb + (trackLUFS + 14.0))
+    }
+
     private func effectiveNightContourLinearVolume() -> Double {
-        // DoP always leaves at full level; other protected output keeps the volume slider but skips the fine trim.
+        // DoP always leaves at full level.
         if playbackEngine.isDoPActive { return 1.0 }
         let volLinear = Double(AudioPlaybackEngine.perceptualVolumeToLinear(volume))
-        if playbackEngine.isProtectedOutputBypassingDSP { return max(0.001, min(1.0, volLinear)) }
         let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
         return max(0.001, min(1.0, volLinear * trimLinear))
     }
@@ -1163,7 +1173,7 @@ public extension AppState {
         let slice = hearingDosePendingSeconds
         guard slice >= (force ? 0.5 : 10.0) else { return }
         hearingDosePendingSeconds = 0.0
-        let estimatedSPL = liveNightContourSettings.estimatedSPLdB
+        let estimatedSPL = hearingDoseLevelDb
         let db = database
         let expectedGen = waveNLibraryGeneration
         Task { @MainActor [weak self] in

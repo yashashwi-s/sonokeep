@@ -101,6 +101,8 @@ public struct MobileSyncExecutionResult: Sendable, Equatable {
     public let skippedUnsupportedCount: Int
     /// Songs the Mac could not send, for example because the file was moved or cannot be read.
     public let failedTracks: [Track]
+    /// Songs left out because they would not fit in the space the user allows for synced music.
+    public let tracksOverSpaceLimit: [Track]
 
     public init(
         committedTrackIDs: [UUID],
@@ -110,8 +112,10 @@ public struct MobileSyncExecutionResult: Sendable, Equatable {
         bytesTransferred: Int64,
         remainingTrackCount: Int,
         skippedUnsupportedCount: Int,
-        failedTracks: [Track] = []
+        failedTracks: [Track] = [],
+        tracksOverSpaceLimit: [Track] = []
     ) {
+        self.tracksOverSpaceLimit = tracksOverSpaceLimit
         self.committedTrackIDs = committedTrackIDs
         self.downloadedAudioCount = downloadedAudioCount
         self.deduplicatedAudioCount = deduplicatedAudioCount
@@ -553,6 +557,7 @@ public final class MobileSyncScheduler: Sendable {
         }
 
         var failedTracks: [Track] = []
+        var tracksOverSpaceLimit: [Track] = []
         var failuresInARow = 0
 
         for (index, item) in plan.tracks.enumerated() {
@@ -629,6 +634,12 @@ public final class MobileSyncScheduler: Sendable {
                 spaceLimitBytes: scope.spaceLimitBytes,
                 trackedUsedBytes: trackedUsedBytes
             )
+            // The user's own limit is no reason to stop: smaller songs may still fit, and the rest of the sync matters too.
+            let songBytes = MobileSyncManager.estimateScopedTransferBytes(for: item.track, saveSpaceAAC256: preferAAC)
+            if let budget = storageGuard.remainingUserBudget, songBytes > budget + initialPartOffset {
+                tracksOverSpaceLimit.append(item.track)
+                continue
+            }
             let progressState = TransferByteAccumulator(
                 baseTransferred: totalBytesTransferred,
                 initialOffset: initialPartOffset
@@ -725,6 +736,11 @@ public final class MobileSyncScheduler: Sendable {
                     trackedUsedBytes = max(0, trackedUsedBytes + latestOffset - initialPartOffset)
                 }
 
+                if storageGuard.remainingUserBudget != nil, case SyncTransferError.storageFull = error {
+                    tracksOverSpaceLimit.append(item.track)
+                    continue
+                }
+
                 // One song the Mac cannot send must not keep every other song from arriving. Many in a row mean that
                 // something bigger is wrong, such as a disconnected music drive, so stop and say so.
                 if Self.concernsOneFileOnly(error), !Task.isCancelled, failuresInARow + 1 < Self.maxFailuresInARow {
@@ -748,7 +764,8 @@ public final class MobileSyncScheduler: Sendable {
             bytesTransferred: totalBytesTransferred,
             remainingTrackCount: max(0, totalTracks - committedIDs.count),
             skippedUnsupportedCount: plan.skippedUnsupportedTracks.count,
-            failedTracks: failedTracks
+            failedTracks: failedTracks,
+            tracksOverSpaceLimit: tracksOverSpaceLimit
         )
     }
 
@@ -848,6 +865,8 @@ public final class MobileSyncScheduler: Sendable {
     private struct StorageGuardConfig {
         let safetyReserveBytes: Int64
         let availableBytesProvider: @Sendable () -> Int64?
+        /// What is left of the user's space limit, when that is tighter than the free space on the device.
+        var remainingUserBudget: Int64? = nil
     }
 
     private func computeEffectiveStorageGuard(
@@ -876,7 +895,8 @@ public final class MobileSyncScheduler: Sendable {
             // User's configured space limit is tighter than physical device free space.
             return StorageGuardConfig(
                 safetyReserveBytes: 0,
-                availableBytesProvider: { remainingBudget }
+                availableBytesProvider: { remainingBudget },
+                remainingUserBudget: remainingBudget
             )
         }
 

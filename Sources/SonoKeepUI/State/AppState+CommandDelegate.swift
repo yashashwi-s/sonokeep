@@ -453,6 +453,7 @@ extension AppState {
     public func handlePlayPause() async { togglePlayPause() }
     public func handlePlay() async {
         if playbackEngine.status == .paused || playbackEngine.status == .loading {
+            cancelFadeOutAndStop(restoreVolume: false)
             playbackEngine.resume()
         } else if playbackStatus == .stopped {
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
@@ -460,8 +461,12 @@ extension AppState {
             }
         }
     }
-    public func handlePause() async { playbackEngine.pause() }
+    public func handlePause() async {
+        cancelFadeOutAndStop(restoreVolume: false)
+        playbackEngine.pause()
+    }
     public func handleStop() async {
+        playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()

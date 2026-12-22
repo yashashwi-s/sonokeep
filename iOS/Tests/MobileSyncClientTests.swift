@@ -196,8 +196,10 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
         let latestSeq = changeLogEntries.last?.seq ?? req.afterSeq
 
         let relevantTrackIDs = Set(slice.filter { $0.entityType == .track && $0.op != .delete }.compactMap { UUID(uuidString: $0.entityID) })
+        let changedPlaylistIDs = Set(slice.filter { $0.entityType == .manualPlaylist }.compactMap { UUID(uuidString: $0.entityID) })
         let returnedTracks: [Track]
-        if req.afterSeq == 0 {
+        let sendsEverything = req.afterSeq == 0 || req.snapshotCursor != nil
+        if sendsEverything {
             returnedTracks = tracksBySeq
         } else {
             returnedTracks = tracksBySeq.filter { relevantTrackIDs.contains($0.id) }
@@ -208,8 +210,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: returnedTracks,
-            manualPlaylists: req.afterSeq == 0 ? manualPlaylists : [],
-            smartPlaylists: req.afterSeq == 0 ? smartPlaylists : []
+            manualPlaylists: sendsEverything ? manualPlaylists : manualPlaylists.filter { changedPlaylistIDs.contains($0.id) },
+            smartPlaylists: sendsEverything ? smartPlaylists : []
         )
     }
 
@@ -834,6 +836,60 @@ final class MobileSyncClientTests: XCTestCase {
 
     // MARK: - 5. Disk-Full Clean Stop With Exact Shortfall Bytes & Mac Notification
 
+    func testASongAddedToASyncedPlaylistArrives() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let first = try writeFixtureAudio(name: "First.flac", byteCount: 60_000, seed: 61)
+        let second = try writeFixtureAudio(name: "Second.flac", byteCount: 60_000, seed: 62)
+        let firstSong = makeTrack(title: "First Song", fileSize: 60_000, contentSHA256: first.sha256)
+        let secondSong = makeTrack(title: "Second Song", fileSize: 60_000, contentSHA256: second.sha256)
+        var playlist = ManualPlaylist(name: "Evening", trackIDs: [firstSong.id])
+        let scope = SyncScopeConfiguration(syncEntireLibrary: false, manualPlaylistIDs: [playlist.id])
+        await handler.setFile(sha256: first.sha256, url: first.url)
+        await handler.setFile(sha256: second.sha256, url: second.url)
+        await handler.configure(
+            scope: scope,
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: firstSong.id.uuidString, op: .upsert)],
+            tracks: [firstSong], manualPlaylists: [playlist]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!),
+                txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(
+            host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!
+        )
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let early = try await db.fetchTrack(id: secondSong.id)
+        XCTAssertNil(early)
+
+        // On the Mac only the playlist changes. The song itself has been there all along.
+        playlist.trackIDs.append(secondSong.id)
+        playlist.dateModified = Date().addingTimeInterval(5)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: firstSong.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .manualPlaylist, entityID: playlist.id.uuidString, op: .upsert)
+            ],
+            tracks: [firstSong, secondSong], manualPlaylists: [playlist]
+        )
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let arrived = try await db.fetchTrack(id: secondSong.id)
+        XCTAssertNotNil(arrived, "A song added to a synced playlist belongs on the phone")
+        let synced = try await db.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(synced?.trackIDs, [firstSong.id, secondSong.id])
+    }
+
     func testDiskFullStopsCleanlySendsNoticeAndReportsExactNeededBytes() async throws {
         let macStore = InMemorySyncPSKStore()
         let phoneStore = InMemorySyncPSKStore()
@@ -1147,11 +1203,17 @@ final class MobileSyncClientTests: XCTestCase {
         let track = makeTrack(title: "Space Limited Master", fileSize: Int64(fileSize), contentSHA256: fixture.sha256)
 
         let spaceCap: Int64 = 512 * 1024
+        let smallFixture = try writeFixtureAudio(name: "Short.flac", byteCount: 100 * 1024, seed: 56)
+        let smallTrack = makeTrack(title: "Short Song", fileSize: 100 * 1024, contentSHA256: smallFixture.sha256)
         await handler.setFile(sha256: fixture.sha256, url: fixture.url)
+        await handler.setFile(sha256: smallFixture.sha256, url: smallFixture.url)
         await handler.configure(
             scope: SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: spaceCap),
-            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
-            tracks: [track]
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: smallTrack.id.uuidString, op: .upsert)
+            ],
+            tracks: [track, smallTrack]
         )
 
         _ = try await server.startSyncListener(advertiseBonjour: false)
@@ -1196,16 +1258,16 @@ final class MobileSyncClientTests: XCTestCase {
         let syncPort = try XCTUnwrap(syncPortVal)
         let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
 
-        // Space limit is tighter than device free space -> triggers clean storageFull with exact shortfall (1.5 MiB)
-        let expectedShortfall = Int64(fileSize) - spaceCap
-        do {
-            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
-            XCTFail("Expected storageFull from spaceLimitBytes")
-        } catch SyncTransferError.storageFull(_, let avail, let shortfall) {
-            XCTAssertEqual(avail, spaceCap)
-            XCTAssertEqual(shortfall, expectedShortfall)
-        }
-        XCTAssertEqual(manager.phase, .storageFull(neededBytes: expectedShortfall, availableBytes: spaceCap))
+        // The song over the user's limit is left out and named. Everything else still arrives.
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        XCTAssertEqual(manager.phase, .idle)
+        let arrived = try await db.fetchTrack(id: smallTrack.id)
+        XCTAssertNotNil(arrived)
+        let leftOut = try await db.fetchTrack(id: track.id)
+        XCTAssertNil(leftOut)
+        XCTAssertTrue(manager.failedTransferSummary?.contains("Space Limited Master") == true)
+        let notices = await handler.recordedStorageFullNotices
+        XCTAssertTrue(notices.isEmpty, "The phone is not full")
 
         // Lift space limit on Mac, reset manager phase, and verify debounced auto-sync triggers cleanly on discovery
         await handler.configure(

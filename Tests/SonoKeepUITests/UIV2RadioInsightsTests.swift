@@ -358,7 +358,8 @@ final class UIV2RadioInsightsTests: XCTestCase {
 
     // MARK: - 5. Digital Booklet Ordering (PDF pages first, then Front, Back, Booklet, Media, Other)
 
-    func testDigitalBookletLoaderOrdersPDFPagesThenArtworkKinds() throws {
+    @MainActor
+    func testDigitalBookletLoaderOrdersPDFPagesThenArtworkKinds() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("sonokeep-booklet-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -401,5 +402,13 @@ final class UIV2RadioInsightsTests: XCTestCase {
         XCTAssertEqual(items[4].artworkKind, .booklet)
         XCTAssertEqual(items[5].artworkKind, .media)
         XCTAssertEqual(items[6].artworkKind, .other)
+
+        // The window reads the folder in the background and then opens the page asked for meanwhile.
+        let session = DigitalBookletSession(albumDirectoryURL: tempDir, albumTitle: "Album", artistName: "Artist")
+        XCTAssertTrue(session.isLoading)
+        XCTAssertTrue(session.jumpToPDFPageIndex(1))
+        await TestFixtures.waitUntil { !session.isLoading }
+        XCTAssertEqual(session.items, items)
+        XCTAssertEqual(session.selectedIndex, 1)
     }
 }

@@ -796,6 +796,22 @@ final class ScrobblingTests: XCTestCase {
         maxRetryCount: 2
     )
 
+    func testTwoFlushesAtOnceSendASongOnlyOnce() async {
+        let http = MockHTTPClient { req in
+            try await Task.sleep(nanoseconds: 200_000_000)
+            return MockHTTPClient.jsonResponse(#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#, url: req.url)
+        }
+        let manager = ScrobbleManager(lastFMClient: LastFMClient(httpClient: http), configuration: Self.lastFMConfiguration)
+        await manager.enqueue(ScrobbleQueueItem(service: .lastFM, artist: "Miles Davis", title: "So What", durationSeconds: 300))
+        async let first = manager.flushQueue()
+        async let second = manager.flushQueue()
+        let submitted = await first.submittedCount + second.submittedCount
+        XCTAssertEqual(submitted, 1)
+        XCTAssertEqual(http.recordedRequests.count, 1)
+        let waiting = await manager.pendingItems()
+        XCTAssertTrue(waiting.isEmpty)
+    }
+
     func testBeingOfflineDoesNotUseUpScrobbleAttempts() async {
         let clock = LockedBox<Date>(Date(timeIntervalSince1970: 1_700_000_000))
         let http = MockHTTPClient { _ in throw SonoKeepError.networkError("The Internet connection appears to be offline.") }

@@ -54,11 +54,8 @@ public struct RemoteControlSettingsCard: View {
                             appState.preferences.remoteControlPort = port
                             appState.savePreferences()
                             Task {
-                                do {
-                                    _ = try await coordinator.start(appState: appState, port: port)
-                                } catch {
-                                    errorMessage = error.localizedDescription
-                                }
+                                // A failure is shown from `coordinator.lastError`.
+                                _ = try? await coordinator.start(appState: appState, port: port)
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -150,7 +147,7 @@ public struct RemoteControlSettingsCard: View {
                 .padding(.vertical, 8)
             }
 
-            if let errorMessage {
+            if let errorMessage = errorMessage ?? coordinator.lastError {
                 SettingsCardDivider()
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")

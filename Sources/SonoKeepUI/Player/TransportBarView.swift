@@ -1005,9 +1005,10 @@ public struct TransportBarView: View {
             if shows(.volume) {
                 if narrow {
                     Button { togglePopover(.volume) } label: {
-                        Image(systemName: appState.isMuted ? "speaker.slash" : "speaker.wave.2")
+                        Image(systemName: appState.isMuted || appState.systemOutputSilence != nil ? "speaker.slash" : "speaker.wave.2")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(appState.isMuted ? palette.tertiaryInk : palette.secondaryInk)
+                            .foregroundStyle(appState.isMuted ? palette.tertiaryInk
+                                : (appState.systemOutputSilence == nil ? palette.secondaryInk : palette.cautionTextColor))
                             .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }

@@ -117,7 +117,7 @@ PY
     -derivedDataPath "$DERIVED_DATA" \
     -jobs "$XCODE_JOBS" \
     ONLY_ACTIVE_ARCH=YES \
-    CODE_SIGNING_ALLOWED=NO \
+    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
     build-for-testing 2>&1 | tee "$IOS_BUILD_LOG"
   IOS_BUILD_STATUS=${PIPESTATUS[0]}
   set -e
@@ -136,7 +136,7 @@ PY
     -derivedDataPath "$DERIVED_DATA" \
     -parallel-testing-enabled NO \
     -only-testing:SonoKeepMobileTests/PerformanceBudgetTests \
-    CODE_SIGNING_ALLOWED=NO \
+    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
     test-without-building 2>&1 | tee "$IOS_TEST_LOG"
   IOS_TEST_STATUS=${PIPESTATUS[0]}
   set -e

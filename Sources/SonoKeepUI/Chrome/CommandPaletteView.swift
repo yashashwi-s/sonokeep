@@ -1116,10 +1116,7 @@ public struct CommandPaletteView: View {
                 score: 0
             ) {
                 appState.navigate(to: .insights(.yearInReview))
-                appState.activeSheet = .yearInReviewExport(
-                    report: readyReport,
-                    bitPerfectPercent: appState.recordedBitPerfectPercentForYear(readyReport.year) ?? 0
-                )
+                appState.activeSheet = .yearInReviewExport(report: readyReport)
             })
         }
 

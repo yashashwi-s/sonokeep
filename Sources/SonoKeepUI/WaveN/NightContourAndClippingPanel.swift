@@ -232,6 +232,7 @@ public struct NightContourAndClippingPanel: View {
     private var clippingAndTrimColumn: some View {
         let deviceName = appState.activeOutputDevice?.name ?? "Active DAC"
         let isLocked = isProtectedOrBlind
+        let isTrimLocked = appState.playbackEngine.isDoPActive || appState.isABXBlindSessionActive
         let fineTrim = draftFineTrimDb ?? appState.fineDigitalTrimDb
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -251,7 +252,7 @@ public struct NightContourAndClippingPanel: View {
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
                         title: "Fine Volume Trim",
-                        message: "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. Not used for DSD or bit-perfect output."
+                        message: "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. In Exclusive Mode it works too, but the output is then no longer bit-perfect. Not used for DSD over PCM."
                     )
                     Spacer()
                     Text(deviceName)
@@ -265,7 +266,7 @@ public struct NightContourAndClippingPanel: View {
                         value: Binding(
                             get: { fineTrim },
                             set: { val in
-                                guard !isLocked else { return }
+                                guard !isTrimLocked else { return }
                                 let snapped = (val * 10.0).rounded() / 10.0
                                 draftFineTrimDb = snapped
                                 appState.playbackEngine.fineDigitalTrimDb = snapped
@@ -286,7 +287,7 @@ public struct NightContourAndClippingPanel: View {
                         }
                     )
                     .controlSize(.small)
-                    .disabled(isLocked)
+                    .disabled(isTrimLocked)
                     .accessibilityLabel("Fine digital volume trim for \(deviceName)")
                     .accessibilityValue(String(format: "%.1f decibels", fineTrim))
 
@@ -297,12 +298,12 @@ public struct NightContourAndClippingPanel: View {
                         .frame(width: 58, alignment: .trailing)
 
                     Button("0.0 dB") {
-                        guard !isLocked else { return }
+                        guard !isTrimLocked else { return }
                         draftFineTrimDb = nil
                         appState.setFineDigitalTrimDb(0.0)
                     }
                     .controlSize(.mini)
-                    .disabled(isLocked || abs(fineTrim) < 0.05)
+                    .disabled(isTrimLocked || abs(fineTrim) < 0.05)
                 }
             }
         }
@@ -445,7 +446,7 @@ private struct HearingDoseObserverCard: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Hearing Dose",
-                    message: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. Nothing is measured, so it is only as good as that level. Not medical advice."
+                    message: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. ReplayGain counts too. Nothing is measured, so it is only as good as that level. Not medical advice."
                 )
                 Spacer()
                 Text(minutes == 0 ? "0 min today" : "\(minutes) min · average \(String(format: "%.1f dB", eqSPL))")

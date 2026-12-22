@@ -163,6 +163,30 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(tracks.map(\.title), ["Two"])
     }
 
+    func testRatingKeepsRowsOnScreenWhileRowsStayInTheDatabase() async throws {
+        for index in 1...6 { try writeSong("\(index).wav", title: "Song \(index)") }
+        await state.scanSource(source)
+        state.virtualizedTrackStore = VirtualizedTrackStore(database: state.database, pageSize: 2)
+        try await enterLargeLibraryMode()
+        let store = state.virtualizedTrackStore
+        let sort = TrackSortSpec(field: "title")
+        for page in 0..<3 { _ = try await store.prefetchPage(pageIndex: page, sort: sort) }
+        let song = try XCTUnwrap(store.cachedRow(at: 5, sort: sort))
+
+        await state.setTrackRating(trackID: song.id, rating: 80)
+        for row in 0..<6 {
+            XCTAssertNotNil(store.cachedRow(at: row, sort: sort), "Row \(row) went blank")
+        }
+        XCTAssertEqual(store.cachedRow(at: 5, sort: sort)?.rating, 80)
+        XCTAssertEqual(store.cachedRow(at: 4, sort: sort)?.rating, 0)
+
+        await state.setTrackLoved(trackID: song.id, isLoved: true)
+        XCTAssertEqual(store.cachedRow(at: 5, sort: sort)?.loved, true)
+        let saved = try await allRows().first { $0.id == song.id }
+        XCTAssertEqual(saved?.rating, 80)
+        XCTAssertEqual(saved?.isLoved, true)
+    }
+
     // MARK: - Scans
 
     func testFolderMovedWhileTheAppWasClosedKeepsItsTracks() async throws {
@@ -426,6 +450,110 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(row.playCount, 1)
         XCTAssertEqual(state.tracksByID[first.id]?.rating, 80)
         XCTAssertEqual(state.tracksByID[first.id]?.dynamicRangeDR, row.dynamicRangeDR)
+    }
+
+    // MARK: - Changes made while the app was closed
+
+    func testSongMovedInFinderWhileTheAppWasClosedKeepsItsRatingAndPlaylists() async throws {
+        let url = try writeSong("song.wav", title: "Song")
+        try writeSong("other.wav", title: "Other", seconds: 0.2)
+        await state.scanSource(source)
+        let scanned = try await allRows()
+        let song = try XCTUnwrap(scanned.first { $0.title == "Song" })
+        await state.setTrackRating(trackID: song.id, rating: 80)
+        let playlist = ManualPlaylist(name: "Mix", trackIDs: [song.id])
+        try await state.database.upsertManualPlaylist(playlist)
+
+        let folder = musicDir.appendingPathComponent("Artist/Album", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: url, to: folder.appendingPathComponent("01 Song.wav"))
+        await state.scanSource(source)
+
+        let rows = try await allRows()
+        XCTAssertEqual(rows.count, 2, "The moved song must not be listed twice")
+        let moved = try XCTUnwrap(rows.first { $0.id == song.id })
+        XCTAssertTrue(moved.filePath.hasSuffix("/Artist/Album/01 Song.wav"))
+        XCTAssertFalse(moved.isOffline)
+        XCTAssertEqual(moved.rating, 80)
+    }
+
+    func testCopyOfASongIsANewSong() async throws {
+        let url = try writeSong("song.wav", title: "Song")
+        await state.scanSource(source)
+        let song = try await onlyRow()
+        await state.setTrackRating(trackID: song.id, rating: 80)
+
+        // Finder keeps the modification time when it copies.
+        try FileManager.default.copyItem(at: url, to: musicDir.appendingPathComponent("song copy.wav"))
+        await state.scanSource(source)
+
+        let rows = try await allRows()
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows.first { $0.id == song.id }?.filePath, song.filePath)
+        XCTAssertTrue(rows.allSatisfy { !$0.isOffline })
+    }
+
+    func testTrackTakenOutOfASheetGoesAway() async throws {
+        try writeSong("Image.wav", title: "Whole Album", seconds: 6)
+        try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two", "Three"])])
+        await state.scanSource(source)
+        let before = try await allRows()
+        XCTAssertEqual(before.map(\.title), ["One", "Two", "Three"])
+
+        let sheet = try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        try TestFixtures.bumpModificationDate(at: sheet, bySeconds: 10)
+        await state.scanSource(source)
+
+        let online = try await allRows().filter { !$0.isOffline }
+        XCTAssertEqual(online.map(\.title), ["One", "Two"])
+        XCTAssertEqual(online.map(\.id), before.prefix(2).map(\.id))
+    }
+
+    func testDeletingASheetMakesTheFileOneSongAgain() async throws {
+        try writeSong("Image.wav", title: "Whole Album", seconds: 4)
+        let sheet = try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        await state.scanSource(source)
+        let before = try await allRows()
+        XCTAssertEqual(before.map(\.title), ["One", "Two"])
+
+        try FileManager.default.removeItem(at: sheet)
+        for _ in 0..<2 {
+            await state.scanSource(source)
+            let online = try await allRows().filter { !$0.isOffline }
+            XCTAssertEqual(online.map(\.title), ["Whole Album"])
+            XCTAssertNil(online.first?.cueSheetPath)
+        }
+    }
+
+    func testReconnectedDriveIsScannedAgain() async throws {
+        let one = try writeSong("1.wav", title: "One")
+        await state.scanSource(source)
+        await state.reloadTracksFromDatabase()
+        await state.handleFileWatchEvent(.volumeUnmounted(volumeUUID: "MUSIC", mountPath: tempDir.path))
+
+        // On another computer one song is deleted and one is added.
+        try FileManager.default.removeItem(at: one)
+        try writeSong("2.wav", title: "Two", seconds: 0.2)
+        await state.handleFileWatchEvent(.volumeMounted(volumeUUID: "MUSIC", mountPath: tempDir.path))
+
+        await TestFixtures.waitUntil { [self] in
+            state.allTracks.filter { !$0.isOffline }.map(\.title) == ["Two"]
+        }
+        XCTAssertEqual(state.allTracks.filter { !$0.isOffline }.map(\.title), ["Two"])
+    }
+
+    func testPlaylistWithoutAnyOfItsSongsIsNotCreated() async throws {
+        try writeSong("1.wav", title: "One")
+        await state.scanSource(source)
+        await state.reloadTracksFromDatabase()
+        let list = tempDir.appendingPathComponent("Elsewhere.m3u8")
+        try "#EXTM3U\n/Volumes/Other/song.flac\n".write(to: list, atomically: true, encoding: .utf8)
+
+        await state.importDroppedURLs([list])
+
+        let playlists = try await state.database.fetchManualPlaylists()
+        XCTAssertFalse(playlists.contains { $0.name == "Elsewhere" })
+        XCTAssertEqual(state.toast?.title, "Playlist Not Imported")
     }
 
     func testDrivesWithoutMusicLeaveTheLibraryAlone() async throws {

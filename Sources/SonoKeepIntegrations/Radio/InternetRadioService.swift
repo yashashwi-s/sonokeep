@@ -275,7 +275,7 @@ public enum InternetRadioParser {
 
 /// Native live-stream player powered by `AVPlayer` + timed ICY metadata observation.
 /// Strictly zero network requests until `play(station:)` is explicitly invoked by the user.
-/// Plays through standard macOS system output (bypasses SonoKeep's local HAL/EQ chain).
+/// Plays without SonoKeep's EQ and effects, on the output picked in the app or else on the Mac's default output.
 @MainActor
 public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItemMetadataOutputPushDelegate {
     @Published public private(set) var activeStation: InternetRadioStation? = nil
@@ -286,6 +286,14 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     @Published public private(set) var lastError: String? = nil
     @Published public var volume: Float = 0.85 {
         didSet { player?.volume = max(0, min(1, volume)) }
+    }
+    /// The CoreAudio UID of the output to play on. `nil` follows the Mac's default output.
+    public var outputDeviceUID: String? {
+        didSet {
+            #if os(macOS)
+            if oldValue != outputDeviceUID { player?.audioOutputDeviceUniqueID = outputDeviceUID }
+            #endif
+        }
     }
 
     private var player: AVPlayer?
@@ -340,6 +348,9 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
 
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.volume = max(0, min(1, volume))
+        #if os(macOS)
+        avPlayer.audioOutputDeviceUniqueID = outputDeviceUID
+        #endif
         self.player = avPlayer
 
         itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in

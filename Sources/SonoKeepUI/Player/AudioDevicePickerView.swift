@@ -454,7 +454,7 @@ public struct AudioDevicePickerView: View {
             VStack(alignment: .leading, spacing: 9) {
                 trailingToggleRow(
                     title: "Bit-Perfect Mode",
-                    subtitle: "Sends the file's audio unchanged. EQ and effects are skipped.",
+                    subtitle: AudioOutputWording.bitPerfect(device: device, settings: settingsBinding.wrappedValue),
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.bitPerfectEnabled },
                         set: { val in

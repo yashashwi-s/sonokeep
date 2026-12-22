@@ -127,9 +127,9 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
             return "⚠ POSSIBLY UPSAMPLED"
         case .fakeLossless:
             if let cutoff = cutoffHz, cutoff > 0 {
-                return String(format: "✕ LOSSY · %.1f kHz", cutoff / 1000.0)
+                return String(format: "⚠ PROBABLY LOSSY · %.1f kHz", cutoff / 1000.0)
             }
-            return "✕ LOSSY ORIGIN"
+            return "⚠ PROBABLY LOSSY"
         case .lossy:
             if let cutoff = cutoffHz, cutoff > 0 {
                 return String(format: "LOSSY · %.1f kHz", cutoff / 1000.0)

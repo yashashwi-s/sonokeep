@@ -456,6 +456,9 @@ public enum SignalPathBuilder {
         let deviceName = context.outputDevice?.name ?? "Default System Output"
         let transportLabel = context.outputDevice.map { transportDisplayName($0.transportType) } ?? "CoreAudio"
         var outputTags: [String] = [transportLabel, formatSampleRate(outRate)]
+        // Every Bluetooth codec macOS offers compresses the sound on its way to the headphones.
+        let isBluetooth = context.outputDevice?.transportType == .bluetooth
+        if isBluetooth { outputTags.append("Compressed for Bluetooth") }
         let hwState = context.verifiedHardwareState
         if context.isDirectHALOutput {
             if let hw = hwState, hw.isPhysicalFormatVerified {
@@ -488,7 +491,7 @@ public enum SignalPathBuilder {
                 stage: "Output",
                 title: deviceName,
                 detail: outputTags.joined(separator: " • "),
-                isLosslessStep: !isResampling
+                isLosslessStep: !isResampling && !isBluetooth
             )
         )
 
@@ -524,7 +527,7 @@ public enum SignalPathBuilder {
         )
 
         let badge: SignalQualityBadge
-        if !isSourceLossless {
+        if !isSourceLossless || isBluetooth {
             badge = .lossy
         } else if isResampling {
             badge = .resampled

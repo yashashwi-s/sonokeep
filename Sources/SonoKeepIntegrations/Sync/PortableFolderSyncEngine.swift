@@ -656,6 +656,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 remaining -= written
             }
         }
+        fsync(fd)
     }
 
     private func writeManifest(_ manifest: PortableSyncManifest, to destinationURL: URL) throws {
@@ -742,8 +743,11 @@ public final class PortableFolderSyncEngine: Sendable {
 
     /// Identifies how a file on the device was made, so it is made again when the rule or the CUE times change.
     private static func manifestRuleKey(for track: Track, rule: PortableTranscodeRule) -> String {
-        guard let section = cueSection(of: track) else { return rule.ruleKey }
-        return "\(effectiveRule(for: track, rule: rule).ruleKey)_cue_\(section.start)-\(section.end ?? 0)"
+        // Edits kept in the library only do not change the original file, so they need a mark of their own.
+        let edits = track.userEditedFields.isEmpty
+            ? "" : "_edits_\(Int(clamped: (track.tagsUpdatedAt?.timeIntervalSince1970 ?? 0).rounded()))"
+        guard let section = cueSection(of: track) else { return rule.ruleKey + edits }
+        return "\(effectiveRule(for: track, rule: rule).ruleKey)_cue_\(section.start)-\(section.end ?? 0)\(edits)"
     }
 
     public static func shouldTranscode(track: Track, rule: PortableTranscodeRule) -> (transcode: Bool, targetExtension: String) {
@@ -782,7 +786,8 @@ public final class PortableFolderSyncEngine: Sendable {
         let album = track.album.isEmpty ? "Unknown Album" : track.album
         let title = track.displayTitle.isEmpty ? "Untitled" : track.displayTitle
         let trackStr = track.trackNumber.map { String(format: "%02d", $0) } ?? "00"
-        let discStr = (track.discNumber ?? 1) > 1 ? "\(track.discNumber ?? 1)-" : ""
+        let isPartOfSet = (track.discNumber ?? 1) > 1 || (track.discTotal ?? 1) > 1
+        let discStr = isPartOfSet ? "\(track.discNumber ?? 1)-" : ""
         let yearStr = track.year.map(String.init) ?? "0000"
 
         var rendered = profile.folderTemplate
@@ -790,7 +795,9 @@ public final class PortableFolderSyncEngine: Sendable {
         rendered = rendered.replacingOccurrences(of: "{artist}", with: sanitizePathComponent(track.artistDisplay.isEmpty ? albumArtist : track.artistDisplay, fat32Safe: profile.fat32SafeFilenames))
         rendered = rendered.replacingOccurrences(of: "{album}", with: sanitizePathComponent(album, fat32Safe: profile.fat32SafeFilenames))
         rendered = rendered.replacingOccurrences(of: "{title}", with: sanitizePathComponent(title, fat32Safe: profile.fat32SafeFilenames))
-        rendered = rendered.replacingOccurrences(of: "{track:02}", with: trackStr)
+        // Players sort by file name. Without the disc number the discs of a set would be shuffled together.
+        let needsDisc = !profile.folderTemplate.contains("{disc}")
+        rendered = rendered.replacingOccurrences(of: "{track:02}", with: needsDisc ? discStr + trackStr : trackStr)
         rendered = rendered.replacingOccurrences(of: "{disc}", with: discStr)
         rendered = rendered.replacingOccurrences(of: "{year}", with: yearStr)
 
@@ -1181,11 +1188,46 @@ public final class PortableFolderSyncEngine: Sendable {
                             transcoded += 1
                         } else {
                             try fm.copyItem(at: sourceURL, to: tmpURL)
+                            if !track.userEditedFields.isEmpty {
+                                // Not every format can be written. The unedited copy is still good music.
+                                try? MetadataIO.writeUserEdits(of: track, intoCopyAt: tmpURL)
+                            }
                             copied += 1
                         }
 
+                        let writtenSize = ((try? fm.attributesOfItem(atPath: tmpURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                        let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
+                        let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+                        let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+                        let syncedRecord = SyncedTrackRecord(
+                            trackID: track.id,
+                            relativePath: effectiveRelPath,
+                            sourceFileSize: srcSize,
+                            sourceModifiedEpoch: srcMtime,
+                            transcodeRuleKey: Self.manifestRuleKey(for: track, rule: profile.transcodeRule),
+                            artworkHash: track.artworkHash,
+                            syncedByteSize: writtenSize
+                        )
+
                         if fm.fileExists(atPath: destURL.path) {
                             _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
+                        } else if pendingOldManagedRelPath == nil {
+                            // Written down first: a player unplugged right after the move would otherwise hold a file
+                            // SonoKeep does not know, and the next sync would add "Song (2)" beside it.
+                            let intent = PortableSyncJournalEvent(
+                                kind: .upsert, profileID: profile.id, deviceKind: profile.deviceKind,
+                                trackID: track.id, record: syncedRecord, coverPath: nil, timestamp: Date()
+                            )
+                            self.appendJournalEvent(intent, to: destinationURL)
+                            do {
+                                try fm.moveItem(at: tmpURL, to: destURL)
+                            } catch {
+                                var withdrawn = intent
+                                withdrawn.kind = .remove
+                                withdrawn.record = nil
+                                self.appendJournalEvent(withdrawn, to: destinationURL)
+                                throw error
+                            }
                         } else {
                             try fm.moveItem(at: tmpURL, to: destURL)
                         }
@@ -1205,7 +1247,6 @@ public final class PortableFolderSyncEngine: Sendable {
                             }
                         }
 
-                        let writtenSize = ((try? fm.attributesOfItem(atPath: destURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
                         bytesWritten += writtenSize
 
                         // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
@@ -1229,19 +1270,6 @@ public final class PortableFolderSyncEngine: Sendable {
                             }
                         }
 
-                        let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
-                        let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
-                        let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-
-                        let syncedRecord = SyncedTrackRecord(
-                            trackID: track.id,
-                            relativePath: effectiveRelPath,
-                            sourceFileSize: srcSize,
-                            sourceModifiedEpoch: srcMtime,
-                            transcodeRuleKey: Self.manifestRuleKey(for: track, rule: profile.transcodeRule),
-                            artworkHash: track.artworkHash,
-                            syncedByteSize: writtenSize
-                        )
                         manifestEntries[track.id.uuidString] = syncedRecord
                         knownManagedLowerPaths.insert(effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased())
                         updatedTrackPaths[track.id] = effectiveRelPath

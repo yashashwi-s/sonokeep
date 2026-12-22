@@ -121,6 +121,8 @@ public actor ScrobbleManager {
     private var queue: [ScrobbleQueueItem] = []
     private var nextRetryAt: [UUID: Date] = [:]
     private var autoRetryTask: Task<Void, Never>?
+    /// Entries on their way to a service. A second flush started meanwhile must not send them again.
+    private var sendingIDs: Set<UUID> = []
     private var autoRetryEnabled: Bool = false
     private var autoRetryPollIntervalSeconds: TimeInterval = 30.0
 
@@ -328,7 +330,7 @@ public actor ScrobbleManager {
         var dueListenBrainz: [ScrobbleQueueItem] = []
         var skippedBackoff = 0
 
-        for item in queue {
+        for item in queue where !sendingIDs.contains(item.id) {
             if !forceRetry {
                 if item.retryCount >= configuration.maxRetryCount {
                     skippedBackoff += 1
@@ -351,6 +353,10 @@ public actor ScrobbleManager {
                 }
             }
         }
+
+        let sending = Set((dueLastFM + dueListenBrainz).map(\.id))
+        sendingIDs.formUnion(sending)
+        defer { sendingIDs.subtract(sending) }
 
         var submittedCount = 0
         var failedCount = 0

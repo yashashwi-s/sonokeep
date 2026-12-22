@@ -1338,9 +1338,9 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     public let isLossless: Bool
     public let isHiRes: Bool
     public let isOffline: Bool
-    public let rating: Int
+    public internal(set) var rating: Int
     public let playCount: Int
-    public let loved: Bool
+    public internal(set) var loved: Bool
     public let isSkippedInAutomation: Bool
     public let dynamicRange: Int?
     public let spectralVerdict: String?

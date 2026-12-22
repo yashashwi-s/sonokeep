@@ -510,7 +510,7 @@ private struct PeakStrip: View {
     var body: some View {
         Canvas { ctx, size in
             let step = (size.width + 1) / 48
-            let position = Int(ceil((held + 60) * 48 / 60)) - 1
+            let position = max(0, min(48, Int(clamped: ceil((held + 60) * 48 / 60)))) - 1
             for i in 0..<48 {
                 let x = (CGFloat(i) * step * scale).rounded() / scale
                 let end = (CGFloat(i + 1) * step * scale).rounded() / scale

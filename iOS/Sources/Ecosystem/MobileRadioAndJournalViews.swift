@@ -420,7 +420,7 @@ public struct MobileListeningJournalView: View {
     }
 
     private func duration(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds))
+        let total = max(0, Int(clamped: seconds))
         if total < 60 { return "\(total)s" }
         if total < 3600 { return "\(total / 60)m \(total % 60)s" }
         return "\(total / 3600)h \(total / 60 % 60)m"

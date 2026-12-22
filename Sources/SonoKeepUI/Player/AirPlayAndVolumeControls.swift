@@ -112,6 +112,9 @@ public struct AppVolumeControlView: View {
     public let isExclusivePCM: Bool
     public let showReadout: Bool
     public let sliderWidth: CGFloat
+    /// Set while macOS keeps the output silent whatever this slider says.
+    private let systemSilence: SystemOutputSilence?
+    private let onUnmuteSystem: (() -> Void)?
     /// Hears every slider step. `volume` follows a few times a second, because each change redraws much of the window.
     private let onPreview: ((Float) -> Void)?
 
@@ -129,8 +132,12 @@ public struct AppVolumeControlView: View {
         isExclusivePCM: Bool = false,
         showReadout: Bool = true,
         sliderWidth: CGFloat = 88,
+        systemSilence: SystemOutputSilence? = nil,
+        onUnmuteSystem: (() -> Void)? = nil,
         onPreview: ((Float) -> Void)? = nil
     ) {
+        self.systemSilence = systemSilence
+        self.onUnmuteSystem = onUnmuteSystem
         self._volume = volume
         self._isMuted = isMuted
         self.isVolumeLocked = isVolumeLocked
@@ -205,17 +212,21 @@ public struct AppVolumeControlView: View {
     private var controlRow: some View {
         HStack(spacing: SKTokens.space4) {
             Button {
-                isMuted.toggle()
+                if let onUnmuteSystem, systemSilence != nil, !isMuted {
+                    onUnmuteSystem()
+                } else {
+                    isMuted.toggle()
+                }
             } label: {
                 Image(systemName: speakerSymbolName)
                     .font(SKTokens.captionFont(textSize, weight: .medium))
-                    .foregroundStyle(isMuted ? palette.tertiaryInk : palette.secondaryInk)
+                    .foregroundStyle(muteButtonColor)
                     .frame(minWidth: 24, minHeight: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(isMuted ? "Unmute in-app audio" : "Mute in-app audio")
-            .accessibilityLabel(isMuted ? "Unmute in-app audio" : "Mute in-app audio")
+            .help(muteButtonHelp)
+            .accessibilityLabel(muteButtonHelp)
 
             Slider(
                 value: Binding<Double>(
@@ -263,7 +274,7 @@ public struct AppVolumeControlView: View {
 
             if showReadout {
                 Text(
-                    AppVolumeFormatter.formattedReadout(
+                    systemSilence.map(SystemOutputSilenceText.readout) ?? AppVolumeFormatter.formattedReadout(
                         for: shownVolume,
                         isMuted: isMuted,
                         isVolumeLocked: isVolumeLocked
@@ -278,9 +289,19 @@ public struct AppVolumeControlView: View {
         }
     }
 
+    private var muteButtonColor: Color {
+        if isMuted { return palette.tertiaryInk }
+        return systemSilence == nil ? palette.secondaryInk : palette.cautionTextColor
+    }
+
+    private var muteButtonHelp: String {
+        if isMuted { return "Unmute in-app audio" }
+        return systemSilence.map(SystemOutputSilenceText.help) ?? "Mute in-app audio"
+    }
+
     private var speakerSymbolName: String {
         let effective: Float = isVolumeLocked ? 1.0 : AppVolumeFormatter.clamped(shownVolume)
-        if isMuted || effective <= 0.001 {
+        if isMuted || effective <= 0.001 || systemSilence != nil {
             return "speaker.slash.fill"
         } else if effective < 0.34 {
             return "speaker.wave.1.fill"
@@ -312,6 +333,8 @@ public struct TransportAppVolumeControlView: View {
             isExclusivePCM: engine.isProtectedOutputBypassingDSP && !engine.isDoPActive,
             showReadout: showReadout,
             sliderWidth: sliderWidth,
+            systemSilence: appState.systemOutputSilence,
+            onUnmuteSystem: { appState.unmuteSystemOutput() },
             onPreview: { engine.previewVolume($0) }
         )
     }
@@ -705,6 +728,20 @@ public struct AudioOutputPopoverView: View {
         let isExclusiveLive = appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
 
         return VStack(alignment: .leading, spacing: SKTokens.space8) {
+            if let silence = appState.systemOutputSilence {
+                HStack(spacing: SKTokens.space8) {
+                    Image(systemName: "speaker.slash.fill")
+                        .foregroundStyle(palette.cautionTextColor)
+                        .accessibilityHidden(true)
+                    Text(SystemOutputSilenceText.title(silence, deviceName: device.name))
+                        .foregroundStyle(palette.cautionTextColor)
+                    Spacer()
+                    Button(SystemOutputSilenceText.action(silence)) { appState.unmuteSystemOutput() }
+                        .controlSize(.small)
+                }
+                .font(SKTokens.captionFont(textSize))
+            }
+
             HStack(spacing: SKTokens.space12) {
                 Toggle("Bit-Perfect Mode", isOn: Binding(
                     get: { current.bitPerfectEnabled },
@@ -721,7 +758,7 @@ public struct AudioOutputPopoverView: View {
                 .toggleStyle(.checkbox)
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.ink)
-                .help("Sends the file's audio unchanged. EQ, ReplayGain and other effects are skipped.")
+                .help(AudioOutputWording.bitPerfect(device: device, settings: current))
 
                 if device.supportsHogMode {
                     Toggle("Exclusive Mode", isOn: Binding(
@@ -1029,5 +1066,41 @@ public struct AudioOutputPopoverView: View {
         Rectangle()
             .fill(palette.hairline)
             .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+    }
+}
+
+enum AudioOutputWording {
+    /// Bit-Perfect Mode does its work only together with Exclusive Mode, so the text says which of the two is missing.
+    static func bitPerfect(device: AudioDeviceInfo, settings: PerDeviceAudioSettings) -> String {
+        if settings.exclusiveModeEnabled, device.supportsHogMode {
+            return "Sends the file's audio unchanged. EQ, ReplayGain and other effects are skipped."
+        }
+        return device.supportsHogMode
+            ? "Works together with Exclusive Mode. Until that is on, EQ and other effects still apply."
+            : "This device has no Exclusive Mode, so EQ and other effects still apply."
+    }
+}
+
+/// Words for an output that macOS keeps silent, so that the slider's "100%" is never the only thing on screen.
+enum SystemOutputSilenceText {
+    static func title(_ silence: SystemOutputSilence, deviceName: String) -> String {
+        switch silence {
+        case .muted: return "“\(deviceName)” is muted in macOS"
+        case .turnedDown: return "“\(deviceName)” is turned all the way down in macOS"
+        }
+    }
+
+    static func action(_ silence: SystemOutputSilence) -> String {
+        silence == .muted ? "Unmute" : "Turn Up"
+    }
+
+    static func readout(_ silence: SystemOutputSilence) -> String {
+        silence == .muted ? "Muted by macOS" : "Turned down"
+    }
+
+    static func help(_ silence: SystemOutputSilence) -> String {
+        silence == .muted
+            ? "This output is muted in macOS. Click to unmute it."
+            : "The volume of this output is at zero in macOS. Click to turn it up."
     }
 }

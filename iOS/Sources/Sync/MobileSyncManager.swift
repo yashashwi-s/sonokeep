@@ -928,8 +928,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
                 persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
             }
-            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry = execution.failedTracks
-            failedTransferSummary = Self.formatFailedSummary(tracks: execution.failedTracks)
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry =
+                execution.failedTracks + execution.tracksOverSpaceLimit
+            let failures = [
+                Self.formatFailedSummary(tracks: execution.failedTracks),
+                Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
+            ].compactMap { $0 }
+            failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
             savePersistedState()
             try await reloadPairedPeers()
             await refreshScopeCatalog()
@@ -2005,6 +2010,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var remoteManualPlaylistsByID: [UUID: ManualPlaylist] = [:]
         var remotePlaylistSnapshotsByID: [UUID: SyncPlaylistSnapshot] = [:]
         var requestFullScope = includeFullScope
+        var mayNeedFullScope = !includeFullScope && !forceFullCatalogSync && !peer.scope.syncEntireLibrary
         var remoteSmartPlaylistsByID: [UUID: SmartPlaylist] = [:]
         var latestRemoteStudio: SyncedStudioCustomisation?
 
@@ -2042,6 +2048,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 cursor = pageLast
             } else {
                 highestSeq = max(highestSeq, max(resp.entries.last?.seq ?? cursor, resp.latestSeq))
+                // A song put in a synced playlist has not changed itself, so the change log does not send it.
+                if mayNeedFullScope {
+                    mayNeedFullScope = false
+                    if try await playlistsNeedMoreSongs(
+                        manual: Array(remoteManualPlaylistsByID.values), smart: Array(remoteSmartPlaylistsByID.values),
+                        arriving: Set(remoteTracksByID.keys)
+                    ) {
+                        requestFullScope = true
+                        cursor = highestSeq
+                        continue
+                    }
+                }
                 break
             }
         }
@@ -2300,6 +2318,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
         )
+    }
+
+    /// True when a changed playlist names songs that are neither here nor on their way, or has new rules.
+    private func playlistsNeedMoreSongs(
+        manual: [ManualPlaylist], smart: [SmartPlaylist], arriving: Set<UUID>
+    ) async throws -> Bool {
+        for playlist in smart {
+            guard let local = try await database.fetchSmartPlaylist(id: playlist.id),
+                  local.dateModified >= playlist.dateModified else { return true }
+        }
+        let needed = Set(manual.flatMap(\.trackIDs)).subtracting(arriving)
+        guard !needed.isEmpty else { return false }
+        return try await database.fetchTracks(ids: Array(needed)).count < needed.count
     }
 
     // MARK: - Cross-Device Studio Customisation Sync (`mobile.studio.preferences.v1`)
@@ -3069,7 +3100,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         .flac, .alac, .wav, .aiff, .wavpack, .ape
     ]
 
-    private static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
+    static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
         let originalSize = max(0, track.fileSize)
         let format: AudioFormat
         if track.format != .unknown {
@@ -3251,6 +3282,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let songs = tracks.count == 1 ? "1 song" : "\(tracks.count) songs"
         return "Your Mac could not send \(songs): \(names)\(more). SonoKeep tries again on the next sync. "
             + "If this keeps happening, check that the files are still on your Mac."
+    }
+
+    private static func formatOverLimitSummary(tracks: [Track]) -> String? {
+        guard !tracks.isEmpty else { return nil }
+        let names = tracks.prefix(3).map(\.displayTitle).joined(separator: ", ")
+        let more = tracks.count > 3 ? " and \(tracks.count - 3) more" : ""
+        let songs = tracks.count == 1 ? "1 song was" : "\(tracks.count) songs were"
+        return "\(songs) left out to stay within your sync space limit: \(names)\(more). Raise the limit to get the rest."
     }
 
     private static func loadPersistedState(from url: URL) -> MobilePersistedSyncState? {

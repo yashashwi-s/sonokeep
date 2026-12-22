@@ -29,10 +29,7 @@ public enum MetadataIO {
             return .ogg
         }
 
-        if head4 == "RIFF" && data.count >= 12 &&
-            String(decoding: data[(base + 8)..<(base + 12)], as: UTF8.self) == "WAVE" {
-            return .wav
-        }
+        if RIFFAndDSDCodec.isWAV(data) { return .wav }
 
         if head4 == "FORM" && data.count >= 12 {
             let formType = String(decoding: data[(base + 8)..<(base + 12)], as: UTF8.self)
@@ -377,6 +374,24 @@ public enum MetadataIO {
         }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Writes the edits that exist only in the library into a copy of the song, for example one made for a portable
+    /// player. The original file is never touched.
+    public static func writeUserEdits(of track: Track, intoCopyAt url: URL) throws {
+        var (updated, artworks) = try readTrack(at: url)
+        let onDisk = updated
+        updated.copyUserEdits(from: track)
+        if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
+            // The row was loaded without its lyrics, which does not mean that there are none.
+            updated.lyricsPlain = onDisk.lyricsPlain
+            updated.lyricsSyncedLRC = onDisk.lyricsSyncedLRC
+        }
+        let original = try Data(contentsOf: url, options: .mappedIfSafe)
+        let edited = try serializeUpdatedFile(
+            originalData: original, fileExtension: url.pathExtension, track: updated, artworks: artworks
+        )
+        try edited.write(to: url, options: .atomic)
     }
 
     /// Low-level serializer producing complete updated file bytes for a given track and artwork list.

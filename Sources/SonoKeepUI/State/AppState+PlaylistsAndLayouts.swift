@@ -281,6 +281,10 @@ extension AppState {
         for plURL in playlistFiles {
             if let imported = try? PlaylistFileIO.importPlaylist(from: plURL) {
                 let matchedIDs = await matchTrackIDsForImportedPlaylist(imported)
+                guard !matchedIDs.isEmpty else {
+                    showToast("Playlist Not Imported", detail: "None of the songs in “\(imported.name)” are in your library. Add them first, then import the playlist again.", durationSeconds: 6.0)
+                    continue
+                }
                 await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
             }
         }

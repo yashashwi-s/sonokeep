@@ -75,6 +75,13 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     private var listener: NWListener?
     private var activeConfig: Configuration?
     private var boundPort: UInt16 = 0
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    /// A phone or a display needs one or two at a time; more than this is another device misbehaving.
+    private static let maxConnections = 64
+    /// Each connection serves one request.
+    private static let connectionLifetimeSeconds = 30.0
+    /// Called when macOS ends a running server, for example because the network went away.
+    public var onUnexpectedStop: (@Sendable (Error) -> Void)?
 
     public init(handlers: MacRemoteControlHandlers) {
         self.handlers = handlers
@@ -132,6 +139,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                     self?.stop()
                     if gate.claim() {
                         continuation.resume(throwing: error)
+                    } else {
+                        self?.onUnexpectedStop?(error)
                     }
                 case .cancelled:
                     if gate.claim() {
@@ -146,16 +155,41 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     }
 
     public func stop() {
-        let old = lock.withLock { () -> NWListener? in
-            let l = listener
+        let (old, open) = lock.withLock { () -> (NWListener?, [NWConnection]) in
+            let ended = (listener, Array(connections.values))
             listener = nil
             boundPort = 0
-            return l
+            connections = [:]
+            return ended
         }
         old?.cancel()
+        open.forEach { $0.cancel() }
     }
 
     private func handleConnection(_ connection: NWConnection) {
+        let id = ObjectIdentifier(connection)
+        let accepted = lock.withLock {
+            guard listener != nil, connections.count < Self.maxConnections else { return false }
+            connections[id] = connection
+            return true
+        }
+        guard accepted else {
+            connection.cancel()
+            return
+        }
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            switch state {
+            case .failed:
+                connection?.cancel()
+            case .cancelled:
+                self?.lock.withLock { self?.connections[id] = nil }
+            default:
+                break
+            }
+        }
+        queue.asyncAfter(deadline: .now() + Self.connectionLifetimeSeconds) { [weak connection] in
+            connection?.cancel()
+        }
         connection.start(queue: queue)
         receiveHTTPRequest(on: connection, buffer: Data())
     }

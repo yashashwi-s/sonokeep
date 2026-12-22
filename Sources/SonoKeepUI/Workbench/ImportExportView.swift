@@ -1407,6 +1407,10 @@ public struct ImportExportView: View {
                 }
             }
 
+            guard !matchedIDs.isEmpty else {
+                errorBanner = "None of the songs in “\(imported.name)” are in your library, so no playlist was made. Add the songs first, then import the playlist again."
+                return
+            }
             await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
             statusBanner = "Imported \"\(imported.name)\" (\(matchedIDs.count)/\(imported.entries.count) matched)."
         } catch {

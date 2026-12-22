@@ -403,6 +403,7 @@ final class MobileLibraryTests: XCTestCase {
         let a = makeTrack(title: "One", artists: ["The Players"], album: "Blue", genres: ["Jazz"])
         let b = makeTrack(title: "Two", artists: ["The Players"], album: "Blue", genres: ["Rock"])
         try await db.upsertTracks([a, b])
+        await store.reload()
         let missing = UUID()
         var list = try await store.createManualPlaylist(name: "Mix", trackIDs: [a.id, missing, b.id, a.id])
         try await store.moveTracks(from: [1], to: 0, inManualPlaylist: list.id)

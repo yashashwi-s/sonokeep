@@ -1665,6 +1665,22 @@ final class StudioWorkspaceTests: XCTestCase {
             // Expected cancellation when stop() superseded startup
         }
         upgradedCoord.onAfterServerStartAwaitForTesting = nil
+
+        // A taken port is explained instead of leaving the switch off without a word.
+        let takenPort = try await upgradedCoord.start(appState: memState, port: 0)
+        let second = MacRemoteControlCoordinator(userDefaults: isolatedDefaults, credentialStore: remoteTokenStore)
+        do {
+            _ = try await second.start(appState: memState, port: takenPort)
+            XCTFail("Two servers cannot share a port")
+        } catch {}
+        XCTAssertFalse(second.isRunning)
+        XCTAssertEqual(second.lastError?.contains("already used by another app"), true, second.lastError ?? "no message")
+        upgradedCoord.stop()
+
+        // The phone finds songs even when a large library stays in the database.
+        try await memState.database.upsertTracks([Track(filePath: "/Music/blue.flac", title: "Blue in Green", artists: ["Miles Davis"])])
+        let found = await MacRemoteControlCoordinator.searchResults(for: "blue", in: [], database: memState.database)
+        XCTAssertEqual(found.map(\.title), ["Blue in Green"])
         XCTAssertFalse(upgradedCoord.isRunning, "Superseded startup must never publish isRunning = true after stop()")
         XCTAssertEqual(upgradedCoord.activePort, 0)
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)

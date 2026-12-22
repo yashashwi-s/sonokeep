@@ -1378,10 +1378,7 @@ struct SonoKeepCommands: Commands {
                YearInReviewGate.isUnlocked(report: readyReport) {
                 Button("Export Year in Review Card…") {
                     appDelegate.openOrFrontBrowserWindow()
-                    targetState.activeSheet = .yearInReviewExport(
-                        report: readyReport,
-                        bitPerfectPercent: targetState.recordedBitPerfectPercentForYear(readyReport.year) ?? 0
-                    )
+                    targetState.activeSheet = .yearInReviewExport(report: readyReport)
                 }
                 .keyboardShortcut("e", modifiers: .command)
             }

@@ -2096,6 +2096,38 @@ extension LibraryDatabase {
         }
     }
 
+    /// Records the size and time of files the app itself has just written.
+    public func updateFileStamps(_ stamps: [UUID: (fileSize: Int64, dateModified: Date)]) throws {
+        guard !stamps.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let stmt = try prepare("UPDATE tracks SET file_size = ?, date_modified = ? WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            let totals = try prepare("""
+            UPDATE library_stats_totals
+            SET total_bytes = MAX(0, total_bytes + ? - (SELECT file_size FROM tracks WHERE id = ?))
+            WHERE singleton = 1 AND EXISTS (SELECT 1 FROM tracks WHERE id = ?);
+            """)
+            defer { sqlite3_finalize(totals) }
+            for (id, stamp) in stamps {
+                sqlite3_reset(totals)
+                sqlite3_bind_int64(totals, 1, stamp.fileSize)
+                Self.bindText(totals, 2, id.uuidString)
+                Self.bindText(totals, 3, id.uuidString)
+                guard sqlite3_step(totals) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+                sqlite3_reset(stmt)
+                sqlite3_bind_int64(stmt, 1, stamp.fileSize)
+                sqlite3_bind_double(stmt, 2, stamp.dateModified.timeIntervalSince1970)
+                Self.bindText(stmt, 3, id.uuidString)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+        }
+    }
+
     public func updateResumePosition(trackID: UUID, seconds: Double?) throws {
         let handle = try requireHandle()
         let stmt = try prepare("UPDATE tracks SET resume_position_seconds = ? WHERE id = ?;")

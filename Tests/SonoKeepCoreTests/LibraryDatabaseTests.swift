@@ -11,6 +11,58 @@ final class LibraryDatabaseTests: XCTestCase {
         return dir
     }
 
+    func testLibraryFromANewerVersionIsLeftAlone() async throws {
+        let root = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("library.sqlite")
+        let db = try LibraryDatabase(url: url)
+        try await db.upsertTrack(Track(filePath: "/Music/1.flac", format: .flac, title: "One"))
+        await db.close()
+
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "INSERT INTO schema_version(version, applied_at) VALUES (99, 0);", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
+
+        XCTAssertThrowsError(try LibraryDatabase(url: url)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("newer version of SonoKeep"), error.localizedDescription)
+        }
+    }
+
+    func testFileStampsKeepTheLibrarySizeRight() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let a = Track(filePath: "/Music/1.flac", fileSize: 1_000, format: .flac)
+        let b = Track(filePath: "/Music/2.flac", fileSize: 2_000, format: .flac)
+        try await db.upsertTracks([a, b])
+        let modified = Date(timeIntervalSince1970: 1_700_000_000)
+
+        try await db.updateFileStamps([a.id: (1_500, modified), UUID(): (9_999, modified)])
+
+        let row = try await db.fetchTrack(id: a.id)
+        XCTAssertEqual(row?.fileSize, 1_500)
+        XCTAssertEqual(row?.dateModified, modified)
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.totalBytes, 3_500)
+    }
+
+    func testOldBitPerfectClaimsAreNotRepeated() async throws {
+        let db = try LibraryDatabase.inMemory()
+        func session(_ key: String, _ summary: String) -> AlbumSessionRecord {
+            let start = Date(timeIntervalSince1970: 1_700_000_000)
+            return AlbumSessionRecord(
+                albumKey: key, startedAt: start, endedAt: start.addingTimeInterval(60),
+                tracksHeard: 1, tracksTotal: 1, heardInFull: true, signalPathSummary: summary
+            )
+        }
+        try await db.insertAlbumSession(session("old", "MP3 16/44 → Hugo 2 · bit-perfect"))
+        try await db.insertAlbumSession(session("new", "FLAC 24/96 → Hugo 2 \(AlbumSessionRecord.bitPerfectSuffix)"))
+        let old = try await db.fetchAlbumSessions(albumKey: "old")
+        let new = try await db.fetchAlbumSessions(albumKey: "new")
+        let byKey = Dictionary(uniqueKeysWithValues: (old + new).map { ($0.albumKey, $0.signalPathSummary) })
+        XCTAssertEqual(byKey["old"], "MP3 16/44 → Hugo 2")
+        XCTAssertEqual(byKey["new"], "FLAC 24/96 → Hugo 2 · bit-perfect throughout")
+    }
+
     func testMobileRemovalPreservesSharedAudioUntilLastCueIsRemoved() async throws {
         let root = try tempDirURL()
         defer { try? FileManager.default.removeItem(at: root) }

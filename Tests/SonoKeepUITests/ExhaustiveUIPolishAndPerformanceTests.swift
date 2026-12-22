@@ -236,8 +236,6 @@ final class ExhaustiveUIPolishAndPerformanceTests: XCTestCase {
         for tick in 1...20 {
             let t = 128.0 + Double(tick) * 0.2
             state.playbackProgress.currentTimeSeconds = t
-            state.totalListenSecondsForRatio += 0.2
-            state.bitPerfectListenSeconds += 0.2
             state.playbackProgress.albumSessionSideRemainingSeconds = max(0, 600.0 - t)
             state.playbackProgress.clippingMetrics = ClippingMetrics(
                 clippedSampleCount: 0,

@@ -244,6 +244,19 @@ public actor MusicBrainzClient {
         }
     }
 
+    /// MusicBrainz answers 503 when it is busy or asked too quickly, and expects the app to try again a little later.
+    private func musicBrainzResponse(for url: URL) async throws -> HTTPResponse {
+        var attempt = 1
+        while true {
+            try await enforceMusicBrainzRateLimit()
+            let response = try await httpClient.get(url: url, headers: musicBrainzHeaders())
+            guard response.statusCode == 503, attempt < 3 else { return response }
+            let requested = HTTPUtilities.parseRetryAfter(response.headerValue(for: "Retry-After"), now: nowProvider())
+            try await sleepHandler(min(15, max(Double(attempt) * 2, requested ?? 0)))
+            attempt += 1
+        }
+    }
+
     private func musicBrainzHeaders() -> [String: String] {
         [
             "User-Agent": userAgent,
@@ -289,8 +302,7 @@ public actor MusicBrainzClient {
             throw SonoKeepError.invalidQuery("Unable to build MusicBrainz recording search URL")
         }
 
-        try await enforceMusicBrainzRateLimit()
-        let response = try await httpClient.get(url: url, headers: musicBrainzHeaders())
+        let response = try await musicBrainzResponse(for: url)
         guard response.isSuccess else {
             throw SonoKeepError.networkError("MusicBrainz recording search failed with HTTP \(response.statusCode)")
         }
@@ -396,8 +408,7 @@ public actor MusicBrainzClient {
             throw SonoKeepError.invalidQuery("Unable to build MusicBrainz release search URL")
         }
 
-        try await enforceMusicBrainzRateLimit()
-        let response = try await httpClient.get(url: url, headers: musicBrainzHeaders())
+        let response = try await musicBrainzResponse(for: url)
         guard response.isSuccess else {
             throw SonoKeepError.networkError("MusicBrainz release search failed with HTTP \(response.statusCode)")
         }
@@ -446,8 +457,7 @@ public actor MusicBrainzClient {
             throw SonoKeepError.invalidQuery("Unable to build MusicBrainz release lookup URL")
         }
 
-        try await enforceMusicBrainzRateLimit()
-        let response = try await httpClient.get(url: url, headers: musicBrainzHeaders())
+        let response = try await musicBrainzResponse(for: url)
         guard response.isSuccess else {
             throw SonoKeepError.networkError("MusicBrainz release lookup failed with HTTP \(response.statusCode)")
         }

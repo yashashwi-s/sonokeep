@@ -195,6 +195,50 @@ final class TagPreservationTests: XCTestCase {
         XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "New")
     }
 
+    func testHalfStarsSurviveInMP3AndMatchMusicBee() throws {
+        for (stars, stored) in [(10, 13), (30, 54), (50, 118), (70, 186), (90, 242), (20, 1), (40, 64), (60, 128), (80, 196), (100, 255)] {
+            let url = tempDir.appendingPathComponent("rating-\(stars).mp3")
+            let theirs = id3Frame("POPM", Data("MusicBee\0".utf8) + Data([UInt8(stored), 0, 0, 0, 0]))
+            try writeMP3(version: 3, frames: [id3Frame("TIT2", Data([0x00]) + Data("Old".utf8)), theirs], to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.rating, stars)
+
+            var track = try MetadataIO.readTrack(at: url).track
+            track.rating = stars == 50 ? 100 : 50
+            _ = try makeWriter().writeTrack(track, policy: .canWriteTags, operationName: "Rate")
+            track.rating = stars
+            _ = try makeWriter().writeTrack(track, policy: .canWriteTags, operationName: "Rate")
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.rating, stars)
+            XCTAssertNotNil(try Data(contentsOf: url).range(of: Data("MusicBee\0".utf8) + Data([UInt8(stored)])), "\(stars)")
+        }
+    }
+
+    func testLargeWAVFormatIsReadAndNeverWritten() throws {
+        // RF64: the 32-bit sizes are 0xFFFFFFFF and the real ones are in `ds64`.
+        let unknown = TestAudioFixtures.uint32LE(0xFFFF_FFFF)
+        let audio = Data(count: 176_400)
+        var body = Data("WAVE".utf8) + Data("ds64".utf8) + TestAudioFixtures.uint32LE(28)
+        body += TestAudioFixtures.uint64LE(UInt64(audio.count + 72)) + TestAudioFixtures.uint64LE(UInt64(audio.count))
+        body += TestAudioFixtures.uint64LE(44_100) + TestAudioFixtures.uint32LE(0)
+        body += Data("fmt ".utf8) + TestAudioFixtures.uint32LE(16)
+        body += TestAudioFixtures.uint16LE(1) + TestAudioFixtures.uint16LE(2)
+        body += TestAudioFixtures.uint32LE(44_100) + TestAudioFixtures.uint32LE(176_400)
+        body += TestAudioFixtures.uint16LE(4) + TestAudioFixtures.uint16LE(16)
+        body += Data("data".utf8) + unknown + audio
+        let url = tempDir.appendingPathComponent("concert.wav")
+        let original = Data("RF64".utf8) + unknown + body
+        try original.write(to: url)
+
+        var track = try MetadataIO.readTrack(at: url).track
+        XCTAssertFalse(track.isCorrupt, track.corruptionReason ?? "")
+        XCTAssertEqual(track.durationSeconds, 1, accuracy: 0.001)
+        XCTAssertEqual(track.sampleRate, 44_100)
+        XCTAssertEqual(MetadataIO.detectMagicFormat(at: url), .wav)
+
+        track.title = "Concert"
+        XCTAssertThrowsError(try makeWriter().writeTrack(track, policy: .canWriteTags, operationName: "Edit Title"))
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
     // MARK: - Vorbis comments
 
     func testEditingATitleKeepsEveryOtherVorbisComment() throws {

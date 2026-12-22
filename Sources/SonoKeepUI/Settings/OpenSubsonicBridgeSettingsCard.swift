@@ -26,7 +26,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                 label: "Local LAN OpenSubsonic Server",
                 subtitle: bridge.isServerRunning
                     ? "Running on port \(bridge.activeServerPort). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network."
-                    : "Off by default. Exposes this Mac library over OpenSubsonic 1.16.1 on your local network with salted MD5 auth."
+                    : "Off by default. Lets Subsonic apps on your network browse and play this library with the name and password below."
             ) {
                 HStack(spacing: 8) {
                     if bridge.isServerRunning {
@@ -93,8 +93,8 @@ struct OpenSubsonicBridgeSettingsCard: View {
             SettingsCardDivider()
 
             SettingsRow(
-                label: "Connect Remote Server",
-                subtitle: "Test an external Navidrome, Jellyfin, Gonic, or Airsonic-ng OpenSubsonic server."
+                label: "Check Another Server",
+                subtitle: "Checks that a Navidrome, Jellyfin, Gonic or Airsonic server on your network answers. SonoKeep does not play music from it."
             ) {
                 VStack(alignment: .trailing, spacing: 6) {
                     TextField("https://music.local:4533", text: $remoteURL)
@@ -107,7 +107,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         SecureField("Pass", text: $remotePassword)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 102)
-                        Button(isTestingRemote ? "Testing…" : "Ping") {
+                        Button(isTestingRemote ? "Checking…" : "Check") {
                             testRemoteConnection()
                         }
                         .controlSize(.small)

@@ -197,6 +197,7 @@ public enum DigitalBookletItemLoader {
 @MainActor
 public final class DigitalBookletSession: ObservableObject {
     @Published public var items: [DigitalBookletItem]
+    @Published public private(set) var isLoading = false
     @Published public var selectedIndex: Int = 0
     @Published public var pdfDisplayMode: BookletPDFDisplayMode = .single
     @Published public var zoomScale: CGFloat = 1.0
@@ -205,7 +206,10 @@ public final class DigitalBookletSession: ObservableObject {
     public let albumTitle: String
     public let artistName: String
     public let albumDirectoryURL: URL
+    /// A page asked for while the folder was still being read.
+    private var pendingPDFPageIndex: Int?
 
+    /// Without `items`, the folder is read in the background: on a slow or sleeping drive that can take seconds.
     public init(
         albumDirectoryURL: URL,
         albumTitle: String,
@@ -215,7 +219,21 @@ public final class DigitalBookletSession: ObservableObject {
         self.albumDirectoryURL = albumDirectoryURL.standardizedFileURL
         self.albumTitle = albumTitle
         self.artistName = artistName
-        self.items = items ?? DigitalBookletItemLoader.loadItems(in: albumDirectoryURL)
+        self.items = items ?? []
+        guard items == nil else { return }
+        isLoading = true
+        Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) {
+                DigitalBookletItemLoader.loadItems(in: albumDirectoryURL)
+            }.value
+            guard let self else { return }
+            self.items = found
+            self.isLoading = false
+            if let page = self.pendingPDFPageIndex {
+                self.pendingPDFPageIndex = nil
+                self.jumpToPDFPageIndex(page)
+            }
+        }
     }
 
     public var currentItem: DigitalBookletItem? {
@@ -284,6 +302,10 @@ public final class DigitalBookletSession: ObservableObject {
     @discardableResult
     public func jumpToPDFPageIndex(_ pageIndex: Int) -> Bool {
         guard pageIndex >= 0 else { return false }
+        if isLoading {
+            pendingPDFPageIndex = pageIndex
+            return true
+        }
         if let found = items.firstIndex(where: {
             if case .pdfPage(_, let p, _, _) = $0.content {
                 return p == pageIndex
@@ -531,7 +553,11 @@ public struct DigitalBookletWindowView: View {
             toolbarBar
             Divider().overlay(palette.hairline)
 
-            if session.items.isEmpty {
+            if session.isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if session.items.isEmpty {
                 VStack(spacing: SKTokens.space12) {
                     Spacer()
                     Text("No PDF booklets or artwork images found in this album folder.")
@@ -551,6 +577,9 @@ public struct DigitalBookletWindowView: View {
         .frame(minWidth: 680, minHeight: 500)
         .background(palette.background)
         .onChange(of: session.selectedIndex) { _, _ in
+            loadSelectedImageIfNeeded()
+        }
+        .onChange(of: session.isLoading) { _, _ in
             loadSelectedImageIfNeeded()
         }
         .onAppear {

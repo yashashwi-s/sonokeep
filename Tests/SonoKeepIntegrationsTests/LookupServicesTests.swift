@@ -117,6 +117,25 @@ final class LookupServicesTests: XCTestCase {
         }
     }
 
+    func testMusicBrainzIsAskedAgainWhenItIsBusy() async throws {
+        let answers = LockedBox<[Int]>([503, 503, 200])
+        let waits = LockedBox<[TimeInterval]>([])
+        let http = MockHTTPClient { req in
+            let status = answers.withValue { $0.removeFirst() }
+            return HTTPResponse(
+                statusCode: status, headers: status == 503 ? ["Retry-After": "5"] : [:],
+                data: Data(#"{"recordings":[]}"#.utf8), url: req.url
+            )
+        }
+        let client = MusicBrainzClient(
+            httpClient: http, minRequestInterval: 0, sleepHandler: { seconds in waits.withValue { $0.append(seconds) } }
+        )
+        let found = try await client.searchRecordings(title: "So What", artist: "Miles Davis")
+        XCTAssertTrue(found.isEmpty)
+        XCTAssertEqual(http.recordedRequests.count, 3)
+        XCTAssertEqual(waits.value, [5, 5])
+    }
+
     func testMusicBrainzReleaseLookupAndAcoustID() async throws {
         let releaseJSON = """
         {

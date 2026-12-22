@@ -358,6 +358,12 @@ internal enum TagParseHelpers {
     static func popmToRating(_ popm: UInt8) -> Int {
         switch popm {
         case 0: return 0
+        // The values MusicBee and MediaMonkey write for half stars.
+        case 13: return 10
+        case 54: return 30
+        case 118: return 50
+        case 186: return 70
+        case 242: return 90
         case 1...31: return 20
         case 32...95: return 40
         case 96...159: return 60
@@ -370,6 +376,11 @@ internal enum TagParseHelpers {
         let clamped = max(0, min(100, rating))
         switch clamped {
         case 0: return 0
+        case 10: return 13
+        case 30: return 54
+        case 50: return 118
+        case 70: return 186
+        case 90: return 242
         case 1...20: return 1
         case 21...40: return 64
         case 41...60: return 128

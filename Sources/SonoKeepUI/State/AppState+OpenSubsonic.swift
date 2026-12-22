@@ -20,10 +20,22 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
         database: LibraryDatabase,
         port: UInt16 = MacOpenSubsonicServer.defaultPort,
         username: String,
-        password: String
+        password: String,
+        onTracksChanged: @escaping @MainActor ([UUID]) -> Void = { _ in },
+        onUnexpectedStop: @escaping @MainActor (Error) -> Void = { _ in }
     ) async throws -> UInt16 {
         stopServer()
         let srv = MacOpenSubsonicServer(database: database)
+        srv.onTracksChanged = { ids in
+            Task { @MainActor in onTracksChanged(ids) }
+        }
+        srv.onUnexpectedStop = { [weak self, weak srv] error in
+            Task { @MainActor in
+                guard let self, let srv, self.server === srv else { return }
+                self.stopServer()
+                onUnexpectedStop(error)
+            }
+        }
         let bound = try await srv.start(port: port, username: username, password: password)
         self.server = srv
         self.isServerRunning = true
@@ -62,12 +74,25 @@ public extension AppState {
                 database: database,
                 port: port,
                 username: username,
-                password: password
+                password: password,
+                onTracksChanged: { [weak self] ids in
+                    Task { await self?.showChangesMadeOutside(to: ids) }
+                },
+                onUnexpectedStop: { [weak self] error in
+                    self?.showToast("OpenSubsonic Server Stopped", detail: error.localizedDescription, isError: true)
+                }
             )
             showToast("OpenSubsonic Server Running", detail: "Port \(bound). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.")
         } catch {
             showToast("OpenSubsonic Server Error", detail: error.localizedDescription, isError: true)
         }
+    }
+
+    /// Reads songs again that an app on the network loved, rated or played.
+    internal func showChangesMadeOutside(to ids: [UUID]) async {
+        let generation = activeLibraryGeneration
+        guard let tracks = try? await database.fetchTracks(ids: ids), activeLibraryGeneration == generation else { return }
+        applyUpsertedTracks(tracks)
     }
 
     func stopOpenSubsonicLANServer() {

@@ -309,14 +309,14 @@ internal struct SignalQualityStyle {
         case .bitPerfect:
             return SignalQualityStyle(
                 label: "Bit-Perfect",
-                subtitle: "Unaltered lossless stream matching output sample rate at unity gain.",
+                subtitle: "The file's audio reaches the output device unchanged.",
                 symbolName: "checkmark",
                 dotColor: Color.primary
             )
         case .lossless:
             return SignalQualityStyle(
                 label: "Lossless",
-                subtitle: "Lossless stream decoded at native sample rate.",
+                subtitle: "Nothing was lost, but macOS may still mix in other sounds.",
                 symbolName: nil,
                 dotColor: accent
             )
@@ -337,7 +337,7 @@ internal struct SignalQualityStyle {
         case .lossy:
             return SignalQualityStyle(
                 label: "Lossy",
-                subtitle: "Compressed source decoded to 32-bit float PCM.",
+                subtitle: "Compressed music file, or compressed on the way to Bluetooth headphones.",
                 symbolName: nil,
                 dotColor: Color.secondary.opacity(0.55)
             )

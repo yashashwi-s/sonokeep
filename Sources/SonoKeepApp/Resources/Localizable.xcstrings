@@ -12888,43 +12888,43 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound after EQ and effects"
+            "value": "Sound after EQ, effects and volume"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klang nach EQ und Effekten"
+            "value": "Klang nach EQ, Effekten und Lautstärke"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonido tras EQ y efectos"
+            "value": "Sonido tras EQ, efectos y volumen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Son après EQ et effets"
+            "value": "Son après EQ, effets et volume"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "EQとエフェクト適用後の音"
+            "value": "EQ、エフェクト、音量適用後の音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "EQ 및 효과 적용 후 사운드"
+            "value": "EQ, 효과 및 음량 적용 후 사운드"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "经过均衡器和效果处理后的声音"
+            "value": "经过均衡器、效果和音量处理后的声音"
           }
         }
       }

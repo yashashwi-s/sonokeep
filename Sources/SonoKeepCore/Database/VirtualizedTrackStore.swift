@@ -2052,6 +2052,50 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         }
     }
 
+    /// Shows changed ratings or loved marks in the pages already loaded, so visible rows do not go blank
+    /// until the database answers. Once the change is `saved`, pages whose order or contents can depend on
+    /// these values are dropped, so they are read again in their new order.
+    public func updateListeningMarks(of tracks: [Track], saved: Bool) {
+        guard !tracks.isEmpty else { return }
+        let marks = Dictionary(tracks.map { ($0.id, (rating: $0.rating, loved: $0.isLoved)) }, uniquingKeysWith: { _, last in last })
+        lock.withLock { state in
+            var keepsQuery: [String: Bool] = [:]
+            func isUnaffected(_ query: String) -> Bool {
+                if let known = keepsQuery[query] { return known }
+                let unaffected = SearchQueryParser.parse(query).isFreeTextOnly
+                keepsQuery[query] = unaffected
+                return unaffected
+            }
+            for (key, page) in state.pages {
+                if saved, Self.sortsByListeningMarks(key.queryKey.sort) || !isUnaffected(key.queryKey.query) {
+                    state.pages.removeValue(forKey: key)
+                    continue
+                }
+                guard page.rows.contains(where: { marks[$0.id] != nil }) else { continue }
+                var rows = page.rows
+                for index in rows.indices {
+                    guard let mark = marks[rows[index].id] else { continue }
+                    rows[index].rating = mark.rating
+                    rows[index].loved = mark.loved
+                }
+                state.pages[key] = CachedPage(rows: rows, lastFTSRowID: page.lastFTSRowID, accessTick: page.accessTick)
+            }
+            state.lastHitPageKey = nil
+            state.lastHitPage = nil
+            if saved {
+                state.metadata = state.metadata.filter { isUnaffected($0.key.query) }
+                state.alphabetAnchors = state.alphabetAnchors.filter { isUnaffected($0.key.queryKey.query) }
+                state.exactFallbackIDs = state.exactFallbackIDs.filter { isUnaffected($0.key.query) }
+            }
+            // A page being read right now may still hold the old values.
+            state.generation &+= 1
+        }
+    }
+
+    private static func sortsByListeningMarks(_ sort: TrackSortSpec) -> Bool {
+        ["rating", "loved", "isLoved", "is_loved"].contains(sort.field)
+    }
+
     private static func hashVirtualTags(_ virtualTags: [VirtualTagDefinition]) -> Int {
         var hasher = Hasher()
         for vt in virtualTags {

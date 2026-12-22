@@ -555,7 +555,7 @@ struct MobileTapToSyncLyricsSheet: View {
 
     private func stamp() {
         guard sameTrack, source.lines.indices.contains(stamps.count) else { return }
-        let tick = Int((max(0, controller.currentTime) * 100).rounded())
+        let tick = Int(clamped: (max(0, controller.currentTime) * 100).rounded())
         guard tick > (stamps.last ?? -1) else {
             errorMessage = "Play past the previous line or undo its timestamp."
             return
@@ -586,7 +586,7 @@ struct MobileTapToSyncLyricsSheet: View {
     private struct StampClock: View {
         @ObservedObject var clock: MobilePlaybackClock
         var body: some View {
-            let ticks = Int((max(0, clock.currentTime) * 100).rounded())
+            let ticks = Int(clamped: (max(0, clock.currentTime) * 100).rounded())
             Text(String(format: "%d:%02d.%02d", ticks / 6000, ticks / 100 % 60, ticks % 100))
                 .font(.title3.monospacedDigit())
         }

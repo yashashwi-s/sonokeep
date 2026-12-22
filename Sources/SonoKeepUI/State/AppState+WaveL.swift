@@ -1550,7 +1550,7 @@ public extension AppState {
         var record = tracker.finish(at: date)
         let restored = tracker.restoredPlaybackState
         if activeAlbumSessionWasBitPerfect == true {
-            record.signalPathSummary = [record.signalPathSummary, "· bit-perfect"].compactMap { $0 }.joined(separator: " ")
+            record.signalPathSummary = [record.signalPathSummary, AlbumSessionRecord.bitPerfectSuffix].compactMap { $0 }.joined(separator: " ")
         }
         activeAlbumSessionWasBitPerfect = nil
 

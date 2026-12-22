@@ -799,6 +799,7 @@ extension AppState {
     }
 
     public func stopPlayback() {
+        playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()

@@ -144,7 +144,7 @@ final class MobileWaveLTests: XCTestCase {
         playback.transitionSettings.skipSilenceEnabled = true
         playback.repeatMode = .all
 
-        let start = Date(timeIntervalSince1970: 1_767_225_600) // 2026-01-01T00:00:00Z
+        let start = Date()
         let albumKey = AlbumGrouper.canonicalAlbumKey(for: tracks[0])
         await playback.albumSessionController.startSession(
             albumKey: albumKey,
@@ -166,7 +166,9 @@ final class MobileWaveLTests: XCTestCase {
         XCTAssertNotNil(playback.albumSessionController.sideRemainingSeconds)
 
         // Walk through every track with contiguous forward ticks (delta <= 6s) reaching >= 90% in album order
-        var cursor = start
+        // The session really plays. Paused, it adds no ticks of its own, and the clock goes on from now.
+        playback.pausePlayback()
+        var cursor = Date().addingTimeInterval(1)
         let tickPositions: [Double] = [1.0, 2.0, 3.0, 4.0, 5.0, 5.6]
         for track in tracks {
             playback.albumSessionController.handleTrackStarted(track, telemetry: playback.telemetry, at: cursor)

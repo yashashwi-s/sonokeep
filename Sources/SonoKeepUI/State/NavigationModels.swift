@@ -544,7 +544,7 @@ public enum ActiveSheet: Identifiable, Equatable {
     case reportBug
     case spectrogram(Track)
     case importWizard(step: ImportWizardStep, source: ImportSourceKind, fileURL: URL?)
-    case yearInReviewExport(report: YearInReviewReport, bitPerfectPercent: Double)
+    case yearInReviewExport(report: YearInReviewReport)
 
     public var id: String {
         switch self {
@@ -559,7 +559,7 @@ public enum ActiveSheet: Identifiable, Equatable {
         case .reportBug: return "report-bug"
         case .spectrogram(let track): return "spectrogram-\(track.id.uuidString)"
         case .importWizard(let step, let source, _): return "import-wizard-\(source.rawValue)-\(step.rawValue)"
-        case .yearInReviewExport(let report, _): return "yir-export-\(report.year)"
+        case .yearInReviewExport(let report): return "yir-export-\(report.year)"
         }
     }
 }

@@ -386,7 +386,7 @@ public enum AudioIntegrityVerifier {
                 return "Invalid FLAC signature (expected 'fLaC', found '\(magic4)')"
             }
         case .wav:
-            if magic4 != "RIFF" && magic4 != "RF64" {
+            if !["RIFF", "RF64", "BW64"].contains(magic4) {
                 return "Invalid WAV signature (expected 'RIFF')"
             }
         case .aiff:

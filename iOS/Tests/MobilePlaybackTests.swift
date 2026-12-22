@@ -1023,8 +1023,9 @@ final class MobilePlaybackTests: XCTestCase {
     func testWaveM1IntentRouterToggleExecutesExactlyOnceWithoutDoubleToggle() async throws {
         let db = try LibraryDatabase(inMemory: true)
         let wavURL = tempDir.appendingPathComponent("c1-tone.wav")
-        try writePhaseContinuousWAV(to: wavURL, sampleRate: 44_100, frameCount: 44_100 * 2)
-        let track = makeTrack(url: wavURL, title: "Single Toggle", durationSeconds: 2.0)
+        // Long enough not to end by itself on a slow machine.
+        try writePhaseContinuousWAV(to: wavURL, sampleRate: 44_100, frameCount: 44_100 * 60)
+        let track = makeTrack(url: wavURL, title: "Single Toggle", durationSeconds: 60.0)
         try await db.upsertTrack(track)
 
         let controller = MobilePlaybackController(
@@ -1835,7 +1836,7 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertNotNil(phoneCoord.preview)
         XCTAssertTrue(phoneCoord.isLockedPreview)
 
-        let padCoord = MobileAppearanceCoordinator()
+        let padCoord = MobileAppearanceCoordinator(MobileStudioSettings(savedProfiles: [iPhoneOnlyPaid]))
         padCoord.platformScope = .iPadOS
         padCoord.applyProfile(iPhoneOnlyPaid)
         XCTAssertNil(padCoord.preview)

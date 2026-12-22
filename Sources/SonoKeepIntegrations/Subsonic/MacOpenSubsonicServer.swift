@@ -19,6 +19,17 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     private var configuredUsername: String = ""
     private var configuredPassword: String = ""
     private var boundPort: UInt16 = 0
+    private var cachedTracks: (tracks: [Track], readAt: Date)?
+
+    private static let maxConnections = 128
+    private static let requestTimeoutSeconds = 30.0
+    /// Apps ask for hundreds of albums in a row, so the library is not read again for each one.
+    private static let trackCacheSeconds = 10.0
+
+    /// Called with the changed songs after an app on the network loves, rates or plays them.
+    public var onTracksChanged: (@Sendable ([UUID]) -> Void)?
+    /// Called when macOS ends a running server, for example because the network went away.
+    public var onUnexpectedStop: (@Sendable (Error) -> Void)?
 
     public var isRunning: Bool {
         lock.lock()
@@ -91,10 +102,12 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                         continuation.resume(returning: actualPort)
                     }
                 case .failed(let error):
+                    self?.stop()
                     if resumeGate.claim() {
                         continuation.resume(throwing: error)
+                    } else {
+                        self?.onUnexpectedStop?(error)
                     }
-                    self?.stop()
                 default:
                     break
                 }
@@ -115,6 +128,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         listener = nil
         boundPort = 0
         activeConnections.removeAll()
+        cachedTracks = nil
         lock.unlock()
 
         currentListener?.cancel()
@@ -127,9 +141,15 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
 
     private func handleNewConnection(_ connection: NWConnection) {
         let key = ObjectIdentifier(connection)
-        lock.lock()
-        activeConnections[key] = connection
-        lock.unlock()
+        let accepted = lock.withLock {
+            guard listener != nil, activeConnections.count < Self.maxConnections else { return false }
+            activeConnections[key] = connection
+            return true
+        }
+        guard accepted else {
+            connection.cancel()
+            return
+        }
 
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
@@ -139,8 +159,11 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 break
             }
         }
+        // Only the request has a time limit: a song can take as long as the player likes.
+        let timeout = DispatchWorkItem { [weak connection] in connection?.cancel() }
+        queue.asyncAfter(deadline: .now() + Self.requestTimeoutSeconds, execute: timeout)
         connection.start(queue: queue)
-        receiveRequestHeaders(connection: connection, buffer: Data())
+        receiveRequestHeaders(connection: connection, buffer: Data(), timeout: timeout)
     }
 
     private func removeConnection(_ key: ObjectIdentifier) {
@@ -149,7 +172,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func receiveRequestHeaders(connection: NWConnection, buffer: Data) {
+    private func receiveRequestHeaders(connection: NWConnection, buffer: Data, timeout: DispatchWorkItem) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] content, _, isComplete, error in
             guard let self else { return }
             if error != nil {
@@ -166,12 +189,13 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             }
             let delimiter = Data("\r\n\r\n".utf8)
             if let range = nextBuffer.range(of: delimiter) {
+                timeout.cancel()
                 let headerData = nextBuffer.subdata(in: nextBuffer.startIndex..<range.lowerBound)
                 self.processHTTPRequest(headerData: headerData, connection: connection)
             } else if isComplete {
                 connection.cancel()
             } else {
-                self.receiveRequestHeaders(connection: connection, buffer: nextBuffer)
+                self.receiveRequestHeaders(connection: connection, buffer: nextBuffer, timeout: timeout)
             }
         }
     }
@@ -208,9 +232,12 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             return
         }
         var query: [String: String] = [:]
+        var repeated: [String: [String]] = [:]
         for item in components.queryItems ?? [] {
             query[item.name] = item.value ?? ""
+            repeated[item.name, default: []].append(item.value ?? "")
         }
+        let format = ResponseFormat(rawValue: query["f"] ?? "") ?? .xml
 
         // Normalize `/rest/<endpoint>` or `/rest/<endpoint>.view`
         let path = components.path
@@ -228,14 +255,31 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         lock.unlock()
 
         guard OpenSubsonicAuth.verifyRequest(query: query, expectedUsername: user, expectedPassword: pass) else {
-            sendSubsonicError(connection: connection, code: 40, message: "Wrong username or password")
+            sendSubsonicError(connection: connection, format: format, code: 40, message: "Wrong username or password")
             return
         }
 
-        Task { [weak self] in
+        Task { [weak self, query, repeated] in
             guard let self else { return }
-            await self.dispatch(endpoint: endpoint, method: method, query: query, headers: headers, connection: connection)
+            await self.dispatch(
+                endpoint: endpoint, method: method, query: query, repeated: repeated, format: format,
+                headers: headers, connection: connection
+            )
         }
+    }
+
+    private func libraryTracks() async -> [Track] {
+        let cached = lock.withLock { cachedTracks }
+        if let cached, Date().timeIntervalSince(cached.readAt) < Self.trackCacheSeconds { return cached.tracks }
+        let tracks = (try? await database.fetchAllTracks()) ?? []
+        lock.withLock { cachedTracks = (tracks, Date()) }
+        return tracks
+    }
+
+    private func reportChange(of ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        lock.withLock { cachedTracks = nil }
+        onTracksChanged?(ids)
     }
 
     // MARK: - OpenSubsonic Endpoint Router
@@ -244,32 +288,34 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         endpoint: String,
         method: String,
         query: [String: String],
+        repeated: [String: [String]],
+        format: ResponseFormat,
         headers: [String: String],
         connection: NWConnection
     ) async {
         switch endpoint {
         case "ping":
-            sendSubsonicOK(connection: connection, payload: [:])
+            sendSubsonicOK(connection: connection, format: format, payload: [:])
 
         case "getLicense":
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "license": ["valid": true, "email": "local@sonokeep.invalid"]
             ])
 
         case "getOpenSubsonicExtensions":
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "openSubsonicExtensions": [[String: Any]]()
             ])
 
         case "getArtists":
-            let tracks = (try? await database.fetchAllTracks()) ?? []
-            sendSubsonicOK(connection: connection, payload: [
+            let tracks = await libraryTracks()
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "artists": ["ignoredArticles": "", "index": Self.artistIndexes(tracks: tracks)]
             ])
 
         case "getIndexes":
-            let tracks = (try? await database.fetchAllTracks()) ?? []
-            sendSubsonicOK(connection: connection, payload: [
+            let tracks = await libraryTracks()
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "indexes": [
                     "lastModified": Int(Date().timeIntervalSince1970 * 1000),
                     "ignoredArticles": "",
@@ -278,19 +324,19 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             ])
 
         case "getMusicFolders":
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "musicFolders": ["musicFolder": [["id": 1, "name": "Music"]]]
             ])
 
         case "getArtist":
             guard let requestedID = query["id"], !requestedID.isEmpty else {
-                sendSubsonicError(connection: connection, code: 10, message: "Missing required parameter: id")
+                sendSubsonicError(connection: connection, format: format, code: 10, message: "Missing required parameter: id")
                 return
             }
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let albums = Self.albums(byArtistID: requestedID, tracks: tracks)
             guard let first = albums.first else {
-                sendSubsonicError(connection: connection, code: 70, message: "Artist not found")
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Artist not found")
                 return
             }
             var dict: [String: Any] = [
@@ -300,15 +346,15 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 "album": albums.map(Self.albumDict)
             ]
             if let art = albums.compactMap(\.coverArt).first { dict["coverArt"] = art }
-            sendSubsonicOK(connection: connection, payload: ["artist": dict])
+            sendSubsonicOK(connection: connection, format: format, payload: ["artist": dict])
 
         case "getMusicDirectory":
             // Folder view for clients that start from getIndexes: an artist holds albums, an album holds songs.
             guard let requestedID = query["id"], !requestedID.isEmpty else {
-                sendSubsonicError(connection: connection, code: 10, message: "Missing required parameter: id")
+                sendSubsonicError(connection: connection, format: format, code: 10, message: "Missing required parameter: id")
                 return
             }
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let artistAlbums = Self.albums(byArtistID: requestedID, tracks: tracks)
             let name: String
             let children: [[String: Any]]
@@ -323,26 +369,26 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                     Self.songDict(track).merging(["parent": requestedID]) { $1 }
                 }
             } else {
-                sendSubsonicError(connection: connection, code: 70, message: "Folder not found")
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Folder not found")
                 return
             }
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "directory": ["id": requestedID, "name": name, "child": children]
             ])
 
         case "getRandomSongs":
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let size = max(1, min(500, Int(query["size"] ?? "") ?? 10))
             let songs = tracks.shuffled().prefix(size).map(Self.songDict)
-            sendSubsonicOK(connection: connection, payload: ["randomSongs": ["song": songs]])
+            sendSubsonicOK(connection: connection, format: format, payload: ["randomSongs": ["song": songs]])
 
         case "getStarred2":
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let songs = tracks.filter(\.isLoved).map(Self.songDict)
-            sendSubsonicOK(connection: connection, payload: ["starred2": ["song": songs]])
+            sendSubsonicOK(connection: connection, format: format, payload: ["starred2": ["song": songs]])
 
         case "getUser":
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "user": [
                     "username": query["username"] ?? query["u"] ?? "",
                     "scrobblingEnabled": true,
@@ -361,7 +407,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             ])
 
         case "getAlbumList2":
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let size = max(1, min(500, Int(query["size"] ?? "") ?? 50))
             let offset = max(0, Int(query["offset"] ?? "") ?? 0)
             let grouped = Self.groupAlbums(tracks: tracks)
@@ -376,38 +422,69 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 sorted = grouped.sorted { $0.totalPlays > $1.totalPlays }
             case "starred":
                 sorted = grouped.filter { $0.hasStarred }
+            case "random":
+                sorted = grouped.shuffled()
+            case "recent":
+                sorted = grouped.filter { $0.lastPlayed != nil }
+                    .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+            case "highest":
+                sorted = grouped.filter { $0.averageRating > 0 }.sorted { $0.averageRating > $1.averageRating }
+            case "bygenre":
+                let genre = query["genre"] ?? ""
+                sorted = grouped.filter { album in
+                    album.tracks.contains { $0.genres.contains { $0.localizedCaseInsensitiveCompare(genre) == .orderedSame } }
+                }
+            case "byyear":
+                let from = Int(query["fromYear"] ?? "") ?? 0
+                let to = Int(query["toYear"] ?? "") ?? Int.max
+                let years = min(from, to)...max(from, to)
+                sorted = grouped.filter { $0.year.map(years.contains) == true }
+                    .sorted { from <= to ? ($0.year ?? 0) < ($1.year ?? 0) : ($0.year ?? 0) > ($1.year ?? 0) }
             default:
                 sorted = grouped.sorted { $0.latestAdded > $1.latestAdded }
             }
             let page = Array(sorted.dropFirst(offset).prefix(size))
-            sendSubsonicOK(connection: connection, payload: ["albumList2": ["album": page.map(Self.albumDict)]])
+            sendSubsonicOK(connection: connection, format: format, payload: ["albumList2": ["album": page.map(Self.albumDict)]])
+
+        case "getGenres":
+            var genres: [String: (songs: Int, albums: Set<String>)] = [:]
+            for track in await libraryTracks() {
+                for genre in Set(track.genres) where !genre.isEmpty {
+                    genres[genre, default: (0, [])].songs += 1
+                    genres[genre, default: (0, [])].albums.insert(Self.albumID(for: track))
+                }
+            }
+            let items: [[String: Any]] = genres.sorted { $0.key < $1.key }.map { name, count in
+                ["value": name, "songCount": count.songs, "albumCount": count.albums.count]
+            }
+            sendSubsonicOK(connection: connection, format: format, payload: ["genres": ["genre": items]])
 
         case "getAlbum":
             guard let requestedID = query["id"], !requestedID.isEmpty else {
-                sendSubsonicError(connection: connection, code: 10, message: "Missing required parameter: id")
+                sendSubsonicError(connection: connection, format: format, code: 10, message: "Missing required parameter: id")
                 return
             }
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let grouped = Self.groupAlbums(tracks: tracks)
             guard let bucket = grouped.first(where: { $0.id == requestedID }) else {
-                sendSubsonicError(connection: connection, code: 70, message: "Album not found")
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Album not found")
                 return
             }
             var dict = Self.albumDict(bucket)
             dict["song"] = bucket.tracks.map(Self.songDict)
-            sendSubsonicOK(connection: connection, payload: ["album": dict])
+            sendSubsonicOK(connection: connection, format: format, payload: ["album": dict])
 
         case "getSong":
             guard let idStr = query["id"], let uuid = UUID(uuidString: idStr),
                   let track = try? await database.fetchTrack(id: uuid) else {
-                sendSubsonicError(connection: connection, code: 70, message: "Song not found")
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Song not found")
                 return
             }
-            sendSubsonicOK(connection: connection, payload: ["song": Self.songDict(track)])
+            sendSubsonicOK(connection: connection, format: format, payload: ["song": Self.songDict(track)])
 
         case "getPlaylists":
             let playlists = (try? await database.fetchManualPlaylists()) ?? []
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let items: [[String: Any]] = playlists.map { pl in
                 let plTracks = pl.trackIDs.compactMap { tracksByID[$0] }
@@ -421,19 +498,19 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                     "public": true
                 ]
             }
-            sendSubsonicOK(connection: connection, payload: ["playlists": ["playlist": items]])
+            sendSubsonicOK(connection: connection, format: format, payload: ["playlists": ["playlist": items]])
 
         case "getPlaylist":
             guard let idStr = query["id"], let uuid = UUID(uuidString: idStr),
                   let pl = try? await database.fetchManualPlaylist(id: uuid) else {
-                sendSubsonicError(connection: connection, code: 70, message: "Playlist not found")
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Playlist not found")
                 return
             }
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
             let tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let plTracks = pl.trackIDs.compactMap { tracksByID[$0] }
             let dur = Int(clamped: plTracks.reduce(0.0) { $0 + $1.durationSeconds }.rounded())
-            sendSubsonicOK(connection: connection, payload: [
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "playlist": [
                     "id": pl.id.uuidString,
                     "name": pl.name,
@@ -449,46 +526,91 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             let artistLimit = max(0, Int(query["artistCount"] ?? "") ?? 20)
             let albumLimit = max(0, Int(query["albumCount"] ?? "") ?? 20)
             let songLimit = max(0, Int(query["songCount"] ?? "") ?? 50)
-            let tracks = (try? await database.fetchAllTracks()) ?? []
+            let tracks = await libraryTracks()
 
-            let matchedSongs = needle.isEmpty ? Array(tracks.prefix(songLimit)) : tracks.filter {
+            // Apps copy a whole library by asking for page after page of an empty search.
+            let artistOffset = max(0, Int(query["artistOffset"] ?? "") ?? 0)
+            let albumOffset = max(0, Int(query["albumOffset"] ?? "") ?? 0)
+            let songOffset = max(0, Int(query["songOffset"] ?? "") ?? 0)
+            let matchedSongs = needle.isEmpty ? tracks : tracks.filter {
                 $0.title.lowercased().contains(needle)
                     || $0.artistDisplay.lowercased().contains(needle)
                     || $0.album.lowercased().contains(needle)
             }
-            let albums = Self.groupAlbums(tracks: tracks).filter {
+            let everyAlbum = Self.groupAlbums(tracks: tracks).sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+            let albums = everyAlbum.filter {
                 needle.isEmpty || $0.name.lowercased().contains(needle) || $0.artist.lowercased().contains(needle)
             }
-            var artistSeen: Set<String> = []
-            var matchedArtists: [[String: Any]] = []
-            for t in tracks {
-                let name = Self.canonicalArtistName(t)
-                if (needle.isEmpty || name.lowercased().contains(needle)), artistSeen.insert(name).inserted {
-                    matchedArtists.append(["id": Self.artistID(forName: name), "name": name, "albumCount": 1])
-                    if matchedArtists.count >= artistLimit { break }
-                }
+            let albumsByArtist = Dictionary(grouping: everyAlbum, by: \.artistID).values.compactMap { list in
+                list.first.map { (id: $0.artistID, name: $0.artist, albumCount: list.count) }
             }
-            sendSubsonicOK(connection: connection, payload: [
+            let artists = albumsByArtist
+                .filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
+                .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+            let matchedArtists: [[String: Any]] = artists.dropFirst(artistOffset).prefix(artistLimit).map {
+                ["id": $0.id, "name": $0.name, "albumCount": $0.albumCount]
+            }
+            sendSubsonicOK(connection: connection, format: format, payload: [
                 "searchResult3": [
                     "artist": matchedArtists,
-                    "album": Array(albums.prefix(albumLimit)).map(Self.albumDict),
-                    "song": Array(matchedSongs.prefix(songLimit)).map(Self.songDict)
+                    "album": albums.dropFirst(albumOffset).prefix(albumLimit).map(Self.albumDict),
+                    "song": matchedSongs.dropFirst(songOffset).prefix(songLimit).map(Self.songDict)
                 ]
             ])
 
         case "star", "unstar":
-            let isLoved = (endpoint == "star")
-            if let idStr = query["id"], let uuid = UUID(uuidString: idStr) {
-                try? await database.setLoved(trackID: uuid, isLoved: isLoved)
+            var ids = (repeated["id"] ?? []).compactMap(UUID.init(uuidString:))
+            let groups = Set((repeated["id"] ?? []) + (repeated["albumId"] ?? []) + (repeated["artistId"] ?? []))
+            // SonoKeep loves songs, so an album or an artist stands for all of its songs.
+            if groups.contains(where: { $0.hasPrefix("al-") || $0.hasPrefix("ar-") }) {
+                ids += await libraryTracks().filter {
+                    groups.contains(Self.albumID(for: $0)) || groups.contains(Self.artistID(forName: Self.canonicalArtistName($0)))
+                }.map(\.id)
             }
-            sendSubsonicOK(connection: connection, payload: [:])
+            guard !ids.isEmpty else {
+                sendSubsonicError(connection: connection, format: format, code: 70, message: "Song not found")
+                return
+            }
+            do {
+                try await database.setTracksLoved(trackIDs: ids, isLoved: endpoint == "star")
+            } catch {
+                sendSubsonicError(connection: connection, format: format, code: 0, message: error.localizedDescription)
+                return
+            }
+            reportChange(of: ids)
+            sendSubsonicOK(connection: connection, format: format, payload: [:])
+
+        case "setRating":
+            guard let id = query["id"].flatMap(UUID.init(uuidString:)), let stars = query["rating"].flatMap(Int.init),
+                  (0...5).contains(stars) else {
+                sendSubsonicError(connection: connection, format: format, code: 10, message: "A song id and a rating from 0 to 5 are required")
+                return
+            }
+            do {
+                try await database.setTracksRating(trackIDs: [id], rating: stars * 20)
+            } catch {
+                sendSubsonicError(connection: connection, format: format, code: 0, message: error.localizedDescription)
+                return
+            }
+            reportChange(of: [id])
+            sendSubsonicOK(connection: connection, format: format, payload: [:])
 
         case "scrobble":
             let isSubmission = (query["submission"] ?? "true").lowercased() != "false"
-            if isSubmission, let idStr = query["id"], let uuid = UUID(uuidString: idStr) {
-                try? await database.recordPlay(trackID: uuid, completed: true, durationPlayed: 0, playedAt: Date())
+            if isSubmission {
+                let ids = (repeated["id"] ?? []).map(UUID.init(uuidString:))
+                // Songs played while the phone was away arrive later with the time they were played.
+                let times = (repeated["time"] ?? []).map { Double($0).map { Date(timeIntervalSince1970: $0 / 1000) } }
+                for (index, id) in ids.enumerated() {
+                    guard let id else { continue }
+                    let playedAt = times.indices.contains(index) ? times[index] : nil
+                    try? await database.recordPlay(
+                        trackID: id, completed: true, durationPlayed: 0, playedAt: min(playedAt ?? Date(), Date())
+                    )
+                }
+                reportChange(of: ids.compactMap { $0 })
             }
-            sendSubsonicOK(connection: connection, payload: [:])
+            sendSubsonicOK(connection: connection, format: format, payload: [:])
 
         case "getCoverArt":
             guard let artID = query["id"], !artID.isEmpty,
@@ -529,38 +651,82 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             )
 
         default:
-            sendSubsonicError(connection: connection, code: 0, message: "Unsupported endpoint: \(endpoint)")
+            sendSubsonicError(connection: connection, format: format, code: 0, message: "Unsupported endpoint: \(endpoint)")
         }
     }
 
     // MARK: - JSON & HTTP Response Builders
 
-    private func sendSubsonicOK(connection: NWConnection, payload: [String: Any]) {
-        var envelope: [String: Any] = [
-            "status": "ok",
+    /// Subsonic answers in XML unless the app asks for JSON.
+    private enum ResponseFormat: String {
+        case xml, json
+    }
+
+    private func sendSubsonicOK(connection: NWConnection, format: ResponseFormat, payload: [String: Any]) {
+        sendSubsonicResponse(connection: connection, format: format, status: "ok", payload: payload)
+    }
+
+    private func sendSubsonicError(connection: NWConnection, format: ResponseFormat, code: Int, message: String) {
+        sendSubsonicResponse(
+            connection: connection, format: format, status: "failed", payload: ["error": ["code": code, "message": message]]
+        )
+    }
+
+    private func sendSubsonicResponse(connection: NWConnection, format: ResponseFormat, status: String, payload: [String: Any]) {
+        let envelope: [String: Any] = [
+            "status": status,
             "version": OpenSubsonicAuth.apiVersion,
             "type": "SonoKeep",
             "serverVersion": SonoKeepIntegrationsModule.version,
             "openSubsonic": true
-        ]
-        for (k, v) in payload {
-            envelope[k] = v
+        ].merging(payload) { $1 }
+        let body: Data
+        switch format {
+        case .json:
+            body = (try? JSONSerialization.data(withJSONObject: ["subsonic-response": envelope])) ?? Data("{}".utf8)
+        case .xml:
+            let root = envelope.merging(["xmlns": "http://subsonic.org/restapi"]) { $1 }
+            body = Data((#"<?xml version="1.0" encoding="UTF-8"?>"# + "\n" + Self.xmlElement("subsonic-response", root)).utf8)
         }
-        let body = (try? JSONSerialization.data(withJSONObject: ["subsonic-response": envelope])) ?? Data("{}".utf8)
-        sendHTTPResponse(connection: connection, status: "200 OK", contentType: "application/json; charset=utf-8", body: body)
+        sendHTTPResponse(connection: connection, status: "200 OK", contentType: "application/\(format.rawValue); charset=utf-8", body: body)
     }
 
-    private func sendSubsonicError(connection: NWConnection, code: Int, message: String) {
-        let envelope: [String: Any] = [
-            "status": "failed",
-            "version": OpenSubsonicAuth.apiVersion,
-            "type": "SonoKeep",
-            "serverVersion": SonoKeepIntegrationsModule.version,
-            "openSubsonic": true,
-            "error": ["code": code, "message": message]
-        ]
-        let body = (try? JSONSerialization.data(withJSONObject: ["subsonic-response": envelope])) ?? Data("{}".utf8)
-        sendHTTPResponse(connection: connection, status: "200 OK", contentType: "application/json; charset=utf-8", body: body)
+    /// The XML form of the same answer: plain values become attributes, lists and objects become child elements.
+    static func xmlElement(_ name: String, _ value: Any) -> String {
+        guard let fields = value as? [String: Any] else {
+            return "<\(name)>\(xmlEscaped("\(value)"))</\(name)>"
+        }
+        var attributes = ""
+        var children = ""
+        for (key, field) in fields.sorted(by: { $0.key < $1.key }) {
+            if let list = field as? [Any] {
+                children += list.map { xmlElement(key, $0) }.joined()
+            } else if field is [String: Any] {
+                children += xmlElement(key, field)
+            } else if key == "value" {
+                children += xmlEscaped("\(field)")
+            } else {
+                attributes += " \(key)=\"\(xmlEscaped("\(field)"))\""
+            }
+        }
+        return children.isEmpty ? "<\(name)\(attributes)/>" : "<\(name)\(attributes)>\(children)</\(name)>"
+    }
+
+    private static func xmlEscaped(_ text: String) -> String {
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "\t", "\n", "\r": escaped += "&#\(scalar.value);"
+            // Other control characters are not allowed in XML at all, and tags can contain them.
+            case _ where scalar.value < 0x20 || scalar.value == 0xFFFE || scalar.value == 0xFFFF: continue
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
+        return escaped
     }
 
     private func sendHTTPResponse(
@@ -644,6 +810,8 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         let totalPlays: Int
         let hasStarred: Bool
         let latestAdded: Date
+        let lastPlayed: Date?
+        let averageRating: Double
     }
 
     private static func canonicalArtistName(_ t: Track) -> String {
@@ -690,7 +858,9 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 tracks: sortedTracks,
                 totalPlays: sortedTracks.reduce(0) { $0 + $1.playCount },
                 hasStarred: sortedTracks.contains(where: \.isLoved),
-                latestAdded: sortedTracks.map(\.dateAdded).max() ?? .distantPast
+                latestAdded: sortedTracks.map(\.dateAdded).max() ?? .distantPast,
+                lastPlayed: sortedTracks.compactMap(\.lastPlayed).max(),
+                averageRating: Double(sortedTracks.reduce(0) { $0 + $1.rating }) / Double(sortedTracks.count)
             )
         }
     }
@@ -770,7 +940,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         if let g = t.genres.first { d["genre"] = g }
         if let art = t.artworkHash { d["coverArt"] = art }
         if t.rating > 0 { d["userRating"] = max(1, min(5, Int(clamped: (Double(t.rating) / 20.0).rounded()))) }
-        if t.isLoved { d["starred"] = ISO8601DateFormatter().string(from: Date()) }
+        if t.isLoved { d["starred"] = (t.lovedUpdatedAt ?? t.dateAdded).formatted(.iso8601) }
         return d
     }
 

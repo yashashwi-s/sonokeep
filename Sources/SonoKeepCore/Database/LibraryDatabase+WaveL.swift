@@ -360,7 +360,7 @@ extension LibraryDatabase {
                 heardInFull: columnBool(stmt, 11),
                 listenedSeconds: columnDouble(stmt, 12),
                 longestPauseSeconds: columnDouble(stmt, 13),
-                signalPathSummary: columnOptionalString(stmt, 14)
+                signalPathSummary: AlbumSessionRecord.withoutUnprovenClaim(columnOptionalString(stmt, 14))
             ))
         }
         return result

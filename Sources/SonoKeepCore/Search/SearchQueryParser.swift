@@ -419,6 +419,21 @@ public struct SearchQuery: Sendable, Hashable {
 
     public var isEmpty: Bool { root == nil }
 
+    /// True for an empty query and for plain words, which only look at a track's text.
+    public var isFreeTextOnly: Bool {
+        guard let root else { return true }
+        return Self.isFreeTextOnly(root)
+    }
+
+    private static func isFreeTextOnly(_ expression: SearchExpression) -> Bool {
+        switch expression {
+        case .term(.freeText), .term(.freeRegex): return true
+        case .term: return false
+        case .not(let inner): return isFreeTextOnly(inner)
+        case .and(let items), .or(let items): return items.allSatisfy(isFreeTextOnly)
+        }
+    }
+
     /// Returns true if any predicate in this query references a `virtual:<key>:<val>` tag.
     public var referencesVirtualTags: Bool {
         guard let root else { return false }

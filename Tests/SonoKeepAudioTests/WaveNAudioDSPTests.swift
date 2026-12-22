@@ -506,6 +506,39 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertEqual(postReset.suggestedAttenuationDb, 0.0, accuracy: 1e-9)
     }
 
+    func testOutputIsSilentOnlyWhenEveryControlOfTheDeviceSaysSo() {
+        XCTAssertNil(SystemOutputSilence.from(mutes: [], volumes: []), "A DAC without controls is never silenced by macOS")
+        XCTAssertNil(SystemOutputSilence.from(mutes: [false], volumes: [1]))
+        XCTAssertEqual(SystemOutputSilence.from(mutes: [true], volumes: [1]), .muted)
+        XCTAssertNil(SystemOutputSilence.from(mutes: [true, false], volumes: [1, 1]))
+        XCTAssertEqual(SystemOutputSilence.from(mutes: [false], volumes: [0]), .turnedDown)
+        XCTAssertNil(SystemOutputSilence.from(mutes: [], volumes: [0, 0.4]))
+    }
+
+    /// The trim is there to protect ears, so turning Exclusive Mode on must not take it away.
+    @MainActor
+    func testFineTrimStaysInExclusiveMode() {
+        let engine = AudioPlaybackEngine()
+        engine.fineDigitalTrimDb = -6.0
+        let dac = AudioDeviceInfo(deviceID: 0, uid: "dac", name: "DAC", transportType: .usb, supportsHogMode: true)
+        engine.configureProtectedOutputForTesting(
+            device: dac, bitPerfectEnabled: true, isExclusiveModeActive: true, isDoPActive: false
+        )
+        XCTAssertTrue(engine.isProtectedOutputBypassingDSP)
+        XCTAssertEqual(engine.renderState.currentFineDigitalTrimLinearGain, Float(pow(10.0, -6.0 / 20.0)), accuracy: 1e-4)
+        XCTAssertNotEqual(engine.signalPath.badge, .bitPerfect)
+    }
+
+    func testLosslessFileOverBluetoothIsNotCalledLossless() {
+        let track = Track(filePath: "/m/a.flac", format: .flac, codecName: "FLAC", sampleRate: 48_000, bitDepth: 24, channels: 2, isLossless: true)
+        func badge(_ transport: AudioTransportType) -> SignalQualityBadge {
+            let device = AudioDeviceInfo(deviceID: 0, uid: "d", name: "Output", transportType: transport)
+            return SignalPathBuilder.build(context: SignalPathContext(track: track, outputDevice: device, outputSampleRate: 48_000)).badge
+        }
+        XCTAssertEqual(badge(.usb), .lossless)
+        XCTAssertEqual(badge(.bluetooth), .lossy)
+    }
+
     @MainActor
     func testAudioPlaybackEngineFineDigitalTrimNightContourAndClippingReset() {
         let engine = AudioPlaybackEngine()

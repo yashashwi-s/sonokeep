@@ -303,7 +303,7 @@ public struct AlbumSessionRecord: Codable, Sendable, Equatable, Hashable, Identi
     /// Programme length of the tracks heard (seconds).
     public var listenedSeconds: Double
     public var longestPauseSeconds: Double
-    /// For example `"FLAC 24/96 → Hugo 2 · bit-perfect"`.
+    /// For example `"FLAC 24/96 → Hugo 2 · bit-perfect throughout"`.
     public var signalPathSummary: String?
 
     public init(
@@ -338,6 +338,18 @@ public struct AlbumSessionRecord: Codable, Sendable, Equatable, Hashable, Identi
         self.listenedSeconds = listenedSeconds
         self.longestPauseSeconds = longestPauseSeconds
         self.signalPathSummary = signalPathSummary
+    }
+}
+
+extension AlbumSessionRecord {
+    /// Added only when every moment of the session was bit-perfect.
+    public static let bitPerfectSuffix = "· bit-perfect throughout"
+
+    /// Version 1.0 wrote "· bit-perfect" for every session in Exclusive Mode, MP3s included. It proves nothing.
+    static func withoutUnprovenClaim(_ summary: String?) -> String? {
+        guard let summary, summary.hasSuffix("· bit-perfect") else { return summary }
+        let rest = summary.dropLast("· bit-perfect".count).trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? nil : rest
     }
 }
 

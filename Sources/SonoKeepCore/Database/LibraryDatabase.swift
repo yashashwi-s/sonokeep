@@ -429,6 +429,10 @@ public actor LibraryDatabase {
         """
 
     private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
+        // An older app doesn't know what a newer one keeps in there and could damage it.
+        if let stored = storedSchemaVersion(handle), stored > currentSchemaVersion {
+            throw SonoKeepError.databaseError("This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.")
+        }
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {

@@ -262,6 +262,37 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         await reopened.close()
     }
 
+    func testNewRatingShowsInLoadedPagesAndReordersOnlyOnceSaved() async throws {
+        let dir = try tempDirURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = try LibraryDatabase(url: dir.appendingPathComponent("marks.sqlite"))
+        var tracks = (1...6).map { Track(filePath: "/Music/\($0).flac", title: "Song \($0)", rating: $0 * 10) }
+        try await db.upsertTracks(tracks)
+        let store = VirtualizedTrackStore(database: db, pageSize: 3)
+        let byTitle = TrackSortSpec(field: "title")
+        let byRating = TrackSortSpec(field: "rating")
+        for page in 0..<2 {
+            _ = try await store.prefetchPage(pageIndex: page, sort: byTitle)
+            _ = try await store.prefetchPage(pageIndex: page, sort: byTitle, query: "song")
+            _ = try await store.prefetchPage(pageIndex: page, sort: byTitle, query: "rating:>30")
+            _ = try await store.prefetchPage(pageIndex: page, sort: byRating)
+        }
+
+        tracks[0].rating = 90
+        store.updateListeningMarks(of: [tracks[0]], saved: false)
+        XCTAssertEqual(store.cachedRow(at: 0, sort: byTitle)?.rating, 90)
+        XCTAssertEqual(store.cachedRow(at: 0, sort: byRating)?.rating, 90, "The row keeps its place until the change is saved")
+
+        try await db.setTracksRating(trackIDs: [tracks[0].id], rating: 90)
+        store.updateListeningMarks(of: [tracks[0]], saved: true)
+        XCTAssertEqual(store.cachedRow(at: 0, sort: byTitle)?.rating, 90)
+        XCTAssertEqual(store.cachedRow(at: 0, sort: byTitle, query: "song")?.rating, 90)
+        XCTAssertNil(store.cachedRow(at: 0, sort: byTitle, query: "rating:>30"))
+        XCTAssertNil(store.cachedRow(at: 0, sort: byRating))
+        let last = try await store.fetchPage(offset: 5, limit: 1, sort: byRating)
+        XCTAssertEqual(last.first?.id, tracks[0].id)
+    }
+
     func testVirtualizedPagingCorrectnessAndBoundedLRUAt10kTracks() async throws {
         let dir = try tempDirURL()
         defer { try? FileManager.default.removeItem(at: dir) }

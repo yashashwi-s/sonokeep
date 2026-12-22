@@ -119,10 +119,10 @@ public struct MainWindowView: View {
                             .font(.caption)
                             .foregroundStyle(palette.cautionTextColor)
                             .accessibilityHidden(true)
-                        Text("Database failed to open. Running in temporary in-memory mode; changes will not be saved.")
+                        Text("SonoKeep couldn’t open your library, so changes you make now aren’t saved. \(dbErr)")
                             .font(.caption)
                             .foregroundStyle(palette.cautionTextColor)
-                            .lineLimit(2)
+                            .lineLimit(3)
                             .help(dbErr)
                         Spacer()
                     }
@@ -1330,11 +1330,8 @@ public struct MainWindowView: View {
                 initialSource: source,
                 initialFileURL: fileURL
             )
-        case .yearInReviewExport(let report, let bitPerfectPercent):
-            YearInReviewExportSheet(
-                report: report,
-                bitPerfectPercent: bitPerfectPercent
-            )
+        case .yearInReviewExport(let report):
+            YearInReviewExportSheet(report: report)
         }
     }
 }

@@ -6,9 +6,7 @@ public enum RIFFAndDSDCodec {
     // MARK: - 1. WAV (RIFF / WAVE)
 
     public static func readWAV(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
-        guard data.count >= 12,
-              String(decoding: data[0..<4], as: UTF8.self) == "RIFF",
-              String(decoding: data[8..<12], as: UTF8.self) == "WAVE" else {
+        guard isWAV(data) else {
             throw SonoKeepError.corruptFile("Invalid WAV file: missing RIFF/WAVE signature")
         }
 
@@ -25,8 +23,11 @@ public enum RIFFAndDSDCodec {
         )
         var artworks: [EmbeddedArtwork] = []
 
+        // Files over 4 GB (RF64), and recordings written while the length was still unknown, say 0xFFFFFFFF here.
+        let sizeIsElsewhere = 0xFFFF_FFFF
+        var largeDataSize: Int?
         let riffDeclaredSize = Int(readUInt32LE(data, at: 4))
-        if riffDeclaredSize + 8 > data.count + 8 {
+        if riffDeclaredSize != sizeIsElsewhere, riffDeclaredSize + 8 > data.count + 8 {
             track.isCorrupt = true
             track.corruptionReason = "WAV RIFF header declares \(riffDeclaredSize + 8) bytes but file has \(data.count) bytes"
         }
@@ -39,9 +40,12 @@ public enum RIFFAndDSDCodec {
 
         while offset + 8 <= data.count {
             let chunkID = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
-            let chunkSize = Int(readUInt32LE(data, at: offset + 4))
+            var chunkSize = Int(readUInt32LE(data, at: offset + 4))
             let payloadStart = offset + 8
             let available = data.count - payloadStart
+            if chunkID == "data", chunkSize == sizeIsElsewhere {
+                chunkSize = largeDataSize ?? available
+            }
 
             if chunkSize > available {
                 if chunkID == "data" {
@@ -61,6 +65,8 @@ public enum RIFFAndDSDCodec {
             let payload = chunkID == "data" ? Data() : Data(data[payloadStart..<payloadEnd])
 
             switch chunkID {
+            case "ds64":
+                if payload.count >= 16 { largeDataSize = Int(exactly: readUInt64LE(payload, at: 8)) }
             case "fmt ":
                 if payload.count >= 16 {
                     sawFmt = true
@@ -131,11 +137,23 @@ public enum RIFFAndDSDCodec {
         return (track, artworks)
     }
 
+    /// `RF64` and `BW64` are WAV files that can be larger than 4 GB.
+    static func isWAV(_ data: Data) -> Bool {
+        guard data.count >= 12 else { return false }
+        let start = data.startIndex
+        let container = String(decoding: data[start..<(start + 4)], as: UTF8.self)
+        let kind = String(decoding: data[(start + 8)..<(start + 12)], as: UTF8.self)
+        return ["RIFF", "RF64", "BW64"].contains(container) && kind == "WAVE"
+    }
+
     public static func writeWAV(
         originalData: Data,
         track: Track,
         artworks: [EmbeddedArtwork]
     ) throws -> Data {
+        if isWAV(originalData), String(decoding: originalData[0..<4], as: UTF8.self) != "RIFF" {
+            throw SonoKeepError.unsupportedFormat("SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.")
+        }
         guard originalData.count >= 12,
               String(decoding: originalData[0..<4], as: UTF8.self) == "RIFF",
               String(decoding: originalData[8..<12], as: UTF8.self) == "WAVE" else {
@@ -1587,9 +1605,7 @@ public enum RIFFAndDSDCodec {
     // MARK: - Raw Extended Frame Inspection (WAV / AIFF / DSF / DFF / WMA)
 
     public static func inspectWAVRawFrames(data: Data) -> [RawTagFrame] {
-        guard data.count >= 12,
-              String(decoding: data[0..<4], as: UTF8.self) == "RIFF",
-              String(decoding: data[8..<12], as: UTF8.self) == "WAVE" else {
+        guard isWAV(data) else {
             return []
         }
 

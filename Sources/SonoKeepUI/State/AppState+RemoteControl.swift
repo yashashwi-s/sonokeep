@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Network
 import SonoKeepCore
 import SonoKeepIntegrations
 import SonoKeepMetadata
@@ -16,6 +17,8 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     /// Independent read-only token strictly scoped to `/display*` routes (never accepted on `/api/*`).
     @Published public private(set) var activeDisplayToken: String = ""
     @Published public private(set) var lastStatusMessage: String?
+    /// Why the server did not start or stopped by itself.
+    @Published public private(set) var lastError: String?
 
     private let userDefaults: UserDefaults
     private let credentialStore: AppState.CredentialStoreBridge
@@ -181,21 +184,11 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                 }
             },
             searchLibrary: { query in
-                await MainActor.run {
-                    guard let appState = appStateBox.value else { return [] }
-                    let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    let matches: [Track]
-                    if q.isEmpty {
-                        matches = Array(appState.allTracks.prefix(40))
-                    } else {
-                        matches = appState.allTracks.filter { t in
-                            t.title.lowercased().contains(q)
-                                || t.artistDisplay.lowercased().contains(q)
-                                || t.album.lowercased().contains(q)
-                        }
-                    }
-                    return matches.prefix(40).map(Self.toQueueItem)
-                }
+                guard let library = await MainActor.run(body: { () -> (tracks: [Track], database: LibraryDatabase)? in
+                    guard let appState = appStateBox.value else { return nil }
+                    return (appState.allTracks, appState.database)
+                }) else { return [] }
+                return await Self.searchResults(for: query, in: library.tracks, database: library.database)
             },
             executeCommand: { command in
                 await MainActor.run {
@@ -226,12 +219,15 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                         case .one: appState.repeatMode = .off
                         }
                     case .playTrack:
-                        if let tid = command.trackID, let track = appState.allTracks.first(where: { $0.id == tid }) {
-                            Task { await appState.playTrack(track) }
+                        if let id = command.trackID {
+                            Task {
+                                guard let track = await appState.resolveFullTracks(ids: [id]).first else { return }
+                                await appState.playTrack(track)
+                            }
                         }
                     case .enqueueNext:
-                        if let tid = command.trackID, let track = appState.allTracks.first(where: { $0.id == tid }) {
-                            appState.playNext([track])
+                        if let id = command.trackID {
+                            Task { appState.playNext(await appState.resolveFullTracks(ids: [id])) }
                         }
                     }
                     return Self.snapshot(from: appState)
@@ -277,13 +273,22 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         )
 
         let srv = MacRemoteControlServer(handlers: handlers)
+        srv.onUnexpectedStop = { [weak self, weak srv] error in
+            Task { @MainActor in
+                guard let self, let srv, self.server === srv else { return }
+                self.stop()
+                self.lastError = Self.explanation(of: error, port: port)
+            }
+        }
         self.pendingServer = srv
+        self.lastError = nil
         let bound: UInt16
         do {
             bound = try await srv.start(configuration: .init(port: port, sharedToken: token, displayToken: displayToken))
         } catch {
             if self.pendingServer === srv {
                 self.pendingServer = nil
+                self.lastError = Self.explanation(of: error, port: port)
             }
             throw error
         }
@@ -317,11 +322,32 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         lastStatusMessage = nil
     }
 
+    private static func explanation(of error: Error, port: UInt16) -> String {
+        if case NWError.posix(.EADDRINUSE) = error {
+            return "Port \(port) is already used by another app. Choose another port and turn Remote Control on again."
+        }
+        return "Remote Control stopped: \(error.localizedDescription)"
+    }
+
+    /// `tracks` is empty while the rows of a large library stay in the database.
+    nonisolated static func searchResults(for query: String, in tracks: [Track], database: LibraryDatabase) async -> [RemoteQueueItem] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches: [Track]
+        if tracks.isEmpty {
+            matches = (try? await database.searchTracks(query: words, limit: 40)) ?? []
+        } else if words.isEmpty {
+            matches = Array(tracks.prefix(40))
+        } else {
+            matches = Array(tracks.lazy.filter { track in
+                [track.title, track.artistDisplay, track.album].contains { $0.localizedCaseInsensitiveContains(words) }
+            }.prefix(40))
+        }
+        return matches.map(toQueueItem)
+    }
+
     private static func snapshot(from appState: AppState) -> RemoteNowPlayingSnapshot {
         let track = appState.currentTrack
-        let queueItems = appState.queueTrackIDs.prefix(25).compactMap { id in
-            appState.allTracks.first(where: { $0.id == id }).map(toQueueItem)
-        }
+        let queueItems = appState.queueTrackIDs.prefix(25).compactMap { appState.queuedTrack(for: $0).map(toQueueItem) }
         let upNextTrack = appState.upcomingQueueItems(limit: 1).first?.track
 
         let signalPathSummary: String? = {
@@ -444,7 +470,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return preferredEn0 ?? preferredEnOther ?? fallback
     }
 
-    private static func toQueueItem(_ t: Track) -> RemoteQueueItem {
+    nonisolated private static func toQueueItem(_ t: Track) -> RemoteQueueItem {
         RemoteQueueItem(
             id: t.id,
             title: t.displayTitle,

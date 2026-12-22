@@ -428,73 +428,9 @@ private struct RightPanelQueueView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let current = appState.currentTrack {
-                HStack(spacing: SKTokens.space12) {
-                    CachedArtworkView(
-                        hash: current.artworkHash,
-                        fallbackPath: current.filePath,
-                        size: 44,
-                        cornerRadius: SKTokens.artworkRadius
-                    )
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(current.displayTitle)
-                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-                        Text(current.artistDisplay)
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-                        Text(currentTrackTechnicalLine(for: current))
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, SKTokens.space12)
-                .padding(.vertical, SKTokens.space12)
-                .background(palette.surface)
+            currentTrackHeader
 
-                Divider()
-            }
-
-            HStack(spacing: SKTokens.space8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if showSectionHeader {
-                        Text("Up Next")
-                            .font(SKTokens.captionFont(textSize, weight: .semibold))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    if !upcomingItems.isEmpty {
-                        let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
-                        let durationSuffix = trueUpcomingCount > upcomingItems.count
-                            ? " · showing first \(upcomingItems.count)"
-                            : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
-                        Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.tertiaryInk)
-                            .monospacedDigit()
-                    }
-                }
-                Spacer(minLength: 4)
-                AutoDJHeaderControl()
-                if trueUpcomingCount > 0 {
-                    Button("Clear") {
-                        if trueUpcomingCount > 1 {
-                            confirmClearUpcoming = true
-                        } else {
-                            appState.clearUpcomingQueue()
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .help("Clear upcoming tracks")
-                }
-            }
-            .padding(.horizontal, SKTokens.space12)
-            .padding(.vertical, SKTokens.space8)
+            upNextHeader
 
             Divider()
 
@@ -508,109 +444,7 @@ private struct RightPanelQueueView: View {
             } else {
                 List {
                     ForEach(Array(upcomingItems.enumerated()), id: \.element.id) { rowIndex, entry in
-                        let isSelected = (selectedQueueIndex == entry.queueIndex)
-                        HStack(spacing: SKTokens.space8) {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 10))
-                                .foregroundStyle(palette.tertiaryInk)
-                                .accessibilityHidden(true)
-
-                            CachedArtworkView(
-                                hash: entry.track.artworkHash,
-                                fallbackPath: entry.track.filePath,
-                                size: 28,
-                                cornerRadius: SKTokens.artworkRadius
-                            )
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.track.displayTitle)
-                                    .font(SKTokens.bodyFont(textSize))
-                                    .foregroundStyle(palette.ink)
-                                    .lineLimit(1)
-                                Text(entry.track.artistDisplay)
-                                    .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            if appState.stopAfterTrackID == entry.track.id {
-                                Text("STOP")
-                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(SKTokens.braunSignalOrange)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(SKTokens.braunSignalOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-                            }
-                            Text(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.tertiaryInk)
-                                .monospacedDigit()
-
-                            Button {
-                                appState.removeQueueItem(at: entry.queueIndex)
-                                if selectedQueueIndex == entry.queueIndex {
-                                    selectedQueueIndex = nil
-                                }
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .frame(width: 22, height: 22)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Remove from Queue")
-                            .accessibilityLabel("Remove \(entry.track.displayTitle) from queue")
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, CGFloat(rowDensity.queueRowVerticalPadding))
-                        .background(
-                            isSelected ? palette.selectionBackground : Color.clear,
-                            in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedQueueIndex = entry.queueIndex
-                            if NSApp.currentEvent?.clickCount == 2 {
-                                Task { await appState.jumpToQueueIndex(entry.queueIndex) }
-                            }
-                        }
-                        .listRowBackground(Color.clear)
-                        .contextMenu {
-                            Button("Play Now") {
-                                Task { await appState.jumpToQueueIndex(entry.queueIndex) }
-                            }
-                            if rowIndex > 0 {
-                                Button("Move Up") {
-                                    moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex - 1)
-                                }
-                            }
-                            if rowIndex + 1 < upcomingItems.count {
-                                Button("Move Down") {
-                                    moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex + 2)
-                                }
-                            }
-                            Divider()
-                            Button(appState.stopAfterTrackID == entry.track.id ? "Clear Stop After This Track" : "Stop After This Track") {
-                                appState.toggleStopAfterTrack(entry.track.id)
-                            }
-                            Divider()
-                            Button("Remove from Queue", role: .destructive) {
-                                appState.removeQueueItem(at: entry.queueIndex)
-                                if selectedQueueIndex == entry.queueIndex {
-                                    selectedQueueIndex = nil
-                                }
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(entry.track.displayTitle), \(entry.track.artistDisplay)")
-                        .accessibilityValue(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityAction(named: "Play Track") {
-                            Task { await appState.jumpToQueueIndex(entry.queueIndex) }
-                        }
-                        .accessibilityAction(named: "Remove from Queue") {
-                            appState.removeQueueItem(at: entry.queueIndex)
-                        }
+                        queueRow(entry, at: rowIndex)
                     }
                     .onMove { source, destination in
                         moveUpcomingItems(from: source, to: destination)
@@ -633,6 +467,192 @@ private struct RightPanelQueueView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes \(trueUpcomingCount.formatted()) upcoming \(trueUpcomingCount == 1 ? "track" : "tracks") after the currently playing track.")
+        }
+    }
+
+    // Built from small parts: older compilers cannot check the whole list in one piece.
+
+    @ViewBuilder private var currentTrackHeader: some View {
+        if let current = appState.currentTrack {
+            HStack(spacing: SKTokens.space12) {
+                CachedArtworkView(
+                    hash: current.artworkHash,
+                    fallbackPath: current.filePath,
+                    size: 44,
+                    cornerRadius: SKTokens.artworkRadius
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(current.displayTitle)
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Text(current.artistDisplay)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(1)
+                    Text(currentTrackTechnicalLine(for: current))
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, SKTokens.space12)
+            .padding(.vertical, SKTokens.space12)
+            .background(palette.surface)
+
+            Divider()
+        }
+    }
+
+    private var upNextHeader: some View {
+        HStack(spacing: SKTokens.space8) {
+            VStack(alignment: .leading, spacing: 1) {
+                if showSectionHeader {
+                    Text("Up Next")
+                        .font(SKTokens.captionFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                if !upcomingItems.isEmpty {
+                    let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
+                    let durationSuffix = trueUpcomingCount > upcomingItems.count
+                        ? " · showing first \(upcomingItems.count)"
+                        : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
+                    Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .monospacedDigit()
+                }
+            }
+            Spacer(minLength: 4)
+            AutoDJHeaderControl()
+            if trueUpcomingCount > 0 {
+                Button("Clear") {
+                    if trueUpcomingCount > 1 {
+                        confirmClearUpcoming = true
+                    } else {
+                        appState.clearUpcomingQueue()
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .help("Clear upcoming tracks")
+            }
+        }
+        .padding(.horizontal, SKTokens.space12)
+        .padding(.vertical, SKTokens.space8)
+    }
+
+    private func queueRow(_ entry: AppState.QueuedTrackItem, at rowIndex: Int) -> some View {
+        let isSelected = (selectedQueueIndex == entry.queueIndex)
+        return queueRowContent(entry)
+            .padding(.horizontal, 4)
+            .padding(.vertical, CGFloat(rowDensity.queueRowVerticalPadding))
+            .background(
+                isSelected ? palette.selectionBackground : Color.clear,
+                in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedQueueIndex = entry.queueIndex
+                if NSApp.currentEvent?.clickCount == 2 {
+                    Task { await appState.jumpToQueueIndex(entry.queueIndex) }
+                }
+            }
+            .listRowBackground(Color.clear)
+            .contextMenu { queueRowMenu(entry, at: rowIndex) }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(entry.track.displayTitle), \(entry.track.artistDisplay)")
+            .accessibilityValue(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: "Play Track") {
+                Task { await appState.jumpToQueueIndex(entry.queueIndex) }
+            }
+            .accessibilityAction(named: "Remove from Queue") {
+                appState.removeQueueItem(at: entry.queueIndex)
+            }
+    }
+
+    private func queueRowContent(_ entry: AppState.QueuedTrackItem) -> some View {
+        HStack(spacing: SKTokens.space8) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10))
+                .foregroundStyle(palette.tertiaryInk)
+                .accessibilityHidden(true)
+
+            CachedArtworkView(
+                hash: entry.track.artworkHash,
+                fallbackPath: entry.track.filePath,
+                size: 28,
+                cornerRadius: SKTokens.artworkRadius
+            )
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.track.displayTitle)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Text(entry.track.artistDisplay)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if appState.stopAfterTrackID == entry.track.id {
+                Text("STOP")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SKTokens.braunSignalOrange)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(SKTokens.braunSignalOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+            }
+            Text(SonoKeepFormatters.duration(entry.track.effectiveDurationSeconds))
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(palette.tertiaryInk)
+                .monospacedDigit()
+
+            Button {
+                appState.removeQueueItem(at: entry.queueIndex)
+                if selectedQueueIndex == entry.queueIndex {
+                    selectedQueueIndex = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(palette.secondaryInk)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove from Queue")
+            .accessibilityLabel("Remove \(entry.track.displayTitle) from queue")
+        }
+    }
+
+    @ViewBuilder private func queueRowMenu(_ entry: AppState.QueuedTrackItem, at rowIndex: Int) -> some View {
+        Button("Play Now") {
+            Task { await appState.jumpToQueueIndex(entry.queueIndex) }
+        }
+        if rowIndex > 0 {
+            Button("Move Up") {
+                moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex - 1)
+            }
+        }
+        if rowIndex + 1 < upcomingItems.count {
+            Button("Move Down") {
+                moveUpcomingItems(from: IndexSet(integer: rowIndex), to: rowIndex + 2)
+            }
+        }
+        Divider()
+        Button(appState.stopAfterTrackID == entry.track.id ? "Clear Stop After This Track" : "Stop After This Track") {
+            appState.toggleStopAfterTrack(entry.track.id)
+        }
+        Divider()
+        Button("Remove from Queue", role: .destructive) {
+            appState.removeQueueItem(at: entry.queueIndex)
+            if selectedQueueIndex == entry.queueIndex {
+                selectedQueueIndex = nil
+            }
         }
     }
 

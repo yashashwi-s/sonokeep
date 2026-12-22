@@ -206,12 +206,8 @@ public struct YearInReviewView: View {
     }
 
     private var bitPerfectPercent: Double? {
-        if let override = bitPerfectMinutesPercentOverride {
-            return max(0, min(100, override))
-        }
-        // P1-18: only report bit-perfect minutes when actual recorded bit-perfect play seconds exist;
-        // never fabricate bitPerfectPercent = losslessPercent.
-        return appState.recordedBitPerfectPercentForYear(selectedYear)
+        // The library does not record how each play reached the output, so there is no figure for a whole year.
+        bitPerfectMinutesPercentOverride.map { max(0, min(100, $0)) }
     }
 
     public var body: some View {

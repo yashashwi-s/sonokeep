@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
+@testable import SonoKeepMetadata
 
 final class PortableFolderSyncEngineTests: XCTestCase {
     private func makeTempDir(_ name: String) throws -> URL {
@@ -467,6 +468,57 @@ final class PortableFolderSyncEngineTests: XCTestCase {
 
         let again = engine.planSync(profile: profile, tracks: tracks, playlists: [], destinationURL: dstDir)
         XCTAssertEqual(again.skipCount, 2, "Unchanged CUE tracks must not be converted on every sync")
+    }
+
+    func testDiscsOfASetStayInOrder() {
+        let profile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, destinationURL: URL(fileURLWithPath: "/tmp/iPod"))
+        var used = Set<String>()
+        var names: [String] = []
+        for (disc, track) in [(2, 1), (1, 2), (1, 1), (2, 2)] {
+            let song = Track(
+                filePath: "/src/\(disc)-\(track).flac", format: .flac, title: "Song", artists: ["Artist"],
+                album: "Set", albumArtists: ["Artist"], trackNumber: track, discNumber: disc, discTotal: 2
+            )
+            let path = PortableFolderSyncEngine.buildRelativePath(for: song, profile: profile, usedLowerPaths: &used).relativePath
+            names.append((path as NSString).lastPathComponent)
+        }
+        XCTAssertEqual(names.sorted().map { String($0.prefix(4)) }, ["1-01", "1-02", "2-01", "2-02"])
+    }
+
+    func testEditsKeptInTheLibraryReachThePlayer() async throws {
+        let srcDir = try makeTempDir("edit_src")
+        let dstDir = try makeTempDir("edit_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+        let source = srcDir.appendingPathComponent("song.wav")
+        try writeSineWAV(to: source)
+        let original = try Data(contentsOf: source)
+        var song = Track(
+            filePath: source.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5,
+            isLossless: true, title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let first = engine.planSync(profile: profile, tracks: [song], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: first, profile: profile, destinationURL: dstDir)
+
+        // The genre is changed with "Read-only" on, so only the library knows it.
+        song.genres = ["Jazz"]
+        song.userEditedFields = [TrackMetadataField.genre.rawValue]
+        song.tagsUpdatedAt = Date()
+        let second = engine.planSync(profile: profile, tracks: [song], playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(second.copyCount, 1, "The song on the player still has the old genre")
+        _ = try await engine.executeSync(plan: second, profile: profile, destinationURL: dstDir)
+
+        let path = try XCTUnwrap(second.trackRelativePathsByID[song.id])
+        let copy = try MetadataIO.readTrack(at: dstDir.appendingPathComponent(path)).track
+        XCTAssertEqual(copy.genres, ["Jazz"])
+        XCTAssertEqual(try Data(contentsOf: source), original, "The original must stay as it is")
+        let third = engine.planSync(profile: profile, tracks: [song], playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(third.skipCount, 1)
     }
 
     func testTracksThatDidNotReachTheDeviceAreCountedAsFailed() async throws {

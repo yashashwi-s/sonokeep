@@ -199,7 +199,7 @@ struct HoldBenchView: View {
 
     private func diagnostics(_ frame: BenchFrame) -> some View {
         HStack {
-            Text(musicText("bench.pcm", "Sound after EQ and effects"))
+            Text(musicText("bench.pcm", "Sound after EQ, effects and volume"))
             Text(String(format: "%.0f Hz  /  N %d  /  Δf %.2f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
             Spacer()
             if frame.droppedGapCount > 0 || frame.isUncertainMapping {

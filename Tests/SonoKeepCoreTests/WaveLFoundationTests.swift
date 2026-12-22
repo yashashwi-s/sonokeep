@@ -361,7 +361,7 @@ final class WaveLFoundationTests: XCTestCase {
             plan: vinylPlan,
             startedAt: t0,
             previousPlaybackState: priorState,
-            signalPathSummary: "FLAC 24/96 → Hugo 2 · bit-perfect"
+            signalPathSummary: "FLAC 24/96 → Hugo 2 · bit-perfect throughout"
         )
         XCTAssertEqual(tracker.sessionPlaybackState, .sessionLocked)
         XCTAssertEqual(tracker.restoredPlaybackState, priorState)

@@ -186,10 +186,18 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         statusReq.setValue(token, forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
         let (_, statusResp) = try await URLSession.shared.data(for: statusReq)
         XCTAssertEqual((statusResp as? HTTPURLResponse)?.statusCode, 200)
+
+        // A device that never finishes its request is cut off when the server stops.
+        let idle = Task.detached { try Self.rawHTTPExchange(port: port, request: "GET /api/v1/status HTTP/1.1\r\n", endsSending: false) }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let stopped = Date()
+        server.stop()
+        _ = try? await idle.value
+        XCTAssertLessThan(Date().timeIntervalSince(stopped), 2)
     }
 
     /// Sends the request as written. `URLSession` would replace the Content-Length with a correct one.
-    private static func rawHTTPExchange(port: UInt16, request: String) throws -> String {
+    private static func rawHTTPExchange(port: UInt16, request: String, endsSending: Bool = true) throws -> String {
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw POSIXError(.EIO) }
         defer { Darwin.close(fd) }
@@ -211,7 +219,7 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         let bytes = Array(request.utf8)
         guard Darwin.send(fd, bytes, bytes.count, 0) == bytes.count else { throw POSIXError(.EPIPE) }
         // Closing only the write side is what used to reach the overflowing addition.
-        Darwin.shutdown(fd, SHUT_WR)
+        if endsSending { Darwin.shutdown(fd, SHUT_WR) }
         var response = [UInt8](repeating: 0, count: 4_096)
         let received = Darwin.recv(fd, &response, 4_096, 0)
         return String(decoding: response.prefix(max(0, received)), as: UTF8.self)

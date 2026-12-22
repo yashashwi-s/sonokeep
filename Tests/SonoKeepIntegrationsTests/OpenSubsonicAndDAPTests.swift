@@ -208,6 +208,80 @@ final class OpenSubsonicAndDAPTests: XCTestCase {
         XCTAssertEqual((user["user"] as? [String: Any])?["username"] as? String, "aud")
     }
 
+    func testOpenSubsonicAppsCanLoveRateAndCopyTheWholeLibrary() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let tracks = (1...5).map { number in
+            Track(
+                filePath: "/Music/\(number).flac", format: .flac, durationSeconds: 60,
+                title: number == 1 ? "Rock & <Roll>\u{1}" : "Song \(number)", artists: ["Band"],
+                album: number < 4 ? "First" : "Second", albumArtists: ["Band"], genres: ["Rock"],
+                trackNumber: number, year: number < 4 ? 1970 : 1980
+            )
+        }
+        try await db.upsertTracks(tracks)
+        let server = MacOpenSubsonicServer(database: db)
+        let changed = LockedBox<[UUID]>([])
+        server.onTracksChanged = { ids in changed.withValue { $0 += ids } }
+        let port = try await server.start(port: 0, username: "aud", password: "correct-horse-battery")
+        defer { server.stop() }
+
+        func fetch(_ endpoint: String, _ items: [(String, String)], json: Bool = true) async throws -> Data {
+            var url = URLComponents(string: "http://127.0.0.1:\(port)/rest/\(endpoint)")!
+            url.queryItems = OpenSubsonicAuth.makeQueryItems(username: "aud", password: "correct-horse-battery")
+                .filter { json || $0.name != "f" } + items.map { URLQueryItem(name: $0.0, value: $0.1) }
+            return try await URLSession.shared.data(from: url.url!).0
+        }
+        func call(_ endpoint: String, _ items: (String, String)...) async throws -> [String: Any] {
+            let top = try JSONSerialization.jsonObject(with: await fetch(endpoint, items)) as? [String: Any]
+            return try XCTUnwrap(top?["subsonic-response"] as? [String: Any], endpoint)
+        }
+        func albums(_ items: (String, String)...) async throws -> [[String: Any]] {
+            let top = try JSONSerialization.jsonObject(with: await fetch("getAlbumList2", items)) as? [String: Any]
+            let list = (top?["subsonic-response"] as? [String: Any])?["albumList2"] as? [String: Any]
+            return try XCTUnwrap(list?["album"] as? [[String: Any]])
+        }
+
+        // Page after page of an empty search returns every song once.
+        var copied: [String] = []
+        for offset in stride(from: 0, to: 6, by: 2) {
+            let page = try await call("search3", ("query", ""), ("songCount", "2"), ("songOffset", "\(offset)"))
+            let songs = (page["searchResult3"] as? [String: Any])?["song"] as? [[String: Any]]
+            copied += (songs ?? []).compactMap { $0["id"] as? String }
+        }
+        XCTAssertEqual(copied.sorted(), tracks.map(\.id.uuidString).sorted())
+
+        // Loving an album loves its songs.
+        let first = try await albums(("type", "byYear"), ("fromYear", "1960"), ("toYear", "1975"))
+        XCTAssertEqual(first.map { $0["name"] as? String }, ["First"])
+        _ = try await call("star", ("albumId", try XCTUnwrap(first[0]["id"] as? String)))
+        _ = try await call("star", ("id", tracks[3].id.uuidString), ("id", tracks[4].id.uuidString))
+        _ = try await call("unstar", ("id", tracks[4].id.uuidString))
+        _ = try await call("setRating", ("id", tracks[0].id.uuidString), ("rating", "4"))
+        let nothing = try await call("star", ("id", "missing"))
+        XCTAssertEqual(nothing["status"] as? String, "failed", "An app must not be told that nothing was saved successfully")
+
+        // A song played on the train an hour ago counts for an hour ago.
+        let earlier = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 3_600).rounded())
+        _ = try await call("scrobble", ("id", tracks[1].id.uuidString), ("time", "\(Int(earlier.timeIntervalSince1970 * 1000))"))
+
+        let saved = try await db.fetchTracks(ids: tracks.map(\.id))
+        XCTAssertEqual(saved.map(\.isLoved), [true, true, true, true, false])
+        XCTAssertEqual(saved[0].rating, 80)
+        XCTAssertEqual(saved[1].playCount, 1)
+        XCTAssertEqual(try XCTUnwrap(saved[1].lastPlayed).timeIntervalSince(earlier), 0, accuracy: 1)
+        XCTAssertEqual(Set(changed.value), Set(tracks.map(\.id)))
+        let recent = try await albums(("type", "recent"))
+        XCTAssertEqual(recent.count, 1)
+
+        // Without a format the answer is XML, which some apps rely on.
+        let albumID = try XCTUnwrap(first[0]["id"] as? String)
+        let xml = try XMLDocument(data: await fetch("getAlbum", [("id", albumID)], json: false))
+        let titles = try xml.nodes(forXPath: "/*[local-name()='subsonic-response'][@status='ok']/*[local-name()='album']/*[local-name()='song']/@title")
+        XCTAssertEqual(titles.map(\.stringValue), ["Rock & <Roll>", "Song 2", "Song 3"])
+        let genres = try XMLDocument(data: await fetch("getGenres", [], json: false))
+        XCTAssertEqual(try genres.nodes(forXPath: "//*[local-name()='genre']").map(\.stringValue), ["Rock"])
+    }
+
     func testFirstClassHardwareDAPProfilesAndVolumeDetection() {
         let walkmanURL = URL(fileURLWithPath: "/Volumes/WALKMAN")
         XCTAssertEqual(PortableFolderSyncEngine.detectSuggestedDeviceKind(at: walkmanURL), .sonyWalkman)

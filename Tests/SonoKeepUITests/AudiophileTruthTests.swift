@@ -238,6 +238,60 @@ final class AudiophileTruthTests: XCTestCase {
         XCTAssertEqual(state.preferences.autoEQRouting.manualFallbackPresetID, "truth-manual")
     }
 
+    func testOutputSilencedByMacOSIsNamedOnceAndAgainWhenPicked() async throws {
+        let (state, _) = try await makeState()
+        let speakers = AudioDeviceInfo(deviceID: 0, uid: "speakers", name: "MacBook Speakers", transportType: .builtIn)
+        state.activeOutputDevice = speakers
+        state.systemOutputSilence = .muted
+        state.warnIfOutputIsSilent()
+        XCTAssertNil(state.toast, "Nothing is playing, so nothing is missing")
+
+        state.playbackStatus = .playing
+        state.warnIfOutputIsSilent()
+        XCTAssertEqual(state.toast?.title, "“MacBook Speakers” is muted in macOS")
+        XCTAssertEqual(state.toast?.actionTitle, "Unmute")
+
+        state.toast = nil
+        state.warnIfOutputIsSilent()
+        XCTAssertNil(state.toast, "Every pause and resume would repeat it")
+        state.playbackStatus = .stopped
+    }
+
+    func testRadioPlaysOnThePickedOutput() async throws {
+        let (state, _) = try await makeState()
+        let devices = state.playbackEngine.deviceManager.enumerateOutputDevices()
+        guard let device = devices.first(where: { !$0.isDefault }) ?? devices.first else {
+            throw XCTSkip("This Mac has no audio output")
+        }
+        XCTAssertNil(state.internetRadioPlayer.outputDeviceUID, "Follows the Mac until an output is picked")
+        state.selectOutputDevice(device)
+        XCTAssertEqual(state.internetRadioPlayer.outputDeviceUID, device.uid)
+    }
+
+    func testHearingDoseCountsTheWholeLoudnessOfATrack() async throws {
+        let (state, _) = try await makeState()
+        state.setFineDigitalTrimDb(0)
+        state.volume = 1.0
+        var track = makeTrack("/m/a.flac")
+        track.replayGainTrackDb = -4 // -14 LUFS, the loudness the Reference Level stands for
+        state.currentTrack = track
+        XCTAssertEqual(state.hearingDoseLevelDb, state.nightContourSettings.referenceSPLdB, accuracy: 0.01)
+        track.replayGainTrackDb = -10 // 6 dB louder
+        state.currentTrack = track
+        XCTAssertEqual(state.hearingDoseLevelDb, state.nightContourSettings.referenceSPLdB + 6, accuracy: 0.01)
+    }
+
+    func testBitPerfectTextSaysWhenExclusiveModeIsMissing() {
+        var settings = PerDeviceAudioSettings(deviceUID: "dac")
+        settings.bitPerfectEnabled = true
+        let dac = AudioDeviceInfo(deviceID: 0, uid: "dac", name: "DAC", transportType: .usb, supportsHogMode: true)
+        XCTAssertTrue(AudioOutputWording.bitPerfect(device: dac, settings: settings).contains("Works together with Exclusive Mode"))
+        settings.exclusiveModeEnabled = true
+        XCTAssertTrue(AudioOutputWording.bitPerfect(device: dac, settings: settings).contains("unchanged"))
+        let speakers = AudioDeviceInfo(deviceID: 0, uid: "s", name: "Speakers", transportType: .builtIn, supportsHogMode: false)
+        XCTAssertTrue(AudioOutputWording.bitPerfect(device: speakers, settings: settings).contains("no Exclusive Mode"))
+    }
+
     func testHearingLevelFollowsVolumeWhileNightContourIsOff() async throws {
         let (state, _) = try await makeState()
         state.nightContourSettings.isEnabled = false

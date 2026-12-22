@@ -114,7 +114,7 @@ struct ChromaticArchiveView: View {
     }
 
     private func section(_ range: Range<Int>, columns: [GridItem], widths: [CGFloat], gap: CGFloat) -> some View {
-        let tileHeight = widths.first ?? width
+        let tileHeight: CGFloat = widths.first ?? width
         return LazyVGrid(columns: columns, spacing: gap) {
             ForEach(order.albums[range]) { album in
                 let index = order.indices[album.id] ?? range.lowerBound

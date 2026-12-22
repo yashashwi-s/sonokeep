@@ -393,6 +393,7 @@ extension AppState {
         let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
         // Tags each written file held before this commit.
         var fileTagsBeforeWrite: [UUID: Track] = [:]
+        var fileStampsAfterWrite: [UUID: (fileSize: Int64, dateModified: Date)] = [:]
 
         if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
             let writer = safeTagWriter
@@ -430,8 +431,9 @@ extension AppState {
             try? await database.saveTagTransaction(preBatchTransaction)
 
             do {
-                let tx = try await Task.detached(priority: .userInitiated) {
-                    try writer.writeTracks(
+                let (tx, stamps) = try await Task.detached(priority: .userInitiated) {
+                    let upToDate = AppState.unchangedSinceLastScan(diskEligibleTracks.compactMap { previousTracksByID[$0.id] })
+                    let tx = try writer.writeTracks(
                         diskEligibleTracks,
                         baseTracksByID: previousTracksByID,
                         artworksByTrackID: picturesToWrite,
@@ -440,11 +442,13 @@ extension AppState {
                         transactionID: txID,
                         id3Version: id3Version
                     )
+                    return (tx, AppState.fileStamps(of: diskEligibleTracks.filter { upToDate.contains($0.id) }))
                 }.value
                 // H6: Never commit stale write results into a newly switched library!
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", "Library changed while tag write was in progress.", nil)
                 }
+                fileStampsAfterWrite = stamps
                 fileTagsBeforeWrite = Dictionary(
                     tx.snapshots.map { ($0.trackID, $0.previousTrack) },
                     uniquingKeysWith: { first, _ in first }
@@ -520,6 +524,14 @@ extension AppState {
             // Rows in memory do not carry the time of the latest rating.
             track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
             track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()
+            // Without a new time, an older rating on the phone would replace this one at the next sync.
+            if let prev, prev.rating != track.rating { track.ratingUpdatedAt = Date() }
+            if let prev, prev.isLoved != track.isLoved { track.lovedUpdatedAt = Date() }
+            if let stamp = fileStampsAfterWrite[track.id] {
+                // The next scan then knows that it has already read this file.
+                track.fileSize = stamp.fileSize
+                track.dateModified = stamp.dateModified
+            }
             if let fileTags = fileTagsBeforeWrite[track.id] {
                 var remainingEdited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
                 var libraryOnly: Set<String> = []

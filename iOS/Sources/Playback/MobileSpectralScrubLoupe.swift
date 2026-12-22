@@ -93,7 +93,7 @@ struct MobileSpectralScrubLoupe: View {
     @Environment(\.displayScale) private var scale
 
     private var time: String {
-        let tenths = Int(max(0, seconds) * 10)
+        let tenths = Int(clamped: max(0, seconds) * 10)
         return String(format: "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
     }
 

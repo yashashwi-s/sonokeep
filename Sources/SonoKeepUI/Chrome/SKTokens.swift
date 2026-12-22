@@ -897,10 +897,11 @@ public struct SKIntegrityLabel: View {
         case .upsampled44to48, .fakeHiRes:
             return "UPSAMPLED?"
         case .fakeLossless:
+            // A guess from the missing high notes, so it is asked rather than stated.
             if let cut = cutoffHz, cut > 0 {
-                return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
+                return String(format: "LOSSY? · %.0f kHz", cut / 1000.0)
             }
-            return "LOSSY"
+            return "LOSSY?"
         case .lossy:
             if let cut = cutoffHz, cut > 0 {
                 return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
