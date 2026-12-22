@@ -190,6 +190,7 @@ public enum MobileTrackPathResolver {
 /// Lightweight cross-process snapshot read by WidgetKit, StandBy, Lock Screen, and Control Center.
 public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     public static let hideLockScreenTrackTitleDefaultsKey = "audio.sonokeep.mobile.hideLockScreenTrackTitle.v1"
+    public static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
     public static let widgetSkinDefaultsKey = "audio.sonokeep.mobile.widgetSkinRawValue.v1"
     public static let lastFreeWidgetSkinDefaultsKey = "audio.sonokeep.mobile.lastFreeWidgetSkinRawValue.v1"
 
@@ -296,9 +297,9 @@ public enum MobileRootTab: String, CaseIterable, Identifiable, Sendable, Hashabl
 
     public var title: String {
         switch self {
-        case .home: "Home"
-        case .library: "Library"
-        case .search: "Search"
+        case .home: String(localized: "Home")
+        case .library: String(localized: "Library")
+        case .search: String(localized: "Search")
         default: category?.title ?? rawValue.capitalized
         }
     }
@@ -366,12 +367,12 @@ enum MobileSongSwipeAction: String, CaseIterable, Codable, Sendable, Identifiabl
 
     var title: String {
         switch self {
-        case .playNext: "Play Next"
-        case .addToQueue: "Add to Queue"
-        case .toggleLove: "Toggle Love"
-        case .addToPlaylist: "Add to Playlist"
-        case .editTags: "Edit Tags"
-        case .none: "None"
+        case .playNext: String(localized: "Play Next")
+        case .addToQueue: String(localized: "Add to Queue")
+        case .toggleLove: String(localized: "Toggle Love")
+        case .addToPlaylist: String(localized: "Add to Playlist")
+        case .editTags: String(localized: "Edit Tags")
+        case .none: String(localized: "None")
         }
     }
 
@@ -393,11 +394,11 @@ enum MobileInspectorPanel: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .queue: "Up Next"
-        case .lyrics: "Synced Lyrics"
-        case .practice: "Practice"
-        case .signal: "Signal Path"
-        case .credits: "Credits"
+        case .queue: String(localized: "Up Next")
+        case .lyrics: String(localized: "Synced Lyrics")
+        case .practice: String(localized: "Practice")
+        case .signal: String(localized: "Signal Path")
+        case .credits: String(localized: "Credits")
         }
     }
 
@@ -451,13 +452,13 @@ public enum MobileLibraryCategory: String, CaseIterable, Identifiable, Sendable,
 
     public var title: String {
         switch self {
-        case .albums: return "Albums"
-        case .artists: return "Artists"
-        case .songs: return "Songs"
-        case .playlists: return "Playlists"
-        case .genres: return "Genres"
-        case .composers: return "Composers"
-        case .folders: return "Folders"
+        case .albums: return String(localized: "Albums")
+        case .artists: return String(localized: "Artists")
+        case .songs: return String(localized: "Songs")
+        case .playlists: return String(localized: "Playlists")
+        case .genres: return String(localized: "Genres")
+        case .composers: return String(localized: "Composers")
+        case .folders: return String(localized: "Folders")
         }
     }
 
@@ -487,24 +488,24 @@ public enum MobileSyncPhase: Equatable, Sendable {
     public var statusLine: String {
         switch self {
         case .idle:
-            return "Ready to sync"
+            return String(localized: "Ready to sync")
         case .searching:
-            return "Looking for your Mac"
+            return String(localized: "Looking for your Mac")
         case .pairing:
-            return "Pairing with your Mac"
+            return String(localized: "Pairing with your Mac")
         case .syncing(let completed, let total, let bps, let title):
             let mbps = bps > 0 ? String(format: " · %.1f MB/s", bps / 1_048_576.0) : ""
             if let title, !title.isEmpty {
-                return "Syncing \(completed) of \(total) · \(title)\(mbps)"
+                return String(localized: "Syncing \(completed) of \(total) · \(title)\(mbps)")
             }
-            return "Syncing \(completed) of \(total)\(mbps)"
+            return String(localized: "Syncing \(completed) of \(total)\(mbps)")
         case .pausedBackground(let remaining):
             return remaining > 0
-                ? "Paused, open SonoKeep to finish (\(remaining) left)"
-                : "Paused, open SonoKeep to finish"
+                ? String(localized: "Paused, open SonoKeep to finish (\(remaining) left)")
+                : String(localized: "Paused, open SonoKeep to finish")
         case .storageFull(let needed, _):
             let mb = max(1, Int((Double(needed) / 1_048_576.0).rounded(.up)))
-            return "Not enough space. Free \(mb) MB to continue"
+            return String(localized: "Not enough space. Free \(mb) MB to continue")
         case .error(let msg):
             return msg
         }
@@ -533,7 +534,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         bitDepth: Int = 0,
         sampleRateHz: Int = 0,
         channels: Int = 2,
-        outputRouteName: String = "iPhone Speaker",
+        outputRouteName: String = "Device Speaker",
         outputRouteKind: AudioOutputRouteKind = .speaker,
         outputSampleRateHz: Double = 48_000.0,
         audioSessionSampleRateHz: Double = 48_000.0,
@@ -629,10 +630,10 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
             ? "Bypassed (Bit-Transparent)"
             : activeDSPStages.joined(separator: " · ")
 
-        let resampled = !isDSDSource && sourceRate > 0 && abs(sourceRate - effectiveOut) >= 100.0
+        let resampled = !isDSDSource && sourceRate > 0 && sessionRate > 0 && abs(sourceRate - sessionRate) >= 100.0
         let sampleRateDetail: String = resampled
-            ? "\(Self.formatRate(sourceRate)) → \(Self.formatRate(effectiveOut))"
-            : "Matched at \(Self.formatRate(effectiveOut))"
+            ? "\(Self.formatRate(sourceRate)) → \(Self.formatRate(sessionRate))"
+            : "Matched at \(Self.formatRate(sessionRate))"
 
         let sessionDetail: String = "AVAudioSession · \(Self.formatRate(sessionRate))"
         let sessionSubtitle: String? = outputRouteKind == .usbDAC

@@ -1,6 +1,73 @@
 import SwiftUI
 import SonoKeepCore
 
+/// Scene-keyed deep-link & cross-window notification router so multiple iPadOS windows never
+/// leave dead handlers on close or hijack newly created `⌘N` windows with stale destinations.
+@MainActor
+private final class MobileDeepLinkSceneRegistry {
+    static let shared = MobileDeepLinkSceneRegistry()
+
+    private struct Entry {
+        let id: UUID
+        var isActive: Bool
+        var lastActivatedAt: Date
+        var handler: (MobileDeepLinkDestination) -> Void
+    }
+
+    private var entries: [Entry] = []
+    private var installedOnRouter = false
+
+    private init() {}
+
+    func register(id: UUID, isActive: Bool, handler: @escaping (MobileDeepLinkDestination) -> Void) {
+        if let idx = entries.firstIndex(where: { $0.id == id }) {
+            entries[idx].isActive = isActive
+            if isActive { entries[idx].lastActivatedAt = Date() }
+            entries[idx].handler = handler
+        } else {
+            entries.append(Entry(id: id, isActive: isActive, lastActivatedAt: Date(), handler: handler))
+        }
+        installForwarderIfNeeded()
+    }
+
+    func setActive(_ isActive: Bool, for id: UUID) {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[idx].isActive = isActive
+        if isActive {
+            entries[idx].lastActivatedAt = Date()
+        }
+    }
+
+    func unregister(id: UUID) {
+        entries.removeAll { $0.id == id }
+        if entries.isEmpty {
+            MobileIntentRouter.shared.onOpenDestination = nil
+            installedOnRouter = false
+        }
+    }
+
+    func shouldHandleCrossWindowNotification(for id: UUID) -> Bool {
+        guard let target = preferredEntry() else { return false }
+        return target.id == id
+    }
+
+    private func preferredEntry() -> Entry? {
+        if let active = entries.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
+            return active
+        }
+        return entries.max(by: { $0.lastActivatedAt < $1.lastActivatedAt })
+    }
+
+    private func installForwarderIfNeeded() {
+        guard !installedOnRouter else { return }
+        installedOnRouter = true
+        MobileIntentRouter.shared.onOpenDestination = { [weak self] destination in
+            _ = MobileIntentRouter.shared.consumePendingDestination()
+            self?.preferredEntry()?.handler(destination)
+        }
+    }
+}
+
 // MARK: - Window Shell Layout Tier Environment Key
 
 private struct MobileShellLayoutTierKey: EnvironmentKey {
@@ -83,12 +150,17 @@ public struct MobileAdaptiveShellView<
     @State private var pendingActionAfterNowPlayingDismiss: PostNowPlayingAction?
 
     @State private var workspace = IPadWorkspacePresentation()
+    @State private var windowRouteID = UUID()
+    @State private var activeShellModal: ActiveShellModal?
+    @State private var pendingShellModal: ActiveShellModal?
     @State private var pendingCommand: IPadPaletteCommand?
-    @State private var audioSheet: AudioSheet?
     @State private var compactSource: IPadSidebarDestination?
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var injectedLibrary
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.musicWorkspace) private var music
+    @Environment(\.presentMusicWorkspace) private var presentMusicWorkspace
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var sceneLibrary: MobileLibraryStore
 
     // StudioSceneModifier installs the library alongside its configured controller.
@@ -99,8 +171,12 @@ public struct MobileAdaptiveShellView<
         return sceneLibrary
     }
 
-    private enum AudioSheet: String, Identifiable {
-        case sound, signal
+    private enum ActiveShellModal: String, Identifiable {
+        case commandPalette
+        case sound
+        case signal
+        case compactInspector
+
         var id: String { rawValue }
     }
 
@@ -196,8 +272,19 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    private func presentShellModal(_ modal: ActiveShellModal) {
+        if activeShellModal == modal {
+            return
+        }
+        if activeShellModal != nil {
+            pendingShellModal = modal
+            activeShellModal = nil
+        } else {
+            activeShellModal = modal
+        }
+    }
+
     private func shell(tier: MobileLayoutTier) -> some View {
-        @Bindable var presentation = workspace
         return Group {
             if tier != .compact {
                 IPadWorkspaceView(
@@ -241,32 +328,60 @@ public struct MobileAdaptiveShellView<
             }
         })
         .mobileKeyboardActions(keyboardCommandActions(tier: tier))
-        .sheet(isPresented: $presentation.paletteVisible, onDismiss: {
+        .sheet(item: $activeShellModal, onDismiss: {
+            if workspace.paletteVisible && pendingShellModal != .commandPalette {
+                workspace.paletteVisible = false
+            }
+            if tier == .compact && workspace.floatingInspector && pendingShellModal != .compactInspector {
+                workspace.floatingInspector = false
+            }
+            if let queued = pendingShellModal {
+                pendingShellModal = nil
+                activeShellModal = queued
+                return
+            }
             // The next sheet or full-screen player can only present after the palette has left.
             guard let command = pendingCommand else { return }
             pendingCommand = nil
             execute(command, tier: tier)
-        }) {
-            IPadCommandPaletteSheet(state: nowPlayingState) { command in
-                pendingCommand = command
-                workspace.paletteVisible = false
-            }
-            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-        }
-        .sheet(item: $audioSheet) { sheet in
-            if let playback {
-                switch sheet {
-                case .signal: SignalPathSheet(controller: playback).mobileSheetTheme()
-                case .sound: PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
+        }) { modal in
+            switch modal {
+            case .commandPalette:
+                IPadCommandPaletteSheet(state: nowPlayingState) { command in
+                    pendingCommand = command
+                    activeShellModal = nil
                 }
+                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+            case .signal:
+                if let playback {
+                    SignalPathSheet(controller: playback).mobileSheetTheme()
+                }
+            case .sound:
+                if let playback {
+                    PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
+                }
+            case .compactInspector:
+                IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
+                    .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
             }
         }
-        .sheet(isPresented: Binding(
-            get: { tier == .compact && workspace.floatingInspector },
-            set: { if tier == .compact { workspace.floatingInspector = $0 } }
-        )) {
-            IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
-                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        .onChange(of: workspace.paletteVisible) { _, visible in
+            if visible {
+                presentShellModal(.commandPalette)
+            } else if activeShellModal == .commandPalette {
+                activeShellModal = nil
+            }
+        }
+        .onChange(of: workspace.floatingInspector) { _, floating in
+            guard tier == .compact else { return }
+            if floating {
+                presentShellModal(.compactInspector)
+            } else if activeShellModal == .compactInspector {
+                activeShellModal = nil
+            }
+        }
+        .onChange(of: activeCompactSheet) { _, newSheet in
+            onCompactSheetVisibilityChanged?(newSheet != nil)
         }
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
@@ -299,6 +414,12 @@ public struct MobileAdaptiveShellView<
         .onChange(of: tier) { old, next in
             if next == .compact {
                 workspace.drawerVisible = false
+                if isPresentingNowPlaying {
+                    compactPanel = nowPlayingPanel
+                }
+                if workspace.floatingInspector {
+                    presentShellModal(.compactInspector)
+                }
                 selectCompactRoot(for: sidebarDestination)
                 switch sidebarDestination {
                 case .settings: activeCompactSheet = .settings
@@ -314,13 +435,22 @@ public struct MobileAdaptiveShellView<
                     }
                 }
             } else if old == .compact {
+                if isPresentingNowPlaying, let openCompactPanel = compactPanel {
+                    nowPlayingPanel = openCompactPanel
+                }
+                if activeShellModal == .compactInspector {
+                    activeShellModal = nil
+                }
                 if let sheet = activeCompactSheet {
                     activeCompactSheet = nil
+                    onCompactSheetVisibilityChanged?(false)
                     switch sheet {
                     case .settings: sidebarDestination = .settings
                     case .macSync: sidebarDestination = .macSync
                     case .importMusic: sidebarDestination = .importMusic
                     }
+                } else {
+                    onCompactSheetVisibilityChanged?(false)
                 }
                 if next == .workstation && workspace.floatingInspector {
                     workspace.inspectorVisible = true
@@ -341,19 +471,40 @@ public struct MobileAdaptiveShellView<
             }
         }
         .onAppear {
-            MobileIntentRouter.shared.onOpenDestination = { destination in
+            MobileDeepLinkSceneRegistry.shared.register(
+                id: windowRouteID,
+                isActive: scenePhase == .active
+            ) { destination in
                 handleDeepLink(destination)
             }
             if let pending = MobileIntentRouter.shared.consumePendingDestination() {
                 handleDeepLink(pending)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            MobileDeepLinkSceneRegistry.shared.setActive(phase == .active, for: windowRouteID)
+        }
+        .onDisappear {
+            MobileDeepLinkSceneRegistry.shared.unregister(id: windowRouteID)
+            if activeCompactSheet != nil {
+                activeCompactSheet = nil
+                onCompactSheetVisibilityChanged?(false)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
+            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
             if let destination = note.object as? IPadSidebarDestination {
                 navigate(destination, tier: tier)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateAlbumRoute)) { note in
+            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+            if let albumID = note.object as? String, !albumID.isEmpty {
+                execute(.album(albumID), tier: tier)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
+            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
             if isPresentingNowPlaying {
                 pendingActionAfterNowPlayingDismiss = .importFromFiles
                 isPresentingNowPlaying = false
@@ -434,7 +585,7 @@ public struct MobileAdaptiveShellView<
             } else if command == .inspector {
                 workspace.toggleInspector(persistent: tier == .workstation)
             } else if playback != nil {
-                audioSheet = command == .audioLab ? .sound : .signal
+                presentShellModal(command == .audioLab ? .sound : .signal)
             } else if command == .audioLab {
                 nowPlayingActions.onOpenEQ()
             }
@@ -463,6 +614,10 @@ public struct MobileAdaptiveShellView<
             let route = IPadAlbumRoute(id: id)
             iPadDetailPath.append(route)
             if tier == .compact { compactLibraryPath.append(route) }
+        case .music(let surface):
+            guard let music else { return }
+            music.open(surface)
+            presentMusicWorkspace()
         }
     }
 
@@ -558,45 +713,24 @@ public struct MobileAdaptiveShellView<
                 iPadDetailPath = NavigationPath()
             }
         }
-        .onChange(of: activeCompactSheet) { _, newSheet in
-            onCompactSheetVisibilityChanged?(newSheet != nil)
-        }
     }
 
     @ViewBuilder
     private var compactTabView: some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let baseTabView = configuredTabView(dockLegacyMiniPlayer: false)
+        if #available(iOS 26.1, *) {
+            configuredTabView(dockLegacyMiniPlayer: false)
                 .tabBarMinimizeBehavior(.onScrollDown)
-
-            if #available(iOS 26.1, *) {
-                baseTabView
-                    .tabViewBottomAccessory(isEnabled: nowPlayingState.isMiniPlayerVisible) {
-                        CompactMiniPlayerAccessoryView(
-                            state: nowPlayingState,
-                            actions: nowPlayingActions,
-                            artwork: miniArtworkContent,
-                            onExpand: {
-                                isPresentingNowPlaying = true
-                            }
-                        )
-                    }
-            } else if nowPlayingState.isMiniPlayerVisible {
-                baseTabView
-                    .tabViewBottomAccessory {
-                        CompactMiniPlayerAccessoryView(
-                            state: nowPlayingState,
-                            actions: nowPlayingActions,
-                            artwork: miniArtworkContent,
-                            onExpand: {
-                                isPresentingNowPlaying = true
-                            }
-                        )
-                    }
-            } else {
-                baseTabView
-            }
+                .tabViewBottomAccessory(isEnabled: nowPlayingState.isMiniPlayerVisible) {
+                    CompactMiniPlayerAccessoryView(
+                        state: nowPlayingState,
+                        actions: nowPlayingActions,
+                        artwork: miniArtworkContent,
+                        onExpand: {
+                            isPresentingNowPlaying = true
+                        }
+                    )
+                }
         } else {
             configuredTabView(dockLegacyMiniPlayer: true)
         }
@@ -809,8 +943,8 @@ public struct MobileAdaptiveShellView<
         return MobileKeyboardCommandActions(
             isPlaying: nowPlayingState.isPlaying,
             canNavigateTracks: nowPlayingState.currentTrack != nil,
-            canUndoQueue: activeController?.canUndoQueueMutation ?? false,
-            canRedoQueue: activeController?.canRedoQueueMutation ?? false,
+            canUndoQueue: nowPlayingState.canUndoQueue || (activeController?.canUndoQueueMutation ?? false),
+            canRedoQueue: nowPlayingState.canRedoQueue || (activeController?.canRedoQueueMutation ?? false),
             practiceController: activeController,
             onTogglePlayPause: {
                 nowPlayingActions.onTogglePlayPause()
@@ -854,8 +988,10 @@ public struct MobileAdaptiveShellView<
                 if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .palette
                     isPresentingNowPlaying = false
+                } else if activeShellModal == .commandPalette {
+                    activeShellModal = nil
                 } else {
-                    workspace.paletteVisible.toggle()
+                    workspace.paletteVisible = true
                 }
             },
             onToggleInspector: { execute(.inspector, tier: tier) },
@@ -874,7 +1010,7 @@ public struct MobileAdaptiveShellView<
                     compactPanel = isPresentingNowPlaying && compactPanel == .lyrics ? nil : .lyrics
                     isPresentingNowPlaying = true
                 } else if isPresentingNowPlaying && nowPlayingPanel == .lyrics {
-                    isPresentingNowPlaying = false
+                    nowPlayingPanel = .upNext
                 } else {
                     nowPlayingPanel = .lyrics
                     isPresentingNowPlaying = true

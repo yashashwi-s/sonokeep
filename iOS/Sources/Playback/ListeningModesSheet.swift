@@ -5,6 +5,7 @@ import SonoKeepCore
 struct MobileDriveModeView: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var keepAwake = false
@@ -57,8 +58,12 @@ struct MobileDriveModeView: View {
         .background(Color.black.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
-        .onChange(of: keepAwake) { _, enabled in
-            SharedIdleTimerCoordinator.shared.setKeepAwake(enabled, token: idleTimerToken)
+        .onAppear { applyIdleTimerPolicy() }
+        .onChange(of: keepAwake) { _, _ in
+            applyIdleTimerPolicy()
+        }
+        .onChange(of: scenePhase) { _, _ in
+            applyIdleTimerPolicy()
         }
         .onDisappear { restoreIdleSetting() }
     }
@@ -92,6 +97,14 @@ struct MobileDriveModeView: View {
             }
             .frame(maxWidth: 390)
             .disabled(controller.currentTrack == nil)
+        }
+    }
+
+    private func applyIdleTimerPolicy() {
+        if keepAwake && scenePhase == .active {
+            SharedIdleTimerCoordinator.shared.setKeepAwake(true, token: idleTimerToken)
+        } else {
+            SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
         }
     }
 
@@ -175,6 +188,8 @@ struct MobilePracticePanel: View {
     @State private var saveLoopNameDraft = ""
     @State private var renamingLoop: TrackPracticeLoop?
     @State private var renameLoopDraft = ""
+    @State private var speedDraft: Double = 1.0
+    @State private var isEditingSpeed = false
 
     var body: some View {
         List {
@@ -206,6 +221,22 @@ struct MobilePracticePanel: View {
         .environment(\.defaultMinListRowHeight, 44)
         .mobileGroupedListSurface()
         .scrollDismissesKeyboard(.interactively)
+        .onAppear {
+            speedDraft = controller.playbackRate
+        }
+        .onChange(of: controller.playbackRate) { _, newRate in
+            if !isEditingSpeed {
+                speedDraft = newRate
+            }
+        }
+        .onDisappear {
+            if isEditingSpeed {
+                isEditingSpeed = false
+                if abs(controller.playbackRate - speedDraft) > 0.0001 {
+                    controller.playbackRate = speedDraft
+                }
+            }
+        }
         .onChange(of: controller.currentTrack?.id) { _, _ in
             bookmarkName = ""
             showingSaveLoopAlert = false
@@ -253,11 +284,14 @@ struct MobilePracticePanel: View {
     }
 
     private var speed: some View {
-        Section("Playback Speed") {
+        let displayedRate = isEditingSpeed ? speedDraft : controller.playbackRate
+        return Section("Playback Speed") {
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                    let selected = abs(controller.playbackRate - rate) < 0.001
+                    let selected = abs(displayedRate - rate) < 0.001
                     Button {
+                        isEditingSpeed = false
+                        speedDraft = rate
                         controller.playbackRate = rate
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
@@ -272,12 +306,38 @@ struct MobilePracticePanel: View {
             }
             .buttonStyle(.plain)
             VStack {
-                LabeledContent("Speed", value: String(format: "%.2f×", controller.playbackRate))
+                LabeledContent("Speed", value: String(format: "%.2f×", displayedRate))
                     .monospacedDigit()
-                Slider(value: $controller.playbackRate, in: 0.5...2, step: 0.05)
+                Slider(
+                    value: Binding(
+                        get: { isEditingSpeed ? speedDraft : controller.playbackRate },
+                        set: { next in
+                            let clamped = max(0.5, min(2.0, next))
+                            speedDraft = clamped
+                            if isEditingSpeed {
+                                controller.engine.setPlaybackRate(clamped, preservePitch: controller.preservePitch)
+                            } else {
+                                controller.playbackRate = clamped
+                            }
+                        }
+                    ),
+                    in: 0.5...2,
+                    step: 0.05,
+                    onEditingChanged: { editing in
+                        if editing {
+                            speedDraft = controller.playbackRate
+                            isEditingSpeed = true
+                        } else {
+                            isEditingSpeed = false
+                            if abs(controller.playbackRate - speedDraft) > 0.0001 {
+                                controller.playbackRate = speedDraft
+                            }
+                        }
+                    }
+                )
                     .frame(minHeight: 44)
                     .accessibilityLabel("Playback speed")
-                    .accessibilityValue(String(format: "%.2f times", controller.playbackRate))
+                    .accessibilityValue(String(format: "%.2f times", displayedRate))
             }
             Toggle("Preserve Pitch", isOn: $controller.preservePitch)
                 .frame(minHeight: 44)
@@ -360,8 +420,12 @@ struct MobilePracticePanel: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .disabled(controller.abLoopStartSeconds == nil && controller.abLoopEndSeconds == nil)
         } header: {
-            HStack {
+            HStack(spacing: 6) {
                 Text("A–B Loop")
+                MobileInfoPopoverButton(
+                    title: "A–B Loop",
+                    message: "Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song."
+                )
                 Spacer()
                 if controller.isABLoopActive {
                     Text("Active")
@@ -369,8 +433,6 @@ struct MobilePracticePanel: View {
                         .foregroundStyle(palette.accentColor)
                 }
             }
-        } footer: {
-            Text("Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song.")
         }
     }
 

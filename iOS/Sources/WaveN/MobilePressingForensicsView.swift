@@ -20,6 +20,7 @@ public struct MobilePressingForensicsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var slotBadgeSize: CGFloat = 30
 
     @State private var trackA: Track?
     @State private var trackB: Track?
@@ -28,11 +29,16 @@ public struct MobilePressingForensicsView: View {
     @State private var compareResult: BinaryPCMCompareResult?
     @State private var compareError: String?
     @State private var pickingSlot: TrackSlot?
+    @State private var suggestedCandidatesForB: [Track] = []
+    @State private var compareTask: Task<Void, Never>?
+    @State private var compareGeneration: UInt64 = 0
 
     @State private var ledgerEntries: [VaultLedgerEntry] = []
     @State private var ledgerFilter: VaultVerificationStatus? = nil
     @State private var isVerifyingVault = false
     @State private var vaultStatusMessage: String?
+    @State private var verifyTask: Task<Void, Never>?
+    @State private var verifyGeneration: UInt64 = 0
 
     public init(store: MobileLibraryStore, playback: MobilePlaybackController? = nil) {
         self.store = store
@@ -68,10 +74,9 @@ public struct MobilePressingForensicsView: View {
             PressingForensicsTrackPickerSheet(
                 slotLabel: slot.rawValue,
                 tracks: store.tracks,
-                suggested: slot == .b
-                    ? (trackA.map { EditionMatcher.findCandidates(for: $0, in: store.tracks).map(\.track) } ?? [])
-                    : [],
+                suggested: slot == .b ? suggestedCandidatesForB : [],
                 onSelect: { track in
+                    cancelCompare()
                     if slot == .a { trackA = track } else { trackB = track }
                     compareResult = nil
                     compareError = nil
@@ -83,9 +88,31 @@ public struct MobilePressingForensicsView: View {
             )
             .mobilePresentationSizingPage()
         }
+        .onChange(of: alignOffset) { _, _ in
+            cancelCompare()
+            compareResult = nil
+            compareError = nil
+        }
+        .task(id: trackA?.id) {
+            guard let a = trackA else {
+                suggestedCandidatesForB = []
+                return
+            }
+            let libraryTracks = store.tracks
+            let candidates = await Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return [Track]() }
+                return EditionMatcher.findCandidates(for: a, in: libraryTracks).map(\.track)
+            }.value
+            guard !Task.isCancelled, trackA?.id == a.id else { return }
+            suggestedCandidatesForB = candidates
+        }
         .task {
             await seedDefaultTracks()
             await reloadLedger()
+        }
+        .onDisappear {
+            cancelCompare()
+            cancelVerify()
         }
     }
 
@@ -100,11 +127,14 @@ public struct MobilePressingForensicsView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 trackSlotButton(slot: .a, track: trackA)
+                    .disabled(isComparing)
                 trackSlotButton(slot: .b, track: trackB)
+                    .disabled(isComparing)
 
                 Toggle("Auto-align sample offset", isOn: $alignOffset)
                     .font(.subheadline)
                     .tint(palette.primaryInk.color)
+                    .disabled(isComparing)
 
                 if let compareError {
                     Text(compareError)
@@ -113,7 +143,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 Button {
-                    Task { await runBinaryCompare() }
+                    startBinaryCompare()
                 } label: {
                     HStack(spacing: 8) {
                         if isComparing { ProgressView().tint(palette.instrumentPaper.color) }
@@ -137,22 +167,50 @@ public struct MobilePressingForensicsView: View {
     }
 
     private func compareResultCard(_ result: BinaryPCMCompareResult) -> some View {
-        let verdictColor = result.isBitExact ? palette.celadonHigh.color : palette.oxblood.color
+        let verdictColor: Color = {
+            if result.isBitExact { return palette.celadonHigh.color }
+            if result.isWithinTolerance { return palette.prussian.color }
+            return palette.oxblood.color
+        }()
+        let verdictBadge: String = {
+            let suffix = result.wasTruncated ? " · PARTIAL" : ""
+            if result.isBitExact { return "BIT-EXACT" + suffix }
+            if result.isWithinTolerance { return "WITHIN TOLERANCE" + suffix }
+            return "DIFFERENT" + suffix
+        }()
+        let verdictIcon: String = {
+            if result.isBitExact { return "checkmark.seal.fill" }
+            if result.isWithinTolerance { return "checkmark.circle.fill" }
+            return "exclamationmark.triangle.fill"
+        }()
+        let verdictTitle: String = {
+            if result.isBitExact {
+                return result.wasTruncated ? "Bit-Exact Match (Truncated Window)" : "Bit-Exact Decoded PCM Match"
+            }
+            if result.isWithinTolerance {
+                return result.wasTruncated ? "Within 24-Bit Tolerance (Truncated Window)" : "Match Within 24-Bit Tolerance"
+            }
+            return result.formatMismatchReason ?? "Sample Differences Detected"
+        }()
         let offsetMs = result.sampleRateA > 0 ? (Double(result.offsetFrames) / result.sampleRateA) * 1_000.0 : 0.0
 
         return instrumentCard(
             title: "BINARY VERIFICATION REPORT",
-            trailing: result.isBitExact ? "BIT-EXACT" : "DIFFERENT"
+            trailing: verdictBadge
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    Image(systemName: result.isBitExact ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                    Image(systemName: verdictIcon)
                         .foregroundStyle(verdictColor)
-                    Text(result.isBitExact
-                         ? "Bit-Exact Decoded PCM Match"
-                         : (result.formatMismatchReason ?? "Sample Differences Detected"))
+                    Text(verdictTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(verdictColor)
+                }
+
+                if result.wasTruncated {
+                    Text("Sample comparison reached the 10-minute window limit; full-file PCM SHA-256 hashes still cover EOF.")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
                 }
 
                 VStack(spacing: 6) {
@@ -193,7 +251,7 @@ public struct MobilePressingForensicsView: View {
                 HStack(spacing: 10) {
                     Button {
                         if let target = trackA ?? playback?.currentTrack ?? store.tracks.first {
-                            Task { await verifyTrack(target) }
+                            startVerifyTrack(target)
                         }
                     } label: {
                         Label(isVerifyingVault ? "Verifying…" : "Verify Track A", systemImage: "checkmark.shield")
@@ -206,7 +264,7 @@ public struct MobilePressingForensicsView: View {
                     .disabled(isVerifyingVault || (trackA ?? playback?.currentTrack ?? store.tracks.first) == nil)
 
                     Button {
-                        Task { await verifyBatchSample() }
+                        startVerifyBatchSample()
                     } label: {
                         Label("Verify 5 Tracks", systemImage: "checklist")
                             .font(.caption.weight(.semibold))
@@ -280,7 +338,8 @@ public struct MobilePressingForensicsView: View {
                 Text(slot.rawValue)
                     .font(.system(.subheadline, design: .monospaced, weight: .bold))
                     .foregroundStyle(palette.instrumentPaper.color)
-                    .frame(width: 30, height: 30)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: slotBadgeSize, minHeight: slotBadgeSize)
                     .background(slot == .a ? palette.primaryInk.color : palette.oxblood.color, in: RoundedRectangle(cornerRadius: 4))
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -401,7 +460,21 @@ public struct MobilePressingForensicsView: View {
         }
     }
 
-    private func runBinaryCompare() async {
+    private func cancelCompare() {
+        compareGeneration &+= 1
+        compareTask?.cancel()
+        compareTask = nil
+        isComparing = false
+    }
+
+    private func cancelVerify() {
+        verifyGeneration &+= 1
+        verifyTask?.cancel()
+        verifyTask = nil
+        isVerifyingVault = false
+    }
+
+    private func startBinaryCompare() {
         guard let a = trackA, let b = trackB else { return }
         guard let resolvedA = MobileTrackPathResolver.resolveFileURL(for: a)?.url else {
             compareError = "Track A file is missing on device."
@@ -411,20 +484,36 @@ public struct MobilePressingForensicsView: View {
             compareError = "Track B file is missing on device."
             return
         }
+        compareTask?.cancel()
+        compareGeneration &+= 1
+        let generation = compareGeneration
+        let align = alignOffset
         isComparing = true
         compareError = nil
-        defer { isComparing = false }
 
-        do {
-            let result = try await BinaryPCMComparator.compare(
-                urlA: resolvedA,
-                urlB: resolvedB,
-                alignOffset: alignOffset
-            )
-            compareResult = result
-            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-        } catch {
-            compareError = "Comparison failed: \(error.localizedDescription)"
+        compareTask = Task {
+            defer {
+                if compareGeneration == generation {
+                    isComparing = false
+                    compareTask = nil
+                }
+            }
+            do {
+                let result = try await BinaryPCMComparator.compare(
+                    urlA: resolvedA,
+                    urlB: resolvedB,
+                    alignOffset: align
+                )
+                guard !Task.isCancelled, compareGeneration == generation else { return }
+                compareResult = result
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled, compareGeneration == generation {
+                    compareError = "Comparison failed: \(error.localizedDescription)"
+                }
+            }
         }
     }
 
@@ -435,36 +524,92 @@ public struct MobilePressingForensicsView: View {
         ledgerEntries = fetched
     }
 
-    private func verifyTrack(_ track: Track) async {
+    private func startVerifyTrack(_ track: Track) {
+        verifyTask?.cancel()
+        verifyGeneration &+= 1
+        let generation = verifyGeneration
         isVerifyingVault = true
         vaultStatusMessage = nil
-        defer { isVerifyingVault = false }
 
-        let entry = await computeVaultEntry(for: track)
-        do {
-            try await store.database.upsertVaultLedgerEntry(entry)
-            await reloadLedger()
-            vaultStatusMessage = "\(track.displayTitle): \(entry.status.rawValue)."
-        } catch {
-            vaultStatusMessage = "Could not persist ledger entry: \(error.localizedDescription)"
+        verifyTask = Task {
+            defer {
+                if verifyGeneration == generation {
+                    isVerifyingVault = false
+                    verifyTask = nil
+                }
+            }
+            let entry = await computeVaultEntry(for: track)
+            guard !Task.isCancelled, verifyGeneration == generation else { return }
+            do {
+                try await store.database.upsertVaultLedgerEntry(entry)
+                guard !Task.isCancelled, verifyGeneration == generation else { return }
+                await reloadLedger()
+                if verifyGeneration == generation {
+                    vaultStatusMessage = "\(track.displayTitle): \(entry.status.rawValue)."
+                }
+            } catch {
+                if !Task.isCancelled, verifyGeneration == generation {
+                    vaultStatusMessage = "Could not persist ledger entry: \(error.localizedDescription)"
+                }
+            }
         }
     }
 
-    private func verifyBatchSample() async {
+    private func startVerifyBatchSample() {
+        verifyTask?.cancel()
+        verifyGeneration &+= 1
+        let generation = verifyGeneration
         isVerifyingVault = true
         vaultStatusMessage = nil
-        defer { isVerifyingVault = false }
 
-        let batch = Array(store.tracks.prefix(5))
-        var verifiedCount = 0
-        for track in batch {
-            let entry = await computeVaultEntry(for: track)
-            if (try? await store.database.upsertVaultLedgerEntry(entry)) != nil {
-                verifiedCount += 1
+        verifyTask = Task {
+            defer {
+                if verifyGeneration == generation {
+                    isVerifyingVault = false
+                    verifyTask = nil
+                }
+            }
+            let allTracks = store.tracks
+            let existingLimit = max(500, allTracks.count)
+            let existingEntries = (try? await store.database.fetchVaultLedgerEntries(status: nil, limit: existingLimit)) ?? []
+            guard !Task.isCancelled, verifyGeneration == generation else { return }
+
+            var latestVerifiedAtByTrackID: [UUID: Date] = [:]
+            for entry in existingEntries {
+                if let current = latestVerifiedAtByTrackID[entry.trackID] {
+                    if entry.verifiedAt > current {
+                        latestVerifiedAtByTrackID[entry.trackID] = entry.verifiedAt
+                    }
+                } else {
+                    latestVerifiedAtByTrackID[entry.trackID] = entry.verifiedAt
+                }
+            }
+
+            let unverified = allTracks.filter { latestVerifiedAtByTrackID[$0.id] == nil }
+            let batch: [Track]
+            if unverified.count >= 5 {
+                batch = Array(unverified.prefix(5))
+            } else {
+                let oldestVerified = allTracks
+                    .filter { latestVerifiedAtByTrackID[$0.id] != nil }
+                    .sorted { (latestVerifiedAtByTrackID[$0.id] ?? .distantPast) < (latestVerifiedAtByTrackID[$1.id] ?? .distantPast) }
+                batch = Array((unverified + oldestVerified).prefix(5))
+            }
+
+            var verifiedCount = 0
+            for track in batch {
+                guard !Task.isCancelled, verifyGeneration == generation else { return }
+                let entry = await computeVaultEntry(for: track)
+                guard !Task.isCancelled, verifyGeneration == generation else { return }
+                if (try? await store.database.upsertVaultLedgerEntry(entry)) != nil {
+                    verifiedCount += 1
+                }
+            }
+            await reloadLedger()
+            if !Task.isCancelled, verifyGeneration == generation {
+                vaultStatusMessage = "Verified \(verifiedCount) track\(verifiedCount == 1 ? "" : "s") into Vault Integrity Ledger."
             }
         }
-        await reloadLedger()
-        vaultStatusMessage = "Verified \(verifiedCount) track\(verifiedCount == 1 ? "" : "s") into Vault Integrity Ledger."
     }
 
     private func computeVaultEntry(for track: Track) async -> VaultLedgerEntry {
@@ -489,13 +634,30 @@ public struct MobilePressingForensicsView: View {
         let detail: String
         if let prev = previous,
            let prevPCM = prev.decodedPCMSHA256,
-           let pcmHash,
-           prevPCM != pcmHash {
-            status = .mismatch
-            detail = "Decoded PCM SHA-256 changed since previous audit"
+           !prevPCM.isEmpty {
+            if let pcmHash, !pcmHash.isEmpty {
+                if prevPCM != pcmHash {
+                    status = .mismatch
+                    detail = "Decoded PCM SHA-256 changed since previous audit"
+                } else {
+                    status = .verified
+                    detail = "Decoded PCM matches archival digest"
+                }
+            } else {
+                status = .mismatch
+                detail = "Previously verified PCM stream failed to decode (possible bit-rot)"
+            }
         } else if let pcmHash, !pcmHash.isEmpty {
             status = .verified
             detail = "Decoded PCM & file digest recorded"
+        } else if let prev = previous,
+                  let prevRaw = prev.sha256Hex,
+                  !prevRaw.isEmpty,
+                  let fileHash,
+                  !fileHash.isEmpty,
+                  prevRaw != fileHash {
+            status = .mismatch
+            detail = "Raw file SHA-256 changed since previous audit (PCM decode unavailable)"
         } else {
             status = .unverified
             detail = "File hash recorded; PCM decode unavailable"

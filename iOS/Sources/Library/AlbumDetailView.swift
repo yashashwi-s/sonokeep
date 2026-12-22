@@ -30,10 +30,14 @@ public struct AlbumDetailView: View {
     @State private var navigatedArtistKey: String?
     @State private var physicalEditions: [PhysicalEdition] = []
     @State private var editingPhysicalEdition: PhysicalEdition? = nil
+    @State private var physicalEditionToDelete: PhysicalEdition? = nil
+    @State private var physicalActionError: String? = nil
     @State private var showingNewPhysicalCopy: Bool = false
     @State private var editionCompareTrack: Track? = nil
-    @State private var hasAlternateEditions: Bool = false
+    @State private var alternateEditionAnchorTrack: Track? = nil
     @State private var showingSessionDialog: Bool = false
+    @State private var cachedDiscSections: [DiscSection] = []
+    @State private var cachedDiscSectionsKey: String = ""
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -44,15 +48,15 @@ public struct AlbumDetailView: View {
         store.album(by: albumID)
     }
 
-    private struct DiscSection: Identifiable {
+    private struct DiscSection: Identifiable, Sendable {
         let discNumber: Int
         let tracks: [Track]
         var id: Int { discNumber }
     }
 
-    private func discSections(for album: GroupedAlbum) -> [DiscSection] {
+    private nonisolated static func buildDiscSections(for tracks: [Track]) -> [DiscSection] {
         var grouped: [Int: [Track]] = [:]
-        for track in album.tracks {
+        for track in tracks {
             let explicit = (track.discNumber ?? 0) > 0 ? track.discNumber : nil
             let inferred = AlbumGrouper.stripDiscSuffix(from: track.album).inferredDisc
             let validInferred = (inferred ?? 0) > 0 ? inferred : nil
@@ -88,11 +92,6 @@ public struct AlbumDetailView: View {
                         MusicEntry(surface: .lines, track: track)
                     } label: { Image(systemName: "book.pages").accessibilityLabel(wm("deck.open")) }
                 }
-            }
-            ToolbarItem(placement: .principal) {
-                Color.clear
-                    .frame(width: 1, height: 1)
-                    .accessibilityHidden(true)
             }
         }
         .sheet(isPresented: Binding(
@@ -170,10 +169,54 @@ public struct AlbumDetailView: View {
         } message: {
             Text("Locks shuffle, crossfade, skip-silence, and repeat off while tracking sides and Heard in Full.")
         }
+        .confirmationDialog(
+            "Remove Physical Copy?",
+            isPresented: Binding(
+                get: { physicalEditionToDelete != nil },
+                set: { if !$0 { physicalEditionToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove Copy", role: .destructive) {
+                guard let edition = physicalEditionToDelete else { return }
+                physicalEditionToDelete = nil
+                Task {
+                    do {
+                        try await store.database.deletePhysicalEdition(id: edition.id)
+                        if let currentAlbum = album {
+                            await reloadPhysicalEditions(for: currentAlbum)
+                        }
+                    } catch {
+                        physicalActionError = error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                physicalEditionToDelete = nil
+            }
+        } message: {
+            if let edition = physicalEditionToDelete {
+                Text("Removes \"\(edition.title)\" (\(edition.format.displayName)) from your Physical Shelf. Local audio files are not affected.")
+            }
+        }
+        .alert(
+            "Couldn't Remove Physical Copy",
+            isPresented: Binding(
+                get: { physicalActionError != nil },
+                set: { if !$0 { physicalActionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { physicalActionError = nil }
+        } message: {
+            Text(physicalActionError ?? "")
+        }
     }
 
     private func albumListContent(_ album: GroupedAlbum) -> some View {
-        let sections = discSections(for: album)
+        let sectionsCacheKey = "\(album.id)-\(store.searchIndexVersion)"
+        let sections = cachedDiscSectionsKey == sectionsCacheKey
+            ? cachedDiscSections
+            : Self.buildDiscSections(for: album.tracks)
         let showDiscHeaders = sections.count > 1 || album.discCount > 1
 
         return List {
@@ -244,9 +287,9 @@ public struct AlbumDetailView: View {
                     } label: {
                         Label("Add Album to Playlist", systemImage: "text.badge.plus")
                     }
-                    if hasAlternateEditions, let firstTrack = album.tracks.first {
+                    if let compareTrack = alternateEditionAnchorTrack {
                         Button {
-                            editionCompareTrack = firstTrack
+                            editionCompareTrack = compareTrack
                         } label: {
                             Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
                         }
@@ -262,11 +305,15 @@ public struct AlbumDetailView: View {
                     } label: {
                         Label("Edit Album Tags", systemImage: "tag")
                     }
-                    let allLoved = album.tracks.allSatisfy(\.isLoved)
+                    let allLoved = album.tracks.allSatisfy { (store.track(by: $0.id) ?? $0).isLoved }
                     Button {
-                        MobileHaptics.loveToggled(isLoved: !allLoved, reduceMotion: reduceMotion)
+                        let targetLove = !allLoved
+                        let ids = album.trackIDs
                         Task {
-                            await store.setLoved(!allLoved, for: album.trackIDs)
+                            await store.setLoved(targetLove, for: ids)
+                            if ids.allSatisfy({ store.track(by: $0)?.isLoved == targetLove }) {
+                                MobileHaptics.loveToggled(isLoved: targetLove, reduceMotion: reduceMotion)
+                            }
                         }
                     } label: {
                         Label(
@@ -287,13 +334,15 @@ public struct AlbumDetailView: View {
                 .accessibilityLabel("Album actions")
             }
         }
-        .task(id: album.artworkHash) {
+        .task(id: "\(album.artworkHash ?? "")|\(album.artworkFallbackFilePath ?? "")") {
             guard let thumb = await store.artworkCache.loadImage(
                 artworkHash: album.artworkHash,
-                trackFilePath: album.tracks.first?.filePath,
+                trackFilePath: album.artworkFallbackFilePath,
                 maxPixelSize: 64
             ), let cgImage = thumb.cgImage else {
-                albumSeed = nil
+                if !Task.isCancelled {
+                    albumSeed = nil
+                }
                 return
             }
             let extracted = await ArtworkPaletteExtractor.shared.extractPalette(
@@ -305,26 +354,45 @@ public struct AlbumDetailView: View {
                 albumSeed = extracted
             }
         }
-        .task(id: album.id) {
+        .task(id: "\(album.id)-\(store.searchIndexVersion)") {
+            let key = "\(album.id)-\(store.searchIndexVersion)"
+            let albumTracks = album.tracks
+            if cachedDiscSectionsKey != key {
+                cachedDiscSections = Self.buildDiscSections(for: albumTracks)
+                cachedDiscSectionsKey = key
+            }
             albumNote = await store.albumNotesStore.note(for: album)
             await reloadPhysicalEditions(for: album)
-            guard !Task.isCancelled, let firstTrack = album.tracks.first else { return }
-            let libraryTracks = store.tracks
-            let worker = Task.detached(priority: .utility) { () -> (CreditsConnectionReport?, Bool) in
-                guard !Task.isCancelled else { return (nil, false) }
-                let report = CreditsGraphEngine.explore(for: firstTrack, in: libraryTracks, maxPerSection: 12)
-                guard !Task.isCancelled else { return (nil, false) }
-                let hasAlternates = !EditionMatcher.findCandidates(for: firstTrack, in: libraryTracks).isEmpty
-                return (report, hasAlternates)
+            guard !Task.isCancelled, let firstTrack = albumTracks.first else {
+                if !Task.isCancelled {
+                    credits = nil
+                    alternateEditionAnchorTrack = nil
+                }
+                return
             }
-            let (computedCredits, computedAlternates) = await withTaskCancellationHandler {
+            let libraryTracks = store.tracks
+            let worker = Task.detached(priority: .utility) { () -> (CreditsConnectionReport?, Track?) in
+                guard !Task.isCancelled else { return (nil, nil) }
+                let report = CreditsGraphEngine.explore(for: firstTrack, in: libraryTracks, maxPerSection: 12)
+                guard !Task.isCancelled else { return (nil, nil) }
+                var anchor: Track? = nil
+                for candidate in albumTracks {
+                    if Task.isCancelled { return (nil, nil) }
+                    if !EditionMatcher.findCandidates(for: candidate, in: libraryTracks).isEmpty {
+                        anchor = candidate
+                        break
+                    }
+                }
+                return (report, anchor)
+            }
+            let (computedCredits, computedAnchor) = await withTaskCancellationHandler {
                 await worker.value
             } onCancel: {
                 worker.cancel()
             }
             guard !Task.isCancelled, let computedCredits else { return }
             credits = computedCredits
-            hasAlternateEditions = computedAlternates
+            alternateEditionAnchorTrack = computedAnchor
         }
     }
 
@@ -372,7 +440,7 @@ public struct AlbumDetailView: View {
 
     private func creditLabel(_ title: String, item: CreditConnectionItem) -> some View {
         HStack(spacing: 12) {
-            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.filePath,
+            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.artworkFallbackFilePath,
                                size: 48, cornerRadius: 6, cache: store.artworkCache)
                 .frame(width: 48, height: 48)
                 .accessibilityHidden(true)
@@ -449,8 +517,7 @@ public struct AlbumDetailView: View {
 
     @ViewBuilder
     private func artistHeaderLink(for album: GroupedAlbum, font: Font, alignment: TextAlignment) -> some View {
-        let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-        if !album.isCompilation, store.artist(byNormalizedKey: artistKey) != nil {
+        if !album.isCompilation, let artistKey = store.resolvedArtistKey(for: album.albumArtist) {
             Button {
                 navigatedArtistKey = artistKey
             } label: {
@@ -490,7 +557,7 @@ public struct AlbumDetailView: View {
                 ) {
                     MobileArtworkImage(
                         artworkHash: album.artworkHash,
-                        trackFilePath: album.tracks.first?.filePath,
+                        trackFilePath: album.artworkFallbackFilePath,
                         size: artEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
@@ -517,12 +584,9 @@ public struct AlbumDetailView: View {
                             .multilineTextAlignment(.leading)
                     }
 
-                    ViewThatFits(in: .horizontal) {
-                        playbackButtons(album, stacked: false)
-                        playbackButtons(album, stacked: true)
-                    }
-                    .frame(maxWidth: 380, alignment: .leading)
-                    .padding(.top, 6)
+                    adaptivePlaybackButtons(album)
+                        .frame(maxWidth: 380, alignment: .leading)
+                        .padding(.top, 6)
                     AlbumBookletButton(album: album)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -539,7 +603,7 @@ public struct AlbumDetailView: View {
                 ) {
                     MobileArtworkImage(
                         artworkHash: album.artworkHash,
-                        trackFilePath: album.tracks.first?.filePath,
+                        trackFilePath: album.artworkFallbackFilePath,
                         size: stackedEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
@@ -567,7 +631,7 @@ public struct AlbumDetailView: View {
                     }
                 }
 
-                playbackButtons(album, stacked: dynamicTypeSize.isAccessibilitySize)
+                adaptivePlaybackButtons(album)
                     .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
                     .padding(.top, 2)
                 AlbumBookletButton(album: album)
@@ -576,35 +640,85 @@ public struct AlbumDetailView: View {
         }
     }
 
-    private func playbackButtons(_ album: GroupedAlbum, stacked: Bool) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            Button {
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .mobileProminentButtonTint()
-            .mobilePointerHover(.highlight)
+    private enum PlaybackButtonLayout {
+        case row
+        case split
+        case stacked
+    }
 
-            Button {
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+    @ViewBuilder
+    private func adaptivePlaybackButtons(_ album: GroupedAlbum) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            playbackButtons(album, layout: .stacked)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                playbackButtons(album, layout: .row)
+                playbackButtons(album, layout: .split)
+                playbackButtons(album, layout: .stacked)
             }
-            .buttonStyle(.bordered)
-            .mobilePointerHover(.highlight)
+        }
+    }
 
-            Button {
-                showingSessionDialog = true
-            } label: {
-                Label("Session", systemImage: "record.circle")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+    @ViewBuilder
+    private func playbackButtons(_ album: GroupedAlbum, layout: PlaybackButtonLayout) -> some View {
+        let playButton = Button {
+            store.playAlbum(album, shuffled: false)
+        } label: {
+            Label("Play", systemImage: "play.fill")
+                .lineLimit(1)
+                .fixedSize(horizontal: layout != .stacked, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .mobileProminentButtonTint()
+        .mobilePointerHover(.highlight)
+
+        let shuffleButton = Button {
+            store.playAlbum(album, shuffled: true)
+        } label: {
+            Label("Shuffle", systemImage: "shuffle")
+                .lineLimit(1)
+                .fixedSize(horizontal: layout != .stacked, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+
+        let sessionButton = Button {
+            showingSessionDialog = true
+        } label: {
+            Label("Session", systemImage: "record.circle")
+                .lineLimit(1)
+                .fixedSize(horizontal: layout != .stacked, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+        .accessibilityHint("Plays the album straight through in album order with side tracking.")
+
+        Group {
+            switch layout {
+            case .row:
+                HStack(spacing: 10) {
+                    playButton
+                    shuffleButton
+                    sessionButton
+                }
+            case .split:
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        playButton
+                        shuffleButton
+                    }
+                    sessionButton
+                }
+            case .stacked:
+                VStack(spacing: 10) {
+                    playButton
+                    shuffleButton
+                    sessionButton
+                }
             }
-            .buttonStyle(.bordered)
-            .mobilePointerHover(.highlight)
-            .accessibilityHint("Plays the album straight through in album order with side tracking.")
         }
         .controlSize(.large)
     }
@@ -642,12 +756,7 @@ public struct AlbumDetailView: View {
                         cardStockColor: ref.instrumentPaper.color,
                         hairline: 0.5,
                         onEdit: { editingPhysicalEdition = edition },
-                        onDelete: {
-                            Task {
-                                try? await store.database.deletePhysicalEdition(id: edition.id)
-                                await reloadPhysicalEditions(for: album)
-                            }
-                        }
+                        onDelete: { physicalEditionToDelete = edition }
                     )
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .listRowSeparator(.hidden)
@@ -658,9 +767,19 @@ public struct AlbumDetailView: View {
 
     private func reloadPhysicalEditions(for album: GroupedAlbum) async {
         let canonical = album.tracks.first.map { AlbumGrouper.canonicalAlbumKey(for: $0) } ?? album.id
-        let matched = (try? await store.database.fetchPhysicalEditions(albumKey: canonical)) ?? []
+        let keys = canonical == album.id ? [canonical] : [canonical, album.id]
+        var seen = Set<UUID>()
+        var combined: [PhysicalEdition] = []
+        for key in keys {
+            guard !Task.isCancelled else { return }
+            if let matched = try? await store.database.fetchPhysicalEditions(albumKey: key) {
+                for edition in matched where seen.insert(edition.id).inserted {
+                    combined.append(edition)
+                }
+            }
+        }
         if !Task.isCancelled {
-            physicalEditions = matched
+            physicalEditions = combined
         }
     }
 
@@ -697,7 +816,8 @@ public struct AlbumDetailView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func albumTrackRow(track: Track, album: GroupedAlbum) -> some View {
+    private func albumTrackRow(track snapshot: Track, album: GroupedAlbum) -> some View {
+        let track = store.track(by: snapshot.id) ?? snapshot
         let isPlayingThis = store.nowPlayingTrackID == track.id
         let showArtistSubtitle = album.isCompilation
             || (!track.artistDisplay.isEmpty
@@ -1054,6 +1174,7 @@ struct MobileAlbumBookletViewer: View {
     let assets: [DigitalBookletAsset]
     let initialPageIndex: Int
     @State private var index: Int
+    @State private var isCurrentPageZoomed = false
 
     init(assets: [DigitalBookletAsset], initialPageIndex: Int = 0) {
         self.assets = assets
@@ -1069,20 +1190,35 @@ struct MobileAlbumBookletViewer: View {
     var body: some View {
         if assets.indices.contains(index) {
             VStack(spacing: 8) {
-                TabView(selection: $index) {
-                    ForEach(assets.indices, id: \.self) { page in
-                        if abs(page - index) <= 1 {
-                            BookletPage(
-                                asset: assets[page],
-                                initialPDFPageIndex: (page == 0 && assets[page].isPDF) ? initialPageIndex : 0
-                            )
-                            .id(assets[page].id)
-                            .tag(page)
-                        } else {
-                            Color.clear.tag(page)
+                if assets.count == 1 {
+                    BookletPage(
+                        asset: assets[0],
+                        initialPDFPageIndex: assets[0].isPDF ? initialPageIndex : 0,
+                        isZoomed: $isCurrentPageZoomed
+                    )
+                    .id(assets[0].id)
+                } else {
+                    TabView(selection: $index) {
+                        ForEach(Array(assets.enumerated()), id: \.element.id) { page, asset in
+                            if abs(page - index) <= 1 {
+                                BookletPage(
+                                    asset: asset,
+                                    initialPDFPageIndex: (page == 0 && asset.isPDF) ? initialPageIndex : 0,
+                                    isZoomed: page == index ? $isCurrentPageZoomed : .constant(false)
+                                )
+                                .id(asset.id)
+                                .tag(page)
+                            } else {
+                                Color.clear.tag(page)
+                            }
                         }
                     }
-                }.tabViewStyle(.page(indexDisplayMode: .never))
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .scrollDisabled(isCurrentPageZoomed)
+                    .onChange(of: index) { _, _ in
+                        isCurrentPageZoomed = false
+                    }
+                }
                 Text(assets[index].displayName).font(.subheadline).lineLimit(2)
                 HStack {
                     Button { index -= 1 } label: {
@@ -1106,14 +1242,16 @@ struct MobileAlbumBookletViewer: View {
 private struct BookletPage: View {
     let asset: DigitalBookletAsset
     let initialPDFPageIndex: Int
+    @Binding var isZoomed: Bool
     @State private var document: PDFDocument?
     @State private var page: Int
     @State private var failed = false
 
-    init(asset: DigitalBookletAsset, initialPDFPageIndex: Int = 0) {
+    init(asset: DigitalBookletAsset, initialPDFPageIndex: Int = 0, isZoomed: Binding<Bool>) {
         self.asset = asset
         let clamped = max(0, initialPDFPageIndex)
         self.initialPDFPageIndex = clamped
+        self._isZoomed = isZoomed
         self._page = State(initialValue: clamped + 1)
     }
 
@@ -1123,7 +1261,8 @@ private struct BookletPage: View {
                 ZoomableBookletDocument(
                     document: document,
                     initialPageIndex: initialPDFPageIndex,
-                    page: $page
+                    page: $page,
+                    isZoomed: $isZoomed
                 )
                 if asset.isPDF {
                     Text("Page \(page) of \(document.pageCount)").font(.caption.monospacedDigit())
@@ -1138,14 +1277,21 @@ private struct BookletPage: View {
             guard document == nil else { return }
             let file = asset
             // Use PDFKit's native pinch, pan and double-tap controls for both PDFs and scans.
-            let loaded = await Task.detached(priority: .userInitiated) { () -> PDFDocument? in
+            let worker = Task.detached(priority: .userInitiated) { () -> PDFDocument? in
+                guard !Task.isCancelled else { return nil }
                 if file.isPDF { return PDFDocument(url: file.url) }
-                guard let image = MobileArtworkCache.downscaleImage(at: file.url, maxPixelSize: 3200),
+                guard let image = MobileArtworkCache.downscaleImage(at: file.url, maxPixelSize: 2048),
+                      !Task.isCancelled,
                       let scan = PDFPage(image: image) else { return nil }
                 let result = PDFDocument()
                 result.insert(scan, at: 0)
                 return result
-            }.value
+            }
+            let loaded = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled else { return }
             if let loaded, !loaded.isLocked, loaded.pageCount > 0 {
                 let targetZeroBased = min(loaded.pageCount - 1, initialPDFPageIndex)
@@ -1155,6 +1301,21 @@ private struct BookletPage: View {
                 failed = true
             }
         }
+        .onDisappear {
+            document = nil
+            isZoomed = false
+        }
+    }
+}
+
+private final class BookletPDFView: PDFView {
+    var onNonZeroLayout: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width > 0 && bounds.height > 0 {
+            onNonZeroLayout?()
+        }
     }
 }
 
@@ -1162,37 +1323,104 @@ private struct ZoomableBookletDocument: UIViewRepresentable {
     let document: PDFDocument
     let initialPageIndex: Int
     @Binding var page: Int
+    @Binding var isZoomed: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(page: $page) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(page: $page, isZoomed: $isZoomed, initialPageIndex: initialPageIndex)
+    }
 
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
+    func makeUIView(context: Context) -> BookletPDFView {
+        let view = BookletPDFView()
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
-        view.document = document
         view.autoScales = true
-        if initialPageIndex > 0, document.pageCount > 0 {
-            let targetIndex = min(document.pageCount - 1, initialPageIndex)
-            if let targetPage = document.page(at: targetIndex) {
-                view.go(to: targetPage)
-            }
+        view.document = document
+        let coordinator = context.coordinator
+        view.onNonZeroLayout = { [weak view, weak coordinator] in
+            guard let view, let coordinator else { return }
+            coordinator.applyInitialPageIfNeeded(on: view)
         }
-        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)),
-                                               name: .PDFViewPageChanged, object: view)
+        NotificationCenter.default.addObserver(
+            coordinator,
+            selector: #selector(Coordinator.changed(_:)),
+            name: .PDFViewPageChanged,
+            object: view
+        )
+        NotificationCenter.default.addObserver(
+            coordinator,
+            selector: #selector(Coordinator.scaleChanged(_:)),
+            name: .PDFViewScaleChanged,
+            object: view
+        )
         return view
     }
 
-    func updateUIView(_ view: PDFView, context: Context) {}
+    func updateUIView(_ view: BookletPDFView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.page = $page
+        coordinator.isZoomed = $isZoomed
+        coordinator.initialPageIndex = initialPageIndex
+        if view.document !== document {
+            coordinator.appliedDocumentID = nil
+            view.document = document
+            view.autoScales = true
+            coordinator.applyInitialPageIfNeeded(on: view)
+        }
+    }
 
+    static func dismantleUIView(_ uiView: BookletPDFView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
+        uiView.onNonZeroLayout = nil
+        uiView.document = nil
+    }
+
+    @MainActor
     final class Coordinator: NSObject {
-        let page: Binding<Int>
-        init(page: Binding<Int>) { self.page = page }
+        var page: Binding<Int>
+        var isZoomed: Binding<Bool>
+        var initialPageIndex: Int
+        var appliedDocumentID: ObjectIdentifier?
+
+        init(page: Binding<Int>, isZoomed: Binding<Bool>, initialPageIndex: Int) {
+            self.page = page
+            self.isZoomed = isZoomed
+            self.initialPageIndex = initialPageIndex
+        }
+
+        func applyInitialPageIfNeeded(on view: PDFView) {
+            guard view.bounds.width > 0, view.bounds.height > 0,
+                  let doc = view.document, doc.pageCount > 0 else { return }
+            let docID = ObjectIdentifier(doc)
+            guard appliedDocumentID != docID else { return }
+            appliedDocumentID = docID
+            if initialPageIndex > 0 {
+                let targetIndex = min(doc.pageCount - 1, initialPageIndex)
+                if let targetPage = doc.page(at: targetIndex) {
+                    view.go(to: targetPage)
+                }
+            }
+        }
 
         @objc func changed(_ notification: Notification) {
             guard let view = notification.object as? PDFView,
                   let document = view.document, let current = view.currentPage else { return }
             let index = document.index(for: current)
-            if index != NSNotFound { page.wrappedValue = index + 1 }
+            guard index != NSNotFound else { return }
+            let oneBased = index + 1
+            Task { @MainActor [weak self] in
+                guard let self, self.page.wrappedValue != oneBased else { return }
+                self.page.wrappedValue = oneBased
+            }
+        }
+
+        @objc func scaleChanged(_ notification: Notification) {
+            guard let view = notification.object as? PDFView else { return }
+            let fitScale = view.scaleFactorForSizeToFit
+            let zoomed = fitScale > 0 && view.scaleFactor > fitScale * 1.05
+            Task { @MainActor [weak self] in
+                guard let self, self.isZoomed.wrappedValue != zoomed else { return }
+                self.isZoomed.wrappedValue = zoomed
+            }
         }
     }
 }

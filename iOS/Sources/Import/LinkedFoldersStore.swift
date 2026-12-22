@@ -110,13 +110,135 @@ public struct ResolvedLinkedFolder: Sendable {
 /// on iCloud Drive, On My iPhone/iPad, USB-C external drives, SMB shares, and File Providers stay in place
 /// without duplicating audio bytes into the app container.
 public final class LinkedFoldersStore: @unchecked Sendable {
+    public static let shared = LinkedFoldersStore()
+
     public let storageURL: URL
     private let lock = NSLock()
     private var records: [LinkedFolderRecord] = []
+    private var lastLoadedModDate: Date?
 
     public init(storageURL: URL = MobileAppGroup.containerURL.appendingPathComponent("linked-folders.json")) {
         self.storageURL = storageURL
-        self.records = Self.loadFromDisk(url: storageURL)
+        let loaded = Self.loadFromDiskWithModDate(url: storageURL)
+        self.records = loaded.records
+        self.lastLoadedModDate = loaded.modDate
+    }
+
+    /// Thread-safe, idempotent guard ensuring every `startAccessingSecurityScopedResource()`
+    /// call is balanced by at most one `stopAccessingSecurityScopedResource()` call.
+    private final class SecurityScopedLeaseGuard: @unchecked Sendable {
+        private let lock = NSLock()
+        private let url: URL
+        private var released = false
+
+        init(url: URL) {
+            self.url = url
+        }
+
+        func release() {
+            let shouldStop = lock.withLock { () -> Bool in
+                guard !released else { return false }
+                released = true
+                return true
+            }
+            if shouldStop {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        deinit {
+            release()
+        }
+    }
+
+    /// Acquires a balanced security-scoped resource lease for the linked folder containing `filePath`,
+    /// resolving and refreshing stale bookmark data as needed. Returns an idempotent closure that
+    /// releases the security-scoped access, or `nil` if `filePath` is not inside a linked folder or
+    /// the OS did not require/grant security-scoped access.
+    public func beginSecurityScopedAccess(forFilePath filePath: String) -> (() -> Void)? {
+        guard !filePath.isEmpty else { return nil }
+        refreshFromDiskIfModified()
+
+        let rawCandidate = Self.normalizedDirectoryPrefix(
+            URL(fileURLWithPath: filePath).standardizedFileURL.path
+        )
+        let resolvedCandidate = Self.normalizedDirectoryPrefix(
+            URL(fileURLWithPath: filePath).resolvingSymlinksInPath().standardizedFileURL.path
+        )
+
+        let snapshot = lock.withLock { records }
+        guard !snapshot.isEmpty else { return nil }
+
+        var bestMatch: (record: LinkedFolderRecord, prefixLength: Int)?
+        for record in snapshot {
+            let rawRoot = Self.normalizedDirectoryPrefix(
+                URL(fileURLWithPath: record.rootPath).standardizedFileURL.path
+            )
+            let resolvedRoot = Self.normalizedDirectoryPrefix(
+                URL(fileURLWithPath: record.rootPath).resolvingSymlinksInPath().standardizedFileURL.path
+            )
+            let matchedLength: Int?
+            if Self.path(resolvedCandidate, isInsideRoot: resolvedRoot) {
+                matchedLength = resolvedRoot.count
+            } else if Self.path(rawCandidate, isInsideRoot: rawRoot) {
+                matchedLength = rawRoot.count
+            } else if Self.path(resolvedCandidate, isInsideRoot: rawRoot) {
+                matchedLength = rawRoot.count
+            } else if Self.path(rawCandidate, isInsideRoot: resolvedRoot) {
+                matchedLength = resolvedRoot.count
+            } else {
+                matchedLength = nil
+            }
+            if let len = matchedLength, len > (bestMatch?.prefixLength ?? -1) {
+                bestMatch = (record, len)
+            }
+        }
+
+        guard let matchedRecord = bestMatch?.record,
+              let resolved = resolve(record: matchedRecord) else {
+            return nil
+        }
+
+        guard resolved.url.startAccessingSecurityScopedResource() else {
+            return nil
+        }
+        let lease = SecurityScopedLeaseGuard(url: resolved.url)
+        return {
+            lease.release()
+        }
+    }
+
+    private static func normalizedDirectoryPrefix(_ path: String) -> String {
+        var result = path
+        while result.count > 1 && result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
+    }
+
+    private static func path(_ candidate: String, isInsideRoot root: String) -> Bool {
+        guard !root.isEmpty else { return false }
+        if candidate == root {
+            return true
+        }
+        return candidate.hasPrefix(root == "/" ? "/" : root + "/")
+    }
+
+    private func refreshFromDiskIfModified() {
+        let diskModDate = (try? FileManager.default.attributesOfItem(atPath: storageURL.path)[.modificationDate]) as? Date
+        let needsReload = lock.withLock { () -> Bool in
+            guard let diskModDate else { return false }
+            if let last = lastLoadedModDate, abs(diskModDate.timeIntervalSince(last)) < 0.001 {
+                return false
+            }
+            return true
+        }
+        guard needsReload else { return }
+        let loaded = Self.loadFromDiskWithModDate(url: storageURL)
+        lock.withLock {
+            records = loaded.records
+            lastLoadedModDate = loaded.modDate
+        }
     }
 
     /// Executes `body` while holding security-scoped resource access for `url` when granted by the OS.
@@ -364,12 +486,13 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         }
     }
 
-    private static func loadFromDisk(url: URL) -> [LinkedFolderRecord] {
+    private static func loadFromDiskWithModDate(url: URL) -> (records: [LinkedFolderRecord], modDate: Date?) {
+        let modDate = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([LinkedFolderRecord].self, from: data) else {
-            return []
+            return ([], modDate)
         }
-        return decoded
+        return (decoded, modDate)
     }
 
     private static func saveToDiskLocked(records: [LinkedFolderRecord], url: URL) {

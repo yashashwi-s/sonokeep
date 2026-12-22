@@ -48,12 +48,16 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var telemetry: MobilePlaybackTelemetry
     public var sleepTimerRemainingSeconds: Double?
     public var sleepTimerEndOfSong: Bool
+    public var sleepTimerMode: MobileSleepTimerMode = .off
+    public var sleepTimerRemainingSongs: Int? = nil
     public var lastPlaybackError: String?
     public var queueError: String?
     public var lyrics: LyricsData?
     public var syncedLines: [SyncedLyricLine]?
     public var isEQEnabled = false
     public var isMiniPlayerDismissed: Bool = false
+    public var canUndoQueue: Bool = false
+    public var canRedoQueue: Bool = false
     public var isMiniPlayerVisible: Bool {
         currentTrack != nil && !isMiniPlayerDismissed
     }
@@ -98,7 +102,14 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     @MainActor
     public init(from playback: any MobilePlaybackControlling) {
         let concrete = playback as? MobilePlaybackController
-        let eqSettings = playback.perRouteEQ.settings(for: playback.telemetry.outputRouteKind)
+        let eqSettings = concrete?.activeEQSettings
+            ?? playback.perRouteEQ.settings(
+                for: playback.telemetry.outputRouteKind,
+                deviceName: playback.telemetry.outputRouteName
+            )
+        let isBypassed = concrete?.isEQBypassedForCompare ?? false
+        let stereoMatrixActive = concrete?.stereoMatrixSettings.isEffectivelyActive ?? false
+        let convolutionActive = concrete?.convolutionSettings.isEffectivelyActive ?? false
         self.init(
             currentTrack: playback.currentTrack,
             isPlaying: playback.isPlaying,
@@ -115,21 +126,57 @@ public struct IPadNowPlayingState: Sendable, Equatable {
             sleepTimerEndOfSong: playback.sleepTimerEndOfSong,
             lastPlaybackError: playback.lastPlaybackError
         )
+        sleepTimerMode = concrete?.sleepTimerMode
+            ?? (playback.sleepTimerEndOfSong ? .endOfSong : (playback.sleepTimerRemainingSeconds != nil ? .timed : .off))
+        sleepTimerRemainingSongs = concrete?.sleepTimerRemainingSongs
         queueError = concrete?.queueError
         lyrics = concrete?.currentLyrics
         syncedLines = concrete?.parsedSyncedLyrics
-        isEQEnabled = eqSettings.isEnabled || eqSettings.headphoneProfileID != nil || eqSettings.crossfeedPreset != .off
+        isEQEnabled = (!isBypassed && eqSettings.isEffectivelyActive) || stereoMatrixActive || convolutionActive
         isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
+        canUndoQueue = concrete?.canUndoQueueMutation ?? false
+        canRedoQueue = concrete?.canRedoQueueMutation ?? false
+    }
+
+    public static func formatSleepTimerBadge(
+        mode: MobileSleepTimerMode,
+        remainingSongs: Int?,
+        remainingSeconds: Double?,
+        endOfSongFallback: Bool
+    ) -> String? {
+        if let songs = remainingSongs, songs > 0 {
+            return songs == 1 ? "1 song" : "\(songs) songs"
+        }
+        switch mode {
+        case .endOfSong:
+            return "End of song"
+        case .endOfAlbum:
+            return "End of album"
+        case .endOfQueue:
+            return "End of queue"
+        case .timed:
+            if let remaining = remainingSeconds, remaining > 0 {
+                return MobileDesignTokens.formatDuration(remaining)
+            }
+            return "Timer"
+        case .off:
+            if endOfSongFallback {
+                return "End of song"
+            }
+            if let remaining = remainingSeconds, remaining > 0 {
+                return MobileDesignTokens.formatDuration(remaining)
+            }
+            return nil
+        }
     }
 
     public var sleepTimerBadgeText: String? {
-        if sleepTimerEndOfSong {
-            return "End of song"
-        }
-        if let remaining = sleepTimerRemainingSeconds, remaining > 0 {
-            return MobileDesignTokens.formatDuration(remaining)
-        }
-        return nil
+        Self.formatSleepTimerBadge(
+            mode: sleepTimerMode,
+            remainingSongs: sleepTimerRemainingSongs,
+            remainingSeconds: sleepTimerRemainingSeconds,
+            endOfSongFallback: sleepTimerEndOfSong
+        )
     }
 }
 
@@ -236,6 +283,7 @@ public struct IPadNowPlayingSplitView<
     @State private var isScrubbing = false
     @State private var scrubbingTime: Double = 0
     @State private var stackedSection: StackedNowPlayingSection = .player
+    @State private var isCurrentlySplit = true
 
     private enum StackedNowPlayingSection: String, CaseIterable, Identifiable {
         case player
@@ -389,28 +437,51 @@ public struct IPadNowPlayingSplitView<
                 .environment(\.mobileLayoutMetrics, metrics)
                 .environment(\.mobileThemePalette, theme.palette)
                 .environment(\.colorScheme, theme.scheme)
-                .onChange(of: useSplit) { _, split in
+                .onChange(of: useSplit, initial: true) { oldSplit, split in
+                    isCurrentlySplit = split
+                    if oldSplit == split {
+                        if !split {
+                            if selectedPanel == .lyrics || listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
+                                stackedSection = .lyrics
+                            } else if selectedPanel == .savedQueues {
+                                stackedSection = .savedQueues
+                            } else if selectedPanel == .harmonic {
+                                stackedSection = .harmonic
+                            } else {
+                                stackedSection = .player
+                            }
+                        }
+                        return
+                    }
                     isScrubbing = false
                     if !split {
-                        switch selectedPanel {
-                        case .upNext: stackedSection = .upNext
-                        case .lyrics: stackedSection = .lyrics
-                        case .savedQueues: stackedSection = .savedQueues
-                        case .harmonic: stackedSection = .harmonic
+                        // Preserve Player front-and-center when narrowing unless user explicitly entered Reading/Lyrics mode.
+                        if listening.iPadArrangement == .reading || listening.mobileStage == .lyrics {
+                            stackedSection = .lyrics
+                            selectedPanel = .lyrics
+                        } else {
+                            stackedSection = .player
+                            if selectedPanel == .lyrics {
+                                selectedPanel = .upNext
+                            }
                         }
                     }
                     if UIAccessibility.isVoiceOverRunning {
                         UIAccessibility.post(notification: .announcement, argument: wm(split ? "split" : "stacked"))
                     }
                 }
-                .onChange(of: selectedPanel, initial: true) { _, panel in
-                    guard !useSplit else { return }
+                .onChange(of: selectedPanel) { oldPanel, panel in
+                    guard !useSplit, oldPanel != panel else { return }
                     switch panel {
                     case .lyrics: stackedSection = .lyrics
                     case .savedQueues: stackedSection = .savedQueues
                     case .harmonic: stackedSection = .harmonic
                     case .upNext:
-                        if stackedSection != .player { stackedSection = .upNext }
+                        if oldPanel == .lyrics && stackedSection == .lyrics {
+                            stackedSection = .player
+                        } else if stackedSection != .player {
+                            stackedSection = .upNext
+                        }
                     }
                 }
             }
@@ -426,6 +497,7 @@ public struct IPadNowPlayingSplitView<
         .sheet(isPresented: $showingInstruments) {
             if let controller = playback ?? studio.playback {
                 MobileReferenceMeterFaces(controller: controller)
+                    .mobileSheetTheme()
             }
         }
         .sheet(isPresented: $showingSignalPath) {
@@ -436,6 +508,7 @@ public struct IPadNowPlayingSplitView<
         .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
             if let controller = playback ?? studio.playback {
                 MobileLivingRoomDisplayView(controller: controller)
+                    .mobileSheetTheme()
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if actions.onDismiss != nil { MobilePreviewBar() } }
@@ -455,6 +528,11 @@ public struct IPadNowPlayingSplitView<
             } else if arrangement == .player && listening.mobileStage != .lyrics {
                 selectedPanel = .upNext
                 stackedSection = .player
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+            if !isCurrentlySplit {
+                stackedSection = .upNext
             }
         }
     }
@@ -480,7 +558,10 @@ public struct IPadNowPlayingSplitView<
             .accessibilityLabel("Now Playing view switcher")
             .onChange(of: stackedSection) { _, next in
                 switch next {
-                case .player: break
+                case .player:
+                    if selectedPanel == .lyrics {
+                        selectedPanel = .upNext
+                    }
                 case .upNext: selectedPanel = .upNext
                 case .savedQueues: selectedPanel = .savedQueues
                 case .lyrics: selectedPanel = .lyrics
@@ -538,8 +619,10 @@ public struct IPadNowPlayingSplitView<
 
     @ViewBuilder
     private func topBar(metrics: MobileLayoutMetrics) -> some View {
-        let showLabels = metrics.containerWidth >= 640 && !dynamicTypeSize.isAccessibilitySize
-        HStack(spacing: MobileDesignTokens.space12) {
+        let isCompactTopBar = metrics.containerWidth < 720 || dynamicTypeSize.isAccessibilitySize
+        let showLabels = metrics.containerWidth >= 780 && !dynamicTypeSize.isAccessibilitySize
+        let hasPlaybackController = playback != nil || studio.playback != nil
+        HStack(spacing: isCompactTopBar ? MobileDesignTokens.space8 : MobileDesignTokens.space12) {
             if let onDismiss = actions.onDismiss {
                 Button {
                     onDismiss()
@@ -572,6 +655,8 @@ public struct IPadNowPlayingSplitView<
             Text("Now Playing")
                 .font(.headline)
                 .foregroundStyle(palette.primaryInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .accessibilityAddTraits(.isHeader)
 
             if let controller = playback ?? studio.playback {
@@ -582,61 +667,100 @@ public struct IPadNowPlayingSplitView<
                 )
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            if playback != nil || studio.playback != nil {
-                Button { showingLivingRoomDisplay = true } label: {
-                    adaptiveTopBarLabel("Living-Room Display", systemImage: "display",
-                                        showLabels: showLabels && metrics.containerWidth >= 960)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+            if isCompactTopBar {
+                if let track = state.currentTrack, let library {
+                    NowPlayingSongMenu(track: track, store: library)
+                        .mobilePointerHover(.highlight)
                 }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Living-Room Display")
-                .accessibilityHint("Full-screen StandBy display with large artwork, live lyrics, and telemetry.")
-                .help("Living-Room Display")
 
-                Button { showingInstruments = true } label: {
-                    Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Reference Instruments")
-                .help("Reference Instruments")
-
-                Button { showingPractice = true } label: {
-                    adaptiveTopBarLabel("Practice", systemImage: "repeat",
-                                        showLabels: showLabels && metrics.containerWidth >= 800)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Practice")
-                .accessibilityHint("Set a loop, change speed and pitch preservation, or manage bookmarks.")
-                .help("Practice")
-            }
-
-            if let track = state.currentTrack, let library {
-                NowPlayingSongMenu(track: track, store: library)
-                    .mobilePointerHover(.highlight)
-            }
-
-            if showWindowControls && supportsWindows {
-                Button {
-                    if let custom = actions.onOpenInNewWindow {
-                        custom()
-                    } else {
-                        openWindow(id: MobileWindowID.nowPlaying)
+                if hasPlaybackController || (showWindowControls && supportsWindows) {
+                    Menu {
+                        if hasPlaybackController {
+                            Button("Living-Room Display", systemImage: "display") {
+                                showingLivingRoomDisplay = true
+                            }
+                            Button("Reference Instruments", systemImage: "gauge.with.needle") {
+                                showingInstruments = true
+                            }
+                            Button("Practice", systemImage: "repeat") {
+                                showingPractice = true
+                            }
+                        }
+                        if showWindowControls && supportsWindows {
+                            Divider()
+                            Button("Open in Window", systemImage: "macwindow.badge.plus") {
+                                if let custom = actions.onOpenInNewWindow {
+                                    custom()
+                                } else {
+                                    openWindow(id: MobileWindowID.nowPlaying)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .frame(width: MobileDesignTokens.minTapTarget, height: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
-                } label: {
-                    adaptiveTopBarLabel("Open in Window", systemImage: "macwindow.badge.plus", showLabels: showLabels)
-                        .font(.subheadline)
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("More Now Playing tools")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Open Now Playing in a separate window")
+            } else {
+                if hasPlaybackController {
+                    Button { showingLivingRoomDisplay = true } label: {
+                        adaptiveTopBarLabel("Living-Room Display", systemImage: "display",
+                                            showLabels: showLabels && metrics.containerWidth >= 1040)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Living-Room Display")
+                    .accessibilityHint("Full-screen StandBy display with large artwork, live lyrics, and telemetry.")
+                    .help("Living-Room Display")
+
+                    Button { showingInstruments = true } label: {
+                        Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reference Instruments")
+                    .help("Reference Instruments")
+
+                    Button { showingPractice = true } label: {
+                        adaptiveTopBarLabel("Practice", systemImage: "repeat",
+                                            showLabels: showLabels && metrics.containerWidth >= 880)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Practice")
+                    .accessibilityHint("Set a loop, change speed and pitch preservation, or manage bookmarks.")
+                    .help("Practice")
+                }
+
+                if let track = state.currentTrack, let library {
+                    NowPlayingSongMenu(track: track, store: library)
+                        .mobilePointerHover(.highlight)
+                }
+
+                if showWindowControls && supportsWindows {
+                    Button {
+                        if let custom = actions.onOpenInNewWindow {
+                            custom()
+                        } else {
+                            openWindow(id: MobileWindowID.nowPlaying)
+                        }
+                    } label: {
+                        adaptiveTopBarLabel("Open in Window", systemImage: "macwindow.badge.plus", showLabels: showLabels)
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Open Now Playing in a separate window")
+                }
             }
         }
         .padding(.horizontal, metrics.horizontalMargin)
@@ -817,7 +941,14 @@ public struct IPadNowPlayingSplitView<
         case .playPause:
             actions.onTogglePlayPause()
         case .toggleLyrics:
-            selectedPanel = (selectedPanel == .lyrics) ? .upNext : .lyrics
+            if isCurrentlySplit {
+                selectedPanel = (selectedPanel == .lyrics) ? .upNext : .lyrics
+            } else if stackedSection == .lyrics {
+                stackedSection = .player
+            } else {
+                selectedPanel = .lyrics
+                stackedSection = .lyrics
+            }
         case .showSignalPath:
             showingSignalPath = true
         case .loveTrack:
@@ -1449,6 +1580,8 @@ public struct IPadNowPlayingSplitView<
         if let clock {
             IPadClockSleepTimerButton(
                 clock: clock,
+                sleepTimerMode: state.sleepTimerMode,
+                sleepTimerRemainingSongs: state.sleepTimerRemainingSongs,
                 sleepTimerEndOfSong: state.sleepTimerEndOfSong,
                 fullWidth: fullWidth,
                 onTap: actions.onOpenSleepTimer
@@ -1666,16 +1799,37 @@ public struct IPadDefaultUpNextPanel: View {
         return album.isEmpty ? "Queue \(state.savedQueues.count + 1)" : album
     }
 
+    private struct QueueRowEntry: Identifiable {
+        let id: String
+        let index: Int
+        let track: Track
+    }
+
+    private var queueEntries: [QueueRowEntry] {
+        var counts: [UUID: Int] = [:]
+        counts.reserveCapacity(state.queue.count)
+        return state.queue.enumerated().map { index, track in
+            let occurrence = counts[track.id, default: 0]
+            counts[track.id] = occurrence + 1
+            return QueueRowEntry(
+                id: "\(track.id.uuidString)#\(occurrence)",
+                index: index,
+                track: track
+            )
+        }
+    }
+
     public var body: some View {
+        let entries = queueEntries
         VStack(spacing: 0) {
             HStack(spacing: MobileDesignTokens.space8) {
-                Text("\(MobileLibraryFormatting.songCountLabel(state.queue.count)) in queue")
+                Text("\(MobileLibraryFormatting.songCountLabel(entries.count)) in queue")
                     .font(.footnote)
                     .foregroundStyle(palette.secondaryInk)
 
                 Spacer()
 
-                if !state.queue.isEmpty {
+                if !entries.isEmpty {
                     Button("Save Queue") {
                         newQueueName = defaultQueueName
                         showingSavePrompt = true
@@ -1708,7 +1862,7 @@ public struct IPadDefaultUpNextPanel: View {
             .padding(.horizontal, MobileDesignTokens.space16)
             .padding(.vertical, MobileDesignTokens.space8)
 
-            if state.queue.isEmpty {
+            if entries.isEmpty {
                 ContentUnavailableView(
                     "Queue Is Empty",
                     systemImage: "list.bullet",
@@ -1718,46 +1872,51 @@ public struct IPadDefaultUpNextPanel: View {
                 ScrollViewReader { proxy in
                     List {
                         if editMode == .active {
-                            ForEach(state.queue.indices, id: \.self) { index in
-                                queueRow(at: index)
+                            ForEach(entries) { entry in
+                                queueRow(entry: entry)
                             }
                             .onMove { source, destination in
                                 actions.onMoveQueueItems(source, destination)
                             }
                             .onDelete { offsets in
-                                actions.onRemoveQueueItems(offsets)
+                                let mapped = IndexSet(offsets.compactMap { entries.indices.contains($0) ? entries[$0].index : nil })
+                                guard !mapped.isEmpty else { return }
+                                actions.onRemoveQueueItems(mapped)
                             }
                         } else {
                             let currentIdx = state.currentQueueIndex
-                            let previousIndices = Array(0..<min(max(0, currentIdx), state.queue.count))
-                            let upcomingStart = min(state.queue.count, max(0, currentIdx + 1))
-                            let upcomingIndices = Array(upcomingStart..<state.queue.count)
+                            let previousEnd = min(max(0, currentIdx), entries.count)
+                            let previousEntries = Array(entries[0..<previousEnd])
+                            let upcomingStart = min(entries.count, max(0, currentIdx + 1))
+                            let upcomingEntries = Array(entries[upcomingStart..<entries.count])
 
-                            if !previousIndices.isEmpty {
+                            if !previousEntries.isEmpty {
                                 Section("Before This Song") {
-                                    ForEach(previousIndices, id: \.self) { index in
-                                        queueRow(at: index)
+                                    ForEach(previousEntries) { entry in
+                                        queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.map { previousIndices[$0] })
+                                        let mapped = IndexSet(offsets.compactMap { previousEntries.indices.contains($0) ? previousEntries[$0].index : nil })
+                                        guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
                                 }
                             }
 
-                            if state.queue.indices.contains(currentIdx) {
+                            if entries.indices.contains(currentIdx) {
                                 Section("Now Playing") {
-                                    queueRow(at: currentIdx)
+                                    queueRow(entry: entries[currentIdx])
                                 }
                             }
 
-                            if !upcomingIndices.isEmpty {
-                                Section("Up Next (\(upcomingIndices.count))") {
-                                    ForEach(upcomingIndices, id: \.self) { index in
-                                        queueRow(at: index)
+                            if !upcomingEntries.isEmpty {
+                                Section("Up Next (\(upcomingEntries.count))") {
+                                    ForEach(upcomingEntries) { entry in
+                                        queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.map { upcomingIndices[$0] })
+                                        let mapped = IndexSet(offsets.compactMap { upcomingEntries.indices.contains($0) ? upcomingEntries[$0].index : nil })
+                                        guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
                                 }
@@ -1769,27 +1928,27 @@ public struct IPadDefaultUpNextPanel: View {
                     .background(palette.canvasBackground)
                     .environment(\.editMode, $editMode)
                     .onAppear {
-                        if state.queue.indices.contains(lastFocusedIndex),
-                           state.queue[lastFocusedIndex].id.uuidString == lastFocusedTrack {
-                            proxy.scrollTo(lastFocusedIndex, anchor: .center)
+                        if entries.indices.contains(lastFocusedIndex),
+                           entries[lastFocusedIndex].track.id.uuidString == lastFocusedTrack {
+                            proxy.scrollTo(entries[lastFocusedIndex].id, anchor: .center)
                             focusedQueueIndex = lastFocusedIndex
-                        } else if state.queue.indices.contains(state.currentQueueIndex) {
-                            proxy.scrollTo(state.currentQueueIndex, anchor: .center)
+                        } else if entries.indices.contains(state.currentQueueIndex) {
+                            proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                         }
                     }
                     .onChange(of: focusedQueueIndex) { _, index in
-                        guard let index, state.queue.indices.contains(index) else { return }
+                        guard let index, entries.indices.contains(index) else { return }
                         lastFocusedIndex = index
-                        lastFocusedTrack = state.queue[index].id.uuidString
+                        lastFocusedTrack = entries[index].track.id.uuidString
                     }
                     .onChange(of: state.currentQueueIndex) { _, index in
-                        guard editMode != .active, state.queue.indices.contains(index) else { return }
-                        proxy.scrollTo(index)
+                        guard editMode != .active, entries.indices.contains(index) else { return }
+                        proxy.scrollTo(entries[index].id)
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
-                        guard state.queue.indices.contains(state.currentQueueIndex) else { return }
+                        guard entries.indices.contains(state.currentQueueIndex) else { return }
                         withAnimation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion)) {
-                            proxy.scrollTo(state.currentQueueIndex, anchor: .center)
+                            proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                         }
                         focusedQueueIndex = state.currentQueueIndex
                     }
@@ -1831,14 +1990,16 @@ public struct IPadDefaultUpNextPanel: View {
         }
     }
 
-    private func queueRow(at index: Int) -> some View {
-        let track = state.queue[index]
+    private func queueRow(entry: QueueRowEntry) -> some View {
+        let index = entry.index
+        let track = entry.track
         let isCurrent = index == state.currentQueueIndex
         let artist = MobileDesignTokens.artistDisplayName(for: track)
         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
 
         return Button {
+            guard state.queue.indices.contains(index) else { return }
             actions.onSelectQueueIndex(index)
         } label: {
             HStack(spacing: MobileDesignTokens.space12) {
@@ -1873,7 +2034,7 @@ public struct IPadDefaultUpNextPanel: View {
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track)
         .focused($focusedQueueIndex, equals: index)
-        .id(index)
+        .id(entry.id)
         .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
         .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
     }
@@ -2100,18 +2261,19 @@ private struct PlayerUtilityCapsule: ViewModifier {
 
 private struct IPadClockSleepTimerButton: View {
     @ObservedObject var clock: MobilePlaybackClock
+    let sleepTimerMode: MobileSleepTimerMode
+    let sleepTimerRemainingSongs: Int?
     let sleepTimerEndOfSong: Bool
     let fullWidth: Bool
     let onTap: () -> Void
 
     private var badgeText: String? {
-        if sleepTimerEndOfSong {
-            return "End of song"
-        }
-        if let remaining = clock.sleepTimerRemainingSeconds, remaining > 0 {
-            return MobileDesignTokens.formatDuration(remaining)
-        }
-        return nil
+        IPadNowPlayingState.formatSleepTimerBadge(
+            mode: sleepTimerMode,
+            remainingSongs: sleepTimerRemainingSongs,
+            remainingSeconds: clock.sleepTimerRemainingSeconds,
+            endOfSongFallback: sleepTimerEndOfSong
+        )
     }
 
     var body: some View {
@@ -2167,14 +2329,21 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     public let clock: MobilePlaybackClock?
     private let artwork: (Track?) -> ArtworkContent
 
+    private enum ActiveWindowSheet: String, Identifiable {
+        case commandPalette
+        case signalPath
+        var id: String { rawValue }
+    }
+
     @State private var selectedPanel: IPadNowPlayingPanel = .upNext
-    @State private var showingCommandPalette = false
+    @State private var activeWindowSheet: ActiveWindowSheet?
     @State private var pendingPaletteCommand: IPadPaletteCommand?
-    @State private var showingSignalPath = false
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileSyncManager) private var syncManager
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.musicWorkspace) private var music
+    @Environment(\.presentMusicWorkspace) private var presentMusicWorkspace
     @Environment(\.openWindow) private var openWindow
 
     public init(
@@ -2230,7 +2399,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
         case .audioLab:
             actions.onOpenEQ()
         case .signalPath:
-            showingSignalPath = true
+            activeWindowSheet = .signalPath
         case .nowPlaying:
             break
         case .newWindow:
@@ -2252,8 +2421,20 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                     library.play(tracks: [track])
                 }
             }
-        case .album:
-            routeMainWindow(to: .library(.albums))
+        case .album(let id):
+            NotificationCenter.default.post(
+                name: .sonoKeepMobileNavigateAlbumRoute,
+                object: id
+            )
+            if let showMain = actions.onShowLibraryWindow {
+                showMain()
+            } else {
+                openWindow(id: MobileWindowID.main)
+            }
+        case .music(let surface):
+            guard let music else { return }
+            music.open(surface)
+            presentMusicWorkspace()
         }
     }
 
@@ -2277,20 +2458,22 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             artwork: artwork
         )
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-        .sheet(isPresented: $showingCommandPalette, onDismiss: {
+        .sheet(item: $activeWindowSheet, onDismiss: {
             guard let command = pendingPaletteCommand else { return }
             pendingPaletteCommand = nil
             executePaletteCommand(command)
-        }) {
-            IPadCommandPaletteSheet(state: state) { command in
-                pendingPaletteCommand = command
-                showingCommandPalette = false
-            }
-            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-        }
-        .sheet(isPresented: $showingSignalPath) {
-            if let controller {
-                SignalPathSheet(controller: controller).mobileSheetTheme()
+        }) { sheet in
+            switch sheet {
+            case .commandPalette:
+                IPadCommandPaletteSheet(state: state) { command in
+                    pendingPaletteCommand = command
+                    activeWindowSheet = nil
+                }
+                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+            case .signalPath:
+                if let controller {
+                    SignalPathSheet(controller: controller).mobileSheetTheme()
+                }
             }
         }
         .mobileKeyboardActions(
@@ -2326,7 +2509,9 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 onSelectRadio: { routeMainWindow(to: .radio) },
                 onSelectJournal: { routeMainWindow(to: .listeningJournal) },
                 onFocusSearch: { routeMainWindow(to: .search) },
-                onOpenCommandPalette: { showingCommandPalette.toggle() },
+                onOpenCommandPalette: {
+                    activeWindowSheet = (activeWindowSheet == .commandPalette) ? nil : .commandPalette
+                },
                 onToggleInspector: { cyclePanel() },
                 onOpenAudioLab: actions.onOpenEQ,
                 onToggleLove: {

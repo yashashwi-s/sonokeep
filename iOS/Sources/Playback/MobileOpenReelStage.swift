@@ -5,6 +5,7 @@ import SonoKeepCore
 /// the interpolation origin, including on seeks, loops, rate changes and track changes.
 struct MobileOpenReelStage: View {
     let controller: MobilePlaybackController?
+    var isCovered: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
@@ -13,7 +14,7 @@ struct MobileOpenReelStage: View {
             if let controller {
                 ReelClock(controller: controller, clock: controller.clock,
                           sessionController: controller.albumSessionController,
-                          active: phase == .active, reduced: reduceMotion)
+                          active: phase == .active && !isCovered, reduced: reduceMotion)
             } else {
                 ReelDeck(time: 0, duration: nil, sessionSideLabel: nil, isLeaderCue: false, reduced: true)
             }

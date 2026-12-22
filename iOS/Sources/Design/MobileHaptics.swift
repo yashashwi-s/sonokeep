@@ -12,22 +12,64 @@ public enum MobileHaptics {
     /// Global switch allowing tests or future user settings to mute haptics.
     public static var isEnabled: Bool = true
 
+    private static var cachedPolicy: MobileHapticsPolicy?
+    private static var defaultsObserverToken: NSObjectProtocol?
+
+    private static let softImpactGenerator = UIImpactFeedbackGenerator(style: .soft)
+    private static let lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let mediumImpactGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavyImpactGenerator = UIImpactFeedbackGenerator(style: .heavy)
+    private static let rigidImpactGenerator = UIImpactFeedbackGenerator(style: .rigid)
+    private static let notificationGenerator = UINotificationFeedbackGenerator()
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+
+    private static func installDefaultsObserverIfNeeded() {
+        guard defaultsObserverToken == nil else { return }
+        defaultsObserverToken = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                cachedPolicy = nil
+            }
+        }
+    }
+
     public static var policy: MobileHapticsPolicy {
         get {
-            UserDefaults.standard.string(forKey: MobileHapticsPolicy.defaultsKey)
+            if let cachedPolicy { return cachedPolicy }
+            installDefaultsObserverIfNeeded()
+            let resolved = UserDefaults.standard.string(forKey: MobileHapticsPolicy.defaultsKey)
                 .flatMap(MobileHapticsPolicy.init(rawValue:)) ?? .system
+            cachedPolicy = resolved
+            return resolved
         }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: MobileHapticsPolicy.defaultsKey) }
+        set {
+            installDefaultsObserverIfNeeded()
+            cachedPolicy = newValue
+            UserDefaults.standard.set(newValue.rawValue, forKey: MobileHapticsPolicy.defaultsKey)
+        }
     }
 
     public static func shouldPlay(reduceMotion: Bool? = nil) -> Bool {
         isEnabled && policy != .off
     }
 
+    private static func impactGenerator(for style: UIImpactFeedbackGenerator.FeedbackStyle) -> UIImpactFeedbackGenerator {
+        switch style {
+        case .soft: return softImpactGenerator
+        case .light: return lightImpactGenerator
+        case .medium: return mediumImpactGenerator
+        case .heavy: return heavyImpactGenerator
+        case .rigid: return rigidImpactGenerator
+        @unknown default: return lightImpactGenerator
+        }
+    }
+
     private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, intensity: CGFloat) {
         let reduced = policy == .reduced
-        let generator = UIImpactFeedbackGenerator(style: reduced ? .soft : style)
-        generator.prepare()
+        let generator = impactGenerator(for: reduced ? .soft : style)
         generator.impactOccurred(intensity: reduced ? 0.25 : intensity)
     }
 
@@ -47,9 +89,7 @@ public enum MobileHaptics {
     public static func pairingSucceeded(reduceMotion: Bool? = nil) {
         guard shouldPlay(reduceMotion: reduceMotion) else { return }
         if policy == .reduced { return impact(.soft, intensity: 0.25) }
-        let generator = UINotificationFeedbackGenerator()
-        generator.prepare()
-        generator.notificationOccurred(.success)
+        notificationGenerator.notificationOccurred(.success)
     }
 
     /// Confirmation when a sleep timer duration or End of Song is set.
@@ -62,9 +102,7 @@ public enum MobileHaptics {
     public static func error(reduceMotion: Bool? = nil) {
         guard shouldPlay(reduceMotion: reduceMotion) else { return }
         if policy == .reduced { return impact(.soft, intensity: 0.25) }
-        let generator = UINotificationFeedbackGenerator()
-        generator.prepare()
-        generator.notificationOccurred(.error)
+        notificationGenerator.notificationOccurred(.error)
     }
 
     /// Subtle confirmation when a drag-and-drop transfer lands on a library or playlist target.
@@ -77,8 +115,6 @@ public enum MobileHaptics {
     public static func selectionConfirmed(reduceMotion: Bool? = nil) {
         guard shouldPlay(reduceMotion: reduceMotion) else { return }
         if policy == .reduced { return impact(.soft, intensity: 0.25) }
-        let generator = UISelectionFeedbackGenerator()
-        generator.prepare()
-        generator.selectionChanged()
+        selectionGenerator.selectionChanged()
     }
 }

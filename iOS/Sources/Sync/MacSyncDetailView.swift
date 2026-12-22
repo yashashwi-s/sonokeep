@@ -98,6 +98,9 @@ public struct MacSyncDetailView: View {
         .onAppear {
             syncManager.startDiscovery()
         }
+        .onDisappear {
+            syncManager.stopDiscovery()
+        }
         .task {
             await syncManager.refreshScopeCatalog()
         }
@@ -165,7 +168,11 @@ public struct MacSyncDetailView: View {
                         .foregroundStyle(.secondary)
 
                     NavigationLink("Adjust Sync Scope or Save Space") {
-                        MobileSyncScopeEditorView(syncManager: syncManager, isPresentedAsSheet: false)
+                        MobileSyncScopeEditorView(
+                            syncManager: syncManager,
+                            isPresentedAsSheet: false,
+                            peerID: syncManager.selectedScopePeerID
+                        )
                     }
                     .font(.footnote.weight(.medium))
 
@@ -357,8 +364,23 @@ public struct MacSyncDetailView: View {
 
     private var scopeSection: some View {
         Section("What Syncs") {
+            if syncManager.pairedPeers.count > 1 {
+                Picker("Mac", selection: Binding(
+                    get: { syncManager.selectedScopePeerID ?? syncManager.pairedPeers.first?.peerID ?? "" },
+                    set: { syncManager.selectedScopePeerID = $0 }
+                )) {
+                    ForEach(syncManager.pairedPeers) { peer in
+                        Text(peer.displayName).tag(peer.peerID)
+                    }
+                }
+            }
+
             NavigationLink {
-                MobileSyncScopeEditorView(syncManager: syncManager, isPresentedAsSheet: false)
+                MobileSyncScopeEditorView(
+                    syncManager: syncManager,
+                    isPresentedAsSheet: false,
+                    peerID: syncManager.selectedScopePeerID
+                )
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sync Scope")
@@ -390,9 +412,9 @@ public struct MacSyncDetailView: View {
                 isOn: Binding(
                     get: { syncManager.scope.keepScreenAwakeWhileSyncing },
                     set: { newValue in
-                        var updated = syncManager.scope
+                        var updated = syncManager.scope(forPeerID: syncManager.selectedScopePeerID)
                         updated.keepScreenAwakeWhileSyncing = newValue
-                        Task { await syncManager.updateScope(updated) }
+                        Task { await syncManager.updateScope(updated, forPeerID: syncManager.selectedScopePeerID) }
                     }
                 )
             )
@@ -402,9 +424,9 @@ public struct MacSyncDetailView: View {
                 isOn: Binding(
                     get: { syncManager.scope.allowOvernightChargingTopUp },
                     set: { newValue in
-                        var updated = syncManager.scope
+                        var updated = syncManager.scope(forPeerID: syncManager.selectedScopePeerID)
                         updated.allowOvernightChargingTopUp = newValue
-                        Task { await syncManager.updateScope(updated) }
+                        Task { await syncManager.updateScope(updated, forPeerID: syncManager.selectedScopePeerID) }
                     }
                 )
             )

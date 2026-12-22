@@ -110,6 +110,12 @@ public struct MobileTagEditDraft: Sendable, Hashable {
     public var discNumber: MobileTagFieldUpdate<Int?> = .unchanged
     public var discTotal: MobileTagFieldUpdate<Int?> = .unchanged
     public var isCompilation: MobileTagFieldUpdate<Bool> = .unchanged
+    public var work: MobileTagFieldUpdate<String?> = .unchanged
+    public var movement: MobileTagFieldUpdate<String?> = .unchanged
+    public var movementNumber: MobileTagFieldUpdate<Int?> = .unchanged
+    public var movementTotal: MobileTagFieldUpdate<Int?> = .unchanged
+    public var conductors: MobileTagFieldUpdate<[String]> = .unchanged
+    public var orchestra: MobileTagFieldUpdate<String?> = .unchanged
     public var lyricsPlain: MobileTagFieldUpdate<String?> = .unchanged
     public var lyricsSyncedLRC: MobileTagFieldUpdate<String?> = .unchanged
     public var replacementArtworkData: Data? = nil
@@ -130,6 +136,12 @@ public struct MobileTagEditDraft: Sendable, Hashable {
             || discNumber != .unchanged
             || discTotal != .unchanged
             || isCompilation != .unchanged
+            || work != .unchanged
+            || movement != .unchanged
+            || movementNumber != .unchanged
+            || movementTotal != .unchanged
+            || conductors != .unchanged
+            || orchestra != .unchanged
             || lyricsPlain != .unchanged
             || lyricsSyncedLRC != .unchanged
             || replacementArtworkData != nil
@@ -460,8 +472,12 @@ public final class MobileLibraryStore: ObservableObject {
     @Published public private(set) var recentSearches: [String] = []
     @Published public private(set) var isLoading: Bool = false
     @Published public private(set) var hasCompletedInitialLoad: Bool = false
+    @Published public private(set) var hasHiResTracks: Bool = false
     @Published public private(set) var lastErrorMessage: String?
     @Published public private(set) var searchIndexVersion: Int = 0
+    @Published public private(set) var artistsVersion: Int = 0
+    @Published public private(set) var trackStatsVersion: Int = 0
+    @Published public private(set) var playlistMutationVersion: Int = 0
     @Published private(set) var lovedVersion = 0
     @Published private(set) var smartMembershipVersion = 0
     @Published public private(set) var nowPlayingTrackID: UUID?
@@ -497,6 +513,19 @@ public final class MobileLibraryStore: ObservableObject {
     private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
+    private var artistsByID: [String: MobileArtistGroup] = [:]
+    private var artistsByFuzzyName: [String: MobileArtistGroup] = [:]
+    private var artistIndexByID: [String: Int] = [:]
+    private var artistKeysByTrackID: [UUID: [String]] = [:]
+    private var genresByID: [String: MobileCategoryGroup] = [:]
+    private var genresByFuzzyName: [String: MobileCategoryGroup] = [:]
+    private var genreIndexByID: [String: Int] = [:]
+    private var genreKeysByTrackID: [UUID: [String]] = [:]
+    private var composersByID: [String: MobileCategoryGroup] = [:]
+    private var composersByFuzzyName: [String: MobileCategoryGroup] = [:]
+    private var composerIndexByID: [String: Int] = [:]
+    private var composerKeysByTrackID: [UUID: [String]] = [:]
+    private var foldersByPath: [String: MobileFolderNode] = [:]
     private var sourceNamesByID: [UUID: String] = [:]
     private var smartPlaylistTracksByID: [UUID: [Track]] = [:]
     struct CachedSongListResult {
@@ -518,6 +547,7 @@ public final class MobileLibraryStore: ObservableObject {
     private struct HomeShelfCacheKey: Equatable {
         let searchIndexVersion: Int
         let lovedVersion: Int
+        let trackStatsVersion: Int
         let smartMembershipVersion: Int
         let totalPlays: Int
         let mutationRevision: Int
@@ -526,6 +556,11 @@ public final class MobileLibraryStore: ObservableObject {
 
     private static let persistenceQueue = DispatchQueue(label: "audio.sonokeep.mobile.library.persistence", qos: .utility)
 
+    private var reloadTask: Task<ReloadSnapshot, Error>?
+    private var rebuildArtistsTask: Task<Void, Never>?
+    private var rebuildArtistsGeneration: UInt64 = 0
+    private var statsRefreshTask: Task<Void, Never>?
+    private var statsRefreshGeneration: UInt64 = 0
     private var backgroundPatchRecomputeTask: Task<Void, Never>?
     private var backgroundPatchRecomputeGeneration: UInt64 = 0
     private var backgroundSmartRefreshTask: Task<Void, Never>?
@@ -541,6 +576,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     private var cachedRecentlyAddedAlbums: [GroupedAlbum] = []
     private var cachedRecentlyAddedTracks: [Track] = []
+    private var cachedRecentlyPlayedTracks: [Track] = []
     private var cachedMostPlayedTracks: [Track] = []
     private var cachedLovedTracks: [Track] = []
     private var fuzzyIndex: FuzzyLibrarySearchIndex = FuzzyLibrarySearchIndex(tracks: [], playlists: [])
@@ -551,30 +587,15 @@ public final class MobileLibraryStore: ObservableObject {
     private var hasCheckedRelocatedContainerPaths = false
 
     public init(
-        database: LibraryDatabase? = nil,
+        database: LibraryDatabase,
         inMemory: Bool = false,
         artworkCache: MobileArtworkCache = .shared,
         musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults? = nil,
         originDeviceID: String = "ios-local"
     ) {
-        if let database {
-            self.database = database
-        } else if inMemory {
-            self.database = (try? LibraryDatabase.inMemory()) ?? {
-                fatalError("Unable to initialize in-memory LibraryDatabase")
-            }()
-        } else {
-            if let diskDB = try? LibraryDatabase(url: MobileAppGroup.databaseURL) {
-                self.database = diskDB
-            } else {
-                self.database = (try? LibraryDatabase.inMemory()) ?? {
-                    fatalError("Unable to initialize fallback LibraryDatabase")
-                }()
-            }
-        }
-
-        self.isInMemoryStore = inMemory || (database?.databaseURL == nil && database != nil)
+        self.database = database
+        self.isInMemoryStore = inMemory || database.databaseURL == nil
         if self.isInMemoryStore {
             let tempNotesURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("sonokeep-album-notes-\(UUID().uuidString).json")
@@ -623,6 +644,35 @@ public final class MobileLibraryStore: ObservableObject {
                 guard let self, (notification.object as? MobileLibraryStore) !== self else { return }
                 self.applyTrackMetadataDeltaNotification(notification)
             }
+    }
+
+    public convenience init(
+        inMemory: Bool = false,
+        artworkCache: MobileArtworkCache = .shared,
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        userDefaults: UserDefaults? = nil,
+        originDeviceID: String = "ios-local"
+    ) throws {
+        let resolvedDatabase: LibraryDatabase
+        let resolvedInMemory: Bool
+        if inMemory {
+            resolvedDatabase = try LibraryDatabase.inMemory()
+            resolvedInMemory = true
+        } else if let diskDB = try? LibraryDatabase(url: MobileAppGroup.databaseURL) {
+            resolvedDatabase = diskDB
+            resolvedInMemory = false
+        } else {
+            resolvedDatabase = try LibraryDatabase.inMemory()
+            resolvedInMemory = true
+        }
+        self.init(
+            database: resolvedDatabase,
+            inMemory: resolvedInMemory,
+            artworkCache: artworkCache,
+            musicDirectoryURL: musicDirectoryURL,
+            userDefaults: userDefaults,
+            originDeviceID: originDeviceID
+        )
     }
 
     /// Convenience helper for binding a concrete `MobilePlaybackControlling` service to store playback actions.
@@ -681,17 +731,35 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Reload & Derived Library Projections
 
+    private struct ArtistGroupIndex: Sendable {
+        let groups: [MobileArtistGroup]
+        let byID: [String: MobileArtistGroup]
+        let byFuzzyName: [String: MobileArtistGroup]
+        let indexByID: [String: Int]
+        let keysByTrackID: [UUID: [String]]
+    }
+
+    private struct CategoryGroupIndex: Sendable {
+        let groups: [MobileCategoryGroup]
+        let byID: [String: MobileCategoryGroup]
+        let byFuzzyName: [String: MobileCategoryGroup]
+        let indexByID: [String: Int]
+        let keysByTrackID: [UUID: [String]]
+    }
+
     private struct ReloadSnapshot: Sendable {
         let tracks: [Track]
         let tracksByID: [UUID: Track]
         let trackIndexByID: [UUID: Int]
+        let hasHiResTracks: Bool
         let groupedAlbums: [GroupedAlbum]
         let albumsByID: [String: GroupedAlbum]
         let albumIDByTrackID: [UUID: String]
-        let artists: [MobileArtistGroup]
-        let genres: [MobileCategoryGroup]
-        let composers: [MobileCategoryGroup]
+        let artistIndex: ArtistGroupIndex
+        let genreIndex: CategoryGroupIndex
+        let composerIndex: CategoryGroupIndex
         let folders: [MobileFolderNode]
+        let foldersByPath: [String: MobileFolderNode]
         let sources: [LibrarySource]
         let sourceNamesByID: [UUID: String]
         let manualPlaylists: [ManualPlaylist]
@@ -702,12 +770,18 @@ public final class MobileLibraryStore: ObservableObject {
         let thisTimeLastYearTracks: [Track]
         let recentlyAddedAlbums: [GroupedAlbum]
         let recentlyAddedTracks: [Track]
+        let recentlyPlayedTracks: [Track]
         let mostPlayedTracks: [Track]
         let lovedTracks: [Track]
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
     public func reload() async {
+        reloadTask?.cancel()
+        rebuildArtistsTask?.cancel()
+        rebuildArtistsGeneration &+= 1
+        statsRefreshTask?.cancel()
+        statsRefreshGeneration &+= 1
         activeReloadGeneration &+= 1
         let generation = activeReloadGeneration
         isLoading = true
@@ -721,134 +795,192 @@ public final class MobileLibraryStore: ObservableObject {
         let splitMultiValue = self.splitMultiValueArtists
         self.hasCheckedRelocatedContainerPaths = true
 
-        do {
-            let snapshot = try await Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
-                if shouldRepairContainerPaths {
-                    _ = await MobileTrackPathResolver.repairRelocatedContainerPaths(
-                        in: db,
-                        musicDirectoryURL: musicRootURL
-                    )
-                }
-                let allTracks = try await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
-                let sources = try await db.fetchSources()
-                let manual = try await db.fetchManualPlaylists()
-                let smart = try await db.fetchSmartPlaylists()
-                let queues = try await db.fetchSavedQueues()
-                let stats = try await db.fetchListeningStats(topLimit: 25)
-
-                let now = Date()
-                let calendar = Calendar.current
-                var lastYearHistoryIDs: [UUID] = []
-                if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now),
-                   let windowStart = calendar.date(byAdding: .day, value: -14, to: oneYearAgo),
-                   let windowEnd = calendar.date(byAdding: .day, value: 14, to: oneYearAgo) {
-                    let entries = (try? await db.fetchPlayHistory(from: windowStart, to: windowEnd, limit: 200)) ?? []
-                    var seen = Set<UUID>()
-                    for entry in entries where seen.insert(entry.trackID).inserted {
-                        lastYearHistoryIDs.append(entry.trackID)
-                    }
-                }
-
-                var byID: [UUID: Track] = [:]
-                byID.reserveCapacity(allTracks.count)
-                var indexByID: [UUID: Int] = [:]
-                indexByID.reserveCapacity(allTracks.count)
-                for (idx, t) in allTracks.enumerated() {
-                    byID[t.id] = t
-                    indexByID[t.id] = idx
-                }
-
-                let grouped = AlbumGrouper.group(tracks: allTracks)
-                var albumMap: [String: GroupedAlbum] = [:]
-                albumMap.reserveCapacity(grouped.count)
-                var albumIDs: [UUID: String] = [:]
-                albumIDs.reserveCapacity(allTracks.count)
-                for album in grouped {
-                    albumMap[album.id] = album
-                    for track in album.tracks { albumIDs[track.id] = album.id }
-                }
-                let index = try await db.buildFuzzySearchIndex(groupedAlbums: grouped)
-
-                let artistGroups = Self.buildArtistGroups(
-                    albums: grouped,
-                    tracks: allTracks,
-                    albumsByID: albumMap,
-                    albumIDs: albumIDs,
-                    groupByTrackArtist: byTrackArtist,
-                    splitMultiValue: splitMultiValue
+        let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
+            try Task.checkCancellation()
+            if shouldRepairContainerPaths {
+                _ = await MobileTrackPathResolver.repairRelocatedContainerPaths(
+                    in: db,
+                    musicDirectoryURL: musicRootURL
                 )
-                let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.genres }
-                let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.composers }
-                let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath)
+            }
+            try Task.checkCancellation()
+            let allTracks = try await db.fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+            try Task.checkCancellation()
+            let sources = try await db.fetchSources()
+            let manual = try await db.fetchManualPlaylists()
+            let smart = try await db.fetchSmartPlaylists()
+            let queues = try await db.fetchSavedQueues()
+            let stats = try await db.fetchListeningStats(topLimit: 25)
+            try Task.checkCancellation()
 
-                var sourceNames: [UUID: String] = [:]
-                for s in sources { sourceNames[s.id] = s.name }
-
-                let evaluator = SmartPlaylistEvaluator()
-                var smartMatches: [UUID: [Track]] = [:]
-                smartMatches.reserveCapacity(smart.count)
-                for playlist in smart {
-                    smartMatches[playlist.id] = evaluator.evaluate(
-                        playlist,
-                        tracks: allTracks,
-                        sourceNames: sourceNames,
-                        manualPlaylists: manual,
-                        smartPlaylists: smart
-                    )
+            let now = Date()
+            let calendar = Calendar.current
+            var lastYearHistoryIDs: [UUID] = []
+            if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now),
+               let windowStart = calendar.date(byAdding: .day, value: -14, to: oneYearAgo),
+               let windowEnd = calendar.date(byAdding: .day, value: 14, to: oneYearAgo) {
+                let entries = (try? await db.fetchPlayHistory(from: windowStart, to: windowEnd, limit: 200)) ?? []
+                var seen = Set<UUID>()
+                for entry in entries where seen.insert(entry.trackID).inserted {
+                    lastYearHistoryIDs.append(entry.trackID)
                 }
+            }
+            try Task.checkCancellation()
 
-                var lastYearTracks = lastYearHistoryIDs.compactMap { byID[$0] }
-                if lastYearTracks.isEmpty, let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now) {
-                    let targetYear = calendar.component(.year, from: oneYearAgo)
-                    let targetMonth = calendar.component(.month, from: oneYearAgo)
-                    lastYearTracks = allTracks.filter { track in
-                        let addedYear = calendar.component(.year, from: track.dateAdded)
-                        let addedMonth = calendar.component(.month, from: track.dateAdded)
-                        if addedYear == targetYear && addedMonth == targetMonth {
+            var byID: [UUID: Track] = [:]
+            byID.reserveCapacity(allTracks.count)
+            var indexByID: [UUID: Int] = [:]
+            indexByID.reserveCapacity(allTracks.count)
+            var hasHiRes = false
+            for (idx, t) in allTracks.enumerated() {
+                byID[t.id] = t
+                indexByID[t.id] = idx
+                if !hasHiRes && Self.isEffectiveHiRes(t) {
+                    hasHiRes = true
+                }
+            }
+
+            let grouped = AlbumGrouper.group(tracks: allTracks)
+            try Task.checkCancellation()
+            var albumMap: [String: GroupedAlbum] = [:]
+            albumMap.reserveCapacity(grouped.count)
+            var albumIDs: [UUID: String] = [:]
+            albumIDs.reserveCapacity(allTracks.count)
+            for album in grouped {
+                albumMap[album.id] = album
+                for track in album.tracks { albumIDs[track.id] = album.id }
+            }
+
+            // Build metadata-only fuzzy search index (lyrics are queried on demand via SQLite FTS5
+            // tracks_lyrics_fts so 50k–100k tracks never pin full lyric blobs in RAM).
+            var fuzzyTrackRecords: [FuzzyTrackRecord] = []
+            fuzzyTrackRecords.reserveCapacity(allTracks.count)
+            for track in allTracks {
+                fuzzyTrackRecords.append(FuzzyTrackRecord(
+                    id: track.id,
+                    title: track.displayTitle,
+                    artist: track.artistDisplay,
+                    album: track.album,
+                    albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track),
+                    composers: track.composers,
+                    artworkHash: track.artworkHash,
+                    lyricsText: nil
+                ))
+            }
+            let fuzzyPlaylistRecords: [FuzzyPlaylistRecord] =
+                manual.map { FuzzyPlaylistRecord(id: $0.id, name: $0.name, isSmart: false) } +
+                smart.map { FuzzyPlaylistRecord(id: $0.id, name: $0.name, isSmart: true) }
+            try Task.checkCancellation()
+            let index = FuzzyLibrarySearchIndex(
+                tracks: fuzzyTrackRecords,
+                playlists: fuzzyPlaylistRecords,
+                groupedAlbums: grouped
+            )
+            try Task.checkCancellation()
+
+            let artistGroups = Self.buildArtistGroups(
+                albums: grouped,
+                tracks: allTracks,
+                albumsByID: albumMap,
+                albumIDs: albumIDs,
+                groupByTrackArtist: byTrackArtist,
+                splitMultiValue: splitMultiValue
+            )
+            let artistIndex = Self.indexArtistGroups(artistGroups)
+            try Task.checkCancellation()
+
+            let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.genres }
+            let genreIndex = Self.indexCategoryGroups(genreGroups)
+            let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.composers }
+            let composerIndex = Self.indexCategoryGroups(composerGroups)
+            try Task.checkCancellation()
+
+            let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath)
+            let folderMap = Self.indexFoldersByPath(folderTree)
+            try Task.checkCancellation()
+
+            var sourceNames: [UUID: String] = [:]
+            for s in sources { sourceNames[s.id] = s.name }
+
+            let evaluator = SmartPlaylistEvaluator()
+            var smartMatches: [UUID: [Track]] = [:]
+            smartMatches.reserveCapacity(smart.count)
+            for playlist in smart {
+                try Task.checkCancellation()
+                smartMatches[playlist.id] = evaluator.evaluate(
+                    playlist,
+                    tracks: allTracks,
+                    sourceNames: sourceNames,
+                    manualPlaylists: manual,
+                    smartPlaylists: smart
+                )
+            }
+            try Task.checkCancellation()
+
+            var lastYearTracks = lastYearHistoryIDs.compactMap { byID[$0] }
+            if lastYearTracks.isEmpty, let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now) {
+                let targetYear = calendar.component(.year, from: oneYearAgo)
+                let targetMonth = calendar.component(.month, from: oneYearAgo)
+                lastYearTracks = allTracks.filter { track in
+                    let addedYear = calendar.component(.year, from: track.dateAdded)
+                    let addedMonth = calendar.component(.month, from: track.dateAdded)
+                    if addedYear == targetYear && addedMonth == targetMonth {
+                        return true
+                    }
+                    if let lp = track.lastPlayed {
+                        let lpYear = calendar.component(.year, from: lp)
+                        let lpMonth = calendar.component(.month, from: lp)
+                        if lpYear == targetYear && lpMonth == targetMonth {
                             return true
                         }
-                        if let lp = track.lastPlayed {
-                            let lpYear = calendar.component(.year, from: lp)
-                            let lpMonth = calendar.component(.month, from: lp)
-                            if lpYear == targetYear && lpMonth == targetMonth {
-                                return true
-                            }
-                        }
-                        return false
                     }
+                    return false
                 }
+            }
 
-                let recentAlbums = Self.computeRecentlyAddedAlbums(from: grouped, limit: 64)
-                let recentTracks = Self.computeRecentlyAddedTracks(from: allTracks, limit: 64)
-                let mostPlayed = Self.computeMostPlayedTracks(from: allTracks, limit: 64)
-                let loved = Self.computeLovedTracks(from: allTracks, limit: 128)
+            let recentAlbums = Self.computeRecentlyAddedAlbums(from: grouped, limit: 64)
+            let recentTracks = Self.computeRecentlyAddedTracks(from: allTracks, limit: 64)
+            let recentPlayed = Self.computeRecentlyPlayedTracks(from: allTracks, limit: 128)
+            let mostPlayed = Self.computeMostPlayedTracks(from: allTracks, limit: 64)
+            let loved = Self.computeLovedTracks(from: allTracks, limit: 128)
 
-                return ReloadSnapshot(
-                    tracks: allTracks,
-                    tracksByID: byID,
-                    trackIndexByID: indexByID,
-                    groupedAlbums: grouped,
-                    albumsByID: albumMap,
-                    albumIDByTrackID: albumIDs,
-                    artists: artistGroups,
-                    genres: genreGroups,
-                    composers: composerGroups,
-                    folders: folderTree,
-                    sources: sources,
-                    sourceNamesByID: sourceNames,
-                    manualPlaylists: manual,
-                    smartPlaylists: smart,
-                    smartPlaylistTracksByID: smartMatches,
-                    savedQueues: queues,
-                    playHistoryStats: stats,
-                    thisTimeLastYearTracks: Array(lastYearTracks.prefix(30)),
-                    recentlyAddedAlbums: recentAlbums,
-                    recentlyAddedTracks: recentTracks,
-                    mostPlayedTracks: mostPlayed,
-                    lovedTracks: loved,
-                    fuzzyIndex: index
-                )
-            }.value
+            return ReloadSnapshot(
+                tracks: allTracks,
+                tracksByID: byID,
+                trackIndexByID: indexByID,
+                hasHiResTracks: hasHiRes,
+                groupedAlbums: grouped,
+                albumsByID: albumMap,
+                albumIDByTrackID: albumIDs,
+                artistIndex: artistIndex,
+                genreIndex: genreIndex,
+                composerIndex: composerIndex,
+                folders: folderTree,
+                foldersByPath: folderMap,
+                sources: sources,
+                sourceNamesByID: sourceNames,
+                manualPlaylists: manual,
+                smartPlaylists: smart,
+                smartPlaylistTracksByID: smartMatches,
+                savedQueues: queues,
+                playHistoryStats: stats,
+                thisTimeLastYearTracks: Array(lastYearTracks.prefix(30)),
+                recentlyAddedAlbums: recentAlbums,
+                recentlyAddedTracks: recentTracks,
+                recentlyPlayedTracks: recentPlayed,
+                mostPlayedTracks: mostPlayed,
+                lovedTracks: loved,
+                fuzzyIndex: index
+            )
+        }
+        reloadTask = worker
+
+        do {
+            let snapshot = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
 
             let receipt = try await db.fetchFlightReceipt(packID: MobileImportManager.flightPackID)
             let intact = await Task.detached(priority: .utility) {
@@ -858,6 +990,7 @@ public final class MobileLibraryStore: ObservableObject {
                 } ?? false
             }.value
             guard generation == activeReloadGeneration else { return }
+            self.reloadTask = nil
             self.backgroundPatchRecomputeTask?.cancel()
             self.backgroundPatchRecomputeGeneration &+= 1
             self.backgroundSmartRefreshTask?.cancel()
@@ -866,13 +999,27 @@ public final class MobileLibraryStore: ObservableObject {
             self.tracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
             self.trackIndexByID = snapshot.trackIndexByID
+            self.hasHiResTracks = snapshot.hasHiResTracks
             self.groupedAlbums = snapshot.groupedAlbums
             self.albumsByID = snapshot.albumsByID
             self.albumIDByTrackID = snapshot.albumIDByTrackID
-            self.artists = snapshot.artists
-            self.genres = snapshot.genres
-            self.composers = snapshot.composers
+            self.artists = snapshot.artistIndex.groups
+            self.artistsByID = snapshot.artistIndex.byID
+            self.artistsByFuzzyName = snapshot.artistIndex.byFuzzyName
+            self.artistIndexByID = snapshot.artistIndex.indexByID
+            self.artistKeysByTrackID = snapshot.artistIndex.keysByTrackID
+            self.genres = snapshot.genreIndex.groups
+            self.genresByID = snapshot.genreIndex.byID
+            self.genresByFuzzyName = snapshot.genreIndex.byFuzzyName
+            self.genreIndexByID = snapshot.genreIndex.indexByID
+            self.genreKeysByTrackID = snapshot.genreIndex.keysByTrackID
+            self.composers = snapshot.composerIndex.groups
+            self.composersByID = snapshot.composerIndex.byID
+            self.composersByFuzzyName = snapshot.composerIndex.byFuzzyName
+            self.composerIndexByID = snapshot.composerIndex.indexByID
+            self.composerKeysByTrackID = snapshot.composerIndex.keysByTrackID
             self.folders = snapshot.folders
+            self.foldersByPath = snapshot.foldersByPath
             self.sources = snapshot.sources
             self.sourceNamesByID = snapshot.sourceNamesByID
             self.manualPlaylists = snapshot.manualPlaylists
@@ -883,10 +1030,13 @@ public final class MobileLibraryStore: ObservableObject {
             self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
             self.cachedRecentlyAddedAlbums = snapshot.recentlyAddedAlbums
             self.cachedRecentlyAddedTracks = snapshot.recentlyAddedTracks
+            self.cachedRecentlyPlayedTracks = snapshot.recentlyPlayedTracks
             self.cachedMostPlayedTracks = snapshot.mostPlayedTracks
             self.cachedLovedTracks = snapshot.lovedTracks
             self.fuzzyIndex = snapshot.fuzzyIndex
             self.searchIndexVersion &+= 1
+            self.artistsVersion &+= 1
+            self.playlistMutationVersion &+= 1
             self.homeShelfMutationRevision &+= 1
             self.invalidateHomeShelfCache()
             self.cachedSongListResult = nil
@@ -894,8 +1044,13 @@ public final class MobileLibraryStore: ObservableObject {
             self.hasCompletedInitialLoad = true
             self.isLoading = false
             self.publishControlPlaylistsToSharedGroup()
+        } catch is CancellationError {
+            guard generation == activeReloadGeneration else { return }
+            self.reloadTask = nil
+            self.isLoading = false
         } catch {
             guard generation == activeReloadGeneration else { return }
+            self.reloadTask = nil
             self.lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
                 fallback: "Couldn't load your library. Try again."
@@ -920,39 +1075,55 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func artist(byNormalizedKey key: String) -> MobileArtistGroup? {
-        if let direct = artists.first(where: { $0.id == key }) {
-            return direct
+        artistsByID[key] ?? artistsByFuzzyName[key]
+    }
+
+    /// Resolves a raw display artist name (including multi-value credits like `"A; B"` or `"A feat. B"`)
+    /// to an existing `MobileArtistGroup.id` in `store.artists`, preventing dead-end "Artist Not Found" links.
+    public func resolvedArtistKey(for rawName: String) -> String? {
+        let directKey = AlbumGrouper.normalizeGroupingToken(rawName)
+        if let direct = artist(byNormalizedKey: directKey) {
+            return direct.id
         }
-        return artists.first { FuzzySearchMatcher.normalize($0.name) == key }
+        let fuzzyKey = FuzzySearchMatcher.normalize(rawName)
+        if let fuzzy = artist(byNormalizedKey: fuzzyKey) {
+            return fuzzy.id
+        }
+        for token in Self.splitArtistTokens(rawName) {
+            let tokenKey = AlbumGrouper.normalizeGroupingToken(token)
+            if let matched = artist(byNormalizedKey: tokenKey) {
+                return matched.id
+            }
+            let fuzzyToken = FuzzySearchMatcher.normalize(token)
+            if let matched = artist(byNormalizedKey: fuzzyToken) {
+                return matched.id
+            }
+        }
+        return nil
     }
 
     public func composer(byNormalizedKey key: String) -> MobileCategoryGroup? {
-        if let direct = composers.first(where: { $0.id == key }) {
-            return direct
-        }
-        return composers.first { FuzzySearchMatcher.normalize($0.name) == key }
+        composersByID[key] ?? composersByFuzzyName[key]
     }
 
     public func genre(byNormalizedKey key: String) -> MobileCategoryGroup? {
-        if let direct = genres.first(where: { $0.id == key }) {
-            return direct
-        }
-        return genres.first { FuzzySearchMatcher.normalize($0.name) == key }
+        genresByID[key] ?? genresByFuzzyName[key]
     }
 
     public func folder(byPath path: String) -> MobileFolderNode? {
-        func find(in nodes: [MobileFolderNode]) -> MobileFolderNode? {
-            for node in nodes {
-                if node.path == path || node.id == path {
-                    return node
-                }
-                if let match = find(in: node.subfolders) {
-                    return match
-                }
+        foldersByPath[path]
+    }
+
+    public func manualPlaylistSummary(for playlist: ManualPlaylist) -> (localCount: Int, coverTrack: Track?) {
+        var count = 0
+        var cover: Track?
+        for id in playlist.trackIDs {
+            if let track = tracksByID[id] {
+                count += 1
+                if cover == nil { cover = track }
             }
-            return nil
         }
-        return find(in: folders)
+        return (count, cover)
     }
 
     public func manualPlaylist(by id: UUID) -> ManualPlaylist? {
@@ -1010,6 +1181,7 @@ public final class MobileLibraryStore: ObservableObject {
         HomeShelfCacheKey(
             searchIndexVersion: searchIndexVersion,
             lovedVersion: lovedVersion,
+            trackStatsVersion: trackStatsVersion,
             smartMembershipVersion: smartMembershipVersion,
             totalPlays: playHistoryStats.totalPlays,
             mutationRevision: homeShelfMutationRevision,
@@ -1138,8 +1310,10 @@ public final class MobileLibraryStore: ObservableObject {
         case .recentlyAdded:
             candidates = recentlyAddedTracks(limit: max(rule.limit * 3, 64))
         case .recentlyPlayed:
-            candidates = tracks.filter { $0.lastPlayed != nil }.sorted {
-                ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast)
+            if rule.limit * 3 <= cachedRecentlyPlayedTracks.count || cachedRecentlyPlayedTracks.count < 128 {
+                candidates = cachedRecentlyPlayedTracks
+            } else {
+                candidates = Self.computeRecentlyPlayedTracks(from: tracks, limit: max(rule.limit * 3, 128))
             }
         case .mostPlayed:
             candidates = mostPlayedTracks(limit: max(rule.limit * 3, 64))
@@ -1189,7 +1363,8 @@ public final class MobileLibraryStore: ObservableObject {
         keyed.reserveCapacity(artists.count)
         for artist in artists {
             var score = 0
-            for track in artist.tracks {
+            for snapshot in artist.tracks {
+                let track = tracksByID[snapshot.id] ?? snapshot
                 score += track.playCount + (track.isLoved ? 5 : 0)
             }
             keyed.append((score, artist))
@@ -1241,7 +1416,7 @@ public final class MobileLibraryStore: ObservableObject {
         var groups: [(item: Item, score: Double)] = []
         groups.reserveCapacity(items.count)
         for item in items {
-            let songs = tracks(item)
+            let songs = tracks(item).map { tracksByID[$0.id] ?? $0 }
             if filtering && !songs.contains(where: { track in
                 let hiRes = track.isHiRes || track.sampleRate > 48_000 || track.bitDepth > 16
                     || track.format == .dsf || track.format == .dff
@@ -1433,6 +1608,21 @@ public final class MobileLibraryStore: ObservableObject {
         return Array(sorted.prefix(max(1, limit)))
     }
 
+    private nonisolated static func isEffectiveHiRes(_ track: Track) -> Bool {
+        let lossless = track.isLossless || track.format.isLossless
+        return track.computedIsHiRes || (lossless && (track.sampleRate > 48_000 || track.bitDepth > 16))
+    }
+
+    private nonisolated static func computeRecentlyPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        let played = tracks.filter { $0.lastPlayed != nil }.sorted { lhs, rhs in
+            let lDate = lhs.lastPlayed ?? .distantPast
+            let rDate = rhs.lastPlayed ?? .distantPast
+            if lDate != rDate { return lDate > rDate }
+            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+        }
+        return Array(played.prefix(max(1, limit)))
+    }
+
     private nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
         let played = tracks.filter { $0.playCount > 0 }.sorted { lhs, rhs in
             if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
@@ -1491,12 +1681,12 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func tracks(inGenre genre: String) -> [Track] {
         let key = AlbumGrouper.normalizeGroupingToken(genre)
-        return genres.first(where: { $0.id == key })?.tracks ?? []
+        return genresByID[key]?.tracks ?? []
     }
 
     public func albums(inGenre genre: String) -> [GroupedAlbum] {
         let key = AlbumGrouper.normalizeGroupingToken(genre)
-        return genres.first(where: { $0.id == key })?.albums ?? []
+        return genresByID[key]?.albums ?? []
     }
 
     public func categoryCount(for category: MobileLibraryCategory) -> Int {
@@ -1513,9 +1703,30 @@ public final class MobileLibraryStore: ObservableObject {
 
     // MARK: - Off-Main-Thread Fuzzy & Power Search
 
+    private nonisolated static let knownPowerQueryPrefixes: Set<String> = [
+        "virtual", "custom", "is",
+        "title", "artist", "album", "albumartist", "album_artist",
+        "genre", "composer", "work", "movement", "conductor", "performer", "orchestra",
+        "year", "originalyear", "original_year", "decade",
+        "added", "dateadded", "date_added", "played", "lastplayed", "last_played",
+        "format", "bitrate", "samplerate", "sample_rate", "bitdepth", "bit_depth",
+        "rating", "plays", "playcount", "play_count",
+        "skips", "skipped", "skipcount", "skip_count",
+        "bpm", "duration", "dr", "dynamicrange", "dynamic_range",
+        "integrity", "spectral", "spectral_verdict",
+        "path", "filepath", "file_path", "source",
+        "label", "recordlabel", "record_label",
+        "comment", "grouping", "mood", "style",
+        "hires", "hi_res", "is_hires", "lossless", "is_lossless",
+        "offline", "is_offline", "corrupt", "is_corrupt",
+        "loved", "is_loved", "compilation", "is_compilation",
+        "cue", "iscue", "is_cue", "has"
+    ]
+
     /// Detects structured SearchQueryParser syntax (`field:value`, `added:`, `played:`, `lossless:`, `cue:`,
     /// `year:`, `genre:`, `artist:`, `rating:`, `bpm:`, boolean `OR`/`NOT`, `-negation`, `/regex/`)
-    /// so plain searches keep using the fast fuzzy index while power queries evaluate with `SearchQueryParser`.
+    /// so plain searches (including titles with colons like `"Re: Stacks"` or `"2001: A Space Odyssey"`)
+    /// keep using the fast fuzzy index while power queries evaluate with `SearchQueryParser`.
     public nonisolated static func isStructuredPowerQuery(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -1525,17 +1736,18 @@ public final class MobileLibraryStore: ObservableObject {
         let tokens = trimmed.split(whereSeparator: { $0.isWhitespace })
         for token in tokens {
             let s = String(token)
-            if s.hasPrefix("-") && s.count > 1 {
+            if s.hasPrefix("-") && s.count > 1 && !s.hasPrefix("--") {
                 return true
             }
             if s.hasPrefix("/") && s.count > 2 && s.dropFirst().contains("/") {
                 return true
             }
             if let colon = s.firstIndex(of: ":"), colon != s.startIndex {
+                let valueStart = s.index(after: colon)
+                guard valueStart < s.endIndex else { continue }
                 let prefix = s[..<colon]
-                let cleanedPrefix = prefix.hasPrefix("-") ? prefix.dropFirst() : prefix
-                if !cleanedPrefix.isEmpty,
-                   cleanedPrefix.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) {
+                let cleanedPrefix = (prefix.hasPrefix("-") ? prefix.dropFirst() : prefix).lowercased()
+                if knownPowerQueryPrefixes.contains(cleanedPrefix) {
                     return true
                 }
             }
@@ -1556,9 +1768,10 @@ public final class MobileLibraryStore: ObservableObject {
                                   manualPlaylists.count + smartPlaylists.count)
         let limit = max(1, min(limitPerCategory, largestCategory))
         let isStructured = Self.isStructuredPowerQuery(text)
+        let db = self.database
         let worker = Task.detached(priority: .userInitiated) {
             [fuzzyIndex, tracks, tracksByID, albumsByID, albumIDByTrackID, sourceNamesByID,
-             artists, composers, manualPlaylists, smartPlaylists, smartPlaylistTracksByID] in
+             artists, artistKeysByTrackID, artistsByID, composers, manualPlaylists, smartPlaylists, smartPlaylistTracksByID] in
             guard !Task.isCancelled else { return empty }
 
             if isStructured {
@@ -1606,13 +1819,25 @@ public final class MobileLibraryStore: ObservableObject {
                                 score: max(1.0, 95.0 - Double(albumHits.count) * 0.1)
                             ))
                         }
-                        let artistName = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
-                        let artistKey = AlbumGrouper.normalizeGroupingToken(artistName)
-                        if var existing = artistCounts[artistKey] {
-                            existing.count += 1
-                            artistCounts[artistKey] = existing
+                        if let resolvedKeys = artistKeysByTrackID[track.id], !resolvedKeys.isEmpty {
+                            for artistKey in resolvedKeys {
+                                let name = artistsByID[artistKey]?.name ?? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                                if var existing = artistCounts[artistKey] {
+                                    existing.count += 1
+                                    artistCounts[artistKey] = existing
+                                } else {
+                                    artistCounts[artistKey] = (name, 1)
+                                }
+                            }
                         } else {
-                            artistCounts[artistKey] = (artistName, 1)
+                            let artistName = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                            let artistKey = AlbumGrouper.normalizeGroupingToken(artistName)
+                            if var existing = artistCounts[artistKey] {
+                                existing.count += 1
+                                artistCounts[artistKey] = existing
+                            } else {
+                                artistCounts[artistKey] = (artistName, 1)
+                            }
                         }
                         for comp in track.composers {
                             let cleaned = AlbumGrouper.cleanDisplayString(comp)
@@ -1660,20 +1885,44 @@ public final class MobileLibraryStore: ObservableObject {
                 }
             }
 
+            let start = CFAbsoluteTimeGetCurrent()
+            let normalized = FuzzySearchMatcher.normalize(text)
+            let tokens = FuzzySearchMatcher.tokenize(normalized).map { Array($0.utf8) }
+            func scoreName(_ name: String) -> Double? {
+                guard !tokens.isEmpty else { return nil }
+                let candidate = FuzzySearchMatcher.normalize(name)
+                return FuzzySearchMatcher.scoreMatch(
+                    normalizedQuery: normalized, queryTokenBytes: tokens,
+                    candidateNormalized: candidate,
+                    candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
+                )
+            }
+
             if filter == .all {
                 let hits = fuzzyIndex.search(query: text, limitPerCategory: limit)
-                let normalized = FuzzySearchMatcher.normalize(text)
-                let tokens = FuzzySearchMatcher.tokenize(normalized).map { Array($0.utf8) }
+                guard !Task.isCancelled else { return empty }
+
+                var liveArtists: [FuzzyNameMatch] = []
+                if !tokens.isEmpty {
+                    for group in artists {
+                        guard !Task.isCancelled else { return empty }
+                        if let rank = scoreName(group.name) {
+                            liveArtists.append(FuzzyNameMatch(
+                                normalizedKey: group.id,
+                                name: group.name,
+                                trackCount: group.tracks.count,
+                                score: rank
+                            ))
+                        }
+                    }
+                    liveArtists.sort { $0.score > $1.score }
+                }
+
                 var livePlaylists: [FuzzyPlaylistMatch] = []
                 if !tokens.isEmpty {
                     for playlist in manualPlaylists {
                         guard !Task.isCancelled else { return empty }
-                        let candidate = FuzzySearchMatcher.normalize(playlist.name)
-                        if let rank = FuzzySearchMatcher.scoreMatch(
-                            normalizedQuery: normalized, queryTokenBytes: tokens,
-                            candidateNormalized: candidate,
-                            candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
-                        ) {
+                        if let rank = scoreName(playlist.name) {
                             livePlaylists.append(FuzzyPlaylistMatch(
                                 playlistID: playlist.id, name: playlist.name, isSmart: false, score: rank
                             ))
@@ -1681,12 +1930,7 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                     for playlist in smartPlaylists {
                         guard !Task.isCancelled else { return empty }
-                        let candidate = FuzzySearchMatcher.normalize(playlist.name)
-                        if let rank = FuzzySearchMatcher.scoreMatch(
-                            normalizedQuery: normalized, queryTokenBytes: tokens,
-                            candidateNormalized: candidate,
-                            candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
-                        ) {
+                        if let rank = scoreName(playlist.name) {
                             livePlaylists.append(FuzzyPlaylistMatch(
                                 playlistID: playlist.id, name: playlist.name, isSmart: true, score: rank
                             ))
@@ -1694,21 +1938,25 @@ public final class MobileLibraryStore: ObservableObject {
                     }
                     livePlaylists.sort { $0.score > $1.score }
                 }
+
+                guard !Task.isCancelled else { return empty }
+                let lyricHits = (try? await db.searchLyricsMatches(query: text, limit: limit)) ?? []
+                guard !Task.isCancelled else { return empty }
+
                 return FuzzyLibrarySearchResults(
                     query: hits.query,
                     songs: hits.songs,
                     albums: hits.albums,
-                    artists: hits.artists,
+                    artists: Array(liveArtists.prefix(limit)),
                     composers: hits.composers,
                     playlists: Array(livePlaylists.prefix(limit)),
-                    lyricsMatches: hits.lyricsMatches,
-                    elapsedMilliseconds: hits.elapsedMilliseconds
+                    lyricsMatches: lyricHits,
+                    elapsedMilliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000
                 )
             }
 
-            let start = CFAbsoluteTimeGetCurrent()
             // Group members may predate a surgical love change. Read the current snapshot by ID.
-            func accepts(_ id: UUID) -> Bool {
+            @Sendable func accepts(_ id: UUID) -> Bool {
                 !Task.isCancelled && tracksByID[id].map(filter.accepts) == true
             }
             func eligible(_ members: [Track]) -> Bool {
@@ -1721,19 +1969,7 @@ public final class MobileLibraryStore: ObservableObject {
             )
             guard !Task.isCancelled else { return empty }
 
-            // The shared index has no group predicates. Score eligible names with its matcher
-            // before taking a page so a run of ineligible groups cannot hide a later match.
-            let normalized = FuzzySearchMatcher.normalize(text)
-            let tokens = FuzzySearchMatcher.tokenize(normalized).map { Array($0.utf8) }
             guard !tokens.isEmpty else { return empty }
-            func score(_ name: String) -> Double? {
-                let candidate = FuzzySearchMatcher.normalize(name)
-                return FuzzySearchMatcher.scoreMatch(
-                    normalizedQuery: normalized, queryTokenBytes: tokens,
-                    candidateNormalized: candidate,
-                    candidateTokens: FuzzySearchMatcher.tokenize(candidate).map { Array($0.utf8) }
-                )
-            }
             func names<Group>(_ groups: [Group], id: KeyPath<Group, String>, name: KeyPath<Group, String>,
                               tracks: KeyPath<Group, [Track]>) -> [FuzzyNameMatch] {
                 var matches: [FuzzyNameMatch] = []
@@ -1741,7 +1977,7 @@ public final class MobileLibraryStore: ObservableObject {
                     guard !Task.isCancelled else { return [] }
                     let members = group[keyPath: tracks]
                     let title = group[keyPath: name]
-                    guard eligible(members), let rank = score(title) else { continue }
+                    guard eligible(members), let rank = scoreName(title) else { continue }
                     matches.append(FuzzyNameMatch(normalizedKey: group[keyPath: id], name: title,
                                                   trackCount: members.count, score: rank))
                 }
@@ -1750,22 +1986,25 @@ public final class MobileLibraryStore: ObservableObject {
             var playlists: [FuzzyPlaylistMatch] = []
             for playlist in manualPlaylists {
                 guard !Task.isCancelled else { return empty }
-                guard let rank = score(playlist.name), playlist.trackIDs.contains(where: accepts) else { continue }
+                guard let rank = scoreName(playlist.name), playlist.trackIDs.contains(where: accepts) else { continue }
                 playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
                                                     isSmart: false, score: rank))
             }
             for playlist in smartPlaylists {
                 guard !Task.isCancelled else { return empty }
-                guard let rank = score(playlist.name), eligible(smartPlaylistTracksByID[playlist.id] ?? []) else { continue }
+                guard let rank = scoreName(playlist.name), eligible(smartPlaylistTracksByID[playlist.id] ?? []) else { continue }
                 playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
                                                     isSmart: true, score: rank))
             }
             let artistHits = names(artists, id: \.id, name: \.name, tracks: \.tracks)
             let composerHits = names(composers, id: \.id, name: \.name, tracks: \.tracks)
+            guard !Task.isCancelled else { return empty }
+            let lyricHits = (try? await db.searchLyricsMatches(query: text, limit: limit, trackFilter: accepts)) ?? []
+            guard !Task.isCancelled else { return empty }
             return FuzzyLibrarySearchResults(
                 query: text, songs: hits.songs, albums: hits.albums, artists: artistHits, composers: composerHits,
                 playlists: Array(playlists.sorted { $0.score > $1.score }.prefix(limit)),
-                lyricsMatches: hits.lyricsMatches, elapsedMilliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000
+                lyricsMatches: lyricHits, elapsedMilliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000
             )
         }
         return await withTaskCancellationHandler {
@@ -1995,10 +2234,14 @@ public final class MobileLibraryStore: ObservableObject {
         }
         if playCount != nil {
             let db = self.database
-            Task.detached(priority: .utility) { [weak self] in
-                guard let stats = try? await db.fetchListeningStats(topLimit: 25) else { return }
+            statsRefreshTask?.cancel()
+            statsRefreshGeneration &+= 1
+            let generation = statsRefreshGeneration
+            statsRefreshTask = Task.detached(priority: .utility) { [weak self] in
+                guard !Task.isCancelled, let stats = try? await db.fetchListeningStats(topLimit: 25), !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
-                    self?.playHistoryStats = stats
+                    guard let self, self.statsRefreshGeneration == generation else { return }
+                    self.playHistoryStats = stats
                 }
             }
         }
@@ -2010,20 +2253,41 @@ public final class MobileLibraryStore: ObservableObject {
         mutate: (inout Track) -> Void
     ) {
         var touchedAlbumIDs = Set<String>()
+        var touchedTrackIDSet = Set<UUID>()
+        var touchedArtistIDs = Set<String>()
+        var touchedGenreIDs = Set<String>()
+        var touchedComposerIDs = Set<String>()
         var didMutate = false
         var loveChanged = false
+        var statsChanged = false
 
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
             let wasLoved = updated.isLoved
+            let oldRating = updated.rating
+            let oldPlayCount = updated.playCount
+            let oldLastPlayed = updated.lastPlayed
             mutate(&updated)
             if wasLoved != updated.isLoved { loveChanged = true }
+            if oldRating != updated.rating || oldPlayCount != updated.playCount || oldLastPlayed != updated.lastPlayed {
+                statsChanged = true
+            }
             tracksByID[id] = updated
             if let idx = trackIndexByID[id], tracks.indices.contains(idx), tracks[idx].id == id {
                 tracks[idx] = updated
             }
+            touchedTrackIDSet.insert(id)
             if let albumID = albumIDByTrackID[id] {
                 touchedAlbumIDs.insert(albumID)
+            }
+            if let aKeys = artistKeysByTrackID[id] {
+                touchedArtistIDs.formUnion(aKeys)
+            }
+            if let gKeys = genreKeysByTrackID[id] {
+                touchedGenreIDs.formUnion(gKeys)
+            }
+            if let cKeys = composerKeysByTrackID[id] {
+                touchedComposerIDs.formUnion(cKeys)
             }
             didMutate = true
         }
@@ -2033,6 +2297,7 @@ public final class MobileLibraryStore: ObservableObject {
         cachedSongListResult = nil
         cachedAlbumGridResult = nil
         if loveChanged { lovedVersion &+= 1 }
+        if statsChanged { trackStatsVersion &+= 1 }
 
         // Patch only the affected album(s) instead of re-grouping all 5,000 albums
         if !touchedAlbumIDs.isEmpty {
@@ -2065,9 +2330,70 @@ public final class MobileLibraryStore: ObservableObject {
             }
         }
 
+        // Surgically patch affected artists, genres, composers, and folders so no browser group holds stale Track snapshots.
+        for artistID in touchedArtistIDs {
+            guard let idx = artistIndexByID[artistID], artists.indices.contains(idx) else { continue }
+            let existing = artists[idx]
+            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
+            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let rebuilt = MobileArtistGroup(
+                id: existing.id,
+                name: existing.name,
+                albums: patchedAlbums,
+                tracks: patchedTracks,
+                artworkHash: existing.artworkHash
+            )
+            artists[idx] = rebuilt
+            artistsByID[artistID] = rebuilt
+            artistsByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
+        }
+
+        for genreID in touchedGenreIDs {
+            guard let idx = genreIndexByID[genreID], genres.indices.contains(idx) else { continue }
+            let existing = genres[idx]
+            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
+            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let rebuilt = MobileCategoryGroup(
+                id: existing.id,
+                name: existing.name,
+                albums: patchedAlbums,
+                tracks: patchedTracks,
+                artworkHash: existing.artworkHash
+            )
+            genres[idx] = rebuilt
+            genresByID[genreID] = rebuilt
+            genresByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
+        }
+
+        for composerID in touchedComposerIDs {
+            guard let idx = composerIndexByID[composerID], composers.indices.contains(idx) else { continue }
+            let existing = composers[idx]
+            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
+            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let rebuilt = MobileCategoryGroup(
+                id: existing.id,
+                name: existing.name,
+                albums: patchedAlbums,
+                tracks: patchedTracks,
+                artworkHash: existing.artworkHash
+            )
+            composers[idx] = rebuilt
+            composersByID[composerID] = rebuilt
+            composersByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
+        }
+
+        if !folders.isEmpty && !touchedTrackIDSet.isEmpty {
+            let patchedFolders = Self.patchFolderNodes(folders, touchedIDs: touchedTrackIDSet, tracksByID: tracksByID)
+            if patchedFolders.didChange {
+                folders = patchedFolders.nodes
+                foldersByPath = Self.indexFoldersByPath(patchedFolders.nodes)
+            }
+        }
+
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
         // or immediately for small libraries.
         if tracks.count <= 2_500 {
+            cachedRecentlyPlayedTracks = Self.computeRecentlyPlayedTracks(from: tracks, limit: 128)
             cachedMostPlayedTracks = Self.computeMostPlayedTracks(from: tracks, limit: 64)
             cachedLovedTracks = Self.computeLovedTracks(from: tracks, limit: 128)
             if refreshSmartPlaylists && !smartPlaylists.isEmpty {
@@ -2094,6 +2420,7 @@ public final class MobileLibraryStore: ObservableObject {
             let generation = backgroundPatchRecomputeGeneration
             backgroundPatchRecomputeTask = Task.detached(priority: .utility) { [weak self] in
                 guard !Task.isCancelled else { return }
+                let rp = Self.computeRecentlyPlayedTracks(from: trackSnapshot, limit: 128)
                 let mp = Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64)
                 let lv = Self.computeLovedTracks(from: trackSnapshot, limit: 128)
                 var nextSmart: [UUID: [Track]]?
@@ -2115,6 +2442,7 @@ public final class MobileLibraryStore: ObservableObject {
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self, self.backgroundPatchRecomputeGeneration == generation else { return }
+                    self.cachedRecentlyPlayedTracks = rp
                     self.cachedMostPlayedTracks = mp
                     self.cachedLovedTracks = lv
                     if let nextSmart {
@@ -2137,7 +2465,27 @@ public final class MobileLibraryStore: ObservableObject {
         let height: Int
     }
 
-    private static func inspectImageMetadata(_ data: Data) -> (width: Int, height: Int, mimeType: String) {
+    private nonisolated static let syncableTagFieldRawValues: Set<String> = [
+        TrackMetadataField.title.rawValue,
+        TrackMetadataField.artist.rawValue,
+        TrackMetadataField.artists.rawValue,
+        TrackMetadataField.album.rawValue,
+        TrackMetadataField.albumArtist.rawValue,
+        TrackMetadataField.albumArtists.rawValue,
+        TrackMetadataField.genre.rawValue,
+        TrackMetadataField.genres.rawValue,
+        TrackMetadataField.composer.rawValue,
+        TrackMetadataField.year.rawValue,
+        TrackMetadataField.trackNumber.rawValue,
+        TrackMetadataField.trackTotal.rawValue,
+        TrackMetadataField.discNumber.rawValue,
+        TrackMetadataField.discTotal.rawValue,
+        TrackMetadataField.lyrics.rawValue,
+        TrackMetadataField.isCompilation.rawValue,
+        TrackMetadataField.artwork.rawValue
+    ]
+
+    private nonisolated static func inspectImageMetadata(_ data: Data) -> (width: Int, height: Int, mimeType: String) {
         if let source = CGImageSourceCreateWithData(data as CFData, nil) {
             let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
             let width = props?[kCGImagePropertyPixelWidth] as? Int ?? 0
@@ -2159,202 +2507,290 @@ public final class MobileLibraryStore: ObservableObject {
         let existingTracks = try await database.fetchTracks(ids: trackIDs, includeBlobs: true)
         guard !existingTracks.isEmpty else { return }
 
-        let encoder = JSONEncoder()
-        var pendingArtworkRecord: CachedArtwork?
-        var pendingChangeLogs: [LibraryDatabase.AtomicChangeLogRecord] = []
-        var newArtworkMeta: ArtworkDimensions?
+        let artworkCache = self.artworkCache
+        let originDeviceID = self.originDeviceID
+        let librarySnapshotByID = self.tracksByID
 
-        if let artworkData = draft.replacementArtworkData, !artworkData.isEmpty {
-            let stored = artworkCache.storeArtworkData(artworkData)
-            let dims: ArtworkDimensions
-            if let stored, stored.width > 0, stored.height > 0 {
-                dims = stored
-            } else {
-                let inspected = Self.inspectImageMetadata(artworkData)
-                dims = ArtworkDimensions(
-                    width: inspected.width,
-                    height: inspected.height,
-                    mimeType: inspected.mimeType,
-                    sha256: stored?.sha256 ?? MobileArtworkCache.sha256Hex(artworkData)
+        struct PreparedTagEditCommit: Sendable {
+            let pendingArtworkRecord: CachedArtwork?
+            let updatedTracks: [Track]
+            let pendingChangeLogs: [LibraryDatabase.AtomicChangeLogRecord]
+            let invalidatedPathHashes: [String]
+        }
+
+        let prepared = try await Task.detached(priority: .userInitiated) { () throws -> PreparedTagEditCommit in
+            let encoder = JSONEncoder()
+            var pendingArtworkRecord: CachedArtwork?
+            var pendingChangeLogs: [LibraryDatabase.AtomicChangeLogRecord] = []
+            var newArtworkMeta: ArtworkDimensions?
+
+            if let artworkData = draft.replacementArtworkData, !artworkData.isEmpty {
+                let stored = artworkCache.storeArtworkData(artworkData)
+                let dims: ArtworkDimensions
+                if let stored, stored.width > 0, stored.height > 0 {
+                    dims = stored
+                } else {
+                    let inspected = Self.inspectImageMetadata(artworkData)
+                    dims = ArtworkDimensions(
+                        width: inspected.width,
+                        height: inspected.height,
+                        mimeType: inspected.mimeType,
+                        sha256: stored?.sha256 ?? MobileArtworkCache.sha256Hex(artworkData)
+                    )
+                }
+                pendingArtworkRecord = CachedArtwork(
+                    hash: dims.sha256,
+                    mimeType: dims.mimeType,
+                    width: dims.width,
+                    height: dims.height,
+                    data: artworkData
+                )
+                let artworkPayload = ArtworkChangeLogPayload(
+                    mimeType: dims.mimeType,
+                    width: dims.width,
+                    height: dims.height
+                )
+                let encodedArtworkPayload = try encoder.encode(artworkPayload)
+                guard let artworkPayloadJSON = String(data: encodedArtworkPayload, encoding: .utf8) else {
+                    throw CocoaError(.fileWriteInapplicableStringEncoding)
+                }
+                pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
+                    entityType: .artwork,
+                    entityID: dims.sha256,
+                    op: .upsert,
+                    payloadJSON: artworkPayloadJSON,
+                    originDeviceID: originDeviceID,
+                    updatedAt: Date()
+                ))
+                newArtworkMeta = dims
+            }
+
+            var updatedTracks: [Track] = []
+            var syncEdits: [SyncTrackTagEdit] = []
+            var invalidatedPathHashes: [String] = []
+            updatedTracks.reserveCapacity(existingTracks.count)
+
+            for original in existingTracks {
+                var edited = original
+                var explicitChangedFields: Set<String> = []
+
+                if case .set(let val) = draft.title {
+                    edited.title = val
+                }
+                if case .set(let val) = draft.artists {
+                    edited.artists = val
+                }
+                if case .set(let val) = draft.album {
+                    edited.album = val
+                }
+                if case .set(let val) = draft.albumArtists {
+                    edited.albumArtists = val
+                }
+                if case .set(let val) = draft.composers {
+                    edited.composers = val
+                }
+                if case .set(let val) = draft.genres {
+                    edited.genres = val
+                }
+                if case .set(let val) = draft.year {
+                    edited.year = val
+                }
+                if case .set(let val) = draft.trackNumber {
+                    edited.trackNumber = val
+                }
+                if case .set(let val) = draft.trackTotal {
+                    edited.trackTotal = val
+                }
+                if case .set(let val) = draft.discNumber {
+                    edited.discNumber = val
+                }
+                if case .set(let val) = draft.discTotal {
+                    edited.discTotal = val
+                }
+                if case .set(let val) = draft.isCompilation {
+                    edited.isCompilation = val
+                }
+                if case .set(let val) = draft.work {
+                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    edited.work = (cleaned?.isEmpty == false) ? cleaned : nil
+                }
+                if case .set(let val) = draft.movement {
+                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    edited.movement = (cleaned?.isEmpty == false) ? cleaned : nil
+                }
+                if case .set(let val) = draft.movementNumber {
+                    edited.movementNumber = val
+                }
+                if case .set(let val) = draft.movementTotal {
+                    edited.movementTotal = val
+                }
+                if case .set(let val) = draft.conductors {
+                    edited.conductors = val
+                }
+                if case .set(let val) = draft.orchestra {
+                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    edited.orchestra = (cleaned?.isEmpty == false) ? cleaned : nil
+                }
+
+                var lyricsTouched = false
+                if case .set(let val) = draft.lyricsPlain {
+                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let nextPlain = (cleaned?.isEmpty == false) ? val : nil
+                    if nextPlain != original.lyricsPlain {
+                        edited.lyricsPlain = nextPlain
+                        lyricsTouched = true
+                    }
+                }
+                if case .set(let val) = draft.lyricsSyncedLRC {
+                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let nextSynced = (cleaned?.isEmpty == false) ? val : nil
+                    if nextSynced != original.lyricsSyncedLRC {
+                        edited.lyricsSyncedLRC = nextSynced
+                        lyricsTouched = true
+                    }
+                }
+                if lyricsTouched {
+                    explicitChangedFields.insert(TrackMetadataField.lyrics.rawValue)
+                    let hasPlain = !(edited.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                    let hasSynced = !(edited.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                    edited.hasLyricsFlag = hasPlain || hasSynced
+                }
+
+                var artworkDidMutate = false
+                if let art = newArtworkMeta {
+                    if original.artworkHash != art.sha256
+                        || original.artworkWidth != art.width
+                        || original.artworkHeight != art.height
+                        || !original.hasFrontCover {
+                        edited.artworkHash = art.sha256
+                        edited.artworkWidth = art.width
+                        edited.artworkHeight = art.height
+                        edited.hasFrontCover = true
+                        explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
+                        artworkDidMutate = true
+                    }
+                } else if draft.removeArtwork {
+                    let alreadyExplicitlyRemoved = original.artworkHash == nil
+                        && !original.hasFrontCover
+                        && original.userEditedFields.contains(TrackMetadataField.artwork.rawValue)
+                    if !alreadyExplicitlyRemoved {
+                        edited.artworkHash = nil
+                        edited.artworkWidth = 0
+                        edited.artworkHeight = 0
+                        edited.hasFrontCover = false
+                        explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
+                        artworkDidMutate = true
+                    }
+                }
+
+                var diffed = Track.diffEditableFields(from: original, to: edited)
+                diffed.formUnion(explicitChangedFields)
+                guard !diffed.isEmpty else { continue }
+
+                if artworkDidMutate && !original.filePath.isEmpty {
+                    invalidatedPathHashes.append(MobileArtworkCache.pathCacheHash(for: original.filePath))
+                }
+
+                let ts = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
+                edited.userEditedFields.formUnion(diffed)
+                edited.tagsUpdatedAt = ts
+                edited.dateModified = max(original.dateModified, ts)
+                updatedTracks.append(edited)
+
+                let syncableDiff = diffed.intersection(Self.syncableTagFieldRawValues)
+                if !syncableDiff.isEmpty {
+                    let isArtworkRemoval = syncableDiff.contains(TrackMetadataField.artwork.rawValue)
+                        && draft.removeArtwork
+                        && newArtworkMeta == nil
+                    syncEdits.append(SyncTrackTagEdit(
+                        trackID: edited.id,
+                        userEditedFields: syncableDiff,
+                        updatedAt: ts,
+                        originDeviceID: originDeviceID,
+                        title: syncableDiff.contains(TrackMetadataField.title.rawValue) ? edited.title : nil,
+                        artists: syncableDiff.contains(TrackMetadataField.artist.rawValue) ? edited.artists : nil,
+                        album: syncableDiff.contains(TrackMetadataField.album.rawValue) ? edited.album : nil,
+                        albumArtists: syncableDiff.contains(TrackMetadataField.albumArtist.rawValue) ? edited.albumArtists : nil,
+                        genres: syncableDiff.contains(TrackMetadataField.genre.rawValue) ? edited.genres : nil,
+                        composers: syncableDiff.contains(TrackMetadataField.composer.rawValue) ? edited.composers : nil,
+                        year: syncableDiff.contains(TrackMetadataField.year.rawValue) ? edited.year : nil,
+                        trackNumber: syncableDiff.contains(TrackMetadataField.trackNumber.rawValue) ? edited.trackNumber : nil,
+                        trackTotal: syncableDiff.contains(TrackMetadataField.trackTotal.rawValue) ? edited.trackTotal : nil,
+                        discNumber: syncableDiff.contains(TrackMetadataField.discNumber.rawValue) ? edited.discNumber : nil,
+                        discTotal: syncableDiff.contains(TrackMetadataField.discTotal.rawValue) ? edited.discTotal : nil,
+                        lyricsPlain: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsPlain : nil,
+                        lyricsSyncedLRC: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsSyncedLRC : nil,
+                        isCompilation: syncableDiff.contains(TrackMetadataField.isCompilation.rawValue) ? edited.isCompilation : nil,
+                        artworkHash: syncableDiff.contains(TrackMetadataField.artwork.rawValue) ? edited.artworkHash : nil,
+                        artworkRemoved: isArtworkRemoval ? true : nil
+                    ))
+                }
+            }
+
+            guard !updatedTracks.isEmpty else {
+                return PreparedTagEditCommit(
+                    pendingArtworkRecord: nil,
+                    updatedTracks: [],
+                    pendingChangeLogs: [],
+                    invalidatedPathHashes: []
                 )
             }
-            pendingArtworkRecord = CachedArtwork(
-                hash: dims.sha256,
-                mimeType: dims.mimeType,
-                width: dims.width,
-                height: dims.height,
-                data: artworkData
+
+            // Reclassify albumReleaseType off-main using the full album track group rather than a single-track slice.
+            var simulatedLibraryByID = librarySnapshotByID
+            for edited in updatedTracks {
+                simulatedLibraryByID[edited.id] = edited
+            }
+            let recomputedAlbums = AlbumGrouper.group(tracks: Array(simulatedLibraryByID.values))
+            var releaseTypeByTrackID: [UUID: AlbumReleaseType] = [:]
+            releaseTypeByTrackID.reserveCapacity(simulatedLibraryByID.count)
+            for album in recomputedAlbums {
+                for track in album.tracks {
+                    releaseTypeByTrackID[track.id] = album.releaseType
+                }
+            }
+            for idx in updatedTracks.indices {
+                updatedTracks[idx].albumReleaseType = releaseTypeByTrackID[updatedTracks[idx].id]
+                    ?? AlbumGrouper.classifyReleaseType(for: [updatedTracks[idx]])
+            }
+
+            for edit in syncEdits {
+                let encoded = try encoder.encode(edit)
+                guard let payloadJSON = String(data: encoded, encoding: .utf8) else {
+                    throw CocoaError(.fileWriteInapplicableStringEncoding)
+                }
+                pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
+                    entityType: .track,
+                    entityID: edit.trackID.uuidString,
+                    op: .tagEdit,
+                    payloadJSON: payloadJSON,
+                    originDeviceID: originDeviceID,
+                    updatedAt: edit.updatedAt
+                ))
+            }
+
+            return PreparedTagEditCommit(
+                pendingArtworkRecord: pendingArtworkRecord,
+                updatedTracks: updatedTracks,
+                pendingChangeLogs: pendingChangeLogs,
+                invalidatedPathHashes: invalidatedPathHashes
             )
-            let artworkPayload = ArtworkChangeLogPayload(
-                mimeType: dims.mimeType,
-                width: dims.width,
-                height: dims.height
-            )
-            let encodedArtworkPayload = try encoder.encode(artworkPayload)
-            guard let artworkPayloadJSON = String(data: encodedArtworkPayload, encoding: .utf8) else {
-                throw CocoaError(.fileWriteInapplicableStringEncoding)
-            }
-            pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
-                entityType: .artwork,
-                entityID: dims.sha256,
-                op: .upsert,
-                payloadJSON: artworkPayloadJSON,
-                originDeviceID: originDeviceID,
-                updatedAt: Date()
-            ))
-            newArtworkMeta = dims
-        }
+        }.value
 
-        var updatedTracks: [Track] = []
-        var syncEdits: [SyncTrackTagEdit] = []
-        updatedTracks.reserveCapacity(existingTracks.count)
-
-        for original in existingTracks {
-            var edited = original
-            var explicitChangedFields: Set<String> = []
-
-            if case .set(let val) = draft.title {
-                edited.title = val
-            }
-            if case .set(let val) = draft.artists {
-                edited.artists = val
-            }
-            if case .set(let val) = draft.album {
-                edited.album = val
-            }
-            if case .set(let val) = draft.albumArtists {
-                edited.albumArtists = val
-            }
-            if case .set(let val) = draft.composers {
-                edited.composers = val
-            }
-            if case .set(let val) = draft.genres {
-                edited.genres = val
-            }
-            if case .set(let val) = draft.year {
-                edited.year = val
-            }
-            if case .set(let val) = draft.trackNumber {
-                edited.trackNumber = val
-            }
-            if case .set(let val) = draft.trackTotal {
-                edited.trackTotal = val
-            }
-            if case .set(let val) = draft.discNumber {
-                edited.discNumber = val
-            }
-            if case .set(let val) = draft.discTotal {
-                edited.discTotal = val
-            }
-            if case .set(let val) = draft.isCompilation {
-                edited.isCompilation = val
-            }
-            if case .set(let val) = draft.lyricsPlain {
-                let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                edited.lyricsPlain = (cleaned?.isEmpty == false) ? val : nil
-                explicitChangedFields.insert(TrackMetadataField.lyrics.rawValue)
-            }
-            if case .set(let val) = draft.lyricsSyncedLRC {
-                let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                edited.lyricsSyncedLRC = (cleaned?.isEmpty == false) ? val : nil
-                explicitChangedFields.insert(TrackMetadataField.lyrics.rawValue)
-            }
-            if explicitChangedFields.contains(TrackMetadataField.lyrics.rawValue) {
-                let hasPlain = !(edited.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                let hasSynced = !(edited.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                edited.hasLyricsFlag = hasPlain || hasSynced
-            }
-
-            if let art = newArtworkMeta {
-                edited.artworkHash = art.sha256
-                edited.artworkWidth = art.width
-                edited.artworkHeight = art.height
-                edited.hasFrontCover = true
-                explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
-            } else if draft.removeArtwork {
-                edited.artworkHash = nil
-                edited.artworkWidth = 0
-                edited.artworkHeight = 0
-                edited.hasFrontCover = false
-                explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
-            }
-
-            var diffed = Track.diffEditableFields(from: original, to: edited)
-            diffed.formUnion(explicitChangedFields)
-            guard !diffed.isEmpty else { continue }
-
-            let ts = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
-            edited.userEditedFields.formUnion(diffed)
-            edited.tagsUpdatedAt = ts
-            edited.dateModified = max(original.dateModified, ts)
-            updatedTracks.append(edited)
-
-            syncEdits.append(SyncTrackTagEdit(
-                trackID: edited.id,
-                userEditedFields: diffed,
-                updatedAt: ts,
-                originDeviceID: originDeviceID,
-                title: diffed.contains(TrackMetadataField.title.rawValue) ? edited.title : nil,
-                artists: diffed.contains(TrackMetadataField.artist.rawValue) ? edited.artists : nil,
-                album: diffed.contains(TrackMetadataField.album.rawValue) ? edited.album : nil,
-                albumArtists: diffed.contains(TrackMetadataField.albumArtist.rawValue) ? edited.albumArtists : nil,
-                genres: diffed.contains(TrackMetadataField.genre.rawValue) ? edited.genres : nil,
-                composers: diffed.contains(TrackMetadataField.composer.rawValue) ? edited.composers : nil,
-                year: diffed.contains(TrackMetadataField.year.rawValue) ? edited.year : nil,
-                trackNumber: diffed.contains(TrackMetadataField.trackNumber.rawValue) ? edited.trackNumber : nil,
-                trackTotal: diffed.contains(TrackMetadataField.trackTotal.rawValue) ? edited.trackTotal : nil,
-                discNumber: diffed.contains(TrackMetadataField.discNumber.rawValue) ? edited.discNumber : nil,
-                discTotal: diffed.contains(TrackMetadataField.discTotal.rawValue) ? edited.discTotal : nil,
-                lyricsPlain: diffed.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsPlain : nil,
-                lyricsSyncedLRC: diffed.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsSyncedLRC : nil,
-                isCompilation: diffed.contains(TrackMetadataField.isCompilation.rawValue) ? edited.isCompilation : nil,
-                artworkHash: diffed.contains(TrackMetadataField.artwork.rawValue) ? edited.artworkHash : nil,
-                artworkRemoved: (diffed.contains(TrackMetadataField.artwork.rawValue) && draft.removeArtwork) ? true : nil
-            ))
-        }
-
-        guard !updatedTracks.isEmpty else { return }
-
-        // Reclassify albumReleaseType using the full album track group rather than a single-track slice.
-        var simulatedLibraryByID = tracksByID
-        for edited in updatedTracks {
-            simulatedLibraryByID[edited.id] = edited
-        }
-        let recomputedAlbums = AlbumGrouper.group(tracks: Array(simulatedLibraryByID.values))
-        var releaseTypeByTrackID: [UUID: AlbumReleaseType] = [:]
-        for album in recomputedAlbums {
-            for track in album.tracks {
-                releaseTypeByTrackID[track.id] = album.releaseType
-            }
-        }
-        for idx in updatedTracks.indices {
-            updatedTracks[idx].albumReleaseType = releaseTypeByTrackID[updatedTracks[idx].id]
-                ?? AlbumGrouper.classifyReleaseType(for: [updatedTracks[idx]])
-        }
-
-        for edit in syncEdits {
-            let encoded = try encoder.encode(edit)
-            guard let payloadJSON = String(data: encoded, encoding: .utf8) else {
-                throw CocoaError(.fileWriteInapplicableStringEncoding)
-            }
-            pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
-                entityType: .track,
-                entityID: edit.trackID.uuidString,
-                op: .tagEdit,
-                payloadJSON: payloadJSON,
-                originDeviceID: originDeviceID,
-                updatedAt: edit.updatedAt
-            ))
-        }
+        guard !prepared.updatedTracks.isEmpty else { return }
 
         try await database.commitAtomicTagEdits(
-            artwork: pendingArtworkRecord,
-            tracks: updatedTracks,
-            changeLogs: pendingChangeLogs
+            artwork: prepared.pendingArtworkRecord,
+            tracks: prepared.updatedTracks,
+            changeLogs: prepared.pendingChangeLogs
         )
 
+        for pathHash in Set(prepared.invalidatedPathHashes) {
+            artworkCache.invalidate(hash: pathHash)
+        }
+
         await reload()
-        for updated in updatedTracks {
+        for updated in prepared.updatedTracks {
             if let reloaded = tracksByID[updated.id] {
                 onTrackUpdated?(reloaded)
             } else {
@@ -2406,6 +2842,7 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     private func refreshSmartPlaylistsAfterPlaylistMutation(changedSmartID: UUID? = nil) {
+        playlistMutationVersion &+= 1
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
         guard !smartPlaylists.isEmpty else {
@@ -2417,7 +2854,7 @@ public final class MobileLibraryStore: ObservableObject {
         let names = sourceNamesByID
         let manual = manualPlaylists
         let smart = smartPlaylists
-        if trackSnapshot.count <= 2_500 {
+        if trackSnapshot.count <= 500 {
             var evaluated: [UUID: [Track]] = [:]
             evaluated.reserveCapacity(smart.count)
             for sp in smart {
@@ -2432,21 +2869,27 @@ public final class MobileLibraryStore: ObservableObject {
             smartPlaylistTracksByID = evaluated
             smartMembershipVersion &+= 1
         } else {
-            if let changedSmartID, let target = smart.first(where: { $0.id == changedSmartID }) {
-                smartPlaylistTracksByID[changedSmartID] = smartEvaluator.evaluate(
-                    target,
-                    tracks: trackSnapshot,
-                    sourceNames: names,
-                    manualPlaylists: manual,
-                    smartPlaylists: smart
-                )
-                smartMembershipVersion &+= 1
-            }
             backgroundSmartRefreshTask?.cancel()
             backgroundSmartRefreshGeneration &+= 1
             let generation = backgroundSmartRefreshGeneration
             backgroundSmartRefreshTask = Task.detached(priority: .utility) { [weak self] in
                 let evaluator = SmartPlaylistEvaluator()
+                if let changedSmartID, let target = smart.first(where: { $0.id == changedSmartID }) {
+                    guard !Task.isCancelled else { return }
+                    let targetTracks = evaluator.evaluate(
+                        target,
+                        tracks: trackSnapshot,
+                        sourceNames: names,
+                        manualPlaylists: manual,
+                        smartPlaylists: smart
+                    )
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self, self.backgroundSmartRefreshGeneration == generation else { return }
+                        self.smartPlaylistTracksByID[changedSmartID] = targetTracks
+                        self.smartMembershipVersion &+= 1
+                    }
+                }
                 var evaluated: [UUID: [Track]] = [:]
                 evaluated.reserveCapacity(smart.count)
                 for sp in smart {
@@ -2625,86 +3068,93 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func importM3UPlaylist(from url: URL) async throws -> MobileM3UImportResult {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let trackSnapshot = self.tracks
+        let parsed = try await Task.detached(priority: .userInitiated) { () throws -> MobileM3UImportResult in
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
-        let imported = try PlaylistFileIO.importPlaylist(from: url)
+            let imported = try PlaylistFileIO.importPlaylist(from: url)
 
-        // Build local lookup tables so matching stays O(1) per entry even on 50k-track libraries.
-        var byPath: [String: Track] = [:]
-        var byRelativePath: [String: Track] = [:]
-        var byFilename: [String: [Track]] = [:]
-        var byTitleArtist: [String: Track] = [:]
+            // Build local lookup tables off-main so matching stays O(1) per entry even on 50k-track libraries.
+            var byPath: [String: Track] = [:]
+            byPath.reserveCapacity(trackSnapshot.count)
+            var byRelativePath: [String: Track] = [:]
+            var byFilename: [String: [Track]] = [:]
+            var byTitleArtist: [String: Track] = [:]
+            byTitleArtist.reserveCapacity(trackSnapshot.count)
 
-        for track in tracks {
-            byPath[track.filePath.lowercased()] = track
-            if let rel = track.relativePath, !rel.isEmpty {
-                byRelativePath[rel.replacingOccurrences(of: "\\", with: "/").lowercased()] = track
+            for track in trackSnapshot {
+                byPath[track.filePath.lowercased()] = track
+                if let rel = track.relativePath, !rel.isEmpty {
+                    byRelativePath[rel.replacingOccurrences(of: "\\", with: "/").lowercased()] = track
+                }
+                let fileName = URL(fileURLWithPath: track.filePath).lastPathComponent.lowercased()
+                if !fileName.isEmpty {
+                    byFilename[fileName, default: []].append(track)
+                }
+                let titleNorm = AlbumGrouper.normalizeGroupingToken(track.displayTitle)
+                let artistNorm = AlbumGrouper.normalizeGroupingToken(track.artistDisplay)
+                if !titleNorm.isEmpty {
+                    byTitleArtist["\(artistNorm)|\(titleNorm)"] = track
+                }
             }
-            let fileName = URL(fileURLWithPath: track.filePath).lastPathComponent.lowercased()
-            if !fileName.isEmpty {
-                byFilename[fileName, default: []].append(track)
-            }
-            let titleNorm = AlbumGrouper.normalizeGroupingToken(track.displayTitle)
-            let artistNorm = AlbumGrouper.normalizeGroupingToken(track.artistDisplay)
-            if !titleNorm.isEmpty {
-                byTitleArtist["\(artistNorm)|\(titleNorm)"] = track
-            }
-        }
 
-        var matchedIDs: [UUID] = []
-        var unmatchedCount = 0
+            var matchedIDs: [UUID] = []
+            var unmatchedCount = 0
 
-        for entry in imported.entries {
-            let normalizedEntryPath = entry.filePath.replacingOccurrences(of: "\\", with: "/")
-            let lowerPath = normalizedEntryPath.lowercased()
-            let fileName = URL(fileURLWithPath: normalizedEntryPath).lastPathComponent.lowercased()
+            for entry in imported.entries {
+                let normalizedEntryPath = entry.filePath.replacingOccurrences(of: "\\", with: "/")
+                let lowerPath = normalizedEntryPath.lowercased()
+                let fileName = URL(fileURLWithPath: normalizedEntryPath).lastPathComponent.lowercased()
 
-            if let exact = byPath[lowerPath] {
-                matchedIDs.append(exact.id)
-                continue
-            }
-            if let byRel = byRelativePath[lowerPath] {
-                matchedIDs.append(byRel.id)
-                continue
-            }
-            if let candidates = byFilename[fileName], !candidates.isEmpty {
-                if candidates.count == 1 {
+                if let exact = byPath[lowerPath] {
+                    matchedIDs.append(exact.id)
+                    continue
+                }
+                if let byRel = byRelativePath[lowerPath] {
+                    matchedIDs.append(byRel.id)
+                    continue
+                }
+                if let candidates = byFilename[fileName], !candidates.isEmpty {
+                    if candidates.count == 1 {
+                        matchedIDs.append(candidates[0].id)
+                        continue
+                    }
+                    if let entryTitle = entry.title {
+                        let normTitle = AlbumGrouper.normalizeGroupingToken(entryTitle)
+                        if let best = candidates.first(where: { AlbumGrouper.normalizeGroupingToken($0.displayTitle) == normTitle }) {
+                            matchedIDs.append(best.id)
+                            continue
+                        }
+                    }
                     matchedIDs.append(candidates[0].id)
                     continue
                 }
                 if let entryTitle = entry.title {
-                    let normTitle = AlbumGrouper.normalizeGroupingToken(entryTitle)
-                    if let best = candidates.first(where: { AlbumGrouper.normalizeGroupingToken($0.displayTitle) == normTitle }) {
-                        matchedIDs.append(best.id)
+                    let titleNorm = AlbumGrouper.normalizeGroupingToken(entryTitle)
+                    let artistNorm = AlbumGrouper.normalizeGroupingToken(entry.artist ?? "")
+                    if let match = byTitleArtist["\(artistNorm)|\(titleNorm)"] {
+                        matchedIDs.append(match.id)
                         continue
                     }
                 }
-                matchedIDs.append(candidates[0].id)
-                continue
+                unmatchedCount += 1
             }
-            if let entryTitle = entry.title {
-                let titleNorm = AlbumGrouper.normalizeGroupingToken(entryTitle)
-                let artistNorm = AlbumGrouper.normalizeGroupingToken(entry.artist ?? "")
-                if let match = byTitleArtist["\(artistNorm)|\(titleNorm)"] {
-                    matchedIDs.append(match.id)
-                    continue
-                }
-            }
-            unmatchedCount += 1
-        }
 
-        let playlistName = imported.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "Imported Playlist"
-            : imported.name
-        if !matchedIDs.isEmpty {
-            _ = try await createManualPlaylist(name: playlistName, trackIDs: matchedIDs)
+            let playlistName = imported.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Imported Playlist"
+                : imported.name
+            return MobileM3UImportResult(
+                playlistName: playlistName,
+                matchedTrackIDs: matchedIDs,
+                unmatchedCount: unmatchedCount
+            )
+        }.value
+
+        if !parsed.matchedTrackIDs.isEmpty {
+            _ = try await createManualPlaylist(name: parsed.playlistName, trackIDs: parsed.matchedTrackIDs)
         }
-        return MobileM3UImportResult(
-            playlistName: playlistName,
-            matchedTrackIDs: matchedIDs,
-            unmatchedCount: unmatchedCount
-        )
+        return parsed
     }
 
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async throws {
@@ -2778,16 +3228,12 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func updateCosmetics(_ prefs: CosmeticPreferences) {
         cosmetics = prefs
-        syncActiveAccentToAppGroupAndWidgets(prefs)
-    }
-
-    private func syncActiveAccentToAppGroupAndWidgets(_ prefs: CosmeticPreferences) {
-        let activeAccentRaw = prefs.supporterAccent?.rawValue ?? prefs.freeAccent.rawValue
+        // Entitled supporter accents are resolved and synced by the app shell / StudioSceneModifier.
+        // Only propagate free accents here, strictly within the configured App Group defaults.
+        guard prefs.supporterAccent == nil else { return }
+        let activeAccentRaw = prefs.freeAccent.rawValue
         userDefaults.set(activeAccentRaw, forKey: Self.widgetAccentDefaultsKey)
         guard !isInMemoryStore else { return }
-        let sharedDefaults = UserDefaults(suiteName: MobileAppGroup.identifier)
-        sharedDefaults?.set(activeAccentRaw, forKey: Self.widgetAccentDefaultsKey)
-        UserDefaults.standard.set(activeAccentRaw, forKey: Self.widgetAccentDefaultsKey)
         let updatedAt = Date()
         WidgetNowPlayingSnapshot.updatePreservingQueueIdentity { snapshot in
             if snapshot.accentRawValue != activeAccentRaw {
@@ -2830,14 +3276,40 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     private func rebuildArtistGroupsInPlace() {
-        artists = Self.buildArtistGroups(
-            albums: groupedAlbums,
-            tracks: tracks,
-            albumsByID: albumsByID,
-            albumIDs: albumIDByTrackID,
-            groupByTrackArtist: groupArtistsByTrackArtist,
-            splitMultiValue: splitMultiValueArtists
-        )
+        rebuildArtistsTask?.cancel()
+        rebuildArtistsGeneration &+= 1
+        let generation = rebuildArtistsGeneration
+        let albumsSnapshot = groupedAlbums
+        let tracksSnapshot = tracks
+        let albumsMap = albumsByID
+        let albumIDsMap = albumIDByTrackID
+        let byTrack = groupArtistsByTrackArtist
+        let splitMulti = splitMultiValueArtists
+
+        rebuildArtistsTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
+            let built = Self.buildArtistGroups(
+                albums: albumsSnapshot,
+                tracks: tracksSnapshot,
+                albumsByID: albumsMap,
+                albumIDs: albumIDsMap,
+                groupByTrackArtist: byTrack,
+                splitMultiValue: splitMulti
+            )
+            let indexed = Self.indexArtistGroups(built)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.rebuildArtistsGeneration == generation else { return }
+                self.artists = indexed.groups
+                self.artistsByID = indexed.byID
+                self.artistsByFuzzyName = indexed.byFuzzyName
+                self.artistIndexByID = indexed.indexByID
+                self.artistKeysByTrackID = indexed.keysByTrackID
+                self.artistsVersion &+= 1
+                self.homeShelfMutationRevision &+= 1
+                self.invalidateHomeShelfCache()
+            }
+        }
     }
 
     private func publishControlPlaylistsToSharedGroup() {
@@ -3198,6 +3670,106 @@ public final class MobileLibraryStore: ObservableObject {
             path.removeLast()
         }
         return path
+    }
+
+    private nonisolated static func indexArtistGroups(_ groups: [MobileArtistGroup]) -> ArtistGroupIndex {
+        var byID: [String: MobileArtistGroup] = Dictionary(minimumCapacity: groups.count)
+        var byFuzzy: [String: MobileArtistGroup] = Dictionary(minimumCapacity: groups.count)
+        var indexByID: [String: Int] = Dictionary(minimumCapacity: groups.count)
+        var keysByTrackID: [UUID: [String]] = [:]
+        for (idx, group) in groups.enumerated() {
+            byID[group.id] = group
+            let fuzzyKey = FuzzySearchMatcher.normalize(group.name)
+            if byFuzzy[fuzzyKey] == nil {
+                byFuzzy[fuzzyKey] = group
+            }
+            indexByID[group.id] = idx
+            for track in group.tracks {
+                keysByTrackID[track.id, default: []].append(group.id)
+            }
+        }
+        return ArtistGroupIndex(
+            groups: groups,
+            byID: byID,
+            byFuzzyName: byFuzzy,
+            indexByID: indexByID,
+            keysByTrackID: keysByTrackID
+        )
+    }
+
+    private nonisolated static func indexCategoryGroups(_ groups: [MobileCategoryGroup]) -> CategoryGroupIndex {
+        var byID: [String: MobileCategoryGroup] = Dictionary(minimumCapacity: groups.count)
+        var byFuzzy: [String: MobileCategoryGroup] = Dictionary(minimumCapacity: groups.count)
+        var indexByID: [String: Int] = Dictionary(minimumCapacity: groups.count)
+        var keysByTrackID: [UUID: [String]] = [:]
+        for (idx, group) in groups.enumerated() {
+            byID[group.id] = group
+            let fuzzyKey = FuzzySearchMatcher.normalize(group.name)
+            if byFuzzy[fuzzyKey] == nil {
+                byFuzzy[fuzzyKey] = group
+            }
+            indexByID[group.id] = idx
+            for track in group.tracks {
+                keysByTrackID[track.id, default: []].append(group.id)
+            }
+        }
+        return CategoryGroupIndex(
+            groups: groups,
+            byID: byID,
+            byFuzzyName: byFuzzy,
+            indexByID: indexByID,
+            keysByTrackID: keysByTrackID
+        )
+    }
+
+    private nonisolated static func indexFoldersByPath(_ nodes: [MobileFolderNode]) -> [String: MobileFolderNode] {
+        var map: [String: MobileFolderNode] = [:]
+        func walk(_ list: [MobileFolderNode]) {
+            for node in list {
+                map[node.path] = node
+                if node.id != node.path {
+                    map[node.id] = node
+                }
+                walk(node.subfolders)
+            }
+        }
+        walk(nodes)
+        return map
+    }
+
+    private nonisolated static func patchFolderNodes(
+        _ nodes: [MobileFolderNode],
+        touchedIDs: Set<UUID>,
+        tracksByID: [UUID: Track]
+    ) -> (nodes: [MobileFolderNode], didChange: Bool) {
+        var anyChanged = false
+        var updatedNodes = nodes
+        for i in updatedNodes.indices {
+            let node = updatedNodes[i]
+            var localChanged = false
+            var newTracks = node.tracks
+            for tIdx in newTracks.indices {
+                let tid = newTracks[tIdx].id
+                if touchedIDs.contains(tid), let live = tracksByID[tid] {
+                    newTracks[tIdx] = live
+                    localChanged = true
+                }
+            }
+            let childResult = patchFolderNodes(node.subfolders, touchedIDs: touchedIDs, tracksByID: tracksByID)
+            if localChanged || childResult.didChange {
+                updatedNodes[i] = MobileFolderNode(
+                    id: node.id,
+                    name: node.name,
+                    path: node.path,
+                    isLinkedSource: node.isLinkedSource,
+                    subfolders: childResult.nodes,
+                    tracks: newTracks,
+                    totalTrackCount: node.totalTrackCount
+                )
+                anyChanged = true
+            }
+        }
+        return (updatedNodes, anyChanged)
     }
 
     private nonisolated static func relativeFolderComponents(from dirPath: String, strippingPrefix prefix: String) -> [String] {

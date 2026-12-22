@@ -58,15 +58,44 @@ public struct WiFiTransferRecord: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Resolves the device's local Wi-Fi IPv4 address (`en0` preferred) via `getifaddrs`.
+/// Resolves the device's local Wi-Fi address (`en0` IPv4 preferred, IPv6 fallback) via `getifaddrs`.
 public enum WiFiAddressResolver {
     public struct ResolvedAddress: Sendable, Equatable {
         public let ipAddress: String
         public let interfaceName: String?
         public let isLocalWiFi: Bool
+        public let isIPv6: Bool
+
+        public init(
+            ipAddress: String,
+            interfaceName: String?,
+            isLocalWiFi: Bool,
+            isIPv6: Bool = false
+        ) {
+            self.ipAddress = ipAddress
+            self.interfaceName = interfaceName
+            self.isLocalWiFi = isLocalWiFi
+            self.isIPv6 = isIPv6
+        }
+    }
+
+    private static let excludedInterfacePrefixes: [String] = [
+        "pdp_ip", "utun", "awdl", "llw", "ipsec", "anpi"
+    ]
+
+    private static func isExcludedInterface(_ name: String) -> Bool {
+        excludedInterfacePrefixes.contains { name.hasPrefix($0) }
     }
 
     public static func currentIPv4Address() -> ResolvedAddress {
+        resolveAddress(allowIPv6Fallback: false)
+    }
+
+    public static func currentLocalAddress() -> ResolvedAddress {
+        resolveAddress(allowIPv6Fallback: true)
+    }
+
+    private static func resolveAddress(allowIPv6Fallback: Bool) -> ResolvedAddress {
         var ifaddrPointer: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddrPointer) == 0, let firstAddr = ifaddrPointer else {
             return ResolvedAddress(ipAddress: "127.0.0.1", interfaceName: nil, isLocalWiFi: false)
@@ -77,6 +106,10 @@ public enum WiFiAddressResolver {
         var otherEnMatch: ResolvedAddress?
         var fallbackLANMatch: ResolvedAddress?
 
+        var en0IPv6Match: ResolvedAddress?
+        var otherEnIPv6Match: ResolvedAddress?
+        var fallbackIPv6Match: ResolvedAddress?
+
         var cursor: UnsafeMutablePointer<ifaddrs>? = firstAddr
         while let ptr = cursor {
             let interface = ptr.pointee
@@ -86,28 +119,45 @@ public enum WiFiAddressResolver {
             let isLoopback = (flags & IFF_LOOPBACK) != 0
 
             if isUp && isRunning && !isLoopback,
-               let addr = interface.ifa_addr,
-               addr.pointee.sa_family == UInt8(AF_INET) {
+               let addr = interface.ifa_addr {
+                let family = addr.pointee.sa_family
                 let name = String(cString: interface.ifa_name)
-                var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                let rc = getnameinfo(
-                    addr,
-                    socklen_t(addr.pointee.sa_len),
-                    &hostBuffer,
-                    socklen_t(hostBuffer.count),
-                    nil,
-                    0,
-                    NI_NUMERICHOST
-                )
-                if rc == 0 {
-                    let ip = String(cString: hostBuffer)
-                    if !ip.isEmpty && !ip.hasPrefix("169.254.") {
-                        if name == "en0" {
-                            en0Match = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
-                        } else if name.hasPrefix("en") && otherEnMatch == nil {
-                            otherEnMatch = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
-                        } else if !name.hasPrefix("pdp_ip") && !name.hasPrefix("utun") && fallbackLANMatch == nil {
-                            fallbackLANMatch = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true)
+                if !isExcludedInterface(name),
+                   (family == UInt8(AF_INET) || (allowIPv6Fallback && family == UInt8(AF_INET6))) {
+                    var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    let rc = getnameinfo(
+                        addr,
+                        socklen_t(addr.pointee.sa_len),
+                        &hostBuffer,
+                        socklen_t(hostBuffer.count),
+                        nil,
+                        0,
+                        NI_NUMERICHOST
+                    )
+                    if rc == 0 {
+                        let rawIP = String(cString: hostBuffer)
+                        if family == UInt8(AF_INET) {
+                            if !rawIP.isEmpty && !rawIP.hasPrefix("169.254.") {
+                                if name == "en0" {
+                                    en0Match = ResolvedAddress(ipAddress: rawIP, interfaceName: name, isLocalWiFi: true)
+                                } else if name.hasPrefix("en") && otherEnMatch == nil {
+                                    otherEnMatch = ResolvedAddress(ipAddress: rawIP, interfaceName: name, isLocalWiFi: true)
+                                } else if fallbackLANMatch == nil {
+                                    fallbackLANMatch = ResolvedAddress(ipAddress: rawIP, interfaceName: name, isLocalWiFi: true)
+                                }
+                            }
+                        } else if allowIPv6Fallback && family == UInt8(AF_INET6) {
+                            let ip = String(rawIP.split(separator: "%", maxSplits: 1).first ?? "")
+                            let lower = ip.lowercased()
+                            if !ip.isEmpty && !lower.hasPrefix("fe80:") && lower != "::1" {
+                                if name == "en0" && en0IPv6Match == nil {
+                                    en0IPv6Match = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true, isIPv6: true)
+                                } else if name.hasPrefix("en") && otherEnIPv6Match == nil {
+                                    otherEnIPv6Match = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true, isIPv6: true)
+                                } else if fallbackIPv6Match == nil {
+                                    fallbackIPv6Match = ResolvedAddress(ipAddress: ip, interfaceName: name, isLocalWiFi: true, isIPv6: true)
+                                }
+                            }
                         }
                     }
                 }
@@ -118,6 +168,11 @@ public enum WiFiAddressResolver {
         if let en0Match { return en0Match }
         if let otherEnMatch { return otherEnMatch }
         if let fallbackLANMatch { return fallbackLANMatch }
+        if allowIPv6Fallback {
+            if let en0IPv6Match { return en0IPv6Match }
+            if let otherEnIPv6Match { return otherEnIPv6Match }
+            if let fallbackIPv6Match { return fallbackIPv6Match }
+        }
         return ResolvedAddress(ipAddress: "127.0.0.1", interfaceName: nil, isLocalWiFi: false)
     }
 }
@@ -283,8 +338,9 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             throw CancellationError()
         }
 
-        let resolved = WiFiAddressResolver.currentIPv4Address()
-        let displayURL = "http://\(resolved.ipAddress):\(boundPort)"
+        let resolved = WiFiAddressResolver.currentLocalAddress()
+        let formattedHost = resolved.ipAddress.contains(":") ? "[\(resolved.ipAddress)]" : resolved.ipAddress
+        let displayURL = "http://\(formattedHost):\(boundPort)"
         let loopbackURL = "http://127.0.0.1:\(boundPort)"
         return StartInfo(
             displayURL: displayURL,
@@ -342,9 +398,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         return nil
     }
 
+    /// Accounts for 2× temporary disk amplification while an uploaded file is staged in `stagingDirectory`
+    /// and subsequently copied into the App Group music container.
     private func maxUploadBytes() -> Int64? {
         guard let avail = availableBytesProvider() else { return nil }
-        return max(0, avail - Self.storageSafetyReserveBytes)
+        return max(0, avail - Self.storageSafetyReserveBytes) / 2
     }
 
     /// Cookie-only authorization check for read-only `/status` polling.
@@ -399,9 +457,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     }
 
     /// Stops any active or in-flight listener, resumes pending startup with `CancellationError`,
-    /// and cancels all active client sockets immediately.
+    /// cancels all active client sockets immediately, and removes transient staging files.
     public func stop() {
         _ = teardownAndBumpEpoch()
+        try? FileManager.default.removeItem(at: stagingDirectory)
     }
 
     /// Atomically tears down all active/pending listener state and allocates a new `startEpoch`
@@ -755,6 +814,19 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         let contentType = head.headers["content-type"] ?? ""
         if contentType.lowercased().contains("multipart/form-data"),
            let boundary = Self.extractMultipartBoundary(from: contentType) {
+            if head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true {
+                await sendJSONOutcome(
+                    statusCode: 501,
+                    reasonPhrase: "Not Implemented",
+                    payload: [
+                        "status": "failed",
+                        "reason": "Chunked multipart uploads are not supported. Use Content-Length or raw streaming upload."
+                    ],
+                    extraHeaders: authHeaders,
+                    on: connection
+                )
+                return
+            }
             await handleMultipartUpload(head: head, boundary: boundary, maxBytes: uploadLimitBytes, extraHeaders: authHeaders, connection: connection)
             return
         }
@@ -1023,6 +1095,16 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 var tempFileURL: URL?
                 var fileHandle: FileHandle?
                 var partBytesWritten: Int64 = 0
+                defer {
+                    if let fh = fileHandle {
+                        try? fh.close()
+                        fileHandle = nil
+                    }
+                    if let url = tempFileURL {
+                        try? FileManager.default.removeItem(at: url)
+                        tempFileURL = nil
+                    }
+                }
 
                 if sanitized != nil {
                     if !ext.isEmpty && SupportedMobileFormats.refusedExtensions.contains(ext) {
@@ -1071,12 +1153,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 if let fh = fileHandle {
                     try? fh.synchronize()
                     try? fh.close()
+                    fileHandle = nil
                 }
 
                 if !reachedBoundary {
-                    if let tempFileURL {
-                        try? FileManager.default.removeItem(at: tempFileURL)
-                    }
                     if let sanitized {
                         let reason = "Upload interrupted before finishing \(sanitized)."
                         recordTransfer(WiFiTransferRecord(
@@ -1099,9 +1179,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                             byteCount: partBytesWritten,
                             status: .refused(refusedEarlyReason)
                         ))
-                    } else if let tempFileURL {
-                        defer { try? FileManager.default.removeItem(at: tempFileURL) }
-                        let outcome = await onFileReceived(tempFileURL, sanitized)
+                    } else if let stagedPartURL = tempFileURL {
+                        let outcome = await onFileReceived(stagedPartURL, sanitized)
                         outcomes.append((sanitized, partBytesWritten, outcome))
                         recordOutcome(outcome, filename: sanitized, byteCount: partBytesWritten)
                     }
@@ -1752,7 +1831,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         <p class="sub">Send audio files or folders directly to your iPhone or iPad over local Wi-Fi.</p>
         <div style="margin:0 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <label for="pinInput" style="font-size:14px;font-weight:600;">6-Digit PIN</label>
-          <input id="pinInput" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:118px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--fg);font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.16em;text-align:center;">
+          <input id="pinInput" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:118px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.16em;text-align:center;">
           <span style="font-size:13px;color:var(--muted);">Shown on your iPhone or iPad</span>
         </div>
         <section id="dropzone" class="dropzone">
@@ -1784,8 +1863,25 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
           let activeQueue = [];
           let running = false;
+          let pausedForAuth = false;
           let completed = 0;
           let total = 0;
+
+          if (pinInput) {
+            pinInput.addEventListener('input', () => {
+              const val = (pinInput.value || '').trim();
+              if (pausedForAuth && val.length === 6 && !running && activeQueue.length > 0) {
+                pausedForAuth = false;
+                processQueue();
+              }
+            });
+            pinInput.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' && pausedForAuth && !running && activeQueue.length > 0) {
+                pausedForAuth = false;
+                processQueue();
+              }
+            });
+          }
 
           pickFiles.addEventListener('click', () => fileInput.click());
           pickFolder.addEventListener('click', () => folderInput.click());
@@ -1881,10 +1977,14 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
               total += 1;
             }
             updateSummary();
-            if (!running) processQueue();
+            if (!running && !pausedForAuth) processQueue();
           }
 
           function updateSummary() {
+            if (pausedForAuth) {
+              summary.textContent = 'Paused: enter the 6-digit PIN shown on your device (' + activeQueue.length + ' waiting)';
+              return;
+            }
             summary.textContent = running
               ? 'Transferring ' + completed + ' of ' + total + ' files'
               : 'Finished ' + completed + ' of ' + total + ' files';
@@ -1892,8 +1992,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
           async function processQueue() {
             running = true;
+            pausedForAuth = false;
             while (activeQueue.length > 0) {
               const job = activeQueue.shift();
+              job.statusEl.className = 'status';
               job.statusEl.textContent = 'Uploading';
               updateSummary();
               try {
@@ -1909,9 +2011,17 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 if (response.status === 429 || data.status === 'locked_out') {
                   job.statusEl.className = 'status err';
                   job.statusEl.textContent = data.reason || 'Too many wrong PIN attempts. Wait and try again.';
+                  activeQueue.unshift(job);
+                  pausedForAuth = true;
+                  if (pinInput) { pinInput.focus(); pinInput.select(); }
+                  break;
                 } else if (response.status === 401 || data.status === 'unauthorized') {
                   job.statusEl.className = 'status err';
                   job.statusEl.textContent = data.reason || 'Invalid PIN. Enter the 6-digit PIN shown on your device.';
+                  activeQueue.unshift(job);
+                  pausedForAuth = true;
+                  if (pinInput) { pinInput.focus(); pinInput.select(); }
+                  break;
                 } else if (response.status === 507) {
                   job.statusEl.className = 'status err';
                   job.statusEl.textContent = data.reason || 'Not enough free storage on device.';

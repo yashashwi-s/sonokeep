@@ -11,10 +11,13 @@ struct MobileJogDiscStage: View {
     var externalDuration: Double? = nil
     var externalIsPlaying: Bool = false
     var externalTrack: Track? = nil
+    var isCovered: Bool = false
+    var onScrubbingChanged: ((Bool) -> Void)? = nil
     var onSeek: ((Double) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
+    @Environment(\.mobileStudio) private var studio
 
     var body: some View {
         Group {
@@ -22,8 +25,10 @@ struct MobileJogDiscStage: View {
                 JogDiscClockStage(
                     controller: controller,
                     clock: controller.clock,
-                    active: phase == .active,
+                    active: phase == .active && !isCovered,
+                    metersEnabled: studio.value.meters && !isCovered,
                     reduced: reduceMotion,
+                    onScrubbingChanged: onScrubbingChanged,
                     onSeek: onSeek ?? { controller.seek(to: $0) }
                 )
             } else {
@@ -34,6 +39,7 @@ struct MobileJogDiscStage: View {
                     isPlaying: externalIsPlaying,
                     shortTermLUFS: nil,
                     reduced: reduceMotion,
+                    onScrubbingChanged: onScrubbingChanged,
                     onSeek: onSeek
                 )
             }
@@ -46,7 +52,9 @@ private struct JogDiscClockStage: View {
     @ObservedObject var controller: MobilePlaybackController
     @ObservedObject var clock: MobilePlaybackClock
     let active: Bool
+    let metersEnabled: Bool
     let reduced: Bool
+    let onScrubbingChanged: ((Bool) -> Void)?
     let onSeek: (Double) -> Void
 
     @State private var origin = Date()
@@ -56,7 +64,7 @@ private struct JogDiscClockStage: View {
         let duration = max(clock.duration, controller.currentTrack?.effectiveDurationSeconds ?? 0)
         let running = controller.isPlaying && active
 
-        MobileTelemetryDisplay(controller: controller) { frame in
+        MobileTelemetryDisplay(controller: controller, isCovered: !metersEnabled) { frame in
             let lufsShort: Float? = (frame.isAvailable && controller.isPlaying && frame.shortTermLUFS > -70)
                 ? frame.shortTermLUFS
                 : nil
@@ -72,6 +80,7 @@ private struct JogDiscClockStage: View {
                             isPlaying: true,
                             shortTermLUFS: lufsShort,
                             reduced: false,
+                            onScrubbingChanged: onScrubbingChanged,
                             onSeek: onSeek
                         )
                     }
@@ -83,6 +92,7 @@ private struct JogDiscClockStage: View {
                         isPlaying: running,
                         shortTermLUFS: lufsShort,
                         reduced: reduced,
+                        onScrubbingChanged: onScrubbingChanged,
                         onSeek: onSeek
                     )
                     .equatable()
@@ -102,9 +112,11 @@ private struct JogDiscDeckView: View, Equatable {
     let isPlaying: Bool
     let shortTermLUFS: Float?
     let reduced: Bool
+    let onScrubbingChanged: ((Bool) -> Void)?
     let onSeek: ((Double) -> Void)?
 
     @Environment(\.displayScale) private var scale
+    @GestureState private var isGestureActive = false
     @State private var isDragging = false
     @State private var dragStartSeconds: Double = 0
     @State private var previousDragAngle: Double? = nil
@@ -207,76 +219,88 @@ private struct JogDiscDeckView: View, Equatable {
                 )
                 .position(x: 170 * unit, y: 30 * unit)
                 .allowsHitTesting(false)
+
+                // Narrow gesture hit-target exclusively to the circular platter ring so outer
+                // chassis / vertical ScrollView / sheet drags work natively without conflict.
+                let platterDiameter = 272.0 * unit
+                let ringRadius = platterDiameter * 0.5
+                let deadzone = 18.0 * Double(unit)
+                Circle()
+                    .fill(Color.clear)
+                    .frame(width: platterDiameter, height: platterDiameter)
+                    .contentShape(Circle())
+                    .gesture(
+                        DragGesture(minimumDistance: 6)
+                            .updating($isGestureActive) { _, active, _ in active = true }
+                            .onChanged { value in
+                                guard onSeek != nil, duration > 0 else { return }
+                                let dx = Double(value.location.x - ringRadius)
+                                let dy = Double(value.location.y - ringRadius)
+                                guard hypot(dx, dy) >= deadzone else {
+                                    previousDragAngle = nil
+                                    previousDragOffset = nil
+                                    return
+                                }
+                                let angle = atan2(dy, dx)
+                                let currentOffset = CGPoint(x: dx, y: dy)
+
+                                if !isDragging {
+                                    isDragging = true
+                                    dragStartSeconds = time
+                                    previousDragAngle = angle
+                                    previousDragOffset = currentOffset
+                                    accumulatedDeltaRadians = 0
+                                    scrubPreviewSeconds = time
+                                    onScrubbingChanged?(true)
+                                    return
+                                }
+
+                                guard let prev = previousDragAngle, let prevOffset = previousDragOffset else {
+                                    previousDragAngle = angle
+                                    previousDragOffset = currentOffset
+                                    return
+                                }
+
+                                if JogDiscGeometry.segmentCrossesDeadzone(
+                                    fromX: Double(prevOffset.x),
+                                    fromY: Double(prevOffset.y),
+                                    toX: dx,
+                                    toY: dy,
+                                    deadzoneRadius: deadzone
+                                ) {
+                                    previousDragAngle = angle
+                                    previousDragOffset = currentOffset
+                                    return
+                                }
+
+                                var delta = angle - prev
+                                if delta > .pi { delta -= 2.0 * .pi }
+                                if delta < -.pi { delta += 2.0 * .pi }
+                                previousDragAngle = angle
+                                previousDragOffset = currentOffset
+                                accumulatedDeltaRadians += delta
+
+                                scrubPreviewSeconds = JogDiscGeometry.seekTarget(
+                                    currentSeconds: dragStartSeconds,
+                                    durationSeconds: duration,
+                                    angularDeltaRadians: accumulatedDeltaRadians
+                                )
+                            }
+                            .onEnded { _ in
+                                guard isDragging else { return }
+                                let target = scrubPreviewSeconds
+                                resetDragState()
+                                onSeek?(target)
+                            }
+                    )
+                    .position(platterCenter)
             }
-            .contentShape(Rectangle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 3)
-                    .onChanged { value in
-                        guard onSeek != nil, duration > 0 else { return }
-                        let dx = Double(value.location.x - platterCenter.x)
-                        let dy = Double(value.location.y - platterCenter.y)
-                        let deadzone = 18.0 * Double(unit)
-                        guard hypot(dx, dy) >= deadzone else {
-                            // Clear anchor inside spindle deadzone so exiting on the opposite side re-anchors smoothly.
-                            previousDragAngle = nil
-                            previousDragOffset = nil
-                            return
-                        }
-                        let angle = atan2(dy, dx)
-                        let currentOffset = CGPoint(x: dx, y: dy)
-
-                        if !isDragging {
-                            isDragging = true
-                            dragStartSeconds = time
-                            previousDragAngle = angle
-                            previousDragOffset = currentOffset
-                            accumulatedDeltaRadians = 0
-                            scrubPreviewSeconds = time
-                            return
-                        }
-
-                        guard let prev = previousDragAngle, let prevOffset = previousDragOffset else {
-                            previousDragAngle = angle
-                            previousDragOffset = currentOffset
-                            return
-                        }
-
-                        if JogDiscGeometry.segmentCrossesDeadzone(
-                            fromX: Double(prevOffset.x),
-                            fromY: Double(prevOffset.y),
-                            toX: dx,
-                            toY: dy,
-                            deadzoneRadius: deadzone
-                        ) {
-                            // Fast drag jumped across the spindle between sampled events — re-anchor without scrubbing.
-                            previousDragAngle = angle
-                            previousDragOffset = currentOffset
-                            return
-                        }
-
-                        var delta = angle - prev
-                        if delta > .pi { delta -= 2.0 * .pi }
-                        if delta < -.pi { delta += 2.0 * .pi }
-                        previousDragAngle = angle
-                        previousDragOffset = currentOffset
-                        accumulatedDeltaRadians += delta
-
-                        scrubPreviewSeconds = JogDiscGeometry.seekTarget(
-                            currentSeconds: dragStartSeconds,
-                            durationSeconds: duration,
-                            angularDeltaRadians: accumulatedDeltaRadians
-                        )
-                    }
-                    .onEnded { _ in
-                        guard isDragging else { return }
-                        let target = scrubPreviewSeconds
-                        isDragging = false
-                        previousDragAngle = nil
-                        previousDragOffset = nil
-                        accumulatedDeltaRadians = 0
-                        onSeek?(target)
-                    }
-            )
+            .onChange(of: isGestureActive) { _, active in
+                // Gesture cancelled by system/scroll/sheet: reset cleanly without committing a seek.
+                if !active && isDragging {
+                    resetDragState()
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Machined Jog Disc")
@@ -287,6 +311,14 @@ private struct JogDiscDeckView: View, Equatable {
             let next = min(duration, max(0.0, time + step))
             onSeek(next)
         }
+    }
+
+    private func resetDragState() {
+        isDragging = false
+        previousDragAngle = nil
+        previousDragOffset = nil
+        accumulatedDeltaRadians = 0
+        onScrubbingChanged?(false)
     }
 }
 

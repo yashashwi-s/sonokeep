@@ -8,14 +8,17 @@ import SonoKeepSync
 public struct MobileSyncScopeEditorView: View {
     @ObservedObject private var syncManager: MobileSyncManager
     public let isPresentedAsSheet: Bool
+    public let peerID: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draftScope: SyncScopeConfiguration
+    @State private var initialLoadedScope: SyncScopeConfiguration
     @State private var spaceLimitGB: Double
     @State private var isSpaceLimited: Bool
     @State private var isSaving: Bool = false
+    @State private var availableBytes: Int64?
 
     private static let countOptions: [Int] = [25, 50, 100, 250, 500]
     private static let presetLimitGBs: [Int] = [8, 16, 32, 64, 128]
@@ -23,12 +26,15 @@ public struct MobileSyncScopeEditorView: View {
 
     public init(
         syncManager: MobileSyncManager,
-        isPresentedAsSheet: Bool = false
+        isPresentedAsSheet: Bool = false,
+        peerID: String? = nil
     ) {
         self.syncManager = syncManager
         self.isPresentedAsSheet = isPresentedAsSheet
-        let initial = syncManager.scope
+        self.peerID = peerID
+        let initial = syncManager.scope(forPeerID: peerID)
         _draftScope = State(initialValue: initial)
+        _initialLoadedScope = State(initialValue: initial)
         if let limitBytes = initial.spaceLimitBytes, limitBytes > 0 {
             let gb = max(1.0, min(512.0, Double(limitBytes) / Double(Self.bytesPerGB)))
             _spaceLimitGB = State(initialValue: gb.rounded())
@@ -81,7 +87,31 @@ public struct MobileSyncScopeEditorView: View {
         }
         .mobilePresentationSizingPage()
         .task {
+            let scheduler = syncManager.scheduler
+            async let volumeBytes: Int64? = Task.detached(priority: .utility) {
+                scheduler.currentVolumeAvailableBytes()
+            }.value
             await syncManager.refreshScopeCatalog()
+            availableBytes = await volumeBytes
+            syncUntouchedDraftFromManager()
+        }
+        .onChange(of: syncManager.scope) { _, _ in
+            syncUntouchedDraftFromManager()
+        }
+    }
+
+    private func syncUntouchedDraftFromManager() {
+        let latest = syncManager.scope(forPeerID: peerID)
+        guard draftScope == initialLoadedScope, latest != initialLoadedScope else { return }
+        draftScope = latest
+        initialLoadedScope = latest
+        if let limitBytes = latest.spaceLimitBytes, limitBytes > 0 {
+            let gb = max(1.0, min(512.0, Double(limitBytes) / Double(Self.bytesPerGB)))
+            spaceLimitGB = gb.rounded()
+            isSpaceLimited = true
+        } else {
+            spaceLimitGB = 32.0
+            isSpaceLimited = false
         }
     }
 
@@ -246,7 +276,7 @@ public struct MobileSyncScopeEditorView: View {
                 LabeledContent("Space Limit", value: "Unlimited")
             }
 
-            if let availableBytes = syncManager.scheduler.currentVolumeAvailableBytes() {
+            if let availableBytes {
                 LabeledContent("Available on Device") {
                     Text(formattedBytes(availableBytes))
                         .font(.footnote.monospacedDigit())
@@ -276,7 +306,7 @@ public struct MobileSyncScopeEditorView: View {
         isSaving = true
         var finalScope = draftScope
         finalScope.spaceLimitBytes = isSpaceLimited ? Int64(spaceLimitGB) * Self.bytesPerGB : nil
-        await syncManager.updateScope(finalScope)
+        await syncManager.updateScope(finalScope, forPeerID: peerID)
         isSaving = false
         dismiss()
     }

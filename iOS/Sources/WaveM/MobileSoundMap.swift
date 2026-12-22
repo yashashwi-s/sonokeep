@@ -51,6 +51,10 @@ struct MobileSoundMap: View {
     @State private var lastSolve = 0.0
     @State private var missing = 0
     @State private var playing: UUID?
+    @State private var auditionTask: Task<Void, Never>?
+    @State private var auditionGeneration: UInt64 = 0
+    @State private var loadTask: Task<Void, Never>?
+    @State private var loadGeneration: UInt64 = 0
     private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
     private var ids: [UUID] { slots.compactMap { $0 } }
     private var store: MobileLibraryStore { workspace.store }
@@ -62,19 +66,20 @@ struct MobileSoundMap: View {
                               : AnyLayout(VStackLayout(spacing: 8))
             layout {
                 VStack(spacing: 4) {
-                    HStack {
-                        Picker(wm("map.title"), selection: $toolMode) {
-                            Text(wm("map.draw")).tag(SoundMapToolMode.draw)
-                            Text(wm("map.pan")).tag(SoundMapToolMode.pan)
-                            Text("Pin").tag(SoundMapToolMode.pin)
-                        }.pickerStyle(.segmented)
-                        Menu {
-                            Button(wm("reset")) { zoom = 1; pan = .zero }
-                            Button(wm("map.refit")) { Task { await load(refit: true) } }
-                            Button(wm("map.literal")) { Task { await load(literal: true) } }
-                        } label: { Image(systemName: "scope").frame(width: 44, height: 44) }
-                            .accessibilityLabel(wm("map.refit"))
-                        Stepper("×\(Int(zoom))", value: $zoom, in: 1...12).labelsHidden()
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            toolModePicker
+                            refitMenu
+                            zoomStepperControl
+                        }
+                        VStack(spacing: 4) {
+                            toolModePicker
+                            HStack(spacing: 8) {
+                                refitMenu
+                                Spacer()
+                                zoomStepperControl
+                            }
+                        }
                     }
                     if let map {
                         field(map)
@@ -89,21 +94,67 @@ struct MobileSoundMap: View {
                 runningOrder(wide: wide).frame(width: wide ? min(380, proxy.size.width * 0.43) : nil)
             }
         }
+        .interactiveDismissDisabled(true)
         .task {
             if let draft, slots.isEmpty {
                 slots = draft.orderedIDs.map(Optional.some)
                 pins = Dictionary(uniqueKeysWithValues: draft.pinnedIndices.filter { draft.orderedIDs.indices.contains($0) }
                     .map { ($0, draft.orderedIDs[$0]) })
             }
-            if map == nil { await load() }
+            if map == nil { triggerLoad() }
         }
-        .onDisappear { scan?.cancel(); solve?.cancel(); workspace.stopListening() }
-        .onChange(of: phase) { _, value in if value != .active { scan?.cancel() } }
+        .onDisappear {
+            scan?.cancel()
+            solve?.cancel()
+            loadTask?.cancel()
+            loadTask = nil
+            auditionGeneration &+= 1
+            auditionTask?.cancel()
+            auditionTask = nil
+            playing = nil
+            workspace.stopListening()
+        }
+        .onChange(of: phase) { _, value in
+            if value != .active {
+                scan?.cancel()
+                auditionGeneration &+= 1
+                auditionTask?.cancel()
+                auditionTask = nil
+                playing = nil
+            }
+        }
         .sheet(isPresented: $choosing) { chooser }
         .alert(wm("map.save"), isPresented: $saving) {
             TextField(wm("name"), text: $name)
             Button(wm("save")) { commit(.savePlaylist(name: name)) }
             Button(wm("cancel"), role: .cancel) {}
+        }
+    }
+
+    private var toolModePicker: some View {
+        Picker(wm("map.title"), selection: $toolMode) {
+            Text(wm("map.draw")).tag(SoundMapToolMode.draw)
+            Text(wm("map.pan")).tag(SoundMapToolMode.pan)
+            Text(wm("map.pin")).tag(SoundMapToolMode.pin)
+        }.pickerStyle(.segmented)
+    }
+
+    private var refitMenu: some View {
+        Menu {
+            Button(wm("reset")) { zoom = 1; pan = .zero }
+            Button(wm("map.refit")) { triggerLoad(refit: true) }
+            Button(wm("map.literal")) { triggerLoad(literal: true) }
+        } label: { Image(systemName: "scope").frame(width: 44, height: 44) }
+            .accessibilityLabel(wm("map.refit"))
+    }
+
+    private var zoomStepperControl: some View {
+        HStack(spacing: 6) {
+            Text("×\(Int(zoom))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(ink.secondaryInk.color)
+            Stepper("×\(Int(zoom))", value: $zoom, in: 1...12)
+                .labelsHidden()
         }
     }
 
@@ -164,16 +215,18 @@ struct MobileSoundMap: View {
                         .position(hoverLocation)
                         .allowsHitTesting(false)
                 }
-                MapInput { location, delta, pencil, began, ended in
+                MapInput { location, delta, pencil, began, ended, cancelled in
                     if toolMode == .pan && !pencil {
+                        guard !cancelled else { return }
                         pan.width += delta.width
                         pan.height += delta.height
                         return
                     }
-                    let p = MapPoint(Float(max(0, min(1, (location.x-origin.x)/edge))),
-                                     Float(max(0, min(1, 1 - (location.y-origin.y)/edge))))
+                    let p = MapPoint(Float(max(0, min(1, (location.x - origin.x) / edge))),
+                                     Float(max(0, min(1, 1 - (location.y - origin.y) / edge))))
                     let nearest = nearestTrackID(in: map, at: p)
                     if toolMode == .pin {
+                        guard !cancelled else { return }
                         focus = nearest
                         if ended, let nearest {
                             workspace.select(nearest)
@@ -188,6 +241,10 @@ struct MobileSoundMap: View {
                             }
                             MobileHaptics.selectionConfirmed()
                         }
+                        return
+                    }
+                    if cancelled {
+                        if !stroke.isEmpty { resolve(final: true) }
                         return
                     }
                     if began { stroke = [] }
@@ -302,13 +359,41 @@ struct MobileSoundMap: View {
             Spacer()
             Button {
                 workspace.select(row.id)
-                if playing == row.id { workspace.stopListening(); playing = nil }
-                else {
+                if playing == row.id {
+                    auditionGeneration &+= 1
+                    auditionTask?.cancel()
+                    auditionTask = nil
+                    workspace.stopListening()
+                    playing = nil
+                } else {
+                    auditionGeneration &+= 1
+                    let generation = auditionGeneration
+                    auditionTask?.cancel()
                     playing = row.id
-                    workspace.perform {
-                        try await workspace.audition(MusicSelection(libraryID: store.musicLibraryID, trackID: row.id))
-                        try await Task.sleep(for: .seconds(6))
-                        if playing == row.id { playing = nil }
+                    auditionTask = Task {
+                        defer {
+                            if auditionGeneration == generation {
+                                playing = nil
+                                auditionTask = nil
+                            }
+                        }
+                        do {
+                            try await workspace.audition(
+                                MusicSelection(libraryID: store.musicLibraryID, trackID: row.id),
+                                onLoss: {
+                                    if auditionGeneration == generation {
+                                        playing = nil
+                                    }
+                                }
+                            )
+                            try await Task.sleep(for: .seconds(6))
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            if auditionGeneration == generation {
+                                workspace.error = error.localizedDescription
+                            }
+                        }
                     }
                 }
             } label: {
@@ -364,9 +449,23 @@ struct MobileSoundMap: View {
         }
     }
 
-    private func load(refit: Bool = false, literal: Bool = false) async {
+    private func triggerLoad(refit: Bool = false, literal: Bool = false) {
+        loadTask?.cancel()
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        loadTask = Task {
+            await load(refit: refit, literal: literal, generation: generation)
+        }
+    }
+
+    private func load(refit: Bool = false, literal: Bool = false, generation: UInt64) async {
         loading = true
-        defer { loading = false }
+        defer {
+            if loadGeneration == generation {
+                loading = false
+                loadTask = nil
+            }
+        }
         let db = store.database, basis = refit ? nil : map?.basis
         do {
             let result = try await Task.detached(priority: .userInitiated) {
@@ -379,18 +478,26 @@ struct MobileSoundMap: View {
                 }
                 return try literal ? SoundMapBuilder.buildLiteralBrightnessEnergy(rows) : SoundMapBuilder.build(rows, basis: basis)
             }.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, loadGeneration == generation else { return }
             map = result
             missing = result.coverage.totalTracks - result.coverage.mappedCount
             focus = workspace.selection?.trackID
-        } catch SoundMapError.noCoverage { missing = store.tracks.count }
-        catch { workspace.error = error.localizedDescription }
+        } catch is CancellationError {
+            return
+        } catch SoundMapError.noCoverage {
+            if loadGeneration == generation { missing = store.tracks.count }
+        } catch {
+            if !Task.isCancelled, loadGeneration == generation {
+                workspace.error = error.localizedDescription
+            }
+        }
     }
 
     private func startScan() {
         guard !store.musicScanInProgress else { workspace.error = wm("busy"); return }
         store.musicScanInProgress = true
         progress = 0
+        let networkSourceIDs = Set(store.sources.filter(\.isNetwork).map(\.id))
         scan = Task {
             defer { store.musicScanInProgress = false; scan = nil }
             let analyzer = SonicAnalysisEngine()
@@ -403,8 +510,9 @@ struct MobileSoundMap: View {
                     try Task.checkCancellation()
                     while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||
                           workspace.player.engine.isEngineLoopArmed { try await Task.sleep(for: .seconds(1)) }
-                    guard row.canListenLocally,
-                          !store.sources.contains(where: { $0.id == row.sourceID && $0.isNetwork }) else { continue }
+                    guard row.sourceID.map({ !networkSourceIDs.contains($0) }) ?? true else { continue }
+                    let readableLocally = await Task.detached(priority: .utility) { row.canListenLocally }.value
+                    guard readableLocally else { continue }
                     let rev = MapMeasurementWriter.TrackRevision.resolve(for: row)
                     guard let value = try? await analyzer.analyzeWithMapMeasurement(track: row),
                           let fresh = try await db.fetchTrack(id: row.id), fresh.filePath == row.filePath,
@@ -418,7 +526,7 @@ struct MobileSoundMap: View {
                 }
             } catch is CancellationError { return }
             catch { workspace.error = error.localizedDescription }
-            await load()
+            triggerLoad()
         }
     }
 }
@@ -481,19 +589,20 @@ private struct MapPrint: View {
 }
 
 private struct MapInput: UIViewRepresentable {
-    let sample: (CGPoint, CGSize, Bool, Bool, Bool) -> Void
+    let sample: (CGPoint, CGSize, Bool, Bool, Bool, Bool) -> Void
     func makeUIView(context: Context) -> Surface { Surface() }
     func updateUIView(_ view: Surface, context: Context) { view.sample = sample }
     final class Surface: UIView {
-        var sample: ((CGPoint, CGSize, Bool, Bool, Bool) -> Void)?
-        private func record(_ touches: Set<UITouch>, began: Bool = false, ended: Bool = false) {
+        var sample: ((CGPoint, CGSize, Bool, Bool, Bool, Bool) -> Void)?
+        private func record(_ touches: Set<UITouch>, began: Bool = false, ended: Bool = false, cancelled: Bool = false) {
             guard let touch = touches.first else { return }
             let point = touch.location(in: self), prior = touch.previousLocation(in: self)
-            sample?(point, CGSize(width: point.x-prior.x, height: point.y-prior.y), touch.type == .pencil, began, ended)
+            sample?(point, CGSize(width: point.x - prior.x, height: point.y - prior.y), touch.type == .pencil, began, ended, cancelled)
         }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, began: true) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches) }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, ended: true) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { record(touches, ended: true, cancelled: true) }
     }
 }
 

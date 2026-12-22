@@ -5,6 +5,7 @@ import SonoKeepCore
 /// Uses native system materials only with zero decorative glows or custom glass.
 public struct MiniPlayerBar: View {
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject public var controller: MobilePlaybackController
     public var onOpenNowPlaying: () -> Void
     @Environment(\.mobileThemePalette) private var palette
@@ -57,7 +58,7 @@ public struct MiniPlayerBar: View {
                 .disabled(!canSkipForward)
                 Button {
                     controller.stopAfterCurrentTrack.toggle()
-                    MobileHaptics.selectionConfirmed()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 } label: {
                     Label(
                         controller.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
@@ -67,7 +68,7 @@ public struct MiniPlayerBar: View {
                 Button {
                     Task {
                         _ = await controller.addBookmark()
-                        MobileHaptics.selectionConfirmed()
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     }
                 } label: {
                     Label("Bookmark", systemImage: "bookmark")
@@ -139,6 +140,7 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var swipeAxis: Axis? = nil
 
     var body: some View {
@@ -212,30 +214,38 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
     }
 
     private var swipe: some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 20)
             .updating($swipeAxis) { value, axis, _ in
                 guard axis == nil else { return }
-                axis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+                let dx = abs(value.translation.width)
+                let dy = abs(value.translation.height)
+                if dx > dy * 1.25 {
+                    axis = .horizontal
+                } else if dy > dx * 1.25 {
+                    axis = .vertical
+                }
             }
             .onEnded { value in
                 guard !voiceOver else { return }
                 let delta = value.translation
-                let axis = swipeAxis ?? (abs(delta.width) > abs(delta.height) ? .horizontal : .vertical)
-                if axis == .horizontal, abs(delta.width) >= 36 {
+                let dx = abs(delta.width)
+                let dy = abs(delta.height)
+                let axis = swipeAxis ?? (dx > dy ? .horizontal : .vertical)
+                if axis == .horizontal, dx >= 44, dx > dy * 1.3 {
                     if delta.width < 0 {
                         guard canSkipForward else { return }
                         onNext()
                     } else {
                         onPrevious()
                     }
-                } else if axis == .vertical, delta.height <= -36 {
+                } else if axis == .vertical, delta.height <= -44, dy > dx * 1.3 {
                     onExpand()
-                } else if axis == .vertical, delta.height >= 36, let onSwipeDownDismiss {
+                } else if axis == .vertical, delta.height >= 44, dy > dx * 1.3, let onSwipeDownDismiss {
                     onSwipeDownDismiss()
                 } else {
                     return
                 }
-                MobileHaptics.selectionConfirmed()
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             }
     }
 }

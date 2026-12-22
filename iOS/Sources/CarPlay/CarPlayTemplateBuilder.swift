@@ -152,16 +152,16 @@ public final class CarPlayTemplateBuilder {
         onPresentNowPlaying: @escaping () -> Void
     ) -> CPListTemplate {
         let sections = cappedSections([
-            SectionInput(header: "Library", items: makeLibraryCategoryItems(
+            SectionInput(header: String(localized: "Library"), items: makeLibraryCategoryItems(
                 onPushTemplate: onPushTemplate,
                 onPresentNowPlaying: onPresentNowPlaying
             ))
         ])
-        let template = CPListTemplate(title: "Library", sections: sections)
-        template.tabTitle = "Library"
+        let template = CPListTemplate(title: String(localized: "Library"), sections: sections)
+        template.tabTitle = String(localized: "Library")
         template.tabImage = UIImage(systemName: "square.stack")
-        template.emptyViewTitleVariants = ["No Music Yet"]
-        template.emptyViewSubtitleVariants = ["Sync with your Mac or add files in SonoKeep."]
+        template.emptyViewTitleVariants = [String(localized: "No Music Yet")]
+        template.emptyViewSubtitleVariants = [String(localized: "Sync with your Mac or add files in SonoKeep.")]
         return template
     }
 
@@ -179,8 +179,10 @@ public final class CarPlayTemplateBuilder {
         var continueItems: [CPListItem] = []
         if let currentTrack = snapshot.currentTrack {
             let item = CPListItem(
-                text: snapshot.isPlaying ? "Now Playing: \(currentTrack.displayTitle)" : "Resume: \(currentTrack.displayTitle)",
-                detailText: currentTrack.artistDisplay.isEmpty ? "Tap to listen" : currentTrack.artistDisplay,
+                text: snapshot.isPlaying
+                    ? String(localized: "Now Playing: \(currentTrack.displayTitle)")
+                    : String(localized: "Resume: \(currentTrack.displayTitle)"),
+                detailText: currentTrack.artistDisplay.isEmpty ? String(localized: "Tap to listen") : currentTrack.artistDisplay,
                 image: UIImage(systemName: snapshot.isPlaying ? "waveform" : "play.circle.fill")
             )
             item.isPlaying = snapshot.isPlaying
@@ -204,10 +206,10 @@ public final class CarPlayTemplateBuilder {
             .sorted { $0.updatedAt > $1.updatedAt }
             .prefix(continueItems.isEmpty ? 2 : 1)
         for saved in recentQueues {
-            let noun = saved.trackIDs.count == 1 ? "song" : "songs"
+            let noun = saved.trackIDs.count == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
                 text: saved.name,
-                detailText: "Saved Queue · \(saved.trackIDs.count) \(noun)",
+                detailText: String(localized: "Saved Queue · \(saved.trackIDs.count) \(noun)"),
                 image: UIImage(systemName: "list.bullet.rectangle")
             )
             item.handler = { [weak self] _, completion in
@@ -228,9 +230,9 @@ public final class CarPlayTemplateBuilder {
         )
         var inputs: [SectionInput] = []
         if !continueItems.isEmpty && Self.effectiveSectionLimit > 1 {
-            inputs.append(SectionInput(header: "Continue Listening", items: continueItems))
+            inputs.append(SectionInput(header: String(localized: "Continue Listening"), items: continueItems))
         }
-        inputs.append(SectionInput(header: continueItems.isEmpty ? nil : "Browse Library", items: categoryItems))
+        inputs.append(SectionInput(header: continueItems.isEmpty ? nil : String(localized: "Browse Library"), items: categoryItems))
         template.updateSections(cappedSections(inputs))
     }
 
@@ -239,8 +241,8 @@ public final class CarPlayTemplateBuilder {
         onPresentNowPlaying: @escaping () -> Void
     ) -> [CPListItem] {
         let shuffleAllItem = CPListItem(
-            text: "Shuffle All",
-            detailText: "Play your entire local library shuffled",
+            text: String(localized: "Shuffle All"),
+            detailText: String(localized: "Play your entire local library shuffled"),
             image: UIImage(systemName: "shuffle")
         )
         shuffleAllItem.handler = { [weak self] _, completion in
@@ -249,14 +251,14 @@ public final class CarPlayTemplateBuilder {
                 guard let self else { return }
                 let allTracks = await self.loadAllLocalTracks()
                 guard !allTracks.isEmpty else { return }
-                if await self.router.play(tracks: allTracks.shuffled(), startingAt: 0, sourceLabel: "Shuffle All") {
+                if await self.router.play(tracks: allTracks.shuffled(), startingAt: 0, sourceLabel: String(localized: "Shuffle All")) {
                     onPresentNowPlaying()
                 }
             }
         }
 
         let albumsItem = makeCategoryItem(
-            title: "Albums",
+            title: String(localized: "Albums"),
             symbol: "square.stack"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -271,7 +273,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let artistsItem = makeCategoryItem(
-            title: "Artists",
+            title: String(localized: "Artists"),
             symbol: "music.mic"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -286,7 +288,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let songsItem = makeCategoryItem(
-            title: "Songs",
+            title: String(localized: "Songs"),
             symbol: "music.note"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -298,7 +300,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let foldersItem = makeCategoryItem(
-            title: "Folders",
+            title: String(localized: "Folders"),
             symbol: "folder"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -313,7 +315,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let genresItem = makeCategoryItem(
-            title: "Genres",
+            title: String(localized: "Genres"),
             symbol: "guitars"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -328,7 +330,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let composersItem = makeCategoryItem(
-            title: "Composers",
+            title: String(localized: "Composers"),
             symbol: "music.quarternote.3"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -343,7 +345,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let recentlyAddedItem = makeCategoryItem(
-            title: "Recently Added",
+            title: String(localized: "Recently Added"),
             symbol: "clock"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -355,7 +357,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let lovedItem = makeCategoryItem(
-            title: "Loved",
+            title: String(localized: "Loved"),
             symbol: "heart.fill"
         ) { [weak self] completion in
             Task { @MainActor in
@@ -380,27 +382,27 @@ public final class CarPlayTemplateBuilder {
     }
 
     public func makePlaylistsTab() -> CPListTemplate {
-        let template = CPListTemplate(title: "Playlists", sections: [])
-        template.tabTitle = "Playlists"
+        let template = CPListTemplate(title: String(localized: "Playlists"), sections: [])
+        template.tabTitle = String(localized: "Playlists")
         template.tabImage = UIImage(systemName: "music.note.list")
-        template.emptyViewTitleVariants = ["No Playlists"]
-        template.emptyViewSubtitleVariants = ["Create playlists in SonoKeep on iPhone or Mac."]
+        template.emptyViewTitleVariants = [String(localized: "No Playlists")]
+        template.emptyViewSubtitleVariants = [String(localized: "Create playlists in SonoKeep on iPhone or Mac.")]
         return template
     }
 
     public func makeQueueTab() -> CPListTemplate {
-        let template = CPListTemplate(title: "Queue", sections: [])
-        template.tabTitle = "Queue"
+        let template = CPListTemplate(title: String(localized: "Queue"), sections: [])
+        template.tabTitle = String(localized: "Queue")
         template.tabImage = UIImage(systemName: "list.bullet")
-        template.emptyViewTitleVariants = ["Queue Is Empty"]
-        template.emptyViewSubtitleVariants = ["Pick a song, album, or playlist to start playing."]
+        template.emptyViewTitleVariants = [String(localized: "Queue Is Empty")]
+        template.emptyViewSubtitleVariants = [String(localized: "Pick a song, album, or playlist to start playing.")]
         return template
     }
 
     public func makeSearchTab(delegate: CPSearchTemplateDelegate) -> CPSearchTemplate {
         let template = CPSearchTemplate()
         template.delegate = delegate
-        template.tabTitle = "Search"
+        template.tabTitle = String(localized: "Search")
         template.tabImage = UIImage(systemName: "magnifyingglass")
         return template
     }
@@ -522,7 +524,7 @@ public final class CarPlayTemplateBuilder {
                                         headerTitle: "\(self.title) · \(rangeTitle)",
                                         entries: rangeEntries,
                                         pageIndex: 0,
-                                        backTitle: "All \(self.title)",
+                                        backTitle: String(localized: "All \(self.title)"),
                                         returnToGroup: nil
                                     ))
                                 } else {
@@ -537,7 +539,7 @@ public final class CarPlayTemplateBuilder {
                 } else {
                     let letterItems = makeLetterRows(
                         letters: orderedLetters,
-                        backTitle: "All \(title)",
+                        backTitle: String(localized: "All \(title)"),
                         returnToGroup: nil
                     )
                     template.updateSections(cappedSections([SectionInput(items: letterItems)]))
@@ -545,7 +547,7 @@ public final class CarPlayTemplateBuilder {
 
             case .letterGroup(let rangeTitle, let letters):
                 let backRow = CPListItem(
-                    text: "All \(title)",
+                    text: String(localized: "All \(title)"),
                     detailText: "\(title) · \(rangeTitle)",
                     image: UIImage(systemName: "chevron.left")
                 )
@@ -557,7 +559,7 @@ public final class CarPlayTemplateBuilder {
                 }
                 let letterRows = makeLetterRows(
                     letters: letters,
-                    backTitle: "Back to \(rangeTitle)",
+                    backTitle: String(localized: "Back to \(rangeTitle)"),
                     returnToGroup: (rangeTitle, letters)
                 )
                 if sectionLimit > 1 {
@@ -586,7 +588,7 @@ public final class CarPlayTemplateBuilder {
                 let backRow = CPListItem(
                     text: backTitle,
                     detailText: totalPages > 1
-                        ? "\(headerTitle) · Page \(safePage + 1) of \(totalPages)"
+                        ? String(localized: "\(headerTitle) · Page \(safePage + 1) of \(totalPages)")
                         : headerTitle,
                     image: UIImage(systemName: "chevron.left")
                 )
@@ -604,8 +606,8 @@ public final class CarPlayTemplateBuilder {
 
                 if safePage > 0 {
                     let prevRow = CPListItem(
-                        text: "Previous Page",
-                        detailText: "Page \(safePage) of \(totalPages)",
+                        text: String(localized: "Previous Page"),
+                        detailText: String(localized: "Page \(safePage) of \(totalPages)"),
                         image: UIImage(systemName: "chevron.up")
                     )
                     prevRow.handler = { _, completion in
@@ -625,8 +627,8 @@ public final class CarPlayTemplateBuilder {
 
                 if safePage + 1 < totalPages {
                     let nextRow = CPListItem(
-                        text: "Next Page",
-                        detailText: "Page \(safePage + 2) of \(totalPages)",
+                        text: String(localized: "Next Page"),
+                        detailText: String(localized: "Page \(safePage + 2) of \(totalPages)"),
                         image: UIImage(systemName: "chevron.down")
                     )
                     nextRow.handler = { _, completion in
@@ -646,7 +648,7 @@ public final class CarPlayTemplateBuilder {
 
                 let leafItems = makeLeafItems(slice)
                 let sectionHeader = totalPages > 1
-                    ? "\(headerTitle) (\(start + 1)–\(end) of \(entries.count))"
+                    ? String(localized: "\(headerTitle) (\(start + 1)–\(end) of \(entries.count))")
                     : headerTitle
                 if sectionLimit > 1 {
                     template.updateSections(cappedSections([
@@ -759,7 +761,7 @@ public final class CarPlayTemplateBuilder {
             if hasBack {
                 let parentName = pathStack.dropLast().last?.name ?? rootTitle
                 let backItem = CPListItem(
-                    text: "Back to \(parentName)",
+                    text: String(localized: "Back to \(parentName)"),
                     detailText: currentTitle,
                     image: UIImage(systemName: "chevron.left")
                 )
@@ -776,9 +778,10 @@ public final class CarPlayTemplateBuilder {
             }
 
             if hasPlayFolder {
+                let folderSongNoun = allTracks.count == 1 ? String(localized: "song") : String(localized: "songs")
                 let playFolder = CPListItem(
-                    text: "Play Folder",
-                    detailText: "\(allTracks.count) \(allTracks.count == 1 ? "song" : "songs")",
+                    text: String(localized: "Play Folder"),
+                    detailText: "\(allTracks.count) \(folderSongNoun)",
                     image: UIImage(systemName: "play.fill")
                 )
                 playFolder.handler = { [weak builder] _, completion in
@@ -795,8 +798,8 @@ public final class CarPlayTemplateBuilder {
 
             if safePage > 0 {
                 let prevItem = CPListItem(
-                    text: "Previous Page",
-                    detailText: "Page \(safePage) of \(totalPages)",
+                    text: String(localized: "Previous Page"),
+                    detailText: String(localized: "Page \(safePage) of \(totalPages)"),
                     image: UIImage(systemName: "chevron.up")
                 )
                 prevItem.handler = { _, completion in
@@ -810,8 +813,8 @@ public final class CarPlayTemplateBuilder {
 
             if safePage + 1 < totalPages {
                 let nextItem = CPListItem(
-                    text: "Next Page",
-                    detailText: "Page \(safePage + 2) of \(totalPages)",
+                    text: String(localized: "Next Page"),
+                    detailText: String(localized: "Page \(safePage + 2) of \(totalPages)"),
                     image: UIImage(systemName: "chevron.down")
                 )
                 nextItem.handler = { _, completion in
@@ -831,7 +834,7 @@ public final class CarPlayTemplateBuilder {
             for entry in slice {
                 switch entry {
                 case .folder(let node):
-                    let noun = node.totalTrackCount == 1 ? "song" : "songs"
+                    let noun = node.totalTrackCount == 1 ? String(localized: "song") : String(localized: "songs")
                     let item = CPListItem(
                         text: node.name,
                         detailText: "\(node.totalTrackCount) \(noun)",
@@ -891,7 +894,7 @@ public final class CarPlayTemplateBuilder {
             if maxSections == 2, !headerControls.isEmpty, !folderItems.isEmpty, !trackItems.isEmpty {
                 return [
                     SectionInput(items: headerControls),
-                    SectionInput(header: "Folders & Songs", items: folderItems + trackItems)
+                    SectionInput(header: String(localized: "Folders & Songs"), items: folderItems + trackItems)
                 ]
             }
 
@@ -900,12 +903,169 @@ public final class CarPlayTemplateBuilder {
                 sections.append(SectionInput(items: headerControls))
             }
             if !folderItems.isEmpty {
-                sections.append(SectionInput(header: trackItems.isEmpty && headerControls.isEmpty ? nil : "Subfolders", items: folderItems))
+                sections.append(SectionInput(header: trackItems.isEmpty && headerControls.isEmpty ? nil : String(localized: "Subfolders"), items: folderItems))
             }
             if !trackItems.isEmpty {
-                sections.append(SectionInput(header: folderItems.isEmpty && headerControls.isEmpty ? nil : "Songs", items: trackItems))
+                sections.append(SectionInput(header: folderItems.isEmpty && headerControls.isEmpty ? nil : String(localized: "Songs"), items: trackItems))
             }
             return sections
+        }
+    }
+
+    /// Manages in-place `CPListTemplate.updateSections(...)` pagination for flat or disc-grouped
+    /// track lists (Songs, Recently Added, Loved, Album Detail, Playlist Detail, Genre/Composer Detail)
+    /// so lists longer than `CPListTemplate.maximumItemCount` remain 100% reachable while driving
+    /// without consuming extra CarPlay template stack depth.
+    @MainActor
+    private final class InPlacePaginatedTrackBrowser {
+        private weak var template: CPListTemplate?
+        private weak var builder: CarPlayTemplateBuilder?
+        private let title: String
+        private let tracks: [Track]
+        private let headerItems: [CPListItem]
+        private let showTrackNumbers: Bool
+        private let groupByDisc: Bool
+        private let attachArtworkToRows: Bool
+        private let onPresentNowPlaying: () -> Void
+
+        init(
+            template: CPListTemplate,
+            builder: CarPlayTemplateBuilder,
+            title: String,
+            tracks: [Track],
+            headerItems: [CPListItem],
+            showTrackNumbers: Bool,
+            groupByDisc: Bool,
+            attachArtworkToRows: Bool,
+            onPresentNowPlaying: @escaping () -> Void
+        ) {
+            self.template = template
+            self.builder = builder
+            self.title = title
+            self.tracks = tracks
+            self.headerItems = headerItems
+            self.showTrackNumbers = showTrackNumbers
+            self.groupByDisc = groupByDisc
+            self.attachArtworkToRows = attachArtworkToRows
+            self.onPresentNowPlaying = onPresentNowPlaying
+        }
+
+        func render(pageIndex: Int = 0) {
+            guard let template, let builder else { return }
+            let limit = max(2, CarPlayTemplateBuilder.effectiveItemLimit)
+            let sectionLimit = max(1, CarPlayTemplateBuilder.effectiveSectionLimit)
+            let activeTrackID = builder.router.currentQueueSnapshot().currentTrack?.id
+            let isPlaying = builder.router.currentQueueSnapshot().isPlaying
+            let db = attachArtworkToRows ? (try? builder.router.resolveDatabase()) : nil
+
+            let fixedCount = headerItems.count
+            let singlePageTrackCapacity = max(1, limit - fixedCount)
+            let needsPagination = tracks.count > singlePageTrackCapacity
+
+            // Reserve up to 2 rows for Previous/Next page controls when paginating so every page
+            // shares an invariant `pageSize` with zero skipped or repeated tracks.
+            let activeHeaders: [CPListItem] = (!needsPagination || (limit - fixedCount - 2) >= 1) ? headerItems : []
+            let reservedControls = activeHeaders.count + (needsPagination ? 2 : 0)
+            let pageSize = max(1, limit - reservedControls)
+            let totalPages = max(1, Int(ceil(Double(tracks.count) / Double(pageSize))))
+            let safePage = max(0, min(totalPages - 1, pageIndex))
+            let start = safePage * pageSize
+            let end = min(tracks.count, start + pageSize)
+            let slice: [(index: Int, track: Track)] = start < end
+                ? (start..<end).map { ($0, tracks[$0]) }
+                : []
+
+            var controlItems = activeHeaders
+            if safePage > 0 {
+                let prevItem = CPListItem(
+                    text: String(localized: "Previous Page"),
+                    detailText: String(localized: "Page \(safePage) of \(totalPages)"),
+                    image: UIImage(systemName: "chevron.up")
+                )
+                prevItem.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.render(pageIndex: safePage - 1)
+                    }
+                }
+                controlItems.append(prevItem)
+            }
+            if safePage + 1 < totalPages {
+                let nextItem = CPListItem(
+                    text: String(localized: "Next Page"),
+                    detailText: String(localized: "Page \(safePage + 2) of \(totalPages)"),
+                    image: UIImage(systemName: "chevron.down")
+                )
+                nextItem.handler = { _, completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        self.render(pageIndex: safePage + 1)
+                    }
+                }
+                controlItems.append(nextItem)
+            }
+
+            func makeRow(index: Int, track: Track) -> CPListItem {
+                let item = builder.makeTrackListItem(
+                    track: track,
+                    isCurrent: track.id == activeTrackID,
+                    isPlaying: isPlaying,
+                    showTrackNumber: showTrackNumbers
+                ) { [weak builder] completion in
+                    Task { @MainActor in
+                        defer { completion() }
+                        guard let builder else { return }
+                        if await builder.router.play(tracks: self.tracks, startingAt: index, sourceLabel: self.title) {
+                            self.onPresentNowPlaying()
+                        }
+                    }
+                }
+                if attachArtworkToRows, let hash = track.artworkHash, let db {
+                    builder.attachArtwork(hash: hash, to: item, database: db)
+                }
+                return item
+            }
+
+            let pageRangeLabel = totalPages > 1
+                ? String(localized: "Songs (\(start + 1)–\(end) of \(tracks.count))")
+                : String(localized: "Songs")
+
+            var sectionInputs: [SectionInput] = []
+            if sectionLimit <= 1 {
+                let rows = slice.map { makeRow(index: $0.index, track: $0.track) }
+                sectionInputs.append(SectionInput(
+                    header: totalPages > 1 ? pageRangeLabel : nil,
+                    items: controlItems + rows
+                ))
+            } else {
+                if !controlItems.isEmpty {
+                    sectionInputs.append(SectionInput(items: controlItems))
+                }
+                let availableTrackSections = max(1, sectionLimit - sectionInputs.count)
+                if groupByDisc {
+                    let groupedByDisc = Dictionary(grouping: slice) { $0.track.discNumber ?? 1 }
+                    let sortedDiscs = groupedByDisc.keys.sorted()
+                    if sortedDiscs.count <= availableTrackSections {
+                        for disc in sortedDiscs {
+                            let discSlice = groupedByDisc[disc] ?? []
+                            let rows = discSlice.map { makeRow(index: $0.index, track: $0.track) }
+                            let header = totalPages > 1
+                                ? String(localized: "Disc \(disc) · Page \(safePage + 1) of \(totalPages)")
+                                : String(localized: "Disc \(disc)")
+                            sectionInputs.append(SectionInput(header: header, items: rows))
+                        }
+                    } else {
+                        let rows = slice.map { makeRow(index: $0.index, track: $0.track) }
+                        sectionInputs.append(SectionInput(header: pageRangeLabel, items: rows))
+                    }
+                } else {
+                    let rows = slice.map { makeRow(index: $0.index, track: $0.track) }
+                    let header: String? = (!controlItems.isEmpty || totalPages > 1) ? pageRangeLabel : nil
+                    sectionInputs.append(SectionInput(header: header, items: rows))
+                }
+            }
+
+            template.updateSections(builder.cappedSections(sectionInputs, maxItems: limit, maxSections: sectionLimit))
         }
     }
 
@@ -966,14 +1126,14 @@ public final class CarPlayTemplateBuilder {
             $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
         return buildAlphabeticalDrillDownTemplate(
-            title: "Albums",
+            title: String(localized: "Albums"),
             items: albums,
             sortKey: { $0.title },
-            nounSingular: "album",
-            nounPlural: "albums",
+            nounSingular: String(localized: "album"),
+            nounPlural: String(localized: "albums"),
             symbol: "square.stack",
-            emptyTitle: "No Albums",
-            emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
+            emptyTitle: String(localized: "No Albums"),
+            emptySubtitle: String(localized: "Sync with your Mac or import files in SonoKeep."),
             makeLeafItems: { [weak self] leafAlbums in
                 guard let self else { return [] }
                 return self.makeAlbumListItems(
@@ -992,7 +1152,7 @@ public final class CarPlayTemplateBuilder {
     ) -> [CPListItem] {
         let db = try? router.resolveDatabase()
         return albums.map { album in
-            let songNoun = album.trackCount == 1 ? "song" : "songs"
+            let songNoun = album.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let detail: String
             if let year = album.year {
                 detail = "\(album.albumArtist) · \(year)"
@@ -1031,18 +1191,15 @@ public final class CarPlayTemplateBuilder {
         let tracks = album.tracks.filter { !$0.isOffline }
         guard !tracks.isEmpty else {
             let empty = CPListTemplate(title: album.title, sections: [])
-            empty.emptyViewTitleVariants = ["No Songs"]
-            empty.emptyViewSubtitleVariants = ["No local songs available for this album."]
+            empty.emptyViewTitleVariants = [String(localized: "No Songs")]
+            empty.emptyViewSubtitleVariants = [String(localized: "No local songs available for this album.")]
             return empty
         }
 
-        let limit = Self.effectiveItemLimit
-        let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
-        let isPlaying = router.currentQueueSnapshot().isPlaying
-
+        let songNoun = tracks.count == 1 ? String(localized: "song") : String(localized: "songs")
         let playAllItem = CPListItem(
-            text: "Play Album",
-            detailText: "\(tracks.count) \(tracks.count == 1 ? "song" : "songs")",
+            text: String(localized: "Play Album"),
+            detailText: "\(tracks.count) \(songNoun)",
             image: UIImage(systemName: "play.fill")
         )
         playAllItem.handler = { [weak self] _, completion in
@@ -1056,8 +1213,8 @@ public final class CarPlayTemplateBuilder {
         }
 
         let shuffleAlbumItem = CPListItem(
-            text: "Shuffle Album",
-            detailText: "Shuffle \(tracks.count) \(tracks.count == 1 ? "song" : "songs")",
+            text: String(localized: "Shuffle Album"),
+            detailText: String(localized: "Shuffle \(tracks.count) \(songNoun)"),
             image: UIImage(systemName: "shuffle")
         )
         shuffleAlbumItem.handler = { [weak self] _, completion in
@@ -1071,8 +1228,8 @@ public final class CarPlayTemplateBuilder {
         }
 
         let playNextItem = CPListItem(
-            text: "Play Next",
-            detailText: "Insert after current song",
+            text: String(localized: "Play Next"),
+            detailText: String(localized: "Insert after current song"),
             image: UIImage(systemName: "text.insert")
         )
         playNextItem.handler = { [weak self] _, completion in
@@ -1083,57 +1240,20 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        var sectionInputs: [SectionInput] = [SectionInput(items: [playAllItem, shuffleAlbumItem, playNextItem])]
-
-        if album.discCount > 1 && Self.effectiveSectionLimit > 1 {
-            let groupedByDisc = Dictionary(grouping: tracks.enumerated().map { ($0.offset, $0.element) }) {
-                $0.1.discNumber ?? 1
-            }
-            for disc in groupedByDisc.keys.sorted() {
-                let discTracks = groupedByDisc[disc] ?? []
-                let items = discTracks.map { index, track in
-                    makeTrackListItem(
-                        track: track,
-                        isCurrent: track.id == activeTrackID,
-                        isPlaying: isPlaying,
-                        showTrackNumber: true
-                    ) { [weak self] completion in
-                        Task { @MainActor in
-                            defer { completion() }
-                            guard let self else { return }
-                            if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: album.title) {
-                                onPresentNowPlaying()
-                            }
-                        }
-                    }
-                }
-                sectionInputs.append(SectionInput(header: "Disc \(disc)", items: items))
-            }
-        } else {
-            let trackItems = tracks.enumerated().map { index, track in
-                makeTrackListItem(
-                    track: track,
-                    isCurrent: track.id == activeTrackID,
-                    isPlaying: isPlaying,
-                    showTrackNumber: true
-                ) { [weak self] completion in
-                    Task { @MainActor in
-                        defer { completion() }
-                        guard let self else { return }
-                        if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: album.title) {
-                            onPresentNowPlaying()
-                        }
-                    }
-                }
-            }
-            sectionInputs.append(SectionInput(header: "Songs", items: trackItems))
-        }
-
-        let template = CPListTemplate(
+        let template = CPListTemplate(title: album.title, sections: [])
+        template.emptyViewTitleVariants = [String(localized: "No Songs")]
+        let browser = InPlacePaginatedTrackBrowser(
+            template: template,
+            builder: self,
             title: album.title,
-            sections: cappedSections(sectionInputs, maxItems: limit)
+            tracks: tracks,
+            headerItems: [playAllItem, shuffleAlbumItem, playNextItem],
+            showTrackNumbers: true,
+            groupByDisc: album.discCount > 1,
+            attachArtworkToRows: false,
+            onPresentNowPlaying: onPresentNowPlaying
         )
-        template.emptyViewTitleVariants = ["No Songs"]
+        browser.render(pageIndex: 0)
         return template
     }
 
@@ -1160,19 +1280,19 @@ public final class CarPlayTemplateBuilder {
         }
 
         return buildAlphabeticalDrillDownTemplate(
-            title: "Artists",
+            title: String(localized: "Artists"),
             items: sortedArtists,
             sortKey: { $0.name },
-            nounSingular: "artist",
-            nounPlural: "artists",
+            nounSingular: String(localized: "artist"),
+            nounPlural: String(localized: "artists"),
             symbol: "music.mic",
-            emptyTitle: "No Artists",
-            emptySubtitle: "Sync with your Mac or import files in SonoKeep.",
+            emptyTitle: String(localized: "No Artists"),
+            emptySubtitle: String(localized: "Sync with your Mac or import files in SonoKeep."),
             makeLeafItems: { [weak self] leafArtists in
                 guard let self else { return [] }
                 return leafArtists.map { artist in
-                    let albumNoun = artist.albums.count == 1 ? "album" : "albums"
-                    let songNoun = artist.trackCount == 1 ? "song" : "songs"
+                    let albumNoun = artist.albums.count == 1 ? String(localized: "album") : String(localized: "albums")
+                    let songNoun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
                     let item = CPListItem(
                         text: artist.name,
                         detailText: "\(artist.albums.count) \(albumNoun) · \(artist.trackCount) \(songNoun)",
@@ -1211,13 +1331,13 @@ public final class CarPlayTemplateBuilder {
             sources: sources,
             musicRootPath: MobileAppGroup.musicDirectoryURL.path
         )
-        let template = CPListTemplate(title: "Folders", sections: [])
-        template.emptyViewTitleVariants = ["No Folders"]
-        template.emptyViewSubtitleVariants = ["Import local folders in SonoKeep to browse them here."]
+        let template = CPListTemplate(title: String(localized: "Folders"), sections: [])
+        template.emptyViewTitleVariants = [String(localized: "No Folders")]
+        template.emptyViewSubtitleVariants = [String(localized: "Import local folders in SonoKeep to browse them here.")]
         let browser = InPlaceFolderBrowser(
             template: template,
             builder: self,
-            rootTitle: "Folders",
+            rootTitle: String(localized: "Folders"),
             rootSubfolders: rootNodes,
             onPresentNowPlaying: onPresentNowPlaying
         )
@@ -1231,11 +1351,11 @@ public final class CarPlayTemplateBuilder {
     ) async -> CPListTemplate {
         let allTracks = await loadAllLocalTracks()
         return buildTagCategoryTemplate(
-            title: "Genres",
+            title: String(localized: "Genres"),
             tracks: allTracks,
             symbol: "guitars",
-            emptyTitle: "No Genres",
-            emptySubtitle: "Songs with genre tags will appear here.",
+            emptyTitle: String(localized: "No Genres"),
+            emptySubtitle: String(localized: "Songs with genre tags will appear here."),
             extractTags: { $0.genres },
             onPushTemplate: onPushTemplate,
             onPresentNowPlaying: onPresentNowPlaying
@@ -1248,11 +1368,11 @@ public final class CarPlayTemplateBuilder {
     ) async -> CPListTemplate {
         let allTracks = await loadAllLocalTracks()
         return buildTagCategoryTemplate(
-            title: "Composers",
+            title: String(localized: "Composers"),
             tracks: allTracks,
             symbol: "music.quarternote.3",
-            emptyTitle: "No Composers",
-            emptySubtitle: "Songs with composer tags will appear here.",
+            emptyTitle: String(localized: "No Composers"),
+            emptySubtitle: String(localized: "Songs with composer tags will appear here."),
             extractTags: { $0.composers },
             onPushTemplate: onPushTemplate,
             onPresentNowPlaying: onPresentNowPlaying
@@ -1290,15 +1410,15 @@ public final class CarPlayTemplateBuilder {
             title: title,
             items: sorted,
             sortKey: { $0.name },
-            nounSingular: "group",
-            nounPlural: "groups",
+            nounSingular: String(localized: "group"),
+            nounPlural: String(localized: "groups"),
             symbol: symbol,
             emptyTitle: emptyTitle,
             emptySubtitle: emptySubtitle,
             makeLeafItems: { [weak self] entries in
                 guard let self else { return [] }
                 return entries.map { entry -> CPListItem in
-                    let noun = entry.tracks.count == 1 ? "song" : "songs"
+                    let noun = entry.tracks.count == 1 ? String(localized: "song") : String(localized: "songs")
                     let row = CPListItem(
                         text: entry.name,
                         detailText: "\(entry.tracks.count) \(noun)",
@@ -1313,8 +1433,8 @@ public final class CarPlayTemplateBuilder {
                             let detail = self.buildTrackCategoryDetailTemplate(
                                 title: entry.name,
                                 tracks: entry.tracks,
-                                emptyTitle: "No Songs",
-                                emptySubtitle: "No local songs available.",
+                                emptyTitle: String(localized: "No Songs"),
+                                emptySubtitle: String(localized: "No local songs available."),
                                 onPresentNowPlaying: onPresentNowPlaying
                             )
                             onPushTemplate(detail)
@@ -1339,9 +1459,9 @@ public final class CarPlayTemplateBuilder {
             empty.emptyViewSubtitleVariants = [emptySubtitle]
             return empty
         }
-        let noun = tracks.count == 1 ? "song" : "songs"
+        let noun = tracks.count == 1 ? String(localized: "song") : String(localized: "songs")
         let playAll = CPListItem(
-            text: "Play All",
+            text: String(localized: "Play All"),
             detailText: "\(tracks.count) \(noun)",
             image: UIImage(systemName: "play.fill")
         )
@@ -1355,8 +1475,8 @@ public final class CarPlayTemplateBuilder {
             }
         }
         let shuffleItem = CPListItem(
-            text: "Shuffle",
-            detailText: "Shuffle \(tracks.count) \(noun)",
+            text: String(localized: "Shuffle"),
+            detailText: String(localized: "Shuffle \(tracks.count) \(noun)"),
             image: UIImage(systemName: "shuffle")
         )
         shuffleItem.handler = { [weak self] _, completion in
@@ -1368,34 +1488,21 @@ public final class CarPlayTemplateBuilder {
                 }
             }
         }
-        let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
-        let isPlaying = router.currentQueueSnapshot().isPlaying
-        let maxSongs = max(1, Self.effectiveItemLimit - 2)
-        let songItems = tracks.prefix(maxSongs).enumerated().map { index, track in
-            makeTrackListItem(
-                track: track,
-                isCurrent: track.id == activeTrackID,
-                isPlaying: isPlaying,
-                showTrackNumber: false
-            ) { [weak self] completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
-                        onPresentNowPlaying()
-                    }
-                }
-            }
-        }
-        let template = CPListTemplate(
-            title: title,
-            sections: cappedSections([
-                SectionInput(items: [playAll, shuffleItem]),
-                SectionInput(header: "Songs", items: songItems)
-            ])
-        )
+        let template = CPListTemplate(title: title, sections: [])
         template.emptyViewTitleVariants = [emptyTitle]
         template.emptyViewSubtitleVariants = [emptySubtitle]
+        let browser = InPlacePaginatedTrackBrowser(
+            template: template,
+            builder: self,
+            title: title,
+            tracks: tracks,
+            headerItems: [playAll, shuffleItem],
+            showTrackNumbers: false,
+            groupByDisc: false,
+            attachArtworkToRows: false,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+        browser.render(pageIndex: 0)
         return template
     }
 
@@ -1410,9 +1517,10 @@ public final class CarPlayTemplateBuilder {
 
         var sectionInputs: [SectionInput] = []
         if !allArtistTracks.isEmpty {
+            let artistSongNoun = allArtistTracks.count == 1 ? String(localized: "song") : String(localized: "songs")
             let playAll = CPListItem(
-                text: "Play All",
-                detailText: "\(allArtistTracks.count) \(allArtistTracks.count == 1 ? "song" : "songs")",
+                text: String(localized: "Play All"),
+                detailText: "\(allArtistTracks.count) \(artistSongNoun)",
                 image: UIImage(systemName: "play.fill")
             )
             playAll.handler = { [weak self] _, completion in
@@ -1429,7 +1537,7 @@ public final class CarPlayTemplateBuilder {
 
         let maxAlbumItems = max(1, Self.effectiveItemLimit - (allArtistTracks.isEmpty ? 0 : 1))
         let albumItems: [CPListItem] = albums.prefix(maxAlbumItems).map { album in
-            let songNoun = album.trackCount == 1 ? "song" : "songs"
+            let songNoun = album.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let detail = album.year.map { "\($0) · \(album.trackCount) \(songNoun)" } ?? "\(album.trackCount) \(songNoun)"
             let item = CPListItem(
                 text: album.title,
@@ -1456,55 +1564,50 @@ public final class CarPlayTemplateBuilder {
         }
 
         if !albumItems.isEmpty {
-            sectionInputs.append(SectionInput(header: "Albums", items: albumItems))
+            sectionInputs.append(SectionInput(header: String(localized: "Albums"), items: albumItems))
         }
 
         let sections = cappedSections(sectionInputs)
         let template = CPListTemplate(title: artistName, sections: sections)
-        template.emptyViewTitleVariants = ["No Albums"]
+        template.emptyViewTitleVariants = [String(localized: "No Albums")]
         return template
     }
 
     public func buildSongsTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate {
-        let limit = Self.effectiveItemLimit
         let tracks = await loadTracks(
             sort: TrackSortSpec(field: "title", ascending: true),
-            limit: limit * 2
+            limit: 2_000
         )
-        let visible = Array(tracks.prefix(limit))
         return makeTrackListTemplate(
-            title: "Songs",
-            tracks: visible,
-            emptyTitle: "No Songs",
-            emptySubtitle: "Sync with your Mac or add files in SonoKeep.",
+            title: String(localized: "Songs"),
+            tracks: tracks,
+            emptyTitle: String(localized: "No Songs"),
+            emptySubtitle: String(localized: "Sync with your Mac or add files in SonoKeep."),
             onPresentNowPlaying: onPresentNowPlaying
         )
     }
 
     public func buildRecentlyAddedTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate {
-        let limit = Self.effectiveItemLimit
         let tracks = await loadTracks(
             sort: TrackSortSpec(field: "dateAdded", ascending: false),
-            limit: limit * 2
+            limit: 500
         )
-        let visible = Array(tracks.prefix(limit))
         return makeTrackListTemplate(
-            title: "Recently Added",
-            tracks: visible,
-            emptyTitle: "No Recent Songs",
-            emptySubtitle: "Newly added music will appear here.",
+            title: String(localized: "Recently Added"),
+            tracks: tracks,
+            emptyTitle: String(localized: "No Recent Songs"),
+            emptySubtitle: String(localized: "Newly added music will appear here."),
             onPresentNowPlaying: onPresentNowPlaying
         )
     }
 
     public func buildLovedTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate {
-        let limit = Self.effectiveItemLimit
-        let lovedTracks = await loadLovedTracks(limit: limit)
+        let lovedTracks = await loadLovedTracks(limit: 2_000)
         return makeTrackListTemplate(
-            title: "Loved",
+            title: String(localized: "Loved"),
             tracks: lovedTracks,
-            emptyTitle: "No Loved Songs",
-            emptySubtitle: "Love songs in SonoKeep to access them here.",
+            emptyTitle: String(localized: "No Loved Songs"),
+            emptySubtitle: String(localized: "Love songs in SonoKeep to access them here."),
             onPresentNowPlaying: onPresentNowPlaying
         )
     }
@@ -1524,7 +1627,7 @@ public final class CarPlayTemplateBuilder {
             limit: itemLimit
         )
         let manualItems = manual.prefix(budgets.manual).map { playlist -> CPListItem in
-            let noun = playlist.trackIDs.count == 1 ? "song" : "songs"
+            let noun = playlist.trackIDs.count == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
                 text: playlist.name,
                 detailText: "\(playlist.trackIDs.count) \(noun)",
@@ -1551,7 +1654,7 @@ public final class CarPlayTemplateBuilder {
         let smartItems = smart.prefix(budgets.smart).map { playlist -> CPListItem in
             let item = CPListItem(
                 text: playlist.name,
-                detailText: "Smart Playlist",
+                detailText: String(localized: "Smart Playlist"),
                 image: UIImage(systemName: "gearshape.2"),
                 accessoryImage: nil,
                 accessoryType: .disclosureIndicator
@@ -1573,8 +1676,8 @@ public final class CarPlayTemplateBuilder {
         }
 
         let sections = cappedSections([
-            SectionInput(header: "Playlists", items: Array(manualItems)),
-            SectionInput(header: "Smart Playlists", items: Array(smartItems))
+            SectionInput(header: String(localized: "Playlists"), items: Array(manualItems)),
+            SectionInput(header: String(localized: "Smart Playlists"), items: Array(smartItems))
         ])
         template.updateSections(sections)
     }
@@ -1586,20 +1689,18 @@ public final class CarPlayTemplateBuilder {
         onPresentNowPlaying: @escaping () -> Void
     ) async -> CPListTemplate {
         let tracks = (try? await router.resolvePlaylistTracks(id: playlistID, isSmart: isSmart)) ?? []
-        let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
-        let isPlaying = router.currentQueueSnapshot().isPlaying
-        let db = try? router.resolveDatabase()
 
         guard !tracks.isEmpty else {
             let empty = CPListTemplate(title: title, sections: [])
-            empty.emptyViewTitleVariants = ["Empty Playlist"]
-            empty.emptyViewSubtitleVariants = ["No matching local songs."]
+            empty.emptyViewTitleVariants = [String(localized: "Empty Playlist")]
+            empty.emptyViewSubtitleVariants = [String(localized: "No matching local songs.")]
             return empty
         }
 
+        let playlistSongNoun = tracks.count == 1 ? String(localized: "song") : String(localized: "songs")
         let playAll = CPListItem(
-            text: "Play Playlist",
-            detailText: "\(tracks.count) \(tracks.count == 1 ? "song" : "songs")",
+            text: String(localized: "Play Playlist"),
+            detailText: "\(tracks.count) \(playlistSongNoun)",
             image: UIImage(systemName: "play.fill")
         )
         playAll.handler = { [weak self] _, completion in
@@ -1612,33 +1713,22 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        let maxTrackItems = max(1, Self.effectiveItemLimit - 1)
-        let trackItems = tracks.prefix(maxTrackItems).enumerated().map { index, track in
-            let item = makeTrackListItem(
-                track: track,
-                isCurrent: track.id == activeTrackID,
-                isPlaying: isPlaying,
-                showTrackNumber: false
-            ) { [weak self] completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
-                        onPresentNowPlaying()
-                    }
-                }
-            }
-            if let hash = track.artworkHash, let db {
-                attachArtwork(hash: hash, to: item, database: db)
-            }
-            return item
-        }
-
-        let sections = cappedSections([
-            SectionInput(items: [playAll]),
-            SectionInput(header: "Songs", items: trackItems)
-        ])
-        return CPListTemplate(title: title, sections: sections)
+        let template = CPListTemplate(title: title, sections: [])
+        template.emptyViewTitleVariants = [String(localized: "Empty Playlist")]
+        template.emptyViewSubtitleVariants = [String(localized: "No matching local songs.")]
+        let browser = InPlacePaginatedTrackBrowser(
+            template: template,
+            builder: self,
+            title: title,
+            tracks: tracks,
+            headerItems: [playAll],
+            showTrackNumbers: false,
+            groupByDisc: false,
+            attachArtworkToRows: true,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+        browser.render(pageIndex: 0)
+        return template
     }
 
     // MARK: - Queue & Saved Queues
@@ -1655,9 +1745,9 @@ public final class CarPlayTemplateBuilder {
     }
 
     public func buildUpNextTemplate(onPresentNowPlaying: @escaping () -> Void) async -> CPListTemplate {
-        let template = CPListTemplate(title: "Up Next", sections: [])
-        template.emptyViewTitleVariants = ["Queue Is Empty"]
-        template.emptyViewSubtitleVariants = ["Start playing music to view your queue."]
+        let template = CPListTemplate(title: String(localized: "Up Next"), sections: [])
+        template.emptyViewTitleVariants = [String(localized: "Queue Is Empty")]
+        template.emptyViewSubtitleVariants = [String(localized: "Start playing music to view your queue.")]
         await refreshUpNextTemplate(template, onPresentNowPlaying: onPresentNowPlaying)
         return template
     }
@@ -1752,9 +1842,11 @@ public final class CarPlayTemplateBuilder {
         }
 
         let savedItems: [CPListItem] = savedQueues.prefix(savedBudget).map { saved in
-            let noun = saved.trackIDs.count == 1 ? "song" : "songs"
+            let noun = saved.trackIDs.count == 1 ? String(localized: "song") : String(localized: "songs")
             let isActive = saved.id == snapshot.activeSavedQueueID
-            let detail = isActive ? "Active · \(saved.trackIDs.count) \(noun)" : "\(saved.trackIDs.count) \(noun)"
+            let detail = isActive
+                ? String(localized: "Active · \(saved.trackIDs.count) \(noun)")
+                : "\(saved.trackIDs.count) \(noun)"
             let item = CPListItem(
                 text: saved.name,
                 detailText: detail,
@@ -1774,9 +1866,9 @@ public final class CarPlayTemplateBuilder {
         }
 
         return cappedSections([
-            SectionInput(header: "Now Playing", items: nowPlayingItems),
-            SectionInput(header: "Up Next", items: upNextItems),
-            SectionInput(header: "Saved Queues", items: savedItems)
+            SectionInput(header: String(localized: "Now Playing"), items: nowPlayingItems),
+            SectionInput(header: String(localized: "Up Next"), items: upNextItems),
+            SectionInput(header: String(localized: "Saved Queues"), items: savedItems)
         ])
     }
 
@@ -1833,7 +1925,7 @@ public final class CarPlayTemplateBuilder {
         for album in results.albums.prefix(allocations[1]) {
             let item = CPListItem(
                 text: album.album,
-                detailText: "Album · \(album.albumArtist)",
+                detailText: String(localized: "Album · \(album.albumArtist)"),
                 image: UIImage(systemName: "square.stack")
             )
             item.userInfo = CarPlaySearchSelection.album(album.albumKey)
@@ -1841,10 +1933,10 @@ public final class CarPlayTemplateBuilder {
         }
 
         for artist in results.artists.prefix(allocations[2]) {
-            let noun = artist.trackCount == 1 ? "song" : "songs"
+            let noun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
                 text: artist.name,
-                detailText: "Artist · \(artist.trackCount) \(noun)",
+                detailText: String(localized: "Artist · \(artist.trackCount) \(noun)"),
                 image: UIImage(systemName: "music.mic")
             )
             item.userInfo = CarPlaySearchSelection.artist(artist.name)
@@ -1852,7 +1944,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         for playlist in results.playlists.prefix(allocations[3]) {
-            let kindLabel = playlist.isSmart ? "Smart Playlist" : "Playlist"
+            let kindLabel = playlist.isSmart ? String(localized: "Smart Playlist") : String(localized: "Playlist")
             let item = CPListItem(
                 text: playlist.name,
                 detailText: kindLabel,
@@ -1903,9 +1995,10 @@ public final class CarPlayTemplateBuilder {
         }
 
         let artistItems = results.artists.prefix(perCategoryCap).map { artist -> CPListItem in
+            let noun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
                 text: artist.name,
-                detailText: "\(artist.trackCount) \(artist.trackCount == 1 ? "song" : "songs")",
+                detailText: "\(artist.trackCount) \(noun)",
                 image: UIImage(systemName: "music.mic")
             )
             item.handler = { _, completion in
@@ -1920,7 +2013,7 @@ public final class CarPlayTemplateBuilder {
         let playlistItems = results.playlists.prefix(perCategoryCap).map { playlist -> CPListItem in
             let item = CPListItem(
                 text: playlist.name,
-                detailText: playlist.isSmart ? "Smart Playlist" : "Playlist",
+                detailText: playlist.isSmart ? String(localized: "Smart Playlist") : String(localized: "Playlist"),
                 image: UIImage(systemName: playlist.isSmart ? "gearshape.2" : "music.note.list")
             )
             item.handler = { _, completion in
@@ -1933,15 +2026,15 @@ public final class CarPlayTemplateBuilder {
         }
 
         let sections = cappedSections([
-            SectionInput(header: "Songs", items: Array(songItems)),
-            SectionInput(header: "Albums", items: Array(albumItems)),
-            SectionInput(header: "Artists", items: Array(artistItems)),
-            SectionInput(header: "Playlists", items: Array(playlistItems))
+            SectionInput(header: String(localized: "Songs"), items: Array(songItems)),
+            SectionInput(header: String(localized: "Albums"), items: Array(albumItems)),
+            SectionInput(header: String(localized: "Artists"), items: Array(artistItems)),
+            SectionInput(header: String(localized: "Playlists"), items: Array(playlistItems))
         ])
 
-        let template = CPListTemplate(title: query.isEmpty ? "Search" : query, sections: sections)
-        template.emptyViewTitleVariants = ["No Results"]
-        template.emptyViewSubtitleVariants = ["Try a different song, album, artist, or playlist."]
+        let template = CPListTemplate(title: query.isEmpty ? String(localized: "Search") : query, sections: sections)
+        template.emptyViewTitleVariants = [String(localized: "No Results")]
+        template.emptyViewSubtitleVariants = [String(localized: "Try a different song, album, artist, or playlist.")]
         return template
     }
 
@@ -1972,34 +2065,24 @@ public final class CarPlayTemplateBuilder {
         emptySubtitle: String,
         onPresentNowPlaying: @escaping () -> Void
     ) -> CPListTemplate {
-        let activeTrackID = router.currentQueueSnapshot().currentTrack?.id
-        let isPlaying = router.currentQueueSnapshot().isPlaying
-        let db = try? router.resolveDatabase()
-
-        let items = tracks.enumerated().map { index, track in
-            let item = makeTrackListItem(
-                track: track,
-                isCurrent: track.id == activeTrackID,
-                isPlaying: isPlaying,
-                showTrackNumber: false
-            ) { [weak self] completion in
-                Task { @MainActor in
-                    defer { completion() }
-                    guard let self else { return }
-                    if await self.router.play(tracks: tracks, startingAt: index, sourceLabel: title) {
-                        onPresentNowPlaying()
-                    }
-                }
-            }
-            if let hash = track.artworkHash, let db {
-                attachArtwork(hash: hash, to: item, database: db)
-            }
-            return item
-        }
-
-        let template = CPListTemplate(title: title, sections: cappedSections([SectionInput(items: items)]))
+        let template = CPListTemplate(title: title, sections: [])
         template.emptyViewTitleVariants = [emptyTitle]
         template.emptyViewSubtitleVariants = [emptySubtitle]
+        guard !tracks.isEmpty else {
+            return template
+        }
+        let browser = InPlacePaginatedTrackBrowser(
+            template: template,
+            builder: self,
+            title: title,
+            tracks: tracks,
+            headerItems: [],
+            showTrackNumbers: false,
+            groupByDisc: false,
+            attachArtworkToRows: true,
+            onPresentNowPlaying: onPresentNowPlaying
+        )
+        browser.render(pageIndex: 0)
         return template
     }
 

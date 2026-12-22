@@ -31,22 +31,25 @@ struct MobileMasteringEQDeck: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase = false
     @State private var snapshot: EQResponseSnapshot?
     @State private var revision: UInt64 = 0
     @State private var unavailable: String?
     @State private var hoverLocation: CGPoint? = nil
     @State private var plotSize: CGSize = .zero
+    @State private var isNudgingWithKeyboard = false
+    @State private var nudgeCommitTask: Task<Void, Never>? = nil
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private var colors: WaveKReferencePalette { .resolved(isDark: theme.studio.isDark) }
     private var bands: [EQBand] { settings.parametricBands }
     private var selected: EQBand? { bands.first { $0.id == selection } ?? bands.first }
-    private var outputUnavailable: Bool {
+    private var spectrumUnavailable: Bool {
         active && (unavailable != nil || !controller.telemetry.outputSampleRateHz.isFinite
                    || controller.telemetry.outputSampleRateHz < 8_000)
     }
-    private var canEdit: Bool { settings.isEnabled && !bypassed && !outputUnavailable }
+    private var canEdit: Bool { settings.isEnabled && !bypassed }
     private var height: CGFloat { isPad ? 300 : (verticalSize == .compact ? 240 : 220) }
     private var request: DeckRequest {
         DeckRequest(settings: bypassed ? .flat : settings, sampleRate: sampleRate, count: isPad ? 512 : 256)
@@ -66,11 +69,21 @@ struct MobileMasteringEQDeck: View {
                     inspector
                 }
             }
-            Text("Double-tap to add a filter or zero its gain. Drag to tune, pinch for Q, or hold for options.")
-                .font(.footnote).foregroundStyle(.secondary)
         }
         .buttonStyle(.borderless)
-        .onChange(of: outputUnavailable) { _, blocked in if blocked { cancel() } }
+        .onChange(of: transactionID) { _, _ in
+            nudgeCommitTask?.cancel()
+            nudgeCommitTask = nil
+            isNudgingWithKeyboard = false
+        }
+        .onDisappear {
+            nudgeCommitTask?.cancel()
+            nudgeCommitTask = nil
+            if isNudgingWithKeyboard {
+                isNudgingWithKeyboard = false
+                edit(false)
+            }
+        }
         .task(id: request) {
             let input = request
             revision &+= 1
@@ -82,8 +95,15 @@ struct MobileMasteringEQDeck: View {
 
     private var instrument: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Toggle("Phase ±180°", isOn: $phase)
-                .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            HStack(spacing: 8) {
+                Toggle("Phase ±180°", isOn: $phase)
+                    .font(.subheadline.weight(.medium))
+                MobileInfoPopoverButton(
+                    title: "Mastering EQ Gestures",
+                    message: "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options."
+                )
+            }
+            .frame(minHeight: 44)
             if bypassed {
                 Text("Compare bypass · Flat output").font(.footnote.weight(.medium))
             }
@@ -174,9 +194,9 @@ struct MobileMasteringEQDeck: View {
                 if !bypassed, snapshot?.headphoneCorrectionDb != nil {
                     Label("Headphone correction", systemImage: "line.diagonal")
                 }
-                if outputUnavailable {
-                    Text(unavailable ?? "Output unavailable")
-                    Text("Profile preview only")
+                if spectrumUnavailable {
+                    Text(unavailable ?? "Output spectrum unavailable")
+                    Text("Editing EQ curve without live spectrum")
                 } else if active {
                     Text(controller.isPlaying ? "Output spectrum · Mono sum" : "Output spectrum · Paused")
                 } else {
@@ -204,19 +224,31 @@ struct MobileMasteringEQDeck: View {
         } else if active {
             controller.isEQBypassedForCompare.toggle()
         }
-        MobileHaptics.selectionConfirmed()
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func nudge(frequency: Double = 1, gain: Double = 0) -> KeyPress.Result {
         guard canEdit, let selected, let i = bands.firstIndex(where: { $0.id == selected.id }) else { return .ignored }
+        if gain != 0, !Plot.supportsGainAdjustment(selected.filterType) { return .ignored }
+        if !isNudgingWithKeyboard {
+            isNudgingWithKeyboard = true
+            edit(true)
+        }
         var changed = bands
         if gain != 0 {
-            guard Plot.supportsGainAdjustment(selected.filterType) else { return .ignored }
             changed[i].gainDb = Plot.clampGainDb(selected.gainDb + gain)
         } else {
             changed[i].frequencyHz = Plot.clampFrequency(selected.frequencyHz * frequency, sampleRate: sampleRate)
         }
         setBands(changed)
+        nudgeCommitTask?.cancel()
+        nudgeCommitTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard isNudgingWithKeyboard else { return }
+            isNudgingWithKeyboard = false
+            nudgeCommitTask = nil
+            edit(false)
+        }
         return .handled
     }
 
@@ -415,11 +447,14 @@ private struct DeckInput: UIViewRepresentable {
         pan.maximumNumberOfTouches = 1
         pan.delegate = c
         let pinch = UIPinchGestureRecognizer(target: c, action: #selector(Coordinator.pinch(_:)))
+        pinch.delegate = c
         let single = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tap(_:)))
         let double = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tap(_:)))
         double.numberOfTapsRequired = 2
         single.require(toFail: double)
         for gesture in [pan, pinch, single, double] { view.addGestureRecognizer(gesture) }
+        c.panRecognizer = pan
+        c.pinchRecognizer = pinch
         c.activeRecognizers = [pan, pinch]
         c.lastTransactionID = transactionID
         view.addInteraction(UIContextMenuInteraction(delegate: c))
@@ -437,8 +472,11 @@ private struct DeckInput: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
         var input: DeckInput
+        weak var panRecognizer: UIPanGestureRecognizer?
+        weak var pinchRecognizer: UIPinchGestureRecognizer?
         var activeRecognizers: [UIGestureRecognizer] = []
         var lastTransactionID: AnyHashable?
+        private weak var activeGesture: UIGestureRecognizer?
         private var initial: EQBand?
         private var touched: UUID?
         private var lastChange: TimeInterval = 0
@@ -446,6 +484,7 @@ private struct DeckInput: UIViewRepresentable {
 
         func invalidateActiveGestures() {
             let hadActive = initial != nil
+            activeGesture = nil
             initial = nil
             touched = nil
             for recognizer in activeRecognizers {
@@ -470,10 +509,39 @@ private struct DeckInput: UIViewRepresentable {
             return candidate(input.bands, current: cycle ? input.selected : nil)
         }
 
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if let active = activeGesture, active !== gestureRecognizer {
+                return false
+            }
+            if gestureRecognizer === panRecognizer {
+                return touched != nil
+            }
+            if gestureRecognizer === pinchRecognizer {
+                return input.selected != nil
+            }
+            return true
+        }
+
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let view = gestureRecognizer.view else { return false }
-            touched = hit(touch.location(in: view), in: view)
-            return touched != nil
+            if let active = activeGesture, active !== gestureRecognizer {
+                return false
+            }
+            if gestureRecognizer === panRecognizer {
+                guard let view = gestureRecognizer.view else { return false }
+                touched = hit(touch.location(in: view), in: view)
+                return touched != nil
+            }
+            if gestureRecognizer === pinchRecognizer {
+                return input.selected != nil
+            }
+            return true
         }
 
         private func update(_ id: UUID, _ change: (inout EQBand) -> Void) {
@@ -484,7 +552,7 @@ private struct DeckInput: UIViewRepresentable {
         }
 
         @objc func tap(_ tap: UITapGestureRecognizer) {
-            guard let view = tap.view else { return }
+            guard activeGesture == nil, let view = tap.view else { return }
             let point = tap.location(in: view)
             let double = tap.numberOfTapsRequired == 2
             if let id = hit(point, in: view, cycle: !double) {
@@ -507,7 +575,7 @@ private struct DeckInput: UIViewRepresentable {
             guard let view = pan.view else { return }
             let translation = pan.translation(in: view)
             let rect = DeckPlot.bounds(view.bounds.size)
-            transact(pan.state, id: touched) { [sampleRate = input.sampleRate] band, start in
+            transact(from: pan, id: touched) { [sampleRate = input.sampleRate] band, start in
                 let x = Plot.normalizedX(forFrequencyHz: start.frequencyHz) + translation.x / rect.width
                 let y = Plot.normalizedY(forGainDb: start.gainDb) + translation.y / rect.height
                 if translation.x != 0 { band.frequencyHz = Plot.frequencyHz(forNormalizedX: x, sampleRate: sampleRate) }
@@ -518,19 +586,23 @@ private struct DeckInput: UIViewRepresentable {
         }
 
         @objc func pinch(_ pinch: UIPinchGestureRecognizer) {
-            transact(pinch.state, id: input.selected) { band, start in
+            transact(from: pinch, id: input.selected) { band, start in
                 band.q = Plot.adjustedQ(currentQ: start.q, pinchScale: pinch.scale)
             }
         }
 
-        private func transact(_ state: UIGestureRecognizer.State, id: UUID?, change: (inout EQBand, EQBand) -> Void) {
-            if state == .began, let start = input.bands.first(where: { $0.id == id }) {
+        private func transact(from recognizer: UIGestureRecognizer, id: UUID?, change: (inout EQBand, EQBand) -> Void) {
+            let state = recognizer.state
+            if state == .began {
+                guard activeGesture == nil, let start = input.bands.first(where: { $0.id == id }) else { return }
+                activeGesture = recognizer
                 initial = start
                 input.select(start.id)
                 input.edit(true)
             }
-            guard let start = initial else { return }
+            guard activeGesture === recognizer, let start = initial else { return }
             if state == .cancelled || state == .failed {
+                activeGesture = nil
                 initial = nil
                 input.cancel()
                 return
@@ -540,6 +612,7 @@ private struct DeckInput: UIViewRepresentable {
             lastChange = now
             update(start.id) { change(&$0, start) }
             if state == .ended {
+                activeGesture = nil
                 initial = nil
                 input.edit(false)
             }
@@ -547,7 +620,8 @@ private struct DeckInput: UIViewRepresentable {
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint)
             -> UIContextMenuConfiguration? {
-            guard let view = interaction.view, let id = hit(location, in: view),
+            guard activeGesture == nil,
+                  let view = interaction.view, let id = hit(location, in: view),
                   let band = input.bands.first(where: { $0.id == id }) else { return nil }
             input.select(id)
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in

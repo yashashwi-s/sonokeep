@@ -1,8 +1,8 @@
 import SwiftUI
 import SonoKeepCore
 
-/// Counts within each facet ignore its own selection, so an additional format or year
-/// remains discoverable even when another value is selected.
+/// Counts within each facet ignore its own selection, so an additional format, year,
+/// or quality toggle remains discoverable even when another value is selected.
 private struct FocusResults: Sendable {
     let filter: CollectionFocusFilter
     var tracks: [Track] = []
@@ -13,6 +13,32 @@ private struct FocusResults: Sendable {
     var rates: [Int: Int] = [:]
     var depths: [Int: Int] = [:]
     var lossless = 0, hiRes = 0, dsd = 0, loved = 0, lyrics = 0
+
+    /// Aligns Lossless/Hi-Res classification with `SmartPlaylistEvaluator`.
+    static func effectiveLossless(_ track: Track) -> Bool {
+        track.isLossless || track.format.isLossless
+    }
+
+    static func effectiveHiRes(_ track: Track) -> Bool {
+        track.computedIsHiRes || (effectiveLossless(track) && (track.sampleRate > 48_000 || track.bitDepth > 16))
+    }
+
+    static func matches(_ filter: CollectionFocusFilter, track: Track) -> Bool {
+        if !filter.decades.isEmpty || !filter.years.isEmpty {
+            guard let y = track.year, y > 0 else { return false }
+            let decade = (y / 10) * 10
+            if !filter.years.contains(y) && !filter.decades.contains(decade) { return false }
+        }
+        if !filter.formats.isEmpty && !filter.formats.contains(track.format) { return false }
+        if !filter.sampleRatesHz.isEmpty && !filter.sampleRatesHz.contains(track.sampleRate) { return false }
+        if !filter.bitDepths.isEmpty && !filter.bitDepths.contains(track.bitDepth) { return false }
+        if filter.onlyLossless && !effectiveLossless(track) { return false }
+        if filter.onlyHiRes && !effectiveHiRes(track) { return false }
+        if filter.onlyDSD && !track.format.isDSD { return false }
+        if filter.onlyLoved && !track.isLoved { return false }
+        if filter.onlyWithLyrics && !track.hasLyrics { return false }
+        return true
+    }
 
     init(tracks library: [Track], albums: [GroupedAlbum], filter: CollectionFocusFilter) {
         self.filter = filter
@@ -27,28 +53,43 @@ private struct FocusResults: Sendable {
         formats.formats = []
         rates.sampleRatesHz = []
         depths.bitDepths = []
+
+        var withoutLossless = filter; withoutLossless.onlyLossless = false
+        var withoutHiRes = filter; withoutHiRes.onlyHiRes = false
+        var withoutDSD = filter; withoutDSD.onlyDSD = false
+        var withoutLoved = filter; withoutLoved.onlyLoved = false
+        var withoutLyrics = filter; withoutLyrics.onlyWithLyrics = false
+
         var ids = Set<UUID>()
         for track in library {
             if Task.isCancelled { return }
-            let matches = filter.matches(track)
-            if matches {
-                if !wholeLibrary {
-                    tracks.append(track)
-                    ids.insert(track.id)
-                }
-                if track.isLossless { lossless += 1 }
-                if track.isHiRes { hiRes += 1 }
-                if track.format.isDSD { dsd += 1 }
-                if track.isLoved { loved += 1 }
-                if track.hasLyrics { lyrics += 1 }
+            let matches = Self.matches(filter, track: track)
+            if matches && !wholeLibrary {
+                tracks.append(track)
+                ids.insert(track.id)
             }
-            if let year = track.year, matches || dates.matches(track) {
+            if Self.effectiveLossless(track) && (matches || Self.matches(withoutLossless, track: track)) {
+                lossless += 1
+            }
+            if Self.effectiveHiRes(track) && (matches || Self.matches(withoutHiRes, track: track)) {
+                hiRes += 1
+            }
+            if track.format.isDSD && (matches || Self.matches(withoutDSD, track: track)) {
+                dsd += 1
+            }
+            if track.isLoved && (matches || Self.matches(withoutLoved, track: track)) {
+                loved += 1
+            }
+            if track.hasLyrics && (matches || Self.matches(withoutLyrics, track: track)) {
+                lyrics += 1
+            }
+            if let year = track.year, year > 0, matches || Self.matches(dates, track: track) {
                 years[year, default: 0] += 1
                 decades[year / 10 * 10, default: 0] += 1
             }
-            if matches || formats.matches(track) { self.formats[track.format, default: 0] += 1 }
-            if matches || rates.matches(track) { self.rates[track.sampleRate, default: 0] += 1 }
-            if matches || depths.matches(track) { self.depths[track.bitDepth, default: 0] += 1 }
+            if matches || Self.matches(formats, track: track) { self.formats[track.format, default: 0] += 1 }
+            if matches || Self.matches(rates, track: track) { self.rates[track.sampleRate, default: 0] += 1 }
+            if matches || Self.matches(depths, track: track) { self.depths[track.bitDepth, default: 0] += 1 }
         }
         if !wholeLibrary {
             self.albums = albums.filter { album in album.tracks.contains { ids.contains($0.id) } }
@@ -60,6 +101,8 @@ public struct MobileYearsAndFormatsView: View {
     @ObservedObject private var store: MobileLibraryStore
     @State private var filter = CollectionFocusFilter()
     @State private var summary: CollectionFormatSummary?
+    @State private var effectiveLosslessTotal: Int = 0
+    @State private var effectiveHiResTotal: Int = 0
     @State private var results: FocusResults?
     @State private var showingAlbums = false
     @State private var namingPlaylist = false
@@ -100,10 +143,27 @@ public struct MobileYearsAndFormatsView: View {
         .iPadNowPlayingToolbarItem()
         .task(id: store.searchIndexVersion) {
             let library = store.tracks
-            let value = await Task.detached(priority: .userInitiated) {
-                CollectionFormatSummary.build(from: library)
-            }.value
-            if !Task.isCancelled { summary = value }
+            let work = Task.detached(priority: .userInitiated) { () -> (CollectionFormatSummary, Int, Int) in
+                let built = CollectionFormatSummary.build(from: library)
+                var losslessCount = 0
+                var hiResCount = 0
+                for track in library {
+                    if Task.isCancelled { break }
+                    if FocusResults.effectiveLossless(track) { losslessCount += 1 }
+                    if FocusResults.effectiveHiRes(track) { hiResCount += 1 }
+                }
+                return (built, losslessCount, hiResCount)
+            }
+            let (value, losslessCount, hiResCount) = await withTaskCancellationHandler {
+                await work.value
+            } onCancel: {
+                work.cancel()
+            }
+            if !Task.isCancelled {
+                summary = value
+                effectiveLosslessTotal = losslessCount
+                effectiveHiResTotal = hiResCount
+            }
         }
         .task(id: query) {
             let library = store.tracks, albums = store.groupedAlbums
@@ -137,8 +197,8 @@ public struct MobileYearsAndFormatsView: View {
     private func overview(_ summary: CollectionFormatSummary) -> some View {
         Section("Collection") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 14)], alignment: .leading, spacing: 12) {
-                metric("Lossless", summary.losslessTrackCount.formatted())
-                metric("Hi-Res", summary.hiResTrackCount.formatted())
+                metric("Lossless", effectiveLosslessTotal.formatted())
+                metric("Hi-Res", effectiveHiResTotal.formatted())
                 metric("DSD", summary.dsdTrackCount.formatted())
                 metric("Total size", ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file))
             }
@@ -255,8 +315,7 @@ public struct MobileYearsAndFormatsView: View {
                         }
                     }
                 } else {
-                    ForEach(tracks.indices, id: \.self) { index in
-                        let track = tracks[index]
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                         Button { store.play(tracks: tracks, startingAt: index) } label: {
                             resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
                         }

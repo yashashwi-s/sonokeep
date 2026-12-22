@@ -221,36 +221,104 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         }
     }
 
+    /// Display-only Lock Screen Privacy Mode projection.
+    /// `load()` NEVER mutates the stored fields so optimistic saves cannot clobber the underlying disk snapshot.
+    var isPrivacyRedacted: Bool {
+        hideTrackTitleOnLockScreen
+            || (UserDefaults(suiteName: MobileAppGroup.identifier)?.bool(forKey: Self.hideLockScreenTrackTitleDefaultsKey) == true)
+    }
+
+    var displayTitle: String {
+        if isPrivacyRedacted && hasActiveTrack {
+            return "SonoKeep"
+        }
+        return title
+    }
+
+    var displayArtist: String {
+        if isPrivacyRedacted && hasActiveTrack {
+            return isPlaying ? "Private Listening" : "Paused"
+        }
+        return artist
+    }
+
+    var displayAlbum: String {
+        isPrivacyRedacted ? "" : album
+    }
+
+    var displayFormatSummary: String {
+        isPrivacyRedacted ? "" : formatSummary
+    }
+
+    var displayArtworkFilePath: String? {
+        isPrivacyRedacted ? nil : artworkFilePath
+    }
+
+    var displayActiveSavedQueueName: String? {
+        isPrivacyRedacted ? nil : activeSavedQueueName
+    }
+
     static func load() -> WidgetNowPlayingSnapshot {
+        let url = MobileAppGroup.widgetSnapshotURL
+        var rawData: Data?
+        var coordError: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { coordinatedURL in
+            rawData = try? Data(contentsOf: coordinatedURL)
+        }
+        if rawData == nil, coordError != nil {
+            rawData = try? Data(contentsOf: url)
+        }
         var snapshot: WidgetNowPlayingSnapshot
-        if let data = try? Data(contentsOf: MobileAppGroup.widgetSnapshotURL),
-           let decoded = try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: data) {
+        if let rawData,
+           let decoded = try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: rawData) {
             snapshot = decoded
         } else {
             snapshot = WidgetNowPlayingSnapshot()
         }
         snapshot.accentRawValue = activeAccentRawValue(fallback: snapshot.accentRawValue)
         snapshot.widgetSkinRawValue = snapshot.activeWidgetSkin.rawValue
-        // An older snapshot can outlive the privacy preference.
-        if UserDefaults(suiteName: MobileAppGroup.identifier)?.bool(forKey: hideLockScreenTrackTitleDefaultsKey) == true {
-            snapshot.hideTrackTitleOnLockScreen = true
-        }
-        if snapshot.hideTrackTitleOnLockScreen {
-            if snapshot.hasActiveTrack {
-                snapshot.title = "SonoKeep"
-                snapshot.artist = snapshot.isPlaying ? "Private Listening" : "Paused"
-            }
-            snapshot.album = ""
-            snapshot.formatSummary = ""
-            snapshot.artworkFilePath = nil
-            snapshot.activeSavedQueueName = nil
-        }
         return snapshot
     }
 
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        try? data.write(to: MobileAppGroup.widgetSnapshotURL, options: .atomic)
+        let url = MobileAppGroup.widgetSnapshotURL
+        var coordError: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { coordinatedURL in
+            try? data.write(to: coordinatedURL, options: .atomic)
+        }
+        if coordError != nil {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Coordinated read-modify-write for optimistic widget toggles so underlying metadata is never clobbered.
+    static func updateOptimistic(_ mutate: (inout WidgetNowPlayingSnapshot) -> Void) {
+        withoutActuallyEscaping(mutate) { escapingMutate in
+            let url = MobileAppGroup.widgetSnapshotURL
+            var coordError: NSError?
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            let performUpdate: (URL) -> Void = { targetURL in
+                guard let rawData = try? Data(contentsOf: targetURL),
+                      var snapshot = try? JSONDecoder().decode(WidgetNowPlayingSnapshot.self, from: rawData),
+                      snapshot.hasActiveTrack else {
+                    return
+                }
+                escapingMutate(&snapshot)
+                snapshot.updatedAt = Date()
+                if let encoded = try? JSONEncoder().encode(snapshot) {
+                    try? encoded.write(to: targetURL, options: .atomic)
+                }
+            }
+            coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { coordinatedURL in
+                performUpdate(coordinatedURL)
+            }
+            if coordError != nil {
+                performUpdate(url)
+            }
+        }
     }
 }
 
@@ -311,9 +379,7 @@ enum WidgetCommandDispatcher {
             targetKind: targetKind,
             targetIdentifier: targetIdentifier
         )
-        if let data = try? JSONEncoder().encode(command) {
-            try? data.write(to: MobileAppGroup.pendingWidgetCommandURL, options: .atomic)
-        }
+        enqueueCoordinatedCommand(command)
 
         if let optimisticEQBypassed {
             UserDefaults(suiteName: MobileAppGroup.identifier)?.set(
@@ -323,12 +389,9 @@ enum WidgetCommandDispatcher {
         }
 
         if optimisticIsPlaying != nil || optimisticIsLoved != nil {
-            var snapshot = WidgetNowPlayingSnapshot.load()
-            if snapshot.hasActiveTrack {
+            WidgetNowPlayingSnapshot.updateOptimistic { snapshot in
                 if let optimisticIsPlaying { snapshot.isPlaying = optimisticIsPlaying }
                 if let optimisticIsLoved { snapshot.isLoved = optimisticIsLoved }
-                snapshot.updatedAt = Date()
-                snapshot.save()
             }
         }
 
@@ -346,13 +409,58 @@ enum WidgetCommandDispatcher {
             ControlCenter.shared.reloadAllControls()
         }
     }
+
+    private static func enqueueCoordinatedCommand(_ command: PendingWidgetCommand) {
+        let url = MobileAppGroup.pendingWidgetCommandURL
+        let appendToQueue: (URL) -> Void = { targetURL in
+            var queue: [PendingWidgetCommand] = []
+            if let existingData = try? Data(contentsOf: targetURL) {
+                if let decodedBatch = try? JSONDecoder().decode([PendingWidgetCommand].self, from: existingData) {
+                    queue = decodedBatch
+                } else if let decodedSingle = try? JSONDecoder().decode(PendingWidgetCommand.self, from: existingData) {
+                    queue = [decodedSingle]
+                }
+            }
+            let now = Date()
+            queue.removeAll { now.timeIntervalSince($0.createdAt) >= 600 }
+            queue.append(command)
+            if queue.count > 16 {
+                queue.removeFirst(queue.count - 16)
+            }
+            if let encoded = try? JSONEncoder().encode(queue) {
+                try? encoded.write(to: targetURL, options: .atomic)
+            }
+        }
+
+        var coordError: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { coordinatedURL in
+            appendToQueue(coordinatedURL)
+        }
+        if coordError != nil {
+            appendToQueue(url)
+        }
+    }
 }
 
 // MARK: - Downscaled Artwork Loader (Memory-Safe for Widget Extensions)
 
 enum WidgetArtworkLoader {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 4
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
     static func loadThumbnail(from path: String?, maxPixelSize: Int) -> UIImage? {
         guard let path, !path.isEmpty else { return nil }
+        let clampedSize = max(64, maxPixelSize)
+        let cacheKey = "\(path)@\(clampedSize)" as NSString
+        if let cached = cache.object(forKey: cacheKey) {
+            return cached
+        }
+
         let url = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: url.path),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
@@ -362,12 +470,15 @@ enum WidgetArtworkLoader {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixelSize)
+            kCGImageSourceThumbnailMaxPixelSize: clampedSize
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
-        return UIImage(cgImage: cgImage)
+        let image = UIImage(cgImage: cgImage)
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        cache.setObject(image, forKey: cacheKey, cost: max(1, cost))
+        return image
     }
 }
 
@@ -427,7 +538,7 @@ struct NowPlayingWidgetProvider: TimelineProvider {
             pixelSize = 240
         }
         let artwork = pixelSize > 0
-            ? WidgetArtworkLoader.loadThumbnail(from: snapshot.artworkFilePath, maxPixelSize: pixelSize)
+            ? WidgetArtworkLoader.loadThumbnail(from: snapshot.displayArtworkFilePath, maxPixelSize: pixelSize)
             : nil
         return NowPlayingWidgetEntry(date: Date(), snapshot: snapshot, artwork: artwork)
     }
@@ -436,11 +547,18 @@ struct NowPlayingWidgetProvider: TimelineProvider {
 // MARK: - Widget Views
 
 private enum WidgetDeepLinks {
-    static let nowPlaying = URL(string: "sonokeep://now-playing")!
-    static let library = URL(string: "sonokeep://library")!
-    static let search = URL(string: "sonokeep://search")!
-    static let loved = URL(string: "sonokeep://loved")!
-    static let recentlyAdded = URL(string: "sonokeep://recently-added")!
+    private static func makeDeepLink(host: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "sonokeep"
+        components.host = host
+        return components.url ?? URL(fileURLWithPath: "/")
+    }
+
+    static let nowPlaying = makeDeepLink(host: "now-playing")
+    static let library = makeDeepLink(host: "library")
+    static let search = makeDeepLink(host: "search")
+    static let loved = makeDeepLink(host: "loved")
+    static let recentlyAdded = makeDeepLink(host: "recently-added")
 }
 
 private struct ArtworkThumbnailView: View {
@@ -627,13 +745,13 @@ struct NowPlayingWidgetView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.snapshot.title)
+                Text(entry.snapshot.displayTitle)
                     .font(isStandBy ? .headline.weight(.semibold) : .subheadline.weight(.semibold))
                     .foregroundStyle(ink)
                     .lineLimit(2)
                     .layoutPriority(1)
 
-                Text(entry.snapshot.artist)
+                Text(entry.snapshot.displayArtist)
                     .font(isStandBy ? .subheadline : .caption)
                     .foregroundStyle(detail)
                     .lineLimit(1)
@@ -656,7 +774,7 @@ struct NowPlayingWidgetView: View {
             .frame(maxWidth: 104, maxHeight: 104)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.snapshot.title)
+                Text(entry.snapshot.displayTitle)
                     .font(.headline)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -694,7 +812,7 @@ struct NowPlayingWidgetView: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(accent)
 
-                        Text(entry.snapshot.title)
+                        Text(entry.snapshot.displayTitle)
                             .font(.headline)
                             .foregroundStyle(ink)
                             .lineLimit(2)
@@ -704,8 +822,8 @@ struct NowPlayingWidgetView: View {
                             .foregroundStyle(detail)
                             .lineLimit(1)
 
-                        if !entry.snapshot.formatSummary.isEmpty {
-                            Text(entry.snapshot.formatSummary)
+                        if !entry.snapshot.displayFormatSummary.isEmpty {
+                            Text(entry.snapshot.displayFormatSummary)
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(detail)
                                 .lineLimit(1)
@@ -753,10 +871,10 @@ struct NowPlayingWidgetView: View {
                         ArtworkThumbnailView(artwork: entry.artwork, cornerRadius: 16, accentColor: accent, skin: skin)
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxHeight: 156)
-                        Text(entry.snapshot.title).font(.title3.bold())
+                        Text(entry.snapshot.displayTitle).font(.title3.bold())
                         Text(subtitleLine).font(.subheadline).foregroundStyle(detail)
-                        if !entry.snapshot.formatSummary.isEmpty {
-                            Text(entry.snapshot.formatSummary).font(.caption.monospacedDigit())
+                        if !entry.snapshot.displayFormatSummary.isEmpty {
+                            Text(entry.snapshot.displayFormatSummary).font(.caption.monospacedDigit())
                                 .foregroundStyle(accent)
                         }
                     }
@@ -786,8 +904,8 @@ struct NowPlayingWidgetView: View {
                 Label("Resume Queue", systemImage: "play.fill")
                     .font(.subheadline.bold())
                     .foregroundStyle(accent)
-                if !entry.snapshot.hideTrackTitleOnLockScreen, entry.snapshot.activeSavedQueueID != nil,
-                   let name = entry.snapshot.activeSavedQueueName {
+                if entry.snapshot.activeSavedQueueID != nil,
+                   let name = entry.snapshot.displayActiveSavedQueueName {
                     Text(name).font(.caption).lineLimit(1)
                 }
             }
@@ -842,13 +960,11 @@ struct NowPlayingWidgetView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(entry.snapshot.hideTrackTitleOnLockScreen ? "SonoKeep" : entry.snapshot.title)
+            Text(entry.snapshot.displayTitle)
                 .font(.headline)
                 .lineLimit(1)
 
-            Text(entry.snapshot.hideTrackTitleOnLockScreen
-                 ? (entry.snapshot.isPlaying ? "Private Listening" : "Paused")
-                 : entry.snapshot.artist)
+            Text(entry.snapshot.displayArtist)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -860,8 +976,8 @@ struct NowPlayingWidgetView: View {
 
     private var accessoryInlineView: some View {
         Group {
-            if entry.snapshot.hasActiveTrack && !entry.snapshot.hideTrackTitleOnLockScreen {
-                Label("Now Playing: \(entry.snapshot.title)", systemImage: entry.snapshot.isPlaying ? "play.fill" : "music.note")
+            if entry.snapshot.hasActiveTrack && !entry.snapshot.isPrivacyRedacted {
+                Label("Now Playing: \(entry.snapshot.displayTitle)", systemImage: entry.snapshot.isPlaying ? "play.fill" : "music.note")
             } else {
                 Label("SonoKeep", systemImage: "music.note")
             }
@@ -873,10 +989,13 @@ struct NowPlayingWidgetView: View {
     // MARK: - Shared Controls
 
     private var subtitleLine: String {
-        if !entry.snapshot.album.isEmpty && entry.snapshot.album != entry.snapshot.title {
-            return "\(entry.snapshot.artist) · \(entry.snapshot.album)"
+        let album = entry.snapshot.displayAlbum
+        let title = entry.snapshot.displayTitle
+        let artist = entry.snapshot.displayArtist
+        if !album.isEmpty && album != title {
+            return "\(artist) · \(album)"
         }
-        return entry.snapshot.artist
+        return artist
     }
 
     private var circularSymbolName: String {

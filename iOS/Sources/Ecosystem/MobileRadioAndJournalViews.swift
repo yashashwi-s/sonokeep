@@ -207,6 +207,13 @@ private struct AddRadioStationSheet: View {
     @State private var playlist = ""
     @State private var message: String?
 
+    private var containsCleartextHTTP: Bool {
+        if importPlaylist {
+            return playlist.range(of: "http://", options: [.caseInsensitive]) != nil
+        }
+        return streamURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -218,19 +225,35 @@ private struct AddRadioStationSheet: View {
                 .onChange(of: importPlaylist) { _, _ in message = nil }
 
                 if importPlaylist {
-                    Section("Paste .pls or .m3u text") {
+                    Section {
                         TextEditor(text: $playlist)
                             .frame(minHeight: 180)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .accessibilityLabel("Playlist text")
+                    } header: {
+                        Text("Paste .pls or .m3u text")
+                    } footer: {
+                        if containsCleartextHTTP {
+                            Label("Unencrypted http:// streams may be blocked by iOS off your local network. Prefer https:// streams when available.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 } else {
-                    Section("Station") {
+                    Section {
                         TextField("Name", text: $name)
                         TextField("Stream URL", text: $streamURL)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Genre", text: $genre)
+                    } header: {
+                        Text("Station")
+                    } footer: {
+                        if containsCleartextHTTP {
+                            Label("Unencrypted http:// streams may be blocked by iOS off your local network. Prefer https:// streams when available.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
                 if let message { Text(message).font(.callout) }
@@ -335,9 +358,13 @@ public struct MobileListeningJournalView: View {
     private func loadHistory() async {
         let history = await store.fetchAllPlayHistory()
         guard !Task.isCancelled else { return }
+        let computed = await Task.detached(priority: .userInitiated) {
+            (ListeningJournalService.groupByDay(history), ListeningJournalService.summarize(history))
+        }.value
+        guard !Task.isCancelled else { return }
         entries = history
-        days = ListeningJournalService.groupByDay(history)
-        summary = ListeningJournalService.summarize(history)
+        days = computed.0
+        summary = computed.1
     }
 
     private func stats(_ summary: ListeningJournalSummary) -> some View {

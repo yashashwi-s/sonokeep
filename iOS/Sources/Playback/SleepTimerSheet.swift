@@ -10,11 +10,14 @@ public struct SleepTimerSheet: View {
 
     @State private var customMinutes: Int = 20
     @State private var stopAfterSongCount: Int = 3
+    @State private var fadeDraft: Double
+    @State private var isEditingFade = false
 
     private let presets: [Int] = [15, 30, 45, 60]
 
     public init(controller: MobilePlaybackController) {
         self.controller = controller
+        _fadeDraft = State(initialValue: controller.sleepTimerFadeOutSeconds)
     }
 
     private var hasActiveTimer: Bool {
@@ -62,7 +65,7 @@ public struct SleepTimerSheet: View {
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 } label: {
                                     Label("+5 min", systemImage: "plus.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 38)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
                                 .mobilePointerHover(.highlight)
@@ -72,7 +75,7 @@ public struct SleepTimerSheet: View {
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 } label: {
                                     Label("+10 min", systemImage: "plus.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 38)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
                                 .mobilePointerHover(.highlight)
@@ -128,6 +131,7 @@ public struct SleepTimerSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                             }
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -158,15 +162,41 @@ public struct SleepTimerSheet: View {
                 }
 
                 Section {
+                    let displayedFade = isEditingFade ? fadeDraft : controller.sleepTimerFadeOutSeconds
                     VStack(alignment: .leading, spacing: 6) {
                         LabeledContent("Fade-Out Duration") {
-                            Text("\(Int(controller.sleepTimerFadeOutSeconds.rounded())) s")
+                            Text("\(Int(displayedFade.rounded())) s")
                                 .font(.body.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
-                        Slider(value: $controller.sleepTimerFadeOutSeconds, in: 2...15, step: 1)
+                        Slider(
+                            value: Binding(
+                                get: { isEditingFade ? fadeDraft : controller.sleepTimerFadeOutSeconds },
+                                set: { next in
+                                    let clamped = max(2.0, min(15.0, next))
+                                    fadeDraft = clamped
+                                    if !isEditingFade {
+                                        controller.sleepTimerFadeOutSeconds = clamped
+                                    }
+                                }
+                            ),
+                            in: 2...15,
+                            step: 1,
+                            onEditingChanged: { editing in
+                                if editing {
+                                    fadeDraft = controller.sleepTimerFadeOutSeconds
+                                    isEditingFade = true
+                                } else {
+                                    isEditingFade = false
+                                    if abs(controller.sleepTimerFadeOutSeconds - fadeDraft) > 0.001 {
+                                        controller.sleepTimerFadeOutSeconds = fadeDraft
+                                    }
+                                }
+                            }
+                        )
+                            .frame(minHeight: 44)
                             .accessibilityLabel("Sleep timer fade-out duration")
-                            .accessibilityValue("\(Int(controller.sleepTimerFadeOutSeconds.rounded())) seconds")
+                            .accessibilityValue("\(Int(displayedFade.rounded())) seconds")
                     }
                 } header: {
                     Text("Fade-Out")
@@ -187,6 +217,19 @@ public struct SleepTimerSheet: View {
         }
         .presentationBackground(.regularMaterial)
         .mobilePresentationSizingForm()
+        .onChange(of: controller.sleepTimerFadeOutSeconds) { _, newValue in
+            if !isEditingFade {
+                fadeDraft = newValue
+            }
+        }
+        .onDisappear {
+            if isEditingFade {
+                isEditingFade = false
+                if abs(controller.sleepTimerFadeOutSeconds - fadeDraft) > 0.001 {
+                    controller.sleepTimerFadeOutSeconds = fadeDraft
+                }
+            }
+        }
     }
 
     public static func formatCountdown(_ seconds: Double) -> String {

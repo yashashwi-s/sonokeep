@@ -42,8 +42,14 @@ public struct ImportHubView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
 
+    private enum PendingRoomAction {
+        case files
+        case macSync
+    }
+
     @Environment(\.musicWorkspace) private var music
     @State private var showingRoom = false
+    @State private var pendingRoomAction: PendingRoomAction?
     @State private var isPresentingFileImporter = false
     @State private var activeFilePickerMode: FilePickerMode = .audioFiles
     @State private var pickerErrorMessage: String?
@@ -295,13 +301,31 @@ public struct ImportHubView: View {
             if let music {
                 Button(wm("flight.title")) { showingRoom = true }
                     .frame(minHeight: 44)
-                    .sheet(isPresented: $showingRoom, onDismiss: { Task { await music.store.reload() } }) {
-                        MobileListeningFlightView(room: music.flight, done: { showingRoom = false },
-                            add: { showingRoom = false }, files: {
+                    .sheet(isPresented: $showingRoom, onDismiss: {
+                        Task { await music.store.reload() }
+                        if let action = pendingRoomAction {
+                            pendingRoomAction = nil
+                            switch action {
+                            case .files:
+                                presentFilePicker(.audioFiles)
+                            case .macSync:
+                                resolvedMacSyncAction?()
+                            }
+                        }
+                    }) {
+                        MobileListeningFlightView(
+                            room: music.flight,
+                            done: { showingRoom = false },
+                            add: { showingRoom = false },
+                            files: {
+                                pendingRoomAction = .files
                                 showingRoom = false
-                                activeFilePickerMode = .audioFiles
-                                isPresentingFileImporter = true
-                            }, mac: { showingRoom = false; onOpenMacSync?() })
+                            },
+                            mac: {
+                                pendingRoomAction = .macSync
+                                showingRoom = false
+                            }
+                        )
                     }
             }
             if showSampleMusicOption {

@@ -11,6 +11,9 @@ struct MobileSessionLines: View {
     @State private var indexCount = 0
     @State private var indexing = true
     @State private var indexingTask: Task<Void, Never>?
+    @State private var indexingGeneration: UInt64 = 0
+    @State private var hasAttemptedIndex = false
+    @State private var cachedLinerDocument: AlbumLinerDocument?
     @State private var strict = true
     @State private var labels = false
     @State private var itinerary = false
@@ -66,18 +69,34 @@ struct MobileSessionLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button(start?.displayName ?? wm("lines.from")) { choose(false) }.frame(minHeight: 44)
-                Image(systemName: "arrow.right")
-                Button(target?.displayName ?? wm("lines.to")) { choose(true) }.frame(minHeight: 44)
-                Spacer()
-                Menu {
-                    Toggle(wm("lines.strict"), isOn: $strict)
-                    Toggle(wm("lines.publication"), isOn: $labels).disabled(strict)
-                    Toggle(wm("lines.text"), isOn: $itinerary)
-                    Toggle(wm("lines.year"), isOn: $sortByYear).disabled(!itinerary && !voiceOver)
-                    Button(wm("reset")) { target = nil; excluded = []; pins = []; budget = ThreadQuery.defaultExpansionBudget }
-                } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel(wm("edit"))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Button(start?.displayName ?? wm("lines.from")) { choose(false) }
+                        .lineLimit(1)
+                        .frame(minHeight: 44)
+                    Image(systemName: "arrow.right")
+                    Button(target?.displayName ?? wm("lines.to")) { choose(true) }
+                        .lineLimit(1)
+                        .frame(minHeight: 44)
+                    Spacer(minLength: 4)
+                    optionsMenu
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Button(start?.displayName ?? wm("lines.from")) { choose(false) }
+                            .lineLimit(1)
+                            .frame(minHeight: 44)
+                        Spacer()
+                        optionsMenu
+                    }
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.right")
+                            .font(.subheadline)
+                        Button(target?.displayName ?? wm("lines.to")) { choose(true) }
+                            .lineLimit(1)
+                            .frame(minHeight: 44)
+                    }
+                }
             }.font(.headline)
             if indexing {
                 ProgressView(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)")
@@ -86,9 +105,7 @@ struct MobileSessionLines: View {
                 GeometryReader { proxy in
                     let wide = proxy.size.width >= 720 && !itinerary && !voiceOver
                     HStack(alignment: .top, spacing: 12) {
-                        if wide, let id = workspace.selection?.trackID, let album = store.album(containing: id) {
-                            let doc = AlbumLinerDocument.build(albumTitle: album.title, albumArtist: album.albumArtist,
-                                                               tracks: album.tracks)
+                        if wide, let doc = cachedLinerDocument {
                             MobileLinerPaper(document: doc, style: .swissCatalogue, showEditions: nil) { row in
                                 workspace.select(row.id)
                                 workspace.open(.rehearsal)
@@ -120,8 +137,28 @@ struct MobileSessionLines: View {
                 if let result, !stations.isEmpty { commits(result) }
             }
         }
-        .onAppear { if names.isEmpty { index() } }
+        .onAppear {
+            if !hasAttemptedIndex && names.isEmpty {
+                hasAttemptedIndex = true
+                index()
+            }
+        }
         .onDisappear { indexingTask?.cancel() }
+        .task(id: workspace.selection?.trackID) {
+            guard let id = workspace.selection?.trackID,
+                  let album = store.album(containing: id) else {
+                cachedLinerDocument = nil
+                return
+            }
+            let title = album.title
+            let artist = album.albumArtist
+            let tracks = album.tracks
+            let built = await Task.detached(priority: .userInitiated) {
+                AlbumLinerDocument.build(albumTitle: title, albumArtist: artist, tracks: tracks)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedLinerDocument = built
+        }
         .task(id: query) {
             result = nil
             expanded = nil
@@ -147,6 +184,16 @@ struct MobileSessionLines: View {
                     .toolbar { Button(wm("done")) { proof = nil } }
             }
         }
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Toggle(wm("lines.strict"), isOn: $strict)
+            Toggle(wm("lines.publication"), isOn: $labels).disabled(strict)
+            Toggle(wm("lines.text"), isOn: $itinerary)
+            Toggle(wm("lines.year"), isOn: $sortByYear).disabled(!itinerary && !voiceOver)
+            Button(wm("reset")) { target = nil; excluded = []; pins = []; budget = ThreadQuery.defaultExpansionBudget }
+        } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel(wm("edit"))
     }
 
     private func choose(_ end: Bool) { search = ""; pickingTarget = end; picking = true }
@@ -206,39 +253,84 @@ struct MobileSessionLines: View {
         let tracks = (target == nil ? result.discographyOccurrences.map(\.trackID) :
                       result.orderedWitnessTrackIDs).filter { seen.insert($0).inserted }
         let draft = RouteDraft(orderedIDs: tracks, pinnedIndices: Array(tracks.indices))
-        return HStack {
-            Button(wm("lines.follow")) { workspace.perform { try await workspace.commit(draft, action: .play) } }
-                .frame(minHeight: 44).bold()
-            Spacer()
-            Button(wm("map.title")) { workspace.open(.map, draft: draft) }.frame(minHeight: 44).disabled(tracks.count > 50)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button(wm("lines.follow")) { workspace.perform { try await workspace.commit(draft, action: .play) } }
+                    .frame(minHeight: 44).bold()
+                Spacer()
+                Button(wm("map.title")) { workspace.open(.map, draft: draft) }
+                    .frame(minHeight: 44)
+                    .disabled(tracks.count > 50)
+            }
+            if tracks.count > 50 {
+                Text("Sound Map supports up to 50 tracks (\(tracks.count) in line)")
+                    .font(.caption)
+                    .foregroundStyle(ink.secondaryInk.color)
+            }
         }.disabled(tracks.isEmpty)
     }
 
     private func index() {
+        indexingTask?.cancel()
+        indexingGeneration &+= 1
+        let generation = indexingGeneration
         indexing = true
+        let db = store.database
+        let ids = store.tracks.map(\.id)
         indexingTask = Task {
-            defer { indexing = false }
+            defer {
+                if indexingGeneration == generation {
+                    indexing = false
+                    indexingTask = nil
+                }
+            }
             do {
-                let db = store.database
-                while try await db.refreshCreditIndex(limit: 256) > 0 {
-                    indexCount = try await db.creditIndexCoverage().indexedTracks
-                    try Task.checkCancellation()
+                while !Task.isCancelled {
+                    let updated = try await db.refreshCreditIndex(limit: 256)
+                    let covered = try await db.creditIndexCoverage().indexedTracks
+                    if indexingGeneration == generation { indexCount = covered }
+                    if updated <= 0 { break }
                     await Task.yield()
                 }
-                indexCount = try await db.creditIndexCoverage().indexedTracks
-                var credits = Set<CreditID>()
-                let ids = store.tracks.map(\.id)
-                for offset in stride(from: 0, to: ids.count, by: 256) {
-                    try Task.checkCancellation()
-                    let page = Array(ids[offset..<min(ids.count, offset+256)])
-                    for item in try await db.creditOccurrences(forTrackIDs: page) where !item.entity.isPlaceholderHub {
+                if indexingGeneration == generation {
+                    indexCount = try await db.creditIndexCoverage().indexedTracks
+                }
+                await populateIndexedNames(db: db, trackIDs: ids, generation: generation)
+            } catch is CancellationError {
+                await populateIndexedNames(db: db, trackIDs: ids, generation: generation)
+            } catch {
+                if indexingGeneration == generation && !Task.isCancelled {
+                    workspace.error = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func populateIndexedNames(db: LibraryDatabase, trackIDs: [UUID], generation: UInt64) async {
+        // Use a non-cancelled child query so partial indexing results remain usable after cancel.
+        let collected = await Task.detached(priority: .userInitiated) { () -> (Set<CreditID>, Int?) in
+            var credits = Set<CreditID>()
+            let covered = (try? await db.creditIndexCoverage().indexedTracks)
+            for offset in stride(from: 0, to: trackIDs.count, by: 256) {
+                let page = Array(trackIDs[offset..<min(trackIDs.count, offset + 256)])
+                if let rows = try? await db.creditOccurrences(forTrackIDs: page) {
+                    for item in rows where !item.entity.isPlaceholderHub {
                         credits.insert(item.entity)
                     }
                 }
-                names = credits.sorted()
-                let first = workspace.selection.flatMap { store.track(by: $0.trackID) }?.primaryArtist
-                start = workspace.credit ?? names.first(where: { $0.displayName == first }) ?? names.first
-            } catch { if !Task.isCancelled { workspace.error = error.localizedDescription } }
+            }
+            return (credits, covered)
+        }.value
+        guard indexingGeneration == generation else { return }
+        if let covered = collected.1 {
+            indexCount = covered
+        }
+        if !collected.0.isEmpty || names.isEmpty {
+            names = collected.0.sorted()
+        }
+        if start == nil {
+            let first = workspace.selection.flatMap { store.track(by: $0.trackID) }?.primaryArtist
+            start = workspace.credit ?? names.first(where: { $0.displayName == first }) ?? names.first
         }
     }
 }

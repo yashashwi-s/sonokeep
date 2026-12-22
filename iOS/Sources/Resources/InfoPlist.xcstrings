@@ -1,0 +1,144 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep"
+          }
+        }
+      }
+    },
+    "NSAppleMusicUsageDescription" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep kann lokale, DRM-freie Audiodateien importieren, die du bereits in der App „Musik“ besitzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep can import local, DRM-free audio files you already own in the Music app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep puede importar archivos de audio locales y sin DRM que ya tienes en la app Música."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep peut importer les fichiers audio locaux et sans DRM que vous possédez déjà dans l’app Musique."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep は、「ミュージック」アプリに保存されている DRM フリーのローカルオーディオファイルを読み込むことができます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep이 음악 앱에 보유하고 있는 DRM 없는 로컬 오디오 파일을 가져올 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep 可以导入你已在“音乐”App 中拥有的本地无 DRM 音频文件。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep nutzt dein lokales Netzwerk, um mit deinem Mac zu synchronisieren, SonoKeep auf dem Mac fernzusteuern, Dateien per WLAN zu übertragen und sich mit lokalen Musikservern zu verbinden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep uses your local network to sync with your Mac, control SonoKeep on your Mac remotely, transfer files over Wi-Fi, and connect to local music servers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep utiliza tu red local para sincronizar con tu Mac, controlar SonoKeep en tu Mac de forma remota, transferir archivos por Wi-Fi y conectarse a servidores de música locales."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep utilise votre réseau local pour se synchroniser avec votre Mac, contrôler SonoKeep à distance sur votre Mac, transférer des fichiers par Wi-Fi et se connecter à des serveurs de musique locaux."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep は、Mac との同期、Mac 版 SonoKeep のリモート操作、Wi-Fi 経由のファイル転送、ローカル音楽サーバーへの接続のためにローカルネットワークを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep은 Mac과의 동기화, Mac용 SonoKeep 원격 제어, Wi-Fi 파일 전송 및 로컬 음악 서버 연결을 위해 로컬 네트워크를 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SonoKeep 使用你的本地网络与 Mac 同步、远程控制 Mac 上的 SonoKeep、通过无线局域网传输文件，以及连接到本地音乐服务器。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

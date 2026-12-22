@@ -19,7 +19,10 @@ private struct MobileSleeveCorner: ViewModifier {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reverse Sleeve")
-                .sheet(item: $presented) { MobileReverseSleeveView(album: $0, store: store) }
+                .sheet(item: $presented) {
+                    MobileReverseSleeveView(album: $0, store: store)
+                        .mobileSheetTheme()
+                }
             }
         }
     }
@@ -67,7 +70,7 @@ struct MobileReverseSleeveView: View {
             ZStack {
                 Color.clear.aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath,
+                        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.artworkFallbackFilePath,
                                            size: 480, cornerRadius: 0, cache: store.artworkCache,
                                            accessibilityLabelText: album.title, showsBorder: false)
                     }
@@ -105,7 +108,10 @@ struct MobileReverseSleeveView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sheet(isPresented: $editions) {
-                if let document { MobileLocalVersions(items: document.localVersions) }
+                if let document {
+                    MobileLocalVersions(items: document.localVersions)
+                        .mobileSheetTheme()
+                }
             }
             .task(id: store.searchIndexVersion) {
                 let current = store.album(by: album.id) ?? album
@@ -183,16 +189,23 @@ struct MobileLinerPaper: View {
                         Text("Disc \(number)").font(.caption.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     }
                     ForEach(disc.tracks) { row in
-                        if let play {
-                            Button { play(row) } label: { trackRow(row) }
-                                .buttonStyle(.plain).accessibilityHint("Play")
-                        } else {
-                            trackRow(row)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let play {
+                                Button { play(row) } label: { trackRow(row) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityHint("Play")
+                            } else {
+                                trackRow(row)
+                            }
+                            if hasCredits(row.exceptionCredits) {
+                                credits(row.exceptionCredits, contextTrack: row.track)
+                                    .padding(.leading, type.isAccessibilitySize ? 0 : 36)
+                            }
                         }
                     }
                 }
                 rule
-                credits(shared)
+                credits(shared, contextTrack: document.discs.first?.tracks.first?.track)
                 SleeveColophon(value: document.colophon)
             }
             .frame(maxWidth: 580)
@@ -207,32 +220,48 @@ struct MobileLinerPaper: View {
         [value.recordLabel, value.catalogNumber, value.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func credits(_ value: AlbumLinerCredits) -> some View {
+    private func hasCredits(_ value: AlbumLinerCredits) -> Bool {
+        !value.composers.isEmpty
+            || !value.conductors.isEmpty
+            || !value.performers.isEmpty
+            || (value.orchestra?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+    }
+
+    private func credits(_ value: AlbumLinerCredits, contextTrack: Track?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            credit("Composers", value.composers)
-            credit("Conductors", value.conductors)
-            credit("Performers", value.performers)
+            credit("Composers", value.composers, contextTrack: contextTrack, kind: .contributor)
+            credit("Conductors", value.conductors, contextTrack: contextTrack, kind: .contributor)
+            credit("Performers", value.performers, contextTrack: contextTrack, kind: .contributor)
             if let orchestra = value.orchestra {
                 let normalizedOrchestra = orchestra.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let alreadyInPerformers = value.performers.contains {
                     $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedOrchestra
                 }
                 if !alreadyInPerformers {
-                    credit("Orchestra", [orchestra])
+                    credit("Orchestra", [orchestra], contextTrack: contextTrack, kind: .orchestra)
                 }
             }
         }.font(.footnote).lineSpacing(3)
     }
 
-    @ViewBuilder private func credit(_ role: LocalizedStringKey, _ names: [String]) -> some View {
+    @ViewBuilder
+    private func credit(
+        _ role: LocalizedStringKey,
+        _ names: [String],
+        contextTrack: Track?,
+        kind: CreditEntityKind
+    ) -> some View {
         if !names.isEmpty {
             if music != nil {
                 Text(role).bold()
                 ForEach(names, id: \.self) { name in
-                    MusicEntry(surface: .lines, track: document.discs.first?.tracks.first?.track,
-                               credit: CreditID(kind: name == document.discs.first?.tracks.first?.track.orchestra
-                                                ? .orchestra : .contributor, displayName: name), title: name)
-                        .underline()
+                    MusicEntry(
+                        surface: .lines,
+                        track: contextTrack,
+                        credit: CreditID(kind: kind, displayName: name),
+                        title: name
+                    )
+                    .underline()
                 }
             } else {
                 Text(role).bold() + Text(verbatim: "  " + names.joined(separator: ", "))
@@ -254,7 +283,6 @@ struct MobileLinerPaper: View {
                 if !track.artistDisplay.isEmpty && track.artistDisplay != document.albumArtist {
                     Text(track.artistDisplay).font(.footnote)
                 }
-                credits(row.exceptionCredits)
                 let imprint = Self.imprint(row.exceptionCredits)
                 if !imprint.isEmpty { Text(imprint).font(.caption) }
                 if let spec = row.specBadge, !spec.displayName.isEmpty {

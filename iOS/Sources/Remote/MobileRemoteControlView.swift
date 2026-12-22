@@ -10,13 +10,13 @@ public struct MobileRemoteControlView: View {
     @ObservedObject private var client: MobileRemoteControlClient
     @ObservedObject private var studioLink: StudioLinkSessionController
 
-    @State private var studioLinkViewerID = UUID()
     @State private var searchText: String = ""
     @State private var draftVolume: Double = 1
     @State private var isDraggingVolume = false
     @State private var volumeCommit: UUID?
     @State private var draftElapsed: Double = 0
     @State private var isScrubbingElapsed = false
+    @State private var seekCommitToken: UUID?
     @State private var showsToken = false
     @State private var confirmingForget = false
 
@@ -77,28 +77,31 @@ public struct MobileRemoteControlView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             client.startDiscovery()
+            client.resumePollingFromBackground()
             syncManager?.startDiscovery()
-            studioLink.beginViewing(viewerID: studioLinkViewerID, scenePhase: scenePhase)
             if !isDraggingVolume, volumeCommit == nil {
                 draftVolume = Double(client.snapshot.volume)
             }
-            if !isScrubbingElapsed {
+            if !isScrubbingElapsed, seekCommitToken == nil {
                 draftElapsed = client.snapshot.elapsedSeconds
             }
         }
         .onDisappear {
-            // Keep active Mac connection alive across tab navigation; only pause Bonjour discovery and meter polling.
+            // Keep active Mac connection alive across tab navigation; stop Bonjour discovery when off-screen.
             client.stopDiscovery()
-            studioLink.endViewing(viewerID: studioLinkViewerID)
+            syncManager?.stopDiscovery()
             showsToken = false
         }
         .onChange(of: scenePhase) { _, phase in
-            studioLink.setScenePhase(phase, for: studioLinkViewerID)
             if phase == .active {
                 client.startDiscovery()
+                syncManager?.startDiscovery()
+                client.resumePollingFromBackground()
             } else {
                 showsToken = false
                 client.stopDiscovery()
+                syncManager?.stopDiscovery()
+                client.suspendPollingForBackground()
             }
         }
         .onChange(of: client.connectionState) { _, state in
@@ -106,6 +109,7 @@ public struct MobileRemoteControlView: View {
                 isDraggingVolume = false
                 isScrubbingElapsed = false
                 volumeCommit = nil
+                seekCommitToken = nil
             }
             if client.canDisconnect { showsToken = false }
             if !isDraggingVolume, volumeCommit == nil { draftVolume = Double(client.snapshot.volume) }
@@ -115,7 +119,7 @@ public struct MobileRemoteControlView: View {
             draftVolume = Double(newVol)
         }
         .onChange(of: client.snapshot.elapsedSeconds) { _, newElapsed in
-            guard !isScrubbingElapsed else { return }
+            guard !isScrubbingElapsed, seekCommitToken == nil else { return }
             draftElapsed = newElapsed
         }
     }
@@ -262,10 +266,16 @@ public struct MobileRemoteControlView: View {
                     }
             }
         } header: {
-            Text("Local Wi-Fi Connection")
+            HStack(spacing: 6) {
+                Text("Local Wi-Fi Connection")
+                MobileInfoPopoverButton(
+                    title: "Local Wi-Fi HTTP Remote",
+                    message: "Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Uses unencrypted HTTP on your local Wi-Fi — prefer Encrypted Studio Link (TLS-PSK) above when paired. Connection stays active across tabs until you tap Disconnect."
+                )
+            }
         } footer: {
             if !client.canDisconnect {
-                Text("Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Connection stays active while switching tabs until you tap Disconnect.")
+                Text("Cleartext HTTP on local Wi-Fi only. Prefer Encrypted Studio Link (TLS-PSK) above when paired.")
             }
         }
     }
@@ -274,7 +284,7 @@ public struct MobileRemoteControlView: View {
         let s = client.snapshot
         let matchedTrack = s.trackID.flatMap { library?.track(by: $0) }
         let duration = max(1.0, s.durationSeconds)
-        let displayedElapsed = isScrubbingElapsed ? draftElapsed : min(duration, max(0, s.elapsedSeconds))
+        let displayedElapsed = (isScrubbingElapsed || seekCommitToken != nil) ? draftElapsed : min(duration, max(0, s.elapsedSeconds))
 
         return Section("Now Playing on \(s.hostName.isEmpty ? "Mac" : s.hostName)") {
             VStack(alignment: .leading, spacing: 12) {
@@ -319,10 +329,10 @@ public struct MobileRemoteControlView: View {
                         ) { editing in
                             isScrubbingElapsed = editing
                             if editing {
+                                seekCommitToken = nil
                                 draftElapsed = s.elapsedSeconds
                             } else {
-                                let target = draftElapsed
-                                Task { await client.send(.init(action: .seek, seconds: target)) }
+                                commitSeek(draftElapsed)
                             }
                         }
                         .accessibilityLabel("Mac playback position")
@@ -330,8 +340,7 @@ public struct MobileRemoteControlView: View {
                         .accessibilityAdjustableAction { direction in
                             let delta: Double = direction == .increment ? 15 : -15
                             let target = min(duration, max(0, displayedElapsed + delta))
-                            draftElapsed = target
-                            Task { await client.send(.init(action: .seek, seconds: target)) }
+                            commitSeek(target)
                         }
 
                         HStack {
@@ -440,10 +449,14 @@ public struct MobileRemoteControlView: View {
                 "Bypass Mac EQ",
                 isOn: Binding(
                     get: { studioLink.eqBypassed },
-                    set: { _ in
+                    set: { desired in
                         Task {
-                            await ensureStudioLinkAndSend(
-                                StudioLinkControlCommand(action: .toggleEQBypass)
+                            await connectStudioLinkIfNeeded()
+                            guard studioLink.connectionState.isConnected else { return }
+                            // Only send toggle if Mac's confirmed bypass state differs from the requested state.
+                            guard studioLink.eqBypassed != desired else { return }
+                            _ = await studioLink.sendControl(
+                                StudioLinkControlCommand(action: .toggleEQBypass, doubleValue: desired ? 1.0 : 0.0)
                             )
                         }
                     }
@@ -473,6 +486,21 @@ public struct MobileRemoteControlView: View {
         await connectStudioLinkIfNeeded()
         guard studioLink.connectionState.isConnected else { return }
         _ = await studioLink.sendControl(command)
+    }
+
+    private func commitSeek(_ target: Double) {
+        guard client.isConnected else { return }
+        let token = UUID()
+        seekCommitToken = token
+        draftElapsed = max(0, target)
+        Task {
+            await client.send(.init(action: .seek, seconds: draftElapsed))
+            guard seekCommitToken == token else { return }
+            seekCommitToken = nil
+            if !isScrubbingElapsed {
+                draftElapsed = client.snapshot.elapsedSeconds
+            }
+        }
     }
 
     private func commitVolume() {

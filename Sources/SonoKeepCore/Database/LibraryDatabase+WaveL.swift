@@ -543,6 +543,37 @@ extension LibraryDatabase {
         return Self.readPhysicalEditionLinks(stmt)
     }
 
+    /// Bulk-fetches every `physical_edition_links` row grouped by `editionID` in a single query.
+    public func fetchAllPhysicalEditionLinks() throws -> [UUID: [PhysicalEditionLink]] {
+        let stmt = try prepare("""
+        SELECT edition_id, track_id, role, created_at FROM physical_edition_links
+        ORDER BY edition_id ASC, track_id ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        let allLinks = Self.readPhysicalEditionLinks(stmt)
+        return Dictionary(grouping: allLinks, by: \.editionID)
+    }
+
+    /// Atomically upserts all provided `PhysicalEdition` records and replaces every edition's
+    /// `physical_edition_links` (clearing stale links for editions whose link list is empty/absent).
+    public func replacePhysicalEditionsAndLinks(
+        editions: [PhysicalEdition],
+        linksByEditionID: [UUID: [PhysicalEditionLink]]
+    ) throws {
+        guard !editions.isEmpty else { return }
+        try withTransaction {
+            try upsertPhysicalEditions(editions)
+            var seen = Set<UUID>()
+            seen.reserveCapacity(editions.count)
+            for edition in editions where seen.insert(edition.id).inserted {
+                try setPhysicalEditionLinks(
+                    editionID: edition.id,
+                    links: linksByEditionID[edition.id] ?? []
+                )
+            }
+        }
+    }
+
     private static func encodeWaveLStringArray(_ values: [String]) -> String {
         guard let data = try? JSONEncoder().encode(values), let text = String(data: data, encoding: .utf8) else { return "[]" }
         return text

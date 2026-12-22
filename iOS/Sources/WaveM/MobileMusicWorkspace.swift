@@ -94,6 +94,10 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
     }
 
     func audition(_ selection: MusicSelection) async throws {
+        try await audition(selection, onLoss: {})
+    }
+
+    func audition(_ selection: MusicSelection, onLoss: @escaping () -> Void) async throws {
         guard selection.libraryID == store.musicLibraryID,
               let track = store.track(by: selection.trackID), track.canListenLocally else {
             throw MobileMusicError.unavailable
@@ -102,15 +106,15 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         let start = max(0, min(selection.mediaRange?.lowerBound ?? duration * 0.25, max(0, duration - 0.25)))
         let end = min(duration, start + 6, selection.mediaRange?.upperBound ?? duration)
         guard end > start else { throw MobileMusicError.invalid }
-        try await listen(seconds: end - start) {
+        try await listen(seconds: end - start, onLoss: onLoss) {
             try await self.player.engine.preview(track: track, range: start..<end)
         }
     }
 
-    func listen(seconds: Double, play: () async throws -> Void) async throws {
+    func listen(seconds: Double, onLoss: @escaping () -> Void = {}, play: () async throws -> Void) async throws {
         stopListening()
         let request = auditionRevision
-        let token = try await player.privateListen.acquire()
+        let token = try await player.privateListen.acquire(onLoss: onLoss)
         guard request == auditionRevision else { player.privateListen.release(token); return }
         lease = token
         do {
@@ -231,7 +235,10 @@ struct MusicNavigation: View {
         }
         .onChange(of: workspace.root) { _, value in if value == nil { dismiss() } }
         .onChange(of: workspace.path) { old, path in
-            if path.count < old.count { workspace.selection = path.last?.selection ?? workspace.root?.selection }
+            if path.count < old.count {
+                workspace.stopListening()
+                workspace.selection = path.last?.selection ?? workspace.root?.selection
+            }
         }
         .onChange(of: phase) { _, value in if value != .active { workspace.stopListening() } }
         .alert(wm("error"), isPresented: Binding(get: { workspace.error != nil },

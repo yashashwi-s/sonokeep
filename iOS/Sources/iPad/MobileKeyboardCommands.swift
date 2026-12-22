@@ -7,6 +7,8 @@ import UIKit
 public extension Notification.Name {
     /// Requests the active main workspace window to navigate to an `IPadSidebarDestination`.
     static let sonoKeepMobileNavigateSidebarDestination = Notification.Name("audio.sonokeep.mobile.navigateSidebarDestination")
+    /// Requests the active main workspace window to open a specific album detail route (`object: String` album ID).
+    static let sonoKeepMobileNavigateAlbumRoute = Notification.Name("audio.sonokeep.mobile.navigateAlbumRoute")
     /// Requests Up Next panels to scroll immediately to the currently playing track (`⇧⌘J`).
     static let sonoKeepMobileJumpToPlayingTrack = Notification.Name("audio.sonokeep.mobile.jumpToPlayingTrack")
 }
@@ -53,10 +55,12 @@ public final class MobileTextInputFocusObserver: ObservableObject {
 
     @Published public private(set) var isEditingText: Bool = false
 
+    private let center: NotificationCenter
     private var explicitTextFocusCount: Int = 0
     private var tokens: [NSObjectProtocol] = []
 
     public init(center: NotificationCenter = .default) {
+        self.center = center
         let beginNotifications: [Notification.Name] = [
             UITextField.textDidBeginEditingNotification,
             UITextView.textDidBeginEditingNotification
@@ -90,7 +94,7 @@ public final class MobileTextInputFocusObserver: ObservableObject {
 
     deinit {
         for token in tokens {
-            NotificationCenter.default.removeObserver(token)
+            center.removeObserver(token)
         }
     }
 
@@ -719,6 +723,25 @@ public struct MobileKeyboardCommands: Commands {
 
 // MARK: - View Registration Helpers
 
+private struct MobileSpaceShortcutGuardModifier: ViewModifier {
+    let isFocused: Bool
+    @State private var isActivelyGuarding = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isFocused, initial: true) { _, newValue in
+                guard newValue != isActivelyGuarding else { return }
+                isActivelyGuarding = newValue
+                MobileTextInputFocusObserver.shared.setExplicitTextFocus(newValue)
+            }
+            .onDisappear {
+                guard isActivelyGuarding else { return }
+                isActivelyGuarding = false
+                MobileTextInputFocusObserver.shared.setExplicitTextFocus(false)
+            }
+    }
+}
+
 public extension View {
     /// Exposes this window's playback and navigation callbacks to `MobileKeyboardCommands`.
     func mobileKeyboardActions(_ actions: MobileKeyboardCommandActions) -> some View {
@@ -727,8 +750,6 @@ public extension View {
 
     /// Optional explicit modifier for custom SwiftUI focusable inputs that should suppress bare `Space`.
     func mobileGuardsSpaceShortcut(when isFocused: Bool) -> some View {
-        onChange(of: isFocused) { _, newValue in
-            MobileTextInputFocusObserver.shared.setExplicitTextFocus(newValue)
-        }
+        modifier(MobileSpaceShortcutGuardModifier(isFocused: isFocused))
     }
 }

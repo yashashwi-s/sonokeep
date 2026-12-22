@@ -63,6 +63,9 @@ public final class CarPlaySceneDelegate: UIResponder,
         _ templateApplicationScene: CPTemplateApplicationScene,
         didConnect interfaceController: CPInterfaceController
     ) {
+        if router === MobileIntentRouter.shared {
+            _ = MobileAppContainer.shared
+        }
         self.interfaceController = interfaceController
 
         configureNowPlayingTemplate()
@@ -440,7 +443,7 @@ public final class CarPlaySceneDelegate: UIResponder,
     private func configureNowPlayingTemplate() {
         let nowPlaying = CPNowPlayingTemplate.shared
         nowPlaying.isUpNextButtonEnabled = true
-        nowPlaying.upNextTitle = "Up Next"
+        nowPlaying.upNextTitle = String(localized: "Up Next")
         nowPlaying.isAlbumArtistButtonEnabled = true
         updateNowPlayingButtons()
         nowPlaying.add(self)

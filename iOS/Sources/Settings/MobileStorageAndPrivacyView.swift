@@ -1,11 +1,17 @@
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
+import WidgetKit
 import SonoKeepCore
 
 // MARK: - Local Storage Measurement
 
-/// On-device storage breakdown for SonoKeep audio files, artwork cache, album notes, and SQLite database.
+/// On-device storage breakdown for SonoKeep audio files, server offline cache, share inbox,
+/// artwork cache, album notes, and SQLite database.
 public struct MobileStorageUsage: Sendable, Equatable {
     public var audioBytes: Int64
+    public var serverCacheBytes: Int64
+    public var shareInboxBytes: Int64
     public var artworkCacheBytes: Int64
     public var databaseBytes: Int64
     public var albumNotesBytes: Int64
@@ -18,9 +24,13 @@ public struct MobileStorageUsage: Sendable, Equatable {
         artworkCacheBytes: Int64 = 0,
         databaseBytes: Int64 = 0,
         albumNotesBytes: Int64 = 0,
-        availableDeviceBytes: Int64? = nil
+        availableDeviceBytes: Int64? = nil,
+        serverCacheBytes: Int64 = 0,
+        shareInboxBytes: Int64 = 0
     ) {
         self.audioBytes = max(0, audioBytes)
+        self.serverCacheBytes = max(0, serverCacheBytes)
+        self.shareInboxBytes = max(0, shareInboxBytes)
         self.artworkCacheBytes = max(0, artworkCacheBytes)
         self.databaseBytes = max(0, databaseBytes)
         self.albumNotesBytes = max(0, albumNotesBytes)
@@ -28,7 +38,7 @@ public struct MobileStorageUsage: Sendable, Equatable {
     }
 
     public var totalUsedBytes: Int64 {
-        audioBytes + artworkCacheBytes + databaseBytes + albumNotesBytes
+        audioBytes + serverCacheBytes + shareInboxBytes + artworkCacheBytes + databaseBytes + albumNotesBytes
     }
 
     public static func formatBytes(_ bytes: Int64) -> String {
@@ -40,9 +50,13 @@ public struct MobileStorageUsage: Sendable, Equatable {
         musicDirectory: URL = MobileAppGroup.musicDirectoryURL,
         artworkDirectory: URL = MobileAppGroup.artworkCacheDirectoryURL,
         databaseURL: URL = MobileAppGroup.databaseURL,
-        albumNotesURL: URL = MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        albumNotesURL: URL = MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename),
+        serverCacheDirectory: URL = MobileAppGroup.containerURL.appendingPathComponent("OpenSubsonicCache", isDirectory: true),
+        shareInboxDirectory: URL = MobileAppGroup.shareInboxDirectoryURL
     ) -> MobileStorageUsage {
         let audio = directorySize(at: musicDirectory)
+        let serverCache = directorySize(at: serverCacheDirectory)
+        let shareInbox = directorySize(at: shareInboxDirectory)
         let artwork = directorySize(at: artworkDirectory)
         let db = sqliteDatabaseSize(at: databaseURL)
         let notes = fileSize(at: albumNotesURL) > 0
@@ -54,7 +68,9 @@ public struct MobileStorageUsage: Sendable, Equatable {
             artworkCacheBytes: artwork,
             databaseBytes: db,
             albumNotesBytes: notes,
-            availableDeviceBytes: available
+            availableDeviceBytes: available,
+            serverCacheBytes: serverCache,
+            shareInboxBytes: shareInbox
         )
     }
 
@@ -154,10 +170,10 @@ public struct MobileStorageAndPrivacyView: View {
     @State private var statusMessage: String?
     @State private var isErrorStatus = false
     @State private var albumNotesCount = 0
-    @State private var exportedNotesURL: URL?
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nowPlayingLibrary) private var library
 
     public init(
         initialUsage: MobileStorageUsage? = nil,
@@ -204,7 +220,7 @@ public struct MobileStorageAndPrivacyView: View {
         .iPadNowPlayingToolbarItem()
         .task {
             await refreshStorageUsage()
-            await prepareAlbumNotesExport()
+            await refreshAlbumNotesCount()
         }
         .confirmationDialog(
             "Clear Artwork Cache?",
@@ -225,6 +241,12 @@ public struct MobileStorageAndPrivacyView: View {
     private var storageBreakdownSection: some View {
         Section {
             storageRow(title: "Audio", systemImage: "music.note", bytes: usage.audioBytes)
+            if usage.serverCacheBytes > 0 {
+                storageRow(title: "OpenSubsonic Cache", systemImage: "server.rack", bytes: usage.serverCacheBytes)
+            }
+            if usage.shareInboxBytes > 0 {
+                storageRow(title: "Share Inbox", systemImage: "tray.and.arrow.down", bytes: usage.shareInboxBytes)
+            }
             storageRow(title: "Artwork Cache", systemImage: "photo", bytes: usage.artworkCacheBytes)
             storageRow(title: "Database", systemImage: "cylinder", bytes: usage.databaseBytes)
             storageRow(title: "Album Notes", systemImage: "note.text", bytes: usage.albumNotesBytes)
@@ -310,11 +332,17 @@ public struct MobileStorageAndPrivacyView: View {
 
     // MARK: - Album Notes Markdown Export
 
+    private var resolvedAlbumNotesStore: LocalAlbumNotesStore {
+        albumNotesStore ?? LocalAlbumNotesStore(
+            storageURL: MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        )
+    }
+
     private var albumNotesExportSection: some View {
         Section {
-            if let exportedNotesURL, albumNotesCount > 0 {
+            if albumNotesCount > 0 {
                 ShareLink(
-                    item: exportedNotesURL,
+                    item: LazyAlbumNotesMarkdownExport(store: resolvedAlbumNotesStore),
                     preview: SharePreview("SonoKeep Album Notes.md", image: Image(systemName: "doc.text"))
                 ) {
                     LabeledContent {
@@ -340,7 +368,7 @@ public struct MobileStorageAndPrivacyView: View {
         } header: {
             Text("Album Notes")
         } footer: {
-            Text("Album notes are stored in plain JSON on this device and can be exported as Markdown at any time.")
+            Text("Album notes are stored in plain JSON on this device and generated into Markdown on demand when shared.")
         }
     }
 
@@ -348,14 +376,14 @@ public struct MobileStorageAndPrivacyView: View {
 
     private var privacySection: some View {
         Section {
-            Text("No account, no ads, no analytics. Nothing leaves this device except to your own paired Mac.")
+            Text("No account, no ads, no analytics. Zero network traffic by default — data leaves this device only when you explicitly pair a Mac or opt into OpenSubsonic servers, Internet Radio, or scrobbling.")
                 .font(.body)
                 .foregroundStyle(palette.primaryInk)
                 .padding(.vertical, MobileDesignTokens.space4)
 
             privacyDetailRow(
                 title: "On-Device History",
-                detail: "Play counts, ratings, and listening stats stay on this device and sync only with your paired Mac.",
+                detail: "Play counts, ratings, and listening stats stay on this device, syncing only with your paired Mac unless you opt into Last.fm or ListenBrainz scrobbling.",
                 systemImage: "chart.bar"
             )
 
@@ -407,19 +435,10 @@ public struct MobileStorageAndPrivacyView: View {
         isLoading = false
     }
 
-    private func prepareAlbumNotesExport() async {
-        let store = albumNotesStore ?? LocalAlbumNotesStore(
-            storageURL: MobileAppGroup.containerURL.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
-        )
-        let notes = await store.allNotes()
+    private func refreshAlbumNotesCount() async {
+        let notes = await resolvedAlbumNotesStore.allNotes()
+        guard !Task.isCancelled else { return }
         albumNotesCount = notes.count
-        guard !notes.isEmpty else {
-            exportedNotesURL = nil
-            return
-        }
-        let targetURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SonoKeep-Album-Notes.md")
-        exportedNotesURL = try? await store.writeMarkdownArchive(to: targetURL)
     }
 
     private func performClearArtworkCache() async {
@@ -428,6 +447,9 @@ public struct MobileStorageAndPrivacyView: View {
         isErrorStatus = false
         do {
             try await onClearArtworkCache()
+            library?.artworkCache.clearMemoryCache()
+            library?.artworkCache.clearMissingCache()
+            WidgetCenter.shared.reloadAllTimelines()
             let updated = await measureUsage()
             usage = updated
             hasLoadedUsage = true
@@ -442,5 +464,20 @@ public struct MobileStorageAndPrivacyView: View {
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
         isClearingCache = false
+    }
+}
+
+private struct LazyAlbumNotesMarkdownExport: Transferable {
+    let store: LocalAlbumNotesStore
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { payload in
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("SonoKeep-Album-Notes-\(UUID().uuidString).md")
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+            let writtenURL = try await payload.store.writeMarkdownArchive(to: tempURL)
+            return try Data(contentsOf: writtenURL)
+        }
+        .suggestedFileName("SonoKeep Album Notes.md")
     }
 }

@@ -97,6 +97,13 @@ private struct NowPlayingStage: View {
     @State private var showingEQSheet = false
     @State private var showingSleepTimerSheet = false
     @State private var jumpDestination: NowPlayingJumpDestination?
+    @State private var isScrubbingActive = false
+
+    private var isCovered: Bool {
+        showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
+            || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
+            || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
+    }
 
     private enum NowPlayingJumpDestination: Identifiable {
         case album(String)
@@ -158,11 +165,6 @@ private struct NowPlayingStage: View {
         return activeParts.isEmpty ? "Off" : activeParts.joined(separator: ", ")
     }
 
-    private var currentTrackIdentity: String {
-        let idString = controller.currentTrack?.id.uuidString ?? "none"
-        return "\(controller.currentQueueIndex)-\(idString)"
-    }
-
     var body: some View {
         ZStack {
             theme.background.ignoresSafeArea()
@@ -176,6 +178,16 @@ private struct NowPlayingStage: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                 }
+
+                NowPlayingSideBreakBanner(
+                    sessionController: controller.albumSessionController,
+                    palette: palette,
+                    onContinue: {
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                        controller.albumSessionController.resumeAfterSideBreak(playback: controller)
+                    }
+                )
+                .padding(.horizontal, 20)
 
                 if let track = controller.currentTrack {
                     GeometryReader { space in
@@ -195,6 +207,7 @@ private struct NowPlayingStage: View {
         .tint(palette.playerAccent)
         .environment(\.mobileThemePalette, palette)
         .environment(\.colorScheme, theme.scheme)
+        .interactiveDismissDisabled(isScrubbingActive)
         .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         .overlay {
@@ -296,7 +309,7 @@ private struct NowPlayingStage: View {
                         liveLyrics
                     } else if usesBespokeStage && stageStyle == .reelToReel && size.height >= 280 {
                         VStack(spacing: 8) {
-                            MobileOpenReelStage(controller: controller)
+                            MobileOpenReelStage(controller: controller, isCovered: isCovered)
                                 .frame(maxHeight: size.height - 80)
                             artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
                         }
@@ -304,7 +317,8 @@ private struct NowPlayingStage: View {
                         VStack(spacing: 8) {
                             MobileCassetteDeckStage(
                                 controller: controller,
-                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds,
+                                isCovered: isCovered
                             )
                             .frame(maxHeight: size.height - 80)
                             artworkSquare(cornerRadius: 3, maxDimension: 56).frame(width: 56, height: 56)
@@ -313,6 +327,8 @@ private struct NowPlayingStage: View {
                         VStack(spacing: 8) {
                             MobileJogDiscStage(
                                 controller: controller,
+                                isCovered: isCovered,
+                                onScrubbingChanged: { isScrubbingActive = $0 },
                                 onSeek: { controller.seek(to: $0) }
                             )
                             .frame(maxHeight: size.height - 80)
@@ -339,7 +355,7 @@ private struct NowPlayingStage: View {
                             trackMetadataAndLoveRow(for: track)
                         }
                         formatTelemetryBadge
-                        controls(track, compact: true)
+                        controls(track, compact: true, allowSwipeUpQueue: false)
                     }
                     .padding(.vertical, 6)
                     .frame(minHeight: size.height)
@@ -353,9 +369,9 @@ private struct NowPlayingStage: View {
                 VStack(spacing: 8) {
                     liveLyrics
                     if size.height >= 500 {
-                        controls(track, compact: true).padding(.horizontal, 16)
+                        controls(track, compact: true, allowSwipeUpQueue: true).padding(.horizontal, 16)
                     } else {
-                        transportAndUtility(compact: true).padding(.horizontal, 16)
+                        transportAndUtility(compact: true, allowSwipeUpQueue: true).padding(.horizontal, 16)
                     }
                 }
             } else {
@@ -363,18 +379,24 @@ private struct NowPlayingStage: View {
                     VStack(spacing: 16) {
                         trackMetadataAndLoveRow(for: track)
                         formatTelemetryBadge
-                        controls(track, compact: false)
+                        controls(track, compact: false, allowSwipeUpQueue: false)
                         if usesBespokeStage && stageStyle == .vinylStage {
                             vinylStageHero(width: max(180, min(size.width - 32, 280)))
+                        } else if usesBespokeStage && stageStyle == .reelToReel {
+                            MobileOpenReelStage(controller: controller, isCovered: isCovered)
+                                .frame(maxWidth: max(180, min(size.width - 32, 340)))
                         } else if usesBespokeStage && stageStyle == .cassetteDeck {
                             MobileCassetteDeckStage(
                                 controller: controller,
-                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                                programSeconds: library?.album(containing: track.id)?.totalDurationSeconds,
+                                isCovered: isCovered
                             )
                             .frame(maxWidth: max(180, min(size.width - 32, 340)))
                         } else if usesBespokeStage && stageStyle == .jogDisc {
                             MobileJogDiscStage(
                                 controller: controller,
+                                isCovered: isCovered,
+                                onScrubbingChanged: { isScrubbingActive = $0 },
                                 onSeek: { controller.seek(to: $0) }
                             )
                             .frame(maxWidth: max(180, min(size.width - 32, 300)))
@@ -439,7 +461,7 @@ private struct NowPlayingStage: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if width >= 220 {
-                        MobileOpenReelStage(controller: controller).frame(width: width)
+                        MobileOpenReelStage(controller: controller, isCovered: isCovered).frame(width: width)
                         HStack(spacing: 12) {
                             artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
                             trackMetadataAndLoveRow(for: track)
@@ -539,7 +561,8 @@ private struct NowPlayingStage: View {
                     if width >= 220 {
                         MobileCassetteDeckStage(
                             controller: controller,
-                            programSeconds: library?.album(containing: track.id)?.totalDurationSeconds
+                            programSeconds: library?.album(containing: track.id)?.totalDurationSeconds,
+                            isCovered: isCovered
                         )
                         .frame(width: width)
                         HStack(spacing: 12) {
@@ -564,6 +587,8 @@ private struct NowPlayingStage: View {
                     if width >= 200 {
                         MobileJogDiscStage(
                             controller: controller,
+                            isCovered: isCovered,
+                            onScrubbingChanged: { isScrubbingActive = $0 },
                             onSeek: { controller.seek(to: $0) }
                         )
                         .frame(width: width)
@@ -757,7 +782,7 @@ private struct NowPlayingStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func controls(_ track: Track, compact: Bool) -> some View {
+    private func controls(_ track: Track, compact: Bool, allowSwipeUpQueue: Bool = true) -> some View {
         VStack(spacing: compact ? 6 : 14) {
             NowPlayingScrubberView(
                 clock: controller.clock,
@@ -767,27 +792,32 @@ private struct NowPlayingStage: View {
                 abLoopStart: controller.abLoopStartSeconds, abLoopEnd: controller.abLoopEndSeconds,
                 bookmarkPositions: controller.currentTrackBookmarks.map(\.positionSeconds),
                 onPractice: { showingPractice = true },
+                onScrubbingChanged: { isScrubbingActive = $0 },
                 onSeek: { controller.seek(to: $0) }
             )
-            transportAndUtility(compact: compact)
+            transportAndUtility(compact: compact, allowSwipeUpQueue: allowSwipeUpQueue)
         }
         .frame(maxWidth: 430)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func transportAndUtility(compact: Bool) -> some View {
+    private func transportAndUtility(compact: Bool, allowSwipeUpQueue: Bool = true) -> some View {
         VStack(spacing: compact ? 6 : 14) {
             transportControls
             utilityActionBar
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-            let delta = drag.translation
-            guard controller.gesturePreferences.swipeUpForQueuePeek,
-                  delta.height < -56, -delta.height > abs(delta.width) * 1.5 else { return }
-            queueDetent = .fraction(0.42)
-            panel.wrappedValue = .upNext
-            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-        })
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24).onEnded { drag in
+                let delta = drag.translation
+                guard allowSwipeUpQueue,
+                      controller.gesturePreferences.swipeUpForQueuePeek,
+                      delta.height < -56, -delta.height > abs(delta.width) * 1.5 else { return }
+                queueDetent = .fraction(0.42)
+                panel.wrappedValue = .upNext
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            },
+            including: allowSwipeUpQueue ? .all : .subviews
+        )
     }
 
     // MARK: - Top Bar & Error Banner
@@ -847,13 +877,6 @@ private struct NowPlayingStage: View {
             }
 
             Spacer()
-
-            if controller.currentTrack != nil {
-                Button { showingDrive = true } label: {
-                    Image(systemName: "car").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Drive Mode")
-            }
 
             if let track = controller.currentTrack, let library {
                 NowPlayingSongMenu(track: track, store: library)
@@ -949,7 +972,7 @@ private struct NowPlayingStage: View {
                 compactStudio(track, edge: edge)
             case .vinylTurntable:
                 MobileVinylPlatter(image: controller.currentArtworkImage, diameter: min(edge, 280),
-                                   playing: controller.isPlaying && !reduceMotion)
+                                   playing: controller.isPlaying && !reduceMotion, isCovered: isCovered)
                     .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
                     .mobileSleeveCorner(track: controller.currentTrack, store: library)
             }
@@ -1192,6 +1215,7 @@ private struct NowPlayingStage: View {
             face: studio.value.look.meterFace,
             palette: studio.value.spectrogramPalette,
             hasStudioPass: studio.owned || studio.isLockedPreview,
+            isCovered: isCovered,
             onOpenReferenceLab: { showingInstruments = true }
         )
     }
@@ -1454,7 +1478,7 @@ private struct NowPlayingSleepTimerButton: View {
                         .foregroundStyle(accentColor)
                         .frame(minWidth: 44, minHeight: 44)
                 } else if let songs = remainingSongs, songs > 0, !isAccessibilitySize {
-                    Text("\(songs)s")
+                    Text("\(songs) trk")
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(accentColor)
                         .frame(minWidth: 44, minHeight: 44)
@@ -1488,6 +1512,7 @@ private struct NowPlayingScrubberView: View {
     let abLoopEnd: Double?
     let bookmarkPositions: [Double]
     let onPractice: () -> Void
+    var onScrubbingChanged: ((Bool) -> Void)? = nil
     let onSeek: (Double) -> Void
 
     @Environment(\.mobileThemePalette) private var palette
@@ -1516,11 +1541,13 @@ private struct NowPlayingScrubberView: View {
                 bookmarkPositions: bookmarkPositions,
                 onEditingChanged: { editing in
                     isScrubbing = editing
-                    if !editing {
-                        onSeek(scrubTime)
-                    } else {
+                    onScrubbingChanged?(editing)
+                    if editing {
                         scrubTime = clock.currentTime
                     }
+                },
+                onCommit: { target in
+                    onSeek(target)
                 }
             )
             .disabled(effectiveDuration <= 0)
@@ -1577,6 +1604,7 @@ private struct NowPlayingScrubberView: View {
         }
         .onChange(of: trackIdentity) { _, _ in
             isScrubbing = false
+            onScrubbingChanged?(false)
             scrubTime = 0.0
         }
     }
@@ -1591,6 +1619,53 @@ private struct NowPlayingScrubberView: View {
 
     private func formatSpokenTime(_ seconds: Double) -> String {
         SleepTimerSheet.spokenCountdown(seconds)
+    }
+}
+
+/// Dedicated Album Session side-break banner observing `MobileAlbumSessionController`
+/// directly so side-progress ticks never invalidate `NowPlayingStage`.
+private struct NowPlayingSideBreakBanner: View {
+    @ObservedObject var sessionController: MobileAlbumSessionController
+    let palette: MobileThemePalette
+    let onContinue: () -> Void
+
+    var body: some View {
+        if let label = sessionController.pendingSideBreakLabel {
+            HStack(spacing: 10) {
+                Image(systemName: "record.circle")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.playerAccent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("End of side · Ready for \(label)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(palette.primaryInk)
+                        .lineLimit(2)
+                    if let glance = sessionController.formattedGlanceLine {
+                        Text(glance)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Continue", action: onContinue)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.playerAccent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth)
+            )
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .contain)
+        }
     }
 }
 

@@ -19,6 +19,7 @@ public struct MobilePhysicalShelfView: View {
     @State private var selectedFormat: PhysicalMediaFormat? = nil
     @State private var searchText: String = ""
     @State private var isLoading: Bool = true
+    @State private var isImportingFile: Bool = false
     @State private var statusMessage: String?
 
     @State private var editingEdition: PhysicalEdition? = nil
@@ -81,6 +82,18 @@ public struct MobilePhysicalShelfView: View {
                 headerAndActions
                 formatFilterStrip
 
+                if isImportingFile {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Importing collection…")
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(palette.secondaryInk.color)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline))
+                }
+
                 if let statusMessage {
                     HStack {
                         Text(statusMessage)
@@ -131,6 +144,7 @@ public struct MobilePhysicalShelfView: View {
                     } label: {
                         Label("Import Discogs CSV or Shelf Backup…", systemImage: "square.and.arrow.down")
                     }
+                    .disabled(isImportingFile)
 
                     if !editions.isEmpty {
                         Divider()
@@ -181,6 +195,7 @@ public struct MobilePhysicalShelfView: View {
             ) { saved, links in
                 await saveEdition(saved, links: links)
             }
+            .mobileSheetTheme()
         }
         .sheet(item: $editingEdition) { edition in
             PhysicalEditionEditorSheet(
@@ -191,6 +206,7 @@ public struct MobilePhysicalShelfView: View {
             ) { saved, links in
                 await saveEdition(saved, links: links)
             }
+            .mobileSheetTheme()
         }
         .fileImporter(
             isPresented: $showingFileImporter,
@@ -322,34 +338,51 @@ public struct MobilePhysicalShelfView: View {
             .foregroundStyle(palette.secondaryInk.color)
 
             if editions.isEmpty {
-                HStack(spacing: 10) {
-                    Button {
-                        showingNewCardSheet = true
-                    } label: {
-                        Label("Add Accession Card", systemImage: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        emptyShelfActionButtons
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        showingFileImporter = true
-                    } label: {
-                        Label("Import Discogs CSV", systemImage: "square.and.arrow.down")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                    VStack(alignment: .leading, spacing: 10) {
+                        emptyShelfActionButtons
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline))
+    }
+
+    @ViewBuilder
+    private var emptyShelfActionButtons: some View {
+        Button {
+            showingNewCardSheet = true
+        } label: {
+            Label("Add Accession Card", systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            showingFileImporter = true
+        } label: {
+            Label("Import Discogs CSV", systemImage: "square.and.arrow.down")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isImportingFile)
     }
 
     // MARK: - Persistence & Offline Import
@@ -363,13 +396,10 @@ public struct MobilePhysicalShelfView: View {
         isLoading = true
         defer { isLoading = false }
         let fetched = (try? await store.database.fetchAllPhysicalEditions()) ?? []
+        guard !Task.isCancelled else { return }
+        let linkMap = (try? await store.database.fetchAllPhysicalEditionLinks()) ?? [:]
+        guard !Task.isCancelled else { return }
         editions = fetched
-        var linkMap: [UUID: [PhysicalEditionLink]] = [:]
-        for edition in fetched {
-            if let links = try? await store.database.fetchPhysicalEditionLinks(editionID: edition.id) {
-                linkMap[edition.id] = links
-            }
-        }
         linksByEditionID = linkMap
     }
 
@@ -381,8 +411,29 @@ public struct MobilePhysicalShelfView: View {
     }
 
     private func deleteEdition(_ edition: PhysicalEdition) async {
-        try? await store.database.deletePhysicalEdition(id: edition.id)
-        await reloadShelf()
+        do {
+            try await store.database.deletePhysicalEdition(id: edition.id)
+            await reloadShelf()
+        } catch {
+            statusMessage = "Couldn't remove physical copy: \(error.localizedDescription)"
+        }
+    }
+
+    private enum ParsedShelfImport: Sendable {
+        case jsonArchive(PhysicalShelfArchive)
+        case sonoKeepCSV(PhysicalShelfArchive)
+        case discogsCSV(DiscogsCollectionImportResult)
+    }
+
+    private nonisolated static func looksLikeSonoKeepShelfCSV(_ text: String) -> Bool {
+        guard let header = (try? RFC4180CSV.parse(text))?.first else { return false }
+        let normalized = Set(header.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        return normalized.contains("id")
+            && normalized.contains("format")
+            && (normalized.contains("album_key")
+                || normalized.contains("linked_tracks")
+                || normalized.contains("matrix_runout")
+                || normalized.contains("media_grade"))
     }
 
     private func handleImportedFile(_ result: Result<[URL], Error>) async {
@@ -391,38 +442,55 @@ public struct MobilePhysicalShelfView: View {
             statusMessage = error.localizedDescription
         case .success(let urls):
             guard let url = urls.first else { return }
+            isImportingFile = true
+            defer { isImportingFile = false }
+
+            let libraryTracks = store.tracks
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
             do {
-                let data = try Data(contentsOf: url)
-                if url.pathExtension.lowercased() == "json" {
-                    let archive = try PhysicalShelfExporter.importJSON(data)
+                let parsed: ParsedShelfImport = try await Task.detached(priority: .userInitiated) {
+                    let data = try Data(contentsOf: url)
+                    if url.pathExtension.lowercased() == "json" {
+                        let archive = try PhysicalShelfExporter.importJSON(data)
+                        return .jsonArchive(archive)
+                    }
+                    let text = try RFC4180CSV.decode(data)
+                    if Self.looksLikeSonoKeepShelfCSV(text) {
+                        let archive = try PhysicalShelfExporter.importCSV(text)
+                        return .sonoKeepCSV(archive)
+                    }
+                    let imported = try DiscogsCollectionCSVImporter.importCollection(
+                        csvText: text,
+                        libraryTracks: libraryTracks
+                    )
+                    return .discogsCSV(imported)
+                }.value
+
+                switch parsed {
+                case .jsonArchive(let archive):
                     try await persistArchive(archive)
                     statusMessage = "Imported \(archive.editions.count) copies from JSON backup."
-                    return
-                }
-
-                let text = try RFC4180CSV.decode(data)
-                // First try SonoKeep's native lossless shelf CSV format; fall back to offline Discogs CSV.
-                if let archive = try? PhysicalShelfExporter.importCSV(text), !archive.editions.isEmpty {
+                    MobileHaptics.selectionConfirmed()
+                case .sonoKeepCSV(let archive):
                     try await persistArchive(archive)
                     statusMessage = "Imported \(archive.editions.count) copies from SonoKeep CSV."
-                    return
+                    MobileHaptics.selectionConfirmed()
+                case .discogsCSV(let imported):
+                    let grouped = Dictionary(grouping: imported.links, by: \.editionID)
+                    var linksByEditionID: [UUID: [PhysicalEditionLink]] = Dictionary(minimumCapacity: imported.editions.count)
+                    for edition in imported.editions {
+                        linksByEditionID[edition.id] = grouped[edition.id] ?? []
+                    }
+                    try await store.database.replacePhysicalEditionsAndLinks(
+                        editions: imported.editions,
+                        linksByEditionID: linksByEditionID
+                    )
+                    await reloadShelf()
+                    statusMessage = "Imported \(imported.editions.count) copies from Discogs CSV (\(imported.matches.count) linked to your library)."
+                    MobileHaptics.selectionConfirmed()
                 }
-
-                let imported = try DiscogsCollectionCSVImporter.importCollection(
-                    csvText: text,
-                    libraryTracks: store.tracks
-                )
-                try await store.database.upsertPhysicalEditions(imported.editions)
-                let linksGrouped = Dictionary(grouping: imported.links, by: \.editionID)
-                for (editionID, editionLinks) in linksGrouped {
-                    try await store.database.setPhysicalEditionLinks(editionID: editionID, links: editionLinks)
-                }
-                await reloadShelf()
-                statusMessage = "Imported \(imported.editions.count) copies from Discogs CSV (\(imported.matches.count) linked to your library)."
-                MobileHaptics.selectionConfirmed()
             } catch {
                 statusMessage = error.localizedDescription
             }
@@ -430,11 +498,15 @@ public struct MobilePhysicalShelfView: View {
     }
 
     private func persistArchive(_ archive: PhysicalShelfArchive) async throws {
-        try await store.database.upsertPhysicalEditions(archive.editions)
-        let linksGrouped = Dictionary(grouping: archive.links, by: \.editionID)
+        let grouped = Dictionary(grouping: archive.links, by: \.editionID)
+        var linksByEditionID: [UUID: [PhysicalEditionLink]] = Dictionary(minimumCapacity: archive.editions.count)
         for edition in archive.editions {
-            try await store.database.setPhysicalEditionLinks(editionID: edition.id, links: linksGrouped[edition.id] ?? [])
+            linksByEditionID[edition.id] = grouped[edition.id] ?? []
         }
+        try await store.database.replacePhysicalEditionsAndLinks(
+            editions: archive.editions,
+            linksByEditionID: linksByEditionID
+        )
         await reloadShelf()
     }
 }
@@ -531,7 +603,8 @@ public struct PhysicalAccessionCardView: View {
                         } label: {
                             Label("Open Digital Album", systemImage: "music.note")
                                 .font(.system(.caption, design: .monospaced, weight: .semibold))
-                                .frame(minHeight: 36)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(palette.celadonHigh.color)
@@ -542,7 +615,8 @@ public struct PhysicalAccessionCardView: View {
                     if let onEdit {
                         Button("Edit", action: onEdit)
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
-                            .frame(minWidth: 44, minHeight: 36)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .buttonStyle(.plain)
                     }
 
@@ -550,7 +624,8 @@ public struct PhysicalAccessionCardView: View {
                         Button("Remove", role: .destructive, action: onDelete)
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.oxblood.color)
-                            .frame(minWidth: 44, minHeight: 36)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .buttonStyle(.plain)
                     }
                 }
@@ -604,6 +679,7 @@ public struct PhysicalEditionEditorSheet: View {
     public let initialAlbum: GroupedAlbum?
     @ObservedObject private var store: MobileLibraryStore
     public let onSave: @MainActor (PhysicalEdition, [PhysicalEditionLink]) async -> Void
+    private let editionID: UUID
 
     @Environment(\.dismiss) private var dismiss
 
@@ -627,6 +703,8 @@ public struct PhysicalEditionEditorSheet: View {
     @State private var hasLoadedPersistedLinks: Bool
     @State private var didExplicitlyModifyLinks: Bool = false
     @State private var matchBanner: String?
+    @State private var isSaving: Bool = false
+    @State private var isMatching: Bool = false
 
     public init(
         existing: PhysicalEdition?,
@@ -639,6 +717,7 @@ public struct PhysicalEditionEditorSheet: View {
         self.initialAlbum = initialAlbum
         self.store = store
         self.onSave = onSave
+        self.editionID = existing?.id ?? UUID()
 
         let firstTrack = initialAlbum?.tracks.first
         self._artist = State(initialValue: existing?.artist ?? initialAlbum?.albumArtist ?? "")
@@ -666,6 +745,15 @@ public struct PhysicalEditionEditorSheet: View {
         }
     }
 
+    private var releaseYearValidationError: String? {
+        let trimmed = releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let parsed = Int(trimmed), (1800...2100).contains(parsed) else {
+            return "Enter a 4-digit year between 1800 and 2100."
+        }
+        return nil
+    }
+
     public var body: some View {
         NavigationStack {
             Form {
@@ -680,6 +768,11 @@ public struct PhysicalEditionEditorSheet: View {
                     TextField("Record Label", text: $label)
                     TextField("Release Year", text: $releaseYearText)
                         .keyboardType(.numberPad)
+                    if let yearError = releaseYearValidationError {
+                        Text(yearError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
                     TextField("Country", text: $country)
                 }
 
@@ -691,11 +784,18 @@ public struct PhysicalEditionEditorSheet: View {
                         .autocorrectionDisabled()
 
                     Button {
-                        matchLocalLibrary()
+                        Task { await matchLocalLibrary() }
                     } label: {
-                        Label("Match Local Library by Barcode / Catalogue", systemImage: "link")
-                            .frame(minHeight: 44)
+                        HStack(spacing: 8) {
+                            Label("Match Local Library by Barcode / Catalogue", systemImage: "link")
+                            if isMatching {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                        .frame(minHeight: 44)
                     }
+                    .disabled(isMatching || isSaving)
 
                     if let matchBanner {
                         Text(matchBanner)
@@ -761,15 +861,21 @@ public struct PhysicalEditionEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(isSaving ? "Saving…" : "Save") {
                         Task { await commitSave() }
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        isSaving
+                            || releaseYearValidationError != nil
+                            || (title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    )
                 }
             }
+            .interactiveDismissDisabled(isSaving)
             .task(id: existing?.id) {
                 await loadPersistedLinksIfNeeded()
             }
@@ -791,7 +897,7 @@ public struct PhysicalEditionEditorSheet: View {
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return PhysicalEdition(
-            id: existing?.id ?? UUID(),
+            id: editionID,
             albumKey: matchedAlbumKey,
             musicBrainzReleaseID: existing?.musicBrainzReleaseID,
             discogsReleaseID: existing?.discogsReleaseID,
@@ -829,9 +935,19 @@ public struct PhysicalEditionEditorSheet: View {
         }
     }
 
-    private func matchLocalLibrary() {
+    private func matchLocalLibrary() async {
+        guard !isMatching else { return }
+        isMatching = true
+        defer { isMatching = false }
+
         let draft = buildDraftEdition()
-        if let match = DiscogsCollectionCSVImporter.match(edition: draft, libraryTracks: store.tracks) {
+        let libraryTracks = store.tracks
+        let match = await Task.detached(priority: .userInitiated) {
+            DiscogsCollectionCSVImporter.match(edition: draft, libraryTracks: libraryTracks)
+        }.value
+        guard !Task.isCancelled else { return }
+
+        if let match {
             didExplicitlyModifyLinks = true
             matchedAlbumKey = match.albumKey
             matchedTrackIDs = match.trackIDs
@@ -858,13 +974,27 @@ public struct PhysicalEditionEditorSheet: View {
     }
 
     private func commitSave() async {
+        guard !isSaving else { return }
+        if let yearError = releaseYearValidationError {
+            matchBanner = yearError
+            return
+        }
+        isSaving = true
+        defer { isSaving = false }
+
         var draft = buildDraftEdition()
         let isEditingExisting = (existing != nil)
 
-        if !isEditingExisting, draft.albumKey == nil, matchedTrackIDs.isEmpty,
-           let autoMatch = DiscogsCollectionCSVImporter.match(edition: draft, libraryTracks: store.tracks) {
-            draft.albumKey = autoMatch.albumKey
-            matchedTrackIDs = autoMatch.trackIDs
+        if !isEditingExisting, draft.albumKey == nil, matchedTrackIDs.isEmpty {
+            let libraryTracks = store.tracks
+            let snapshotDraft = draft
+            let autoMatch = await Task.detached(priority: .userInitiated) {
+                DiscogsCollectionCSVImporter.match(edition: snapshotDraft, libraryTracks: libraryTracks)
+            }.value
+            if let autoMatch {
+                draft.albumKey = autoMatch.albumKey
+                matchedTrackIDs = autoMatch.trackIDs
+            }
         }
 
         do {

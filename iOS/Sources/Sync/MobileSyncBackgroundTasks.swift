@@ -70,6 +70,13 @@ public final class SystemIdleTimerController: MobileIdleTimerControlling {
 
     public nonisolated init() {}
 
+    deinit {
+        let token = self.token
+        Task { @MainActor in
+            SharedIdleTimerCoordinator.shared.release(token: token)
+        }
+    }
+
     public var isIdleTimerDisabled: Bool {
         get { locallyEnabled }
         set {
@@ -199,6 +206,30 @@ public final class MobileSyncBackgroundTasks {
     public nonisolated static let continuedSyncIdentifier = "audio.sonokeep.mac.sync.continued"
     public nonisolated static let overnightTopUpIdentifier = "audio.sonokeep.mac.sync.overnight"
 
+    /// Re-bindable static handler box so process-lifetime `BGTaskScheduler` closures registered at
+    /// `AppDelegate.didFinishLaunching` automatically route to the active `MobileSyncManager` even
+    /// after `MobileAppContainer.retryDurableDatabaseAccess()` rebuilds the sync stack.
+    @MainActor
+    public struct ActiveSystemHandlers {
+        public weak var owner: MobileSyncBackgroundTasks?
+        public var onContinuedTask: @MainActor (any MobileContinuedTaskHandle) -> Void
+        public var onOvernightTopUp: @MainActor () async -> Bool
+        public var onExpiration: @MainActor () -> Void
+
+        public init(
+            owner: MobileSyncBackgroundTasks? = nil,
+            onContinuedTask: @escaping @MainActor (any MobileContinuedTaskHandle) -> Void,
+            onOvernightTopUp: @escaping @MainActor () async -> Bool,
+            onExpiration: @escaping @MainActor () -> Void
+        ) {
+            self.owner = owner
+            self.onContinuedTask = onContinuedTask
+            self.onOvernightTopUp = onOvernightTopUp
+            self.onExpiration = onExpiration
+        }
+    }
+
+    public static var activeHandlers: ActiveSystemHandlers?
     private static var hasRegisteredSystemHandlers = false
 
     public let idleTimer: any MobileIdleTimerControlling
@@ -227,7 +258,65 @@ public final class MobileSyncBackgroundTasks {
 
     // MARK: - System Task Registration
 
-    /// Registers system `BGTaskScheduler` launch handlers once per process lifetime.
+    /// Registers `BGTaskScheduler` launch handlers once at process launch (from
+    /// `UIApplicationDelegate.application(_:didFinishLaunchingWithOptions:)`).
+    /// Handlers read `Self.activeHandlers` dynamically so container rebuilds rebind seamlessly.
+    public static func registerSystemTasksAtLaunch() {
+        guard !hasRegisteredSystemHandlers else { return }
+        hasRegisteredSystemHandlers = true
+
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: continuedSyncIdentifier,
+                using: nil
+            ) { task in
+                guard let continuedTask = task as? BGContinuedProcessingTask else {
+                    task.setTaskCompleted(success: false)
+                    return
+                }
+                let handle = SystemContinuedProcessingTaskHandle(task: continuedTask)
+                Task { @MainActor in
+                    if Self.activeHandlers == nil || Self.activeHandlers?.owner == nil {
+                        _ = MobileAppContainer.shared
+                    }
+                    guard let handlers = Self.activeHandlers else {
+                        handle.finish(success: false)
+                        return
+                    }
+                    handlers.onContinuedTask(handle)
+                }
+            }
+        }
+        #endif
+
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: overnightTopUpIdentifier,
+            using: nil
+        ) { task in
+            guard let processingTask = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            Task { @MainActor in
+                if Self.activeHandlers == nil || Self.activeHandlers?.owner == nil {
+                    _ = MobileAppContainer.shared
+                }
+                guard let handlers = Self.activeHandlers else {
+                    processingTask.setTaskCompleted(success: false)
+                    return
+                }
+                if let owner = handlers.owner {
+                    await owner.handleOvernightProcessingTask(processingTask)
+                } else {
+                    await Self.handleDetachedOvernightProcessingTask(processingTask, handlers: handlers)
+                }
+            }
+        }
+    }
+
+    /// Binds (or re-binds after durable DB recovery) this coordinator's live handlers to the static
+    /// `BGTaskScheduler` box, ensuring system launch registration has occurred once per process.
     public func registerSystemHandlers(
         onContinuedTask: @escaping @MainActor (any MobileContinuedTaskHandle) -> Void,
         onOvernightTopUp: @escaping @MainActor () async -> Bool,
@@ -237,47 +326,13 @@ public final class MobileSyncBackgroundTasks {
         self.onOvernightSyncRequested = onOvernightTopUp
         self.onExpiration = onExpiration
 
-        guard !Self.hasRegisteredSystemHandlers else { return }
-        Self.hasRegisteredSystemHandlers = true
-
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            BGTaskScheduler.shared.register(
-                forTaskWithIdentifier: Self.continuedSyncIdentifier,
-                using: nil
-            ) { [weak self] task in
-                guard let continuedTask = task as? BGContinuedProcessingTask else {
-                    task.setTaskCompleted(success: false)
-                    return
-                }
-                let handle = SystemContinuedProcessingTaskHandle(task: continuedTask)
-                Task { @MainActor [weak self] in
-                    guard let self else {
-                        handle.finish(success: false)
-                        return
-                    }
-                    self.onContinuedTaskLaunched?(handle)
-                }
-            }
-        }
-        #endif
-
-        BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: Self.overnightTopUpIdentifier,
-            using: nil
-        ) { [weak self] task in
-            guard let processingTask = task as? BGProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            Task { @MainActor [weak self] in
-                guard let self else {
-                    processingTask.setTaskCompleted(success: false)
-                    return
-                }
-                await self.handleOvernightProcessingTask(processingTask)
-            }
-        }
+        Self.activeHandlers = ActiveSystemHandlers(
+            owner: self,
+            onContinuedTask: onContinuedTask,
+            onOvernightTopUp: onOvernightTopUp,
+            onExpiration: onExpiration
+        )
+        Self.registerSystemTasksAtLaunch()
     }
 
     // MARK: - Keep Screen Awake Guard
@@ -473,6 +528,28 @@ public final class MobileSyncBackgroundTasks {
         }
 
         let success = await (onOvernightSyncRequested?() ?? false)
+        finishOnce(success)
+    }
+
+    private static func handleDetachedOvernightProcessingTask(
+        _ task: BGProcessingTask,
+        handlers: ActiveSystemHandlers
+    ) async {
+        var didComplete = false
+        let finishOnce: @MainActor (Bool) -> Void = { success in
+            guard !didComplete else { return }
+            didComplete = true
+            task.setTaskCompleted(success: success)
+        }
+
+        task.expirationHandler = {
+            Task { @MainActor in
+                handlers.onExpiration()
+                finishOnce(false)
+            }
+        }
+
+        let success = await handlers.onOvernightTopUp()
         finishOnce(success)
     }
 

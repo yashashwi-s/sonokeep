@@ -1471,6 +1471,103 @@ extension LibraryDatabase {
         )
     }
 
+    /// Bulk-fetches all `sonic_features` rows in a single SQLite SELECT keyed by `trackID`.
+    public func fetchAllSonicFeatures() throws -> [UUID: SonicFeaturesRecord] {
+        let stmt = try prepare("""
+        SELECT track_id, vector, bpm, energy, brightness, analyzed_at
+        FROM sonic_features;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        var result: [UUID: SonicFeaturesRecord] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let tid = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
+            result[tid] = SonicFeaturesRecord(
+                trackID: tid,
+                vector: Self.columnData(stmt, 1) ?? Data(),
+                bpm: Self.columnOptionalDouble(stmt, 2),
+                energy: Self.columnOptionalDouble(stmt, 3),
+                brightness: Self.columnOptionalDouble(stmt, 4),
+                analyzedAt: Self.columnDate(stmt, 5)
+            )
+        }
+        return result
+    }
+
+    /// Queries SQLite FTS5 `tracks_lyrics_fts` on demand and ranks matching lyric snippets
+    /// without pinning full lyrics blobs permanently in RAM.
+    public func searchLyricsMatches(
+        query: String,
+        limit: Int = 25,
+        trackFilter: (@Sendable (UUID) -> Bool)? = nil
+    ) throws -> [FuzzyTrackMatch] {
+        let normQuery = FuzzySearchMatcher.normalize(query, stripLeadingThe: true)
+        let tokens = FuzzySearchMatcher.tokenize(normQuery)
+        guard !tokens.isEmpty else { return [] }
+
+        var prefixTerms: [String] = []
+        for tok in tokens {
+            let safe = tok.filter { $0.isLetter || $0.isNumber }
+            guard !safe.isEmpty else { continue }
+            if safe.count >= 2 {
+                let firstTwo = String(safe.prefix(2))
+                prefixTerms.append("\"\(firstTwo)\"*")
+                if safe.count >= 4 {
+                    let shifted = String(safe.dropFirst().prefix(2))
+                    if shifted.count == 2 && shifted != firstTwo {
+                        prefixTerms.append("\"\(shifted)\"*")
+                    }
+                }
+            } else {
+                prefixTerms.append("\"\(safe)\"*")
+            }
+        }
+        guard !prefixTerms.isEmpty else { return [] }
+
+        let ftsMatchExpr = Array(Set(prefixTerms)).joined(separator: " OR ")
+        let cap = max(1, limit)
+        let candidateCap = max(300, cap * 4)
+        let sqlLimit = trackFilter == nil ? candidateCap : max(2_000, candidateCap * 4)
+
+        let stmt = try prepare("""
+        SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display, t.artwork_hash, lf.lyrics_text, t.file_path
+        FROM tracks_lyrics_fts lf
+        JOIN tracks t ON t.rowid = lf.rowid
+        WHERE tracks_lyrics_fts MATCH ?
+        LIMIT ?;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, ftsMatchExpr)
+        sqlite3_bind_int(stmt, 2, Int32(sqlLimit))
+
+        var candidates: [FuzzyTrackRecord] = []
+        var seen = Set<UUID>()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                  seen.insert(id).inserted else { continue }
+            if let trackFilter, !trackFilter(id) { continue }
+            let rawTitle = Self.columnString(stmt, 1)
+            let filePath = Self.columnString(stmt, 7)
+            let resolvedTitle = rawTitle.isEmpty
+                ? URL(fileURLWithPath: filePath).deletingPathExtension().lastPathComponent
+                : rawTitle
+            candidates.append(FuzzyTrackRecord(
+                id: id,
+                title: resolvedTitle,
+                artist: Self.columnString(stmt, 2),
+                album: Self.columnString(stmt, 3),
+                albumArtist: Self.columnString(stmt, 4),
+                composers: [],
+                artworkHash: Self.columnOptionalString(stmt, 5),
+                lyricsText: Self.columnOptionalString(stmt, 6)
+            ))
+            if candidates.count >= candidateCap { break }
+        }
+
+        guard !candidates.isEmpty else { return [] }
+        let miniIndex = FuzzyLibrarySearchIndex(tracks: candidates, playlists: [])
+        return miniIndex.search(query: query, limitPerCategory: cap).lyricsMatches
+    }
+
     public func upsertInboxItem(_ item: InboxItemRecord) throws {
         let handle = try requireHandle()
         let stmt = try prepare("""
@@ -1804,5 +1901,23 @@ extension LibraryDatabase {
             ))
         }
         return result
+    }
+}
+
+public extension Track {
+    /// Returns `filePath` for embedded cover fallback unless the user explicitly removed artwork
+    /// (`!hasFrontCover && userEditedFields.contains(TrackMetadataField.artwork.rawValue)`).
+    var artworkFallbackFilePath: String? {
+        if !hasFrontCover && userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
+            return nil
+        }
+        return filePath
+    }
+}
+
+public extension GroupedAlbum {
+    /// Returns the first track's embedded cover fallback path that has not had artwork explicitly removed.
+    var artworkFallbackFilePath: String? {
+        tracks.first(where: { $0.artworkFallbackFilePath != nil })?.artworkFallbackFilePath
     }
 }

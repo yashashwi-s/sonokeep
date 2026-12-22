@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import Foundation
 import SwiftUI
@@ -57,6 +58,13 @@ public final class MobileRadioStore: ObservableObject {
         if let playback, playback.isPlaying {
             playback.pausePlayback()
         }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            lastError = "Couldn't activate playback audio session: \(error.localizedDescription)"
+        }
         player.play(station: station)
     }
 
@@ -65,7 +73,7 @@ public final class MobileRadioStore: ObservableObject {
     }
 
     public func togglePlay(station: InternetRadioStation, pausingLocalPlayback playback: MobilePlaybackController? = nil) {
-        if activeStation?.id == station.id && isPlaying {
+        if activeStation?.id == station.id && (isPlaying || isBuffering) {
             stop()
         } else {
             play(station: station, pausingLocalPlayback: playback)
@@ -188,7 +196,7 @@ public final class MobileRadioStore: ObservableObject {
             guard let playback = note.object as? MobilePlaybackController else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if playback.isPlaying && self.isPlaying {
+                if playback.isPlaying && (self.isPlaying || self.isBuffering) {
                     self.stop()
                 }
             }

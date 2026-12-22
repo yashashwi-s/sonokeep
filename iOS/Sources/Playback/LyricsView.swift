@@ -13,6 +13,7 @@ public struct LyricsView: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @GestureState private var isTouchDraggingLyrics = false
     @State private var userIsScrollingManually = false
     @State private var autoResumeFollowTask: Task<Void, Never>?
     @State private var lyricCardImageToShare: UIImage?
@@ -199,19 +200,34 @@ public struct LyricsView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 24).padding(.bottom, 84)
             }
-            .simultaneousGesture(DragGesture().onChanged { _ in
-                if !userIsScrollingManually { userIsScrollingManually = true }
-                autoResumeFollowTask?.cancel()
-                autoResumeFollowTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 3_500_000_000)
-                    guard !Task.isCancelled else { return }
-                    userIsScrollingManually = false
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 6).updating($isTouchDraggingLyrics) { _, state, _ in
+                    state = true
                 }
-            })
+            )
+            .onChange(of: isTouchDraggingLyrics) { _, dragging in
+                guard !syncedLines.isEmpty else { return }
+                if dragging {
+                    autoResumeFollowTask?.cancel()
+                    autoResumeFollowTask = nil
+                    if !userIsScrollingManually {
+                        userIsScrollingManually = true
+                    }
+                } else if userIsScrollingManually {
+                    autoResumeFollowTask?.cancel()
+                    autoResumeFollowTask = Task { @MainActor in
+                        do { try await Task.sleep(for: .milliseconds(3500)) } catch { return }
+                        guard !isTouchDraggingLyrics else { return }
+                        userIsScrollingManually = false
+                        autoResumeFollowTask = nil
+                    }
+                }
+            }
             .overlay(alignment: .bottom) {
                 if userIsScrollingManually {
                     Button {
                         autoResumeFollowTask?.cancel()
+                        autoResumeFollowTask = nil
                         userIsScrollingManually = false
                         proxy.scrollTo(active ?? 0, anchor: .center)
                     } label: {
@@ -226,9 +242,20 @@ public struct LyricsView: View {
                 }
             }
             .onChange(of: active, initial: true) { oldIdx, newIdx in
-                guard !userIsScrollingManually else { return }
+                guard !userIsScrollingManually, !isTouchDraggingLyrics else { return }
                 let target = newIdx ?? 0
                 if reduceMotion || oldIdx == newIdx {
+                    proxy.scrollTo(target, anchor: .center)
+                } else {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        proxy.scrollTo(target, anchor: .center)
+                    }
+                }
+            }
+            .onChange(of: userIsScrollingManually) { _, manual in
+                guard !manual, !isTouchDraggingLyrics else { return }
+                let target = active ?? 0
+                if reduceMotion {
                     proxy.scrollTo(target, anchor: .center)
                 } else {
                     withAnimation(.easeInOut(duration: 0.25)) {
@@ -425,6 +452,7 @@ struct MobileTapToSyncLyricsSheet: View {
     @State private var errorMessage: String?
     @State private var confirmOverwrite = false
     @State private var saving = false
+    @State private var isDestinationWritable = true
 
     private var sameTrack: Bool { controller.currentTrack?.id == source.id }
     private var complete: Bool { stamps.count == source.lines.count && !stamps.isEmpty }
@@ -434,6 +462,14 @@ struct MobileTapToSyncLyricsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(source.track.displayTitle).font(.headline)
+                    if !isDestinationWritable {
+                        Label(
+                            "This song's folder is read-only. SonoKeep cannot save a .lrc sidecar file here.",
+                            systemImage: "lock.slash"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    }
                     Text("\(stamps.count) of \(source.lines.count) lines timed")
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     ProgressView(value: Double(stamps.count), total: Double(max(1, source.lines.count)))
@@ -469,7 +505,7 @@ struct MobileTapToSyncLyricsSheet: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .mobileProminentButtonTint()
-                    .disabled(!sameTrack || complete || saving)
+                    .disabled(!isDestinationWritable || !sameTrack || complete || saving)
                     Button {
                         _ = stamps.popLast()
                         errorMessage = nil
@@ -491,12 +527,15 @@ struct MobileTapToSyncLyricsSheet: View {
                         if FileManager.default.fileExists(atPath: url.path) { confirmOverwrite = true }
                         else { save() }
                     }
-                    .disabled(!complete || saving)
+                    .disabled(!isDestinationWritable || !complete || saving)
                     .confirmationDialog("Replace the existing .lrc file?", isPresented: $confirmOverwrite, titleVisibility: .visible) {
                         Button("Replace Lyrics", role: .destructive) { save() }
                     }
                 }
             }
+        }
+        .task(id: source.id) {
+            isDestinationWritable = controller.canWriteSyncedLRC(for: source.track)
         }
         .interactiveDismissDisabled(!stamps.isEmpty)
     }

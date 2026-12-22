@@ -113,8 +113,13 @@ public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
     }
 }
 
-public struct AlbumEntityQuery: EntityStringQuery, Sendable {
+public struct AlbumEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendable {
     public init() {}
+
+    public func allEntities() async throws -> [AlbumAppEntity] {
+        let all = try await loadAlbums()
+        return Array(all.prefix(250))
+    }
 
     public func entities(for identifiers: [String]) async throws -> [AlbumAppEntity] {
         let wanted = Set(identifiers)
@@ -187,8 +192,13 @@ public struct PlaylistAppEntity: AppEntity, Sendable, Hashable {
     }
 }
 
-public struct PlaylistEntityQuery: EntityStringQuery, Sendable {
+public struct PlaylistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendable {
     public init() {}
+
+    public func allEntities() async throws -> [PlaylistAppEntity] {
+        let all = try await loadPlaylists()
+        return Array(all.prefix(250))
+    }
 
     public func entities(for identifiers: [String]) async throws -> [PlaylistAppEntity] {
         guard !identifiers.isEmpty else { return [] }
@@ -272,8 +282,13 @@ public struct ArtistAppEntity: AppEntity, Sendable, Hashable {
     }
 }
 
-public struct ArtistEntityQuery: EntityStringQuery, Sendable {
+public struct ArtistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendable {
     public init() {}
+
+    public func allEntities() async throws -> [ArtistAppEntity] {
+        let all = try await loadArtists()
+        return Array(all.prefix(250))
+    }
 
     public func entities(for identifiers: [String]) async throws -> [ArtistAppEntity] {
         guard !identifiers.isEmpty else { return [] }
@@ -354,8 +369,13 @@ public struct SavedQueueAppEntity: AppEntity, Sendable, Hashable {
     }
 }
 
-public struct SavedQueueEntityQuery: EntityStringQuery, Sendable {
+public struct SavedQueueEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendable {
     public init() {}
+
+    public func allEntities() async throws -> [SavedQueueAppEntity] {
+        let all = try await loadQueues()
+        return Array(all.prefix(100))
+    }
 
     public func entities(for identifiers: [UUID]) async throws -> [SavedQueueAppEntity] {
         guard !identifiers.isEmpty else { return [] }
@@ -416,6 +436,7 @@ public struct PlayAlbumIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let played = await MobileIntentRouter.shared.playAlbum(albumKey: album.id)
         guard played else {
             throw SonoKeepIntentError.notFound("No playable tracks found for \(album.title).")
@@ -446,6 +467,7 @@ public struct PlayPlaylistIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let played = await MobileIntentRouter.shared.playPlaylist(
             id: playlist.playlistID,
             isSmart: playlist.isSmart
@@ -479,6 +501,7 @@ public struct PlayArtistIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let played = await MobileIntentRouter.shared.playArtist(name: artist.name)
         guard played else {
             throw SonoKeepIntentError.notFound("No playable tracks found for \(artist.name).")
@@ -502,6 +525,7 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         await MobileIntentRouter.shared.togglePlayPause()
         let isPlaying = await MainActor.run {
             MobileIntentRouter.shared.currentQueueSnapshot().isPlaying
@@ -532,6 +556,7 @@ public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let switched = await MobileIntentRouter.shared.switchSavedQueue(id: savedQueue.id)
         guard switched else {
             throw SonoKeepIntentError.notFound("Saved queue \(savedQueue.name) was not found.")
@@ -566,6 +591,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
             throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
@@ -589,6 +615,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run { _ = MobileAppContainer.shared }
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
             throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
@@ -626,7 +653,8 @@ public struct StartSleepTimerIntent: AudioPlaybackIntent {
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let clamped = max(1, min(180, minutes))
         _ = await MainActor.run {
-            MobileIntentRouter.shared.startSleepTimer(minutes: clamped)
+            _ = MobileAppContainer.shared
+            return MobileIntentRouter.shared.startSleepTimer(minutes: clamped)
         }
         return .result(dialog: "SonoKeep sleep timer set for \(clamped) minutes.")
     }
@@ -648,7 +676,8 @@ public struct ToggleEQBypassIntent: AudioPlaybackIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let bypassed = await MainActor.run {
-            MobileIntentRouter.shared.toggleEQBypass()
+            _ = MobileAppContainer.shared
+            return MobileIntentRouter.shared.toggleEQBypass()
         }
         if let bypassed {
             return .result(dialog: bypassed ? "Equalizer bypassed in SonoKeep." : "Equalizer enabled in SonoKeep.")
@@ -672,6 +701,10 @@ public struct GetCurrentTrackInfoIntent: AppIntent {
     }
 
     public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let playback = await MainActor.run {
+            MobileAppContainer.shared.playbackController
+        }
+        await playback.restoreLastSessionIfNeeded()
         let summary = await MainActor.run {
             MobileIntentRouter.shared.currentTrackInfoSummary()
         }

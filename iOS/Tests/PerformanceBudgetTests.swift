@@ -28,23 +28,34 @@ final class PerformanceBudgetTests: XCTestCase {
         static let seed: UInt64 = 0x534F_4E4F // "SONO"
         static let trackCount: Int = 50_000
 
+        #if DEBUG
+        /// Debug (`-Onone`) test plans run unoptimized Swift loops on shared CI simulators.
+        /// Scale wall-clock CI ceilings while keeping Release budgets strict.
+        static let budgetScale: Double = 5.0
+        #else
+        static let budgetScale: Double = 1.0
+        #endif
+
         static let coldOpenBudgetMs: Double = 1000.0
-        static let coldOpenFailMs: Double = 1100.0
+        static let coldOpenFailMs: Double = 1100.0 * budgetScale
 
         static let warmReloadBudgetMs: Double = 500.0
-        static let warmReloadFailMs: Double = 550.0
+        static let warmReloadFailMs: Double = 550.0 * budgetScale
 
         static let fuzzySearchP95BudgetMs: Double = 16.0
-        static let fuzzySearchP95FailMs: Double = 17.6
+        static let fuzzySearchP95FailMs: Double = 17.6 * budgetScale
 
         static let tapToFirstPCMBudgetMs: Double = 150.0
-        static let tapToFirstPCMFailMs: Double = 165.0
+        static let tapToFirstPCMFailMs: Double = 165.0 * budgetScale
 
         static let browsingMemoryBudgetMB: Double = 200.0
         static let browsingMemoryFailMB: Double = 220.0
 
         static let deltaSyncBudgetMs: Double = 2000.0
-        static let deltaSyncFailMs: Double = 2200.0
+        static let deltaSyncFailMs: Double = 2200.0 * budgetScale
+
+        static let targetedQueryBudgetMs: Double = 50.0
+        static let targetedQueryFailMs: Double = 120.0 * budgetScale
     }
 
     private struct SeededCorpus {
@@ -59,6 +70,18 @@ final class PerformanceBudgetTests: XCTestCase {
 
     private static var sharedCorpus: SeededCorpus?
     private static let corpusLock = NSLock()
+
+    override class func tearDown() {
+        let corpus = corpusLock.withLock { () -> SeededCorpus? in
+            let existing = sharedCorpus
+            sharedCorpus = nil
+            return existing
+        }
+        if let dir = corpus?.directory {
+            try? FileManager.default.removeItem(at: dir)
+        }
+        super.tearDown()
+    }
 
     // MARK: - Deterministic SplitMix64 PRNG
 
@@ -800,10 +823,14 @@ final class PerformanceBudgetTests: XCTestCase {
         XCTAssertEqual(pendingPlays.count, 0)
         XCTAssertEqual(missingRG.count, 150)
         print(String(
-            format: "[IOS-BENCH] metric=targeted_50k_delta_and_rg value=%.2f unit=ms budget=50.00 fail_above=120.00",
-            elapsedMs
+            format: "[IOS-BENCH] metric=targeted_50k_delta_and_rg value=%.2f unit=ms budget=%.2f fail_above=%.2f",
+            elapsedMs, Budget.targetedQueryBudgetMs, Budget.targetedQueryFailMs
         ))
-        XCTAssertLessThanOrEqual(elapsedMs, 120.0, "Targeted 50k delta/RG SQL queries regressed (\(String(format: "%.2f", elapsedMs)) ms)")
+        XCTAssertLessThanOrEqual(
+            elapsedMs,
+            Budget.targetedQueryFailMs,
+            "Targeted 50k delta/RG SQL queries regressed (\(String(format: "%.2f", elapsedMs)) ms > \(Budget.targetedQueryFailMs) ms)"
+        )
     }
 
     // MARK: - Self-Contained iOS Simulator Rights-Cleared Audio Generators (FLAC, ALAC, APE + Sine Fixtures)

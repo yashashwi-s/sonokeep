@@ -80,11 +80,11 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
     public var correspondingRootTab: MobileRootTab {
         switch self {
-        case .home, .macSync, .importMusic, .settings, .studioLink:
+        case .home, .macSync, .importMusic, .settings:
             return .home
         case .search:
             return .search
-        case .library, .collection, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal, .waveN:
+        case .library, .collection, .playlist, .smartPlaylist, .openSubsonic, .radio, .listeningJournal, .waveN, .studioLink:
             return .library
         }
     }
@@ -187,6 +187,7 @@ public struct IPadWorkspaceView<
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     public init(
         selection: Binding<IPadSidebarDestination>,
@@ -279,14 +280,19 @@ public struct IPadWorkspaceView<
             })
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .sheet(isPresented: $customize) { MobilePlayerStudio(initialPage: .workspace) }
-        .onChange(of: studio.value.listening.iPadArrangement) { _, arrangement in
+        .sheet(isPresented: $customize) {
+            MobilePlayerStudio(initialPage: .workspace)
+                .mobileSheetTheme()
+        }
+        .onChange(of: studio.value.listening.iPadArrangement) { oldArrangement, arrangement in
+            guard oldArrangement != arrangement else { return }
             switch arrangement {
             case .library:
                 pendingArrangementPresentation = nil
                 isPresentingNowPlaying = false
                 workspace.sidebarVisible = true
             case .player, .reading:
+                guard nowPlayingState.currentTrack != nil else { return }
                 nowPlayingPanel = arrangement == .reading ? .lyrics : .upNext
                 if customize {
                     pendingArrangementPresentation = arrangement
@@ -303,6 +309,7 @@ public struct IPadWorkspaceView<
                 isPresentingNowPlaying = false
                 workspace.sidebarVisible = true
             case .player, .reading:
+                guard nowPlayingState.currentTrack != nil else { return }
                 nowPlayingPanel = pending == .reading ? .lyrics : .upNext
                 isPresentingNowPlaying = true
             }
@@ -554,7 +561,7 @@ public struct IPadWorkspaceView<
         return ZStack {
             HStack(spacing: 0) {
                 if metrics.supportsDualPane && workspace.sidebarVisible {
-                    sources.frame(width: metrics.idealSidebarWidth)
+                    sources(showCloseButton: false).frame(width: metrics.idealSidebarWidth)
                     Divider()
                 }
                 GeometryReader { detail in
@@ -590,7 +597,12 @@ public struct IPadWorkspaceView<
                 }
                 if drawer {
                     HStack(spacing: 0) {
-                        sources.frame(width: min(320, metrics.containerWidth - 60))
+                        sources(showCloseButton: true)
+                            .frame(width: min(320, metrics.containerWidth - 60))
+                            .accessibilityAddTraits(.isModal)
+                            .accessibilityAction(.escape) {
+                                workspace.drawerVisible = false
+                            }
                         Spacer(minLength: 0)
                     }
                     .transition(.move(edge: .leading))
@@ -598,7 +610,12 @@ public struct IPadWorkspaceView<
                 if floating {
                     HStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        inspector.frame(width: min(workspace.inspectorWidth ?? 380, metrics.containerWidth - 32))
+                        inspector
+                            .frame(width: min(workspace.inspectorWidth ?? 380, metrics.containerWidth - 32))
+                            .accessibilityAddTraits(.isModal)
+                            .accessibilityAction(.escape) {
+                                workspace.floatingInspector = false
+                            }
                     }
                     .transition(.move(edge: .trailing))
                 }
@@ -615,9 +632,30 @@ public struct IPadWorkspaceView<
         }
     }
 
-    private var sources: some View {
+    private func sources(showCloseButton: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Sources").font(.headline).padding()
+            HStack {
+                Text("Sources")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if showCloseButton {
+                    Button {
+                        workspace.drawerVisible = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: MobileDesignTokens.minTapTarget, height: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("Close Sources")
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, showCloseButton ? 8 : 16)
+            .padding(.vertical, showCloseButton ? 6 : 14)
             sidebarList
         }
         .background(palette.canvasBackground)
@@ -640,28 +678,42 @@ public struct IPadWorkspaceView<
     }
 
     private func resizeHandle(_ width: CGFloat) -> some View {
-        Rectangle()
-            .fill(palette.separator)
-            .frame(width: 1 / displayScale)
-            .frame(maxHeight: .infinity)
-            .overlay {
-                if hoveringDivider || dividerTranslation != 0 {
-                    Capsule().fill(palette.secondaryInk).frame(width: 5, height: 42)
+        // Keep the grab zone strictly inside the inspector's leading margin (zero protrusion into the
+        // detail column) so it never steals touches from trailing `MobileAlphabetIndexRail` controls.
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(palette.separator)
+                .frame(width: 1 / displayScale)
+                .frame(maxHeight: .infinity)
+            if hoveringDivider || dividerTranslation != 0 {
+                Capsule()
+                    .fill(palette.secondaryInk)
+                    .frame(width: 5, height: 42)
+                    .padding(.leading, 3)
+            }
+        }
+        .frame(width: 20, alignment: .leading)
+        .frame(maxHeight: .infinity)
+        .onHover { hoveringDivider = $0 }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                .updating($dividerTranslation) { drag, value, _ in
+                    if abs(drag.translation.width) >= abs(drag.translation.height) * 0.75 {
+                        value = drag.translation.width
+                    }
                 }
-            }
-            .frame(width: 44)
-            .onHover { hoveringDivider = $0 }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                .updating($dividerTranslation) { drag, value, _ in value = drag.translation.width }
-                .onEnded { workspace.inspectorWidth = resizedWidth(width, by: $0.translation.width) })
-            .accessibilityElement()
-            .accessibilityLabel("Inspector width")
-            .accessibilityValue("\(Int(width)) points")
-            .accessibilityAdjustableAction { change in
-                workspace.inspectorWidth = width + (change == .increment ? 10 : -10)
-            }
-            .offset(x: direction == .rightToLeft ? 22 : -22)
+                .onEnded { drag in
+                    guard abs(drag.translation.width) >= abs(drag.translation.height) * 0.75 else { return }
+                    workspace.inspectorWidth = resizedWidth(width, by: drag.translation.width)
+                }
+        )
+        .accessibilityElement()
+        .accessibilityLabel("Inspector width")
+        .accessibilityValue("\(Int(width)) points")
+        .accessibilityAdjustableAction { change in
+            workspace.inspectorWidth = width + (change == .increment ? 10 : -10)
+        }
     }
 
     private func workspaceToolbar(_ metrics: MobileLayoutMetrics) -> some View {
@@ -725,13 +777,15 @@ public struct IPadWorkspaceView<
                     (playback ?? studio.playback)?.showMiniPlayer()
                     isPresentingNowPlaying = true
                 }
-                Button("New Window", systemImage: "macwindow.badge.plus") {
-                    if let onOpenNewWindow { onOpenNewWindow() }
-                    else { openWindow(id: MobileWindowID.main) }
-                }
-                Button("New Player Window", systemImage: "rectangle.split.2x1") {
-                    if let onOpenNowPlayingWindow { onOpenNowPlayingWindow() }
-                    else { openWindow(id: MobileWindowID.nowPlaying) }
+                if supportsMultipleWindows {
+                    Button("New Window", systemImage: "macwindow.badge.plus") {
+                        if let onOpenNewWindow { onOpenNewWindow() }
+                        else { openWindow(id: MobileWindowID.main) }
+                    }
+                    Button("New Player Window", systemImage: "rectangle.split.2x1") {
+                        if let onOpenNowPlayingWindow { onOpenNowPlayingWindow() }
+                        else { openWindow(id: MobileWindowID.nowPlaying) }
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
@@ -915,8 +969,11 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                     }
                     Menu {
                         Button("Open Here", systemImage: "arrow.up.left.and.arrow.down.right", action: onExpandNowPlaying)
+                            .disabled(state.currentTrack == nil)
                         Button("Previous", systemImage: "backward.fill", action: actions.onPreviousTrack)
+                            .disabled(state.currentTrack == nil)
                         Button("Next", systemImage: "forward.fill", action: actions.onNextTrack)
+                            .disabled(!state.canSkipForward)
                         if let track = state.currentTrack {
                             Button(track.isLoved ? "Remove from Loved" : "Love Song", systemImage: track.isLoved ? "heart.fill" : "heart") {
                                 actions.onToggleLove(track)
@@ -1120,6 +1177,7 @@ struct IPadListeningInspector: View {
         }
         .background(palette.canvasBackground)
         .task(id: album?.id ?? state.currentTrack?.id.uuidString) {
+            openBooklet = nil
             guard let track = state.currentTrack else {
                 if !booklets.isEmpty { booklets = [] }
                 return
@@ -1135,8 +1193,29 @@ struct IPadListeningInspector: View {
         }
     }
 
+    private struct InspectorQueueEntry: Identifiable {
+        let id: String
+        let index: Int
+        let track: Track
+    }
+
+    private var inspectorQueueEntries: [InspectorQueueEntry] {
+        var counts: [UUID: Int] = [:]
+        counts.reserveCapacity(state.queue.count)
+        return state.queue.enumerated().map { index, track in
+            let occurrence = counts[track.id, default: 0]
+            counts[track.id] = occurrence + 1
+            return InspectorQueueEntry(
+                id: "\(track.id.uuidString)#\(occurrence)",
+                index: index,
+                track: track
+            )
+        }
+    }
+
     private var queue: some View {
-        VStack(spacing: 0) {
+        let entries = inspectorQueueEntries
+        return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
                     ForEach(state.savedQueues) { session in
@@ -1153,39 +1232,50 @@ struct IPadListeningInspector: View {
                 }
                 .padding(.horizontal)
             }
-            if state.queue.isEmpty {
+            if entries.isEmpty {
                 ContentUnavailableView("Queue Empty", systemImage: "text.append",
                                        description: Text("Drop songs here or choose a saved queue."))
             } else {
-                List {
-                    ForEach(state.queue.indices, id: \.self) { index in
-                        let track = state.queue[index]
-                        Button { actions.onSelectQueueIndex(index) } label: {
-                            HStack {
-                                if index == state.currentQueueIndex {
-                                    Image(systemName: "waveform").foregroundStyle(palette.accentColor)
-                                        .accessibilityLabel("Current song")
-                                } else {
-                                    Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                ScrollViewReader { proxy in
+                    List {
+                        ForEach(entries) { entry in
+                            let index = entry.index
+                            let track = entry.track
+                            Button {
+                                guard state.queue.indices.contains(index) else { return }
+                                actions.onSelectQueueIndex(index)
+                            } label: {
+                                HStack {
+                                    if index == state.currentQueueIndex {
+                                        Image(systemName: "waveform").foregroundStyle(palette.accentColor)
+                                            .accessibilityLabel("Current song")
+                                    } else {
+                                        Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(MobileDesignTokens.trackDisplayTitle(for: track)).font(.subheadline.weight(.medium))
+                                        Text(MobileDesignTokens.artistDisplayName(for: track)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    .lineLimit(2)
                                 }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(MobileDesignTokens.trackDisplayTitle(for: track)).font(.subheadline.weight(.medium))
-                                    Text(MobileDesignTokens.artistDisplayName(for: track)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .mobileDraggableTrack(track)
+                            .listRowBackground(Color.clear)
+                            .id(entry.id)
                         }
-                        .buttonStyle(.plain)
-                        .mobileDraggableTrack(track)
-                        .listRowBackground(Color.clear)
+                        .onMove(perform: actions.onMoveQueueItems)
+                        .onDelete(perform: actions.onRemoveQueueItems)
                     }
-                    .onMove(perform: actions.onMoveQueueItems)
-                    .onDelete(perform: actions.onRemoveQueueItems)
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+                        guard entries.indices.contains(state.currentQueueIndex) else { return }
+                        proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
+                    }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
                 if state.queue.count > 1 {
                     Label("Drag \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)

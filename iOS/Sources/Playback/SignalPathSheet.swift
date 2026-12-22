@@ -48,9 +48,13 @@ public struct SignalPathSheet: View {
                     LabeledContent("iOS Audio Session", value: rate(telemetry.audioSessionSampleRateHz))
                     Toggle("Match USB DAC Sample Rate", isOn: $controller.matchUSBDACSampleRate)
                 } header: {
-                    Text("Hardware & Output")
-                } footer: {
-                    Text("With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual rate shown above.")
+                    HStack(spacing: 6) {
+                        Text("Hardware & Output")
+                        MobileInfoPopoverButton(
+                            title: "USB-C DAC Sample Rate",
+                            message: "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above."
+                        )
+                    }
                 }
                 Button { showingLab = true } label: {
                     Label("Open Audio Lab & EQ", systemImage: "slider.horizontal.3")

@@ -60,6 +60,8 @@ public struct MobilePlaybackSettingsView: View {
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var draftCrossfadeDuration: Double = 3.0
+    @State private var isEditingCrossfade = false
 
     public init(
         loudnessLevellingEnabled: Binding<Bool>,
@@ -146,6 +148,22 @@ public struct MobilePlaybackSettingsView: View {
         .navigationTitle("Playback")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
+        .onAppear {
+            draftCrossfadeDuration = crossfadeDurationSeconds
+        }
+        .onChange(of: crossfadeDurationSeconds) { _, next in
+            if !isEditingCrossfade {
+                draftCrossfadeDuration = next
+            }
+        }
+        .onDisappear {
+            if isEditingCrossfade {
+                isEditingCrossfade = false
+                if abs(crossfadeDurationSeconds - draftCrossfadeDuration) > 0.01 {
+                    crossfadeDurationSeconds = draftCrossfadeDuration
+                }
+            }
+        }
     }
 
     // MARK: - Loudness Leveling (ReplayGain + Background On-Device Scan)
@@ -208,7 +226,8 @@ public struct MobilePlaybackSettingsView: View {
     // MARK: - Per-Output Equalizer
 
     private var equalizerSection: some View {
-        let activeEQ = perRouteEQ.settings(for: activeRouteKind)
+        let resolvedDeviceName = playback?.telemetry.outputRouteName ?? activeRouteName
+        let activeEQ = perRouteEQ.settings(for: activeRouteKind, deviceName: resolvedDeviceName)
         let isActiveDSP = activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off
         let activeRoutesCount = AudioOutputRouteKind.allCases.filter {
             let s = perRouteEQ.settings(for: $0)
@@ -245,9 +264,13 @@ public struct MobilePlaybackSettingsView: View {
                 }
             }
         } header: {
-            Text("Equalizer & Audio Lab")
-        } footer: {
-            Text("Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles.")
+            HStack(spacing: 6) {
+                Text("Equalizer & Audio Lab")
+                MobileInfoPopoverButton(
+                    title: "Per-Output Equalizer",
+                    message: "Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles."
+                )
+            }
         }
     }
 
@@ -273,18 +296,24 @@ public struct MobilePlaybackSettingsView: View {
             if crossfadeEnabled {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
                     LabeledContent("Duration") {
-                        Text(String(format: "%.1f s", crossfadeDurationSeconds))
+                        Text(String(format: "%.1f s", isEditingCrossfade ? draftCrossfadeDuration : crossfadeDurationSeconds))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
 
                     Slider(
-                        value: $crossfadeDurationSeconds,
+                        value: $draftCrossfadeDuration,
                         in: 1.0...12.0,
-                        step: 0.5
+                        step: 0.5,
+                        onEditingChanged: { editing in
+                            isEditingCrossfade = editing
+                            if !editing && abs(crossfadeDurationSeconds - draftCrossfadeDuration) > 0.01 {
+                                crossfadeDurationSeconds = draftCrossfadeDuration
+                            }
+                        }
                     )
                     .accessibilityLabel("Crossfade duration")
-                    .accessibilityValue(String(format: "%.1f seconds", crossfadeDurationSeconds))
+                    .accessibilityValue(String(format: "%.1f seconds", draftCrossfadeDuration))
                 }
                 .padding(.vertical, MobileDesignTokens.space4)
             }
@@ -364,17 +393,16 @@ public struct MobilePlaybackSettingsView: View {
 
     private var formatsSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
-                Text("FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device.")
-                    .font(.footnote)
-                    .foregroundStyle(palette.secondaryInk)
-                Text("WMA (.wma) is not supported on iPhone and iPad.")
-                    .font(.footnote)
-                    .foregroundStyle(palette.secondaryInk)
-            }
-            .padding(.vertical, MobileDesignTokens.space4)
+            LabeledContent("Supported Formats", value: "Gapless PCM & DSD256")
+                .font(.subheadline)
         } header: {
-            Text("Audio Engine")
+            HStack(spacing: 6) {
+                Text("Audio Engine")
+                MobileInfoPopoverButton(
+                    title: "Supported Audio Formats",
+                    message: "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad."
+                )
+            }
         }
     }
 }
@@ -424,6 +452,10 @@ private struct PlaybackReplayGainSection: View {
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var draftPreampDb: Double = 0.0
+    @State private var draftNonRGPreampDb: Double = 0.0
+    @State private var isEditingPreamp = false
+    @State private var isEditingNonRGPreamp = false
 
     private func modeLabel(_ mode: ReplayGainMode) -> String {
         switch mode {
@@ -449,24 +481,44 @@ private struct PlaybackReplayGainSection: View {
             if controller.replayGainSettings.mode != .off {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
                     LabeledContent("Preamp (Tagged Songs)") {
-                        Text(dbText(controller.replayGainSettings.preampDb))
+                        Text(dbText(isEditingPreamp ? draftPreampDb : controller.replayGainSettings.preampDb))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    Slider(value: $controller.replayGainSettings.preampDb, in: -12...12, step: 0.5)
-                        .accessibilityLabel("ReplayGain preamp")
-                        .accessibilityValue(dbText(controller.replayGainSettings.preampDb))
+                    Slider(
+                        value: $draftPreampDb,
+                        in: -12...12,
+                        step: 0.5,
+                        onEditingChanged: { editing in
+                            isEditingPreamp = editing
+                            if !editing && abs(controller.replayGainSettings.preampDb - draftPreampDb) > 0.01 {
+                                controller.replayGainSettings.preampDb = draftPreampDb
+                            }
+                        }
+                    )
+                    .accessibilityLabel("ReplayGain preamp")
+                    .accessibilityValue(dbText(draftPreampDb))
                 }
 
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
                     LabeledContent("Preamp (Untagged Songs)") {
-                        Text(dbText(controller.replayGainSettings.nonReplayGainPreampDb))
+                        Text(dbText(isEditingNonRGPreamp ? draftNonRGPreampDb : controller.replayGainSettings.nonReplayGainPreampDb))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    Slider(value: $controller.replayGainSettings.nonReplayGainPreampDb, in: -12...6, step: 0.5)
-                        .accessibilityLabel("Non-ReplayGain preamp")
-                        .accessibilityValue(dbText(controller.replayGainSettings.nonReplayGainPreampDb))
+                    Slider(
+                        value: $draftNonRGPreampDb,
+                        in: -12...6,
+                        step: 0.5,
+                        onEditingChanged: { editing in
+                            isEditingNonRGPreamp = editing
+                            if !editing && abs(controller.replayGainSettings.nonReplayGainPreampDb - draftNonRGPreampDb) > 0.01 {
+                                controller.replayGainSettings.nonReplayGainPreampDb = draftNonRGPreampDb
+                            }
+                        }
+                    )
+                    .accessibilityLabel("Non-ReplayGain preamp")
+                    .accessibilityValue(dbText(draftNonRGPreampDb))
                 }
 
                 Toggle("Prevent Clipping", isOn: $controller.replayGainSettings.preventClipping)
@@ -515,12 +567,38 @@ private struct PlaybackReplayGainSection: View {
         } footer: {
             Text("Applies ReplayGain tags when present and measures remaining songs on device in the background. Audio files are never modified.")
         }
+        .onAppear {
+            draftPreampDb = controller.replayGainSettings.preampDb
+            draftNonRGPreampDb = controller.replayGainSettings.nonReplayGainPreampDb
+        }
+        .onChange(of: controller.replayGainSettings) { _, next in
+            if !isEditingPreamp { draftPreampDb = next.preampDb }
+            if !isEditingNonRGPreamp { draftNonRGPreampDb = next.nonReplayGainPreampDb }
+        }
+        .onDisappear {
+            if isEditingPreamp {
+                isEditingPreamp = false
+                if abs(controller.replayGainSettings.preampDb - draftPreampDb) > 0.01 {
+                    controller.replayGainSettings.preampDb = draftPreampDb
+                }
+            }
+            if isEditingNonRGPreamp {
+                isEditingNonRGPreamp = false
+                if abs(controller.replayGainSettings.nonReplayGainPreampDb - draftNonRGPreampDb) > 0.01 {
+                    controller.replayGainSettings.nonReplayGainPreampDb = draftNonRGPreampDb
+                }
+            }
+        }
     }
 }
 
 private struct PlaybackSilenceAndFadeSection: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.mobileThemePalette) private var palette
+    @State private var draftSilenceThresholdDb: Double = -48.0
+    @State private var draftMinSilenceGapSeconds: Double = 2.0
+    @State private var isEditingThreshold = false
+    @State private var isEditingMinGap = false
 
     private var pauseFadeBinding: Binding<Double> {
         Binding(
@@ -540,24 +618,44 @@ private struct PlaybackSilenceAndFadeSection: View {
             if controller.transitionSettings.skipSilenceEnabled {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
                     LabeledContent("Silence Threshold") {
-                        Text(String(format: "%.0f dBFS", controller.transitionSettings.silenceThresholdDb))
+                        Text(String(format: "%.0f dBFS", isEditingThreshold ? draftSilenceThresholdDb : controller.transitionSettings.silenceThresholdDb))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    Slider(value: $controller.transitionSettings.silenceThresholdDb, in: -60...(-28), step: 1)
-                        .accessibilityLabel("Silence trimmer threshold")
-                        .accessibilityValue(String(format: "%.0f dBFS", controller.transitionSettings.silenceThresholdDb))
+                    Slider(
+                        value: $draftSilenceThresholdDb,
+                        in: -60...(-28),
+                        step: 1,
+                        onEditingChanged: { editing in
+                            isEditingThreshold = editing
+                            if !editing && abs(controller.transitionSettings.silenceThresholdDb - draftSilenceThresholdDb) > 0.01 {
+                                controller.transitionSettings.silenceThresholdDb = draftSilenceThresholdDb
+                            }
+                        }
+                    )
+                    .accessibilityLabel("Silence trimmer threshold")
+                    .accessibilityValue(String(format: "%.0f dBFS", draftSilenceThresholdDb))
                 }
 
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
                     LabeledContent("Minimum Silence Gap") {
-                        Text(String(format: "%.1f s", controller.transitionSettings.minSilenceGapSeconds))
+                        Text(String(format: "%.1f s", isEditingMinGap ? draftMinSilenceGapSeconds : controller.transitionSettings.minSilenceGapSeconds))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    Slider(value: $controller.transitionSettings.minSilenceGapSeconds, in: 0.4...10.0, step: 0.2)
-                        .accessibilityLabel("Minimum silence gap")
-                        .accessibilityValue(String(format: "%.1f seconds", controller.transitionSettings.minSilenceGapSeconds))
+                    Slider(
+                        value: $draftMinSilenceGapSeconds,
+                        in: 0.4...10.0,
+                        step: 0.2,
+                        onEditingChanged: { editing in
+                            isEditingMinGap = editing
+                            if !editing && abs(controller.transitionSettings.minSilenceGapSeconds - draftMinSilenceGapSeconds) > 0.01 {
+                                controller.transitionSettings.minSilenceGapSeconds = draftMinSilenceGapSeconds
+                            }
+                        }
+                    )
+                    .accessibilityLabel("Minimum silence gap")
+                    .accessibilityValue(String(format: "%.1f seconds", draftMinSilenceGapSeconds))
                 }
             }
 
@@ -570,6 +668,28 @@ private struct PlaybackSilenceAndFadeSection: View {
             Text("Silence Trimmer & Pause Fade")
         } footer: {
             Text("Silence Trimmer trims extended dead air and hidden-track gaps while keeping consecutive album tracks gapless.")
+        }
+        .onAppear {
+            draftSilenceThresholdDb = controller.transitionSettings.silenceThresholdDb
+            draftMinSilenceGapSeconds = controller.transitionSettings.minSilenceGapSeconds
+        }
+        .onChange(of: controller.transitionSettings) { _, next in
+            if !isEditingThreshold { draftSilenceThresholdDb = next.silenceThresholdDb }
+            if !isEditingMinGap { draftMinSilenceGapSeconds = next.minSilenceGapSeconds }
+        }
+        .onDisappear {
+            if isEditingThreshold {
+                isEditingThreshold = false
+                if abs(controller.transitionSettings.silenceThresholdDb - draftSilenceThresholdDb) > 0.01 {
+                    controller.transitionSettings.silenceThresholdDb = draftSilenceThresholdDb
+                }
+            }
+            if isEditingMinGap {
+                isEditingMinGap = false
+                if abs(controller.transitionSettings.minSilenceGapSeconds - draftMinSilenceGapSeconds) > 0.01 {
+                    controller.transitionSettings.minSilenceGapSeconds = draftMinSilenceGapSeconds
+                }
+            }
         }
     }
 }
@@ -693,9 +813,19 @@ private struct PlaybackHearingDoseSection: View {
                     .foregroundStyle(palette.secondaryInk)
             }
         } header: {
-            Text("Hearing Safety (On-Device)")
-        } footer: {
-            Text("Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.")
+            HStack(spacing: 6) {
+                Text("Hearing Safety (On-Device)")
+                MobileInfoPopoverButton(
+                    title: "On-Device Hearing Safety",
+                    message: "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only."
+                )
+            }
+        }
+        .task {
+            await controller.refreshTodayHearingDose()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            Task { await controller.refreshTodayHearingDose() }
         }
     }
 }

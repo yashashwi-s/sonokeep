@@ -25,7 +25,8 @@ final class MobilePrivateListenCoordinator {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 if name == AVAudioSession.routeChangeNotification,
                    let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-                   raw == AVAudioSession.RouteChangeReason.categoryChange.rawValue { return }
+                   raw == AVAudioSession.RouteChangeReason.categoryChange.rawValue
+                       || raw == AVAudioSession.RouteChangeReason.routeConfigurationChange.rawValue { return }
                 Task { @MainActor in self?.cancel() }
             })
         }

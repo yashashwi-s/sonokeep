@@ -25,27 +25,32 @@ public struct MobileInfoPopoverButton: View {
             isPresented.toggle()
         } label: {
             Image(systemName: "info.circle")
-                .font(.system(size: 14, weight: .regular))
+                .font(.subheadline)
                 .foregroundStyle(tint ?? .secondary)
-                .frame(minWidth: 28, minHeight: 28)
+                .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
         .accessibilityLabel("About \(title)")
         .accessibilityHint("Shows details about \(title)")
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .textCase(nil)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .textCase(nil)
-            .padding(14)
-            .frame(minWidth: 220, idealWidth: 270, maxWidth: 310, alignment: .leading)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(minWidth: 220, idealWidth: 270, maxWidth: 320, maxHeight: 340, alignment: .leading)
             .presentationCompactAdaptation(.popover)
         }
     }

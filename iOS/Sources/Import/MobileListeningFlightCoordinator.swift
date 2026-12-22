@@ -20,7 +20,8 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     private let player: MobilePlaybackController
     private let importer: MobileImportManager
     private var lease: MobilePrivateListenCoordinator.Lease?
-    private var generation = 0
+    private var auditionGeneration = 0
+    private var keepGeneration = 0
     private var monitor: Task<Void, Never>?
     private var albumMode = false
 
@@ -41,18 +42,18 @@ final class MobileListeningFlightCoordinator: ObservableObject {
 
     func prepare() async {
         guard phase == .idle || phase == .failed else { return }
-        generation += 1
-        let request = generation
+        auditionGeneration += 1
+        let request = auditionGeneration
         phase = .preparing
         error = nil
         do {
             let loaded = try await ListeningFlightPack.load()
-            guard request == generation else { return }
+            guard request == auditionGeneration else { return }
             pack = loaded
             selected = loaded.pair.a
             phase = .ready
         } catch {
-            guard request == generation else { return }
+            guard request == auditionGeneration else { return }
             phase = error is CancellationError ? .idle : .failed
             if phase == .failed { self.error = wm("flight.failed") }
         }
@@ -61,21 +62,22 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     func keep() async {
         guard let pack, phase == .ready || phase == .listening else { return }
         stop()
+        keepGeneration += 1
+        let keepRequest = keepGeneration
         phase = .keeping
-        let request = generation
         do {
             try await importer.keepFlight(pack)
-            guard request == generation else { return }
+            guard keepRequest == keepGeneration else { return }
             phase = .kept
         } catch {
-            guard request == generation else { return }
+            guard keepRequest == keepGeneration else { return }
             phase = .ready
             if !(error is CancellationError) { self.error = error.localizedDescription }
         }
     }
 
     func stop() {
-        generation += 1
+        auditionGeneration += 1
         monitor?.cancel()
         starting = false
         if let lease { player.privateListen.release(lease) }
@@ -84,6 +86,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     }
 
     func cancel() {
+        keepGeneration += 1
         stop()
         phase = .idle
         pack = nil
@@ -136,12 +139,12 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     private func start(_ id: UUID, at time: Double) async {
         guard !starting, phase == .ready || phase == .listening,
               let pack, let row = pack.tracks.first(where: { $0.id == id }) else { return }
-        generation += 1
-        let request = generation
+        auditionGeneration += 1
+        let request = auditionGeneration
         monitor?.cancel()
         starting = true
         error = nil
-        defer { if request == generation { starting = false } }
+        defer { if request == auditionGeneration { starting = false } }
         do {
             if lease == nil {
                 let token = try await player.privateListen.acquire { [weak self] in
@@ -150,17 +153,17 @@ final class MobileListeningFlightCoordinator: ObservableObject {
                     self.monitor?.cancel()
                     self.player.restoreRouteEQ()
                     self.starting = false
-                    self.generation += 1
+                    self.auditionGeneration += 1
                     if self.phase == .listening { self.phase = .ready }
                 }
-                guard request == generation else { player.privateListen.release(token); return }
+                guard request == auditionGeneration else { player.privateListen.release(token); return }
                 lease = token
             }
             guard let lease, player.privateListen.owns(lease) else { throw MobileMusicError.busy }
             let b = id == pack.pair.b
             let mapping = alignment
             player.engine.onPrivateAuditionProgressUpdated = { [weak self] elapsed, _ in
-                guard let self, self.generation == request, self.player.privateListen.owns(lease),
+                guard let self, self.auditionGeneration == request, self.player.privateListen.owns(lease),
                       !self.starting, self.phase == .listening else { return }
                 self.position = max(0, b ? mapping.mappedPositionInA(fromB: elapsed) : elapsed)
             }
@@ -168,7 +171,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
             let offset = b ? mapping.mappedPositionInB(fromA: time) : time
             try await player.engine.play(track: row, startAtSeconds: max(0, min(offset, row.effectiveDurationSeconds)),
                                          privateAudition: true, auditionGainTrimDb: b ? -pack.diff.deltaIntegratedLU : 0)
-            guard request == generation, player.privateListen.owns(lease) else { return }
+            guard request == auditionGeneration, player.privateListen.owns(lease) else { return }
             selected = id
             position = max(0, time)
             phase = .listening
@@ -177,7 +180,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
             monitor = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
-                    guard let self, self.generation == request, self.player.privateListen.owns(lease) else { return }
+                    guard let self, self.auditionGeneration == request, self.player.privateListen.owns(lease) else { return }
                     guard self.player.engine.status == .stopped else { continue }
                     if self.albumMode, let next = pack.tracks.first(where: {
                         $0.album == row.album && $0.trackNumber == (row.trackNumber ?? 0) + 1
@@ -193,7 +196,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
                 }
             }
         } catch {
-            guard request == generation else { return }
+            guard request == auditionGeneration else { return }
             stop()
             self.error = error.localizedDescription
         }

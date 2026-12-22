@@ -10,6 +10,7 @@ import SonoKeepCore
 /// album technical colophon, real-time LUFS-S / Phase telemetry, and auto-hiding tap controls.
 public struct MobileLivingRoomDisplayView: View {
     @ObservedObject public var controller: MobilePlaybackController
+    public let isExternalDisplay: Bool
 
     @AppStorage("sonokeep.livingRoom.nightMode") private var nightMode = false
     @AppStorage("sonokeep.livingRoom.keepAwake") private var keepAwake = true
@@ -33,15 +34,24 @@ public struct MobileLivingRoomDisplayView: View {
     @State private var autoHideTask: Task<Void, Never>?
     @State private var idleTimerToken = UUID()
 
-    public init(controller: MobilePlaybackController) {
+    public init(
+        controller: MobilePlaybackController,
+        isExternalDisplay: Bool = false
+    ) {
         self.controller = controller
+        self.isExternalDisplay = isExternalDisplay
     }
 
     private var isVoiceOverActive: Bool {
         voiceOverEnabled || UIAccessibility.isVoiceOverRunning
     }
 
-    private var showsControls: Bool { controlsVisible || isVoiceOverActive }
+    private var showsControls: Bool {
+        !isExternalDisplay && (controlsVisible || isVoiceOverActive)
+    }
+    private var externalHUDBottomClearance: CGFloat {
+        isExternalDisplay ? 76 : 0
+    }
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     private var syncedLines: [SyncedLyricLine] {
@@ -146,12 +156,15 @@ public struct MobileLivingRoomDisplayView: View {
         .persistentSystemOverlays(.hidden)
         .onAppear {
             applyIdleTimerPolicy()
-            if isVoiceOverActive {
+            if !isExternalDisplay && isVoiceOverActive {
                 autoHideTask?.cancel()
                 controlsVisible = true
             }
         }
         .onChange(of: keepAwake) { _, _ in
+            applyIdleTimerPolicy()
+        }
+        .onChange(of: controller.isPlaying) { _, _ in
             applyIdleTimerPolicy()
         }
         .onChange(of: scenePhase) { _, next in
@@ -162,6 +175,7 @@ public struct MobileLivingRoomDisplayView: View {
             }
         }
         .onChange(of: voiceOverEnabled) { _, active in
+            guard !isExternalDisplay else { return }
             if active {
                 autoHideTask?.cancel()
                 setControlsVisible(true)
@@ -170,6 +184,7 @@ public struct MobileLivingRoomDisplayView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            guard !isExternalDisplay else { return }
             if UIAccessibility.isVoiceOverRunning {
                 autoHideTask?.cancel()
                 setControlsVisible(true)
@@ -210,7 +225,7 @@ public struct MobileLivingRoomDisplayView: View {
         let outerHPad: CGFloat = isPad ? 32 : 20
         let topPad: CGFloat = isPad ? 32 : 16
         let columnGap: CGFloat = isPad ? 32 : 24
-        let footerReserve: CGFloat = showsControls ? 96 : 52
+        let footerReserve: CGFloat = (showsControls ? 96 : 52) + externalHUDBottomClearance
         let availableHeight = max(96, size.height - topPad - footerReserve - 12)
         let contentWidth = max(64, size.width - 2 * outerHPad)
         let artEdge = max(64, min(contentWidth * 0.42, size.height * 0.78, availableHeight))
@@ -250,6 +265,7 @@ public struct MobileLivingRoomDisplayView: View {
                             offset: controller.lyricsOffsetSeconds,
                             palette: palette,
                             wide: isPad,
+                            isInteractive: !isExternalDisplay,
                             onSeek: { timestamp in
                                 controller.seek(to: timestamp)
                                 if controlsVisible { recordControlInteraction() }
@@ -614,7 +630,7 @@ public struct MobileLivingRoomDisplayView: View {
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.top, 10)
-        .padding(.bottom, compact ? 14 : 20)
+        .padding(.bottom, (compact ? 14 : 20) + externalHUDBottomClearance)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(palette.hairline)
@@ -912,6 +928,7 @@ public struct MobileLivingRoomDisplayView: View {
     // MARK: - Interaction, Auto-Hide & Idle Timer Helpers
 
     private func handleCanvasTap() {
+        guard !isExternalDisplay else { return }
         if isVoiceOverActive {
             autoHideTask?.cancel()
             setControlsVisible(true)
@@ -963,7 +980,7 @@ public struct MobileLivingRoomDisplayView: View {
     }
 
     private func applyIdleTimerPolicy() {
-        guard keepAwake, scenePhase == .active else {
+        guard !isExternalDisplay, keepAwake, scenePhase == .active, controller.isPlaying else {
             restoreIdleTimer()
             return
         }
@@ -971,6 +988,7 @@ public struct MobileLivingRoomDisplayView: View {
     }
 
     private func restoreIdleTimer() {
+        guard !isExternalDisplay else { return }
         SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
     }
 }
@@ -1181,6 +1199,7 @@ private struct LivingRoomLyricsRail: View {
     let offset: Double
     let palette: LivingRoomPalette
     let wide: Bool
+    var isInteractive: Bool = true
     let onSeek: (Double) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1249,7 +1268,7 @@ private struct LivingRoomLyricsRail: View {
         let activeFontSize: CGFloat = wide ? 26 : 20
         let inactiveFontSize: CGFloat = wide ? 22 : 17
 
-        if let timestamp = line.timestampSeconds {
+        if isInteractive, let timestamp = line.timestampSeconds {
             Button {
                 onSeek(max(0, timestamp - offset))
             } label: {
@@ -1275,6 +1294,22 @@ private struct LivingRoomLyricsRail: View {
             .accessibilityValue(isActive ? "Current line" : "")
             .accessibilityHint("Double tap to jump to this lyric")
             .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        } else if line.timestampSeconds != nil {
+            Text(line.text)
+                .font(
+                    .system(
+                        size: isActive ? activeFontSize : inactiveFontSize,
+                        weight: isActive ? .semibold : .regular,
+                        design: palette.usesSerif ? .serif : .default
+                    )
+                )
+                .foregroundStyle(
+                    isActive
+                        ? palette.primaryInk
+                        : palette.secondaryInk.opacity(isPast ? 0.45 : 0.68)
+                )
+                .lineSpacing(wide ? 6 : 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Text(line.text)
                 .font(.system(size: wide ? 21 : 17, design: palette.usesSerif ? .serif : .default))

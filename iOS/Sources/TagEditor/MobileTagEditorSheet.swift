@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SonoKeepCore
 import SonoKeepMetadata
@@ -83,11 +84,15 @@ public struct MobileTagEditorSheet: View {
 
     @State private var dirtyFields: Set<EditableFieldKey> = []
     @State private var isMixedField: Set<EditableFieldKey>
+    @State private var explicitlyClearedMixedFields: Set<EditableFieldKey> = []
+    private let originallyMixedFields: Set<EditableFieldKey>
 
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var replacementArtworkData: Data?
     @State private var replacementPreviewImage: UIImage?
     @State private var removeArtwork = false
+    @State private var isProcessingArtwork = false
+    @State private var artworkPickGeneration: UInt64 = 0
     @State private var showingFileImporter = false
     @State private var showingDiscardConfirmation = false
 
@@ -96,6 +101,10 @@ public struct MobileTagEditorSheet: View {
 
     private var isBatchEdit: Bool {
         tracks.count > 1
+    }
+
+    private var hasOriginalArtwork: Bool {
+        tracks.contains(where: { $0.hasFrontCover || $0.artworkHash != nil })
     }
 
     public init(tracks: [Track], store: MobileLibraryStore, onSaved: (() -> Void)? = nil) {
@@ -169,6 +178,7 @@ public struct MobileTagEditorSheet: View {
         }
         _classicalText = State(initialValue: classical)
         _isMixedField = State(initialValue: mixed)
+        self.originallyMixedFields = mixed
     }
 
     private var hasUnsavedChanges: Bool {
@@ -234,7 +244,7 @@ public struct MobileTagEditorSheet: View {
                 lyricsSection
                 syncPolicyFooterSection
             }
-            .disabled(isSaving || readingLRC)
+            .disabled(isSaving || readingLRC || isProcessingArtwork)
             .mobileGroupedListSurface()
             .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -259,7 +269,7 @@ public struct MobileTagEditorSheet: View {
                         }
                     }
                     .fontWeight(.semibold)
-                    .disabled(isSaving || readingLRC || !hasUnsavedChanges || missingReplacement || invalidClassicalReplacement)
+                    .disabled(isSaving || readingLRC || isProcessingArtwork || !hasUnsavedChanges || missingReplacement || invalidClassicalReplacement)
                     .confirmationDialog(
                         "Review changes to \(tracks.count) \(tracks.count == 1 ? "track" : "tracks")",
                         isPresented: $showingClearConfirmation,
@@ -302,7 +312,7 @@ public struct MobileTagEditorSheet: View {
                 if importingLRC {
                     Task { await importLyrics(result) }
                 } else {
-                    handleImportedImageFile(result)
+                    Task { await handleImportedImageFile(result) }
                 }
             }
             .onChange(of: selectedPhotoItem) { _, nextItem in
@@ -340,7 +350,7 @@ public struct MobileTagEditorSheet: View {
                     } else {
                         MobileArtworkImage(
                             artworkHash: tracks.first?.artworkHash,
-                            trackFilePath: tracks.first?.filePath,
+                            trackFilePath: tracks.first?.artworkFallbackFilePath,
                             size: 76,
                             cornerRadius: 8,
                             cache: store.artworkCache
@@ -356,6 +366,15 @@ public struct MobileTagEditorSheet: View {
                     Text(isBatchEdit ? "Applies to all \(tracks.count) selected songs" : "Embedded or cached cover image")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if isProcessingArtwork {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Preparing artwork…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
             .padding(.vertical, 4)
@@ -376,7 +395,7 @@ public struct MobileTagEditorSheet: View {
             .mobilePointerHover(.highlight)
 
             if removeArtwork {
-                if tracks.contains(where: { $0.artworkHash != nil }) {
+                if hasOriginalArtwork {
                     Button {
                         removeArtwork = false
                         errorMessage = nil
@@ -387,8 +406,22 @@ public struct MobileTagEditorSheet: View {
                     }
                     .mobilePointerHover(.highlight)
                 }
-            } else if tracks.contains(where: { $0.artworkHash != nil }) || replacementArtworkData != nil {
+            } else if replacementArtworkData != nil && !hasOriginalArtwork {
                 Button(role: .destructive) {
+                    artworkPickGeneration &+= 1
+                    replacementArtworkData = nil
+                    replacementPreviewImage = nil
+                    removeArtwork = false
+                    errorMessage = nil
+                } label: {
+                    Label("Clear Selected Artwork", systemImage: "xmark.circle")
+                        .foregroundStyle(palette.criticalColor)
+                        .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
+                }
+                .mobilePointerHover(.highlight)
+            } else if hasOriginalArtwork {
+                Button(role: .destructive) {
+                    artworkPickGeneration &+= 1
                     replacementArtworkData = nil
                     replacementPreviewImage = nil
                     removeArtwork = true
@@ -512,7 +545,15 @@ public struct MobileTagEditorSheet: View {
                     set: { text in
                         classicalText[tag] = text
                         if !isBatchEdit {
-                            classicalModes[tag] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .clear : .replace
+                            let trimmedNew = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let trimmedOriginal = tag.value(in: tracks.first).trimmingCharacters(in: .whitespacesAndNewlines)
+                            if trimmedNew == trimmedOriginal {
+                                classicalModes[tag] = .keep
+                            } else if trimmedNew.isEmpty {
+                                classicalModes[tag] = .clear
+                            } else {
+                                classicalModes[tag] = .replace
+                            }
                         }
                     }
                 ))
@@ -620,6 +661,68 @@ public struct MobileTagEditorSheet: View {
 
     // MARK: - Field Helpers
 
+    private func allowsExplicitBatchClear(for key: EditableFieldKey) -> Bool {
+        switch key {
+        case .albumArtists, .composers, .genres, .year, .trackNumber, .trackTotal, .discNumber, .discTotal:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func updateTextFieldValue(_ next: String, into text: Binding<String>, key: EditableFieldKey) {
+        text.wrappedValue = next
+        let isBlank = next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if originallyMixedFields.contains(key) && isBlank && !explicitlyClearedMixedFields.contains(key) {
+            // Backspacing a mixed batch field back to empty reverts to "keep mixed" instead of wiping all tracks.
+            dirtyFields.remove(key)
+            isMixedField.insert(key)
+        } else {
+            dirtyFields.insert(key)
+            isMixedField.remove(key)
+            if !isBlank {
+                explicitlyClearedMixedFields.remove(key)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mixedBatchClearControl(label: String, text: Binding<String>, key: EditableFieldKey) -> some View {
+        if isBatchEdit && originallyMixedFields.contains(key) && allowsExplicitBatchClear(for: key) {
+            if explicitlyClearedMixedFields.contains(key) {
+                Button {
+                    explicitlyClearedMixedFields.remove(key)
+                    dirtyFields.remove(key)
+                    isMixedField.insert(key)
+                    text.wrappedValue = ""
+                } label: {
+                    Text("Undo Clear")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.accentColor)
+                        .frame(minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Keep existing \(label)")
+            } else if isMixedField.contains(key) {
+                Button {
+                    text.wrappedValue = ""
+                    explicitlyClearedMixedFields.insert(key)
+                    dirtyFields.insert(key)
+                    isMixedField.remove(key)
+                } label: {
+                    Text("Clear")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.criticalColor)
+                        .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear \(label) on all selected songs")
+            }
+        }
+    }
+
     @ViewBuilder
     private func labeledTextField(
         _ label: String,
@@ -627,27 +730,30 @@ public struct MobileTagEditorSheet: View {
         key: EditableFieldKey,
         keyboard: UIKeyboardType = .default
     ) -> some View {
-        let placeholder = isMixedField.contains(key) ? "Multiple Values" : label
+        let placeholder: String = {
+            if explicitlyClearedMixedFields.contains(key) { return "Will Clear" }
+            return isMixedField.contains(key) ? "Multiple Values" : label
+        }()
         let fieldBinding = Binding(
             get: { text.wrappedValue },
-            set: { next in
-                text.wrappedValue = next
-                dirtyFields.insert(key)
-                isMixedField.remove(key)
-            }
+            set: { next in updateTextFieldValue(next, into: text, key: key) }
         )
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
-                Text(label)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text(label)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    mixedBatchClearControl(label: label, text: text, key: key)
+                }
                 TextField(placeholder, text: fieldBinding)
                     .keyboardType(keyboard)
                     .focused($focusedField, equals: key)
                     .multilineTextAlignment(.leading)
             }
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Text(label)
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 96, alignment: .leading)
@@ -655,6 +761,7 @@ public struct MobileTagEditorSheet: View {
                     .keyboardType(keyboard)
                     .focused($focusedField, equals: key)
                     .multilineTextAlignment(.leading)
+                mixedBatchClearControl(label: label, text: text, key: key)
             }
         }
     }
@@ -721,19 +828,37 @@ public struct MobileTagEditorSheet: View {
         text: Binding<String>,
         key: EditableFieldKey
     ) -> some View {
-        let placeholder = isMixedField.contains(key) ? "Multiple Values" : placeholderLabel
+        let placeholder: String = {
+            if explicitlyClearedMixedFields.contains(key) { return "Clear" }
+            return isMixedField.contains(key) ? "Multiple Values" : placeholderLabel
+        }()
         return TextField(placeholder, text: Binding(
             get: { text.wrappedValue },
-            set: { next in
-                text.wrappedValue = next
-                dirtyFields.insert(key)
-                isMixedField.remove(key)
-            }
+            set: { next in updateTextFieldValue(next, into: text, key: key) }
         ))
         .keyboardType(.numberPad)
         .focused($focusedField, equals: key)
         .textFieldStyle(.roundedBorder)
         .accessibilityLabel(accessibilityLabel)
+        .contextMenu {
+            if isBatchEdit && originallyMixedFields.contains(key) && allowsExplicitBatchClear(for: key) {
+                if explicitlyClearedMixedFields.contains(key) {
+                    Button("Keep Existing Values") {
+                        explicitlyClearedMixedFields.remove(key)
+                        dirtyFields.remove(key)
+                        isMixedField.insert(key)
+                        text.wrappedValue = ""
+                    }
+                } else {
+                    Button("Clear on All Selected", role: .destructive) {
+                        text.wrappedValue = ""
+                        explicitlyClearedMixedFields.insert(key)
+                        dirtyFields.insert(key)
+                        isMixedField.remove(key)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Loading & Saving
@@ -756,14 +881,152 @@ public struct MobileTagEditorSheet: View {
         }
     }
 
+    private enum ArtworkImportError: LocalizedError {
+        case tooLarge
+        case unreadable
+        case unsupported
+
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge:
+                return "Choose an image smaller than 32 MB."
+            case .unreadable:
+                return "Couldn't read the selected image file."
+            case .unsupported:
+                return "The selected file is not a supported image."
+            }
+        }
+    }
+
+    private nonisolated static let maxArtworkInputBytes = 32 * 1024 * 1024
+    private nonisolated static let maxArtworkEncodedBytes = 1_950_000
+    private nonisolated static let maxArtworkPixelDimension = 1600
+
+    private nonisolated static func imageHasMeaningfulAlpha(_ cgImage: CGImage) -> Bool {
+        let info = cgImage.alphaInfo
+        switch info {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            return false
+        default:
+            break
+        }
+        // Sample downscaled RGBA pixels to detect whether any pixel is actually translucent.
+        let sampleWidth = min(128, max(1, cgImage.width))
+        let sampleHeight = min(128, max(1, cgImage.height))
+        var pixels = [UInt8](repeating: 255, count: sampleWidth * sampleHeight * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: sampleWidth,
+            height: sampleHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleWidth * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return false
+        }
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+        var idx = 3
+        while idx < pixels.count {
+            if pixels[idx] < 250 { return true }
+            idx += 4
+        }
+        return false
+    }
+
+    private nonisolated static func downscaledCGImage(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// Downscales and transcodes replacement artwork off the main thread to sync-safe JPEG
+    /// (or PNG when genuinely translucent), bounded to `maxPixelSize: 1600` and `< 2 MB`.
+    private nonisolated static func prepareReplacementArtwork(from rawData: Data) throws -> (encoded: Data, preview: UIImage) {
+        guard !rawData.isEmpty else { throw ArtworkImportError.unreadable }
+        guard rawData.count <= maxArtworkInputBytes else { throw ArtworkImportError.tooLarge }
+        guard let source = CGImageSourceCreateWithData(rawData as CFData, nil),
+              let primaryCG = downscaledCGImage(from: source, maxPixelSize: maxArtworkPixelDimension) else {
+            throw ArtworkImportError.unsupported
+        }
+        let previewCG = downscaledCGImage(from: source, maxPixelSize: 256) ?? primaryCG
+        let preview = UIImage(cgImage: previewCG)
+
+        let hasAlpha = imageHasMeaningfulAlpha(primaryCG)
+        var encoded: Data?
+
+        if hasAlpha {
+            for maxDim in [maxArtworkPixelDimension, 1200, 960, 720] {
+                guard let candidate = (maxDim == maxArtworkPixelDimension)
+                    ? primaryCG
+                    : downscaledCGImage(from: source, maxPixelSize: maxDim) else { continue }
+                if let png = UIImage(cgImage: candidate).pngData(), png.count < maxArtworkEncodedBytes {
+                    encoded = png
+                    break
+                }
+            }
+        }
+
+        if encoded == nil {
+            let primaryUI = UIImage(cgImage: primaryCG)
+            for quality in [0.88, 0.80, 0.72, 0.62, 0.50] {
+                if let jpeg = primaryUI.jpegData(compressionQuality: quality), jpeg.count < maxArtworkEncodedBytes {
+                    encoded = jpeg
+                    break
+                }
+            }
+        }
+
+        if encoded == nil {
+            for maxDim in [1200, 960, 720] {
+                guard let smaller = downscaledCGImage(from: source, maxPixelSize: maxDim) else { continue }
+                let smallerUI = UIImage(cgImage: smaller)
+                for quality in [0.78, 0.65, 0.52] {
+                    if let jpeg = smallerUI.jpegData(compressionQuality: quality), jpeg.count < maxArtworkEncodedBytes {
+                        encoded = jpeg
+                        break
+                    }
+                }
+                if encoded != nil { break }
+            }
+        }
+
+        guard let finalData = encoded, !finalData.isEmpty else {
+            throw ArtworkImportError.unsupported
+        }
+        return (finalData, preview)
+    }
+
     private func loadPickedPhoto(_ item: PhotosPickerItem) async {
         defer { selectedPhotoItem = nil }
-        do {
-            if let data = try await item.loadTransferable(type: Data.self), !data.isEmpty {
-                applyReplacementArtwork(data)
+        artworkPickGeneration &+= 1
+        let gen = artworkPickGeneration
+        isProcessingArtwork = true
+        defer {
+            if artworkPickGeneration == gen {
+                isProcessingArtwork = false
             }
+        }
+        do {
+            guard let rawData = try await item.loadTransferable(type: Data.self), !rawData.isEmpty else { return }
+            guard !Task.isCancelled, artworkPickGeneration == gen else { return }
+            let prepared = try await Task.detached(priority: .userInitiated) {
+                try Self.prepareReplacementArtwork(from: rawData)
+            }.value
+            guard !Task.isCancelled, artworkPickGeneration == gen else { return }
+            replacementArtworkData = prepared.encoded
+            replacementPreviewImage = prepared.preview
+            removeArtwork = false
+            errorMessage = nil
         } catch {
-            errorMessage = "Couldn't load the selected photo."
+            guard artworkPickGeneration == gen else { return }
+            errorMessage = (error as? ArtworkImportError)?.errorDescription ?? "Couldn't load the selected photo."
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -798,35 +1061,48 @@ public struct MobileTagEditorSheet: View {
         }
     }
 
-    private func handleImportedImageFile(_ result: Result<[URL], Error>) {
+    private func handleImportedImageFile(_ result: Result<[URL], Error>) async {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            let accessed = url.startAccessingSecurityScopedResource()
+            artworkPickGeneration &+= 1
+            let gen = artworkPickGeneration
+            isProcessingArtwork = true
             defer {
-                if accessed { url.stopAccessingSecurityScopedResource() }
+                if artworkPickGeneration == gen {
+                    isProcessingArtwork = false
+                }
             }
-            if let data = try? Data(contentsOf: url), !data.isEmpty {
-                applyReplacementArtwork(data)
-            } else {
-                errorMessage = "Couldn't read the selected image file."
+            do {
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer {
+                        if accessed { url.stopAccessingSecurityScopedResource() }
+                    }
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    let limit = Self.maxArtworkInputBytes
+                    guard let data = try file.read(upToCount: limit + 1), !data.isEmpty else {
+                        throw ArtworkImportError.unreadable
+                    }
+                    guard data.count <= limit else {
+                        throw ArtworkImportError.tooLarge
+                    }
+                    return try Self.prepareReplacementArtwork(from: data)
+                }.value
+                guard !Task.isCancelled, artworkPickGeneration == gen else { return }
+                replacementArtworkData = prepared.encoded
+                replacementPreviewImage = prepared.preview
+                removeArtwork = false
+                errorMessage = nil
+            } catch {
+                guard artworkPickGeneration == gen else { return }
+                errorMessage = (error as? ArtworkImportError)?.errorDescription ?? "Couldn't read the selected image file."
                 MobileHaptics.error(reduceMotion: reduceMotion)
             }
         case .failure(let error):
             if let cocoa = error as? CocoaError, cocoa.code == .userCancelled { return }
             errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't open the selected image file.")
-            MobileHaptics.error(reduceMotion: reduceMotion)
-        }
-    }
-
-    private func applyReplacementArtwork(_ data: Data) {
-        if let preview = MobileArtworkCache.downscaleImage(data: data, maxPixelSize: 256) ?? UIImage(data: data) {
-            replacementArtworkData = data
-            replacementPreviewImage = preview
-            removeArtwork = false
-            errorMessage = nil
-        } else {
-            errorMessage = "The selected file is not a supported image."
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -916,34 +1192,38 @@ public struct MobileTagEditorSheet: View {
         draft.replacementArtworkData = replacementArtworkData
         draft.removeArtwork = removeArtwork
 
+        for tag in classicalChanges {
+            let mode = classicalModes[tag, default: .keep]
+            let cleaned = mode == .clear
+                ? ""
+                : classicalText[tag, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+            switch tag {
+            case .work:
+                draft.work = .set(cleaned.isEmpty ? nil : cleaned)
+            case .movement:
+                draft.movement = .set(cleaned.isEmpty ? nil : cleaned)
+            case .number:
+                draft.movementNumber = .set(cleaned.isEmpty ? nil : Int(cleaned))
+            case .total:
+                draft.movementTotal = .set(cleaned.isEmpty ? nil : Int(cleaned))
+            case .conductor:
+                draft.conductors = .set(cleaned.isEmpty ? [] : MobileLibraryFormatting.parseMultiValueTag(cleaned))
+            case .orchestra:
+                draft.orchestra = .set(cleaned.isEmpty ? nil : cleaned)
+            }
+        }
+
         isSaving = true
         defer { isSaving = false }
 
-        var savedOtherFields = false
         do {
             let ids = tracks.map(\.id)
             try await store.applyTagEdits(draft, to: ids)
-            savedOtherFields = draft.hasChanges
-            if !classicalChanges.isEmpty {
-                var changes: [ClassicalTag: String] = [:]
-                for tag in classicalChanges {
-                    changes[tag] = classicalModes[tag] == .clear ? "" :
-                        classicalText[tag, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                let changedIDs = try await store.database.applyClassicalTags(changes, ids: ids)
-                await store.reload()
-                for id in changedIDs {
-                    if let track = store.track(by: id) { store.onTrackUpdated?(track) }
-                }
-                NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: store)
-            }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onSaved?()
             dismiss()
         } catch {
-            errorMessage = savedOtherFields
-                ? "Your other edits were saved, but the classical fields could not be saved. Try again."
-                : UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -969,37 +1249,5 @@ private enum ClassicalTag: String, CaseIterable, Sendable {
         case .conductor: track.conductorDisplay
         case .orchestra: track.orchestra ?? ""
         }
-    }
-}
-
-private extension LibraryDatabase {
-    // SyncTrackTagEdit has no classical fields. Read on the database actor to preserve
-    // other edits, then commit the whole selection in one transaction.
-    func applyClassicalTags(_ changes: [ClassicalTag: String], ids: [UUID]) throws -> [UUID] {
-        let originals = try fetchTracks(ids: ids, includeBlobs: true)
-        guard originals.count == Set(ids).count else { throw CocoaError(.fileNoSuchFile) }
-        var updated: [Track] = []
-        for original in originals {
-            var track = original
-            for (tag, value) in changes {
-                switch tag {
-                case .work: track.work = value.isEmpty ? nil : value
-                case .movement: track.movement = value.isEmpty ? nil : value
-                case .number: track.movementNumber = Int(value)
-                case .total: track.movementTotal = Int(value)
-                case .conductor: track.conductors = MobileLibraryFormatting.parseMultiValueTag(value)
-                case .orchestra: track.orchestra = value.isEmpty ? nil : value
-                }
-            }
-            let fields = Track.diffEditableFields(from: original, to: track)
-            guard !fields.isEmpty else { continue }
-            track.userEditedFields.formUnion(fields)
-            let timestamp = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
-            track.tagsUpdatedAt = timestamp
-            track.dateModified = max(track.dateModified, timestamp)
-            updated.append(track)
-        }
-        try commitAtomicTagEdits(artwork: nil, tracks: updated, changeLogs: [])
-        return updated.map(\.id)
     }
 }

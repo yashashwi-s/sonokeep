@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -6,6 +7,26 @@ import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepAudio
 import SonoKeepSync
+
+/// Application delegate ensuring `MobileAppContainer.shared` initializes synchronously during
+/// `application(_:didFinishLaunchingWithOptions:)` so all 3 `BGTaskScheduler` launch handlers
+/// (`sync.continued`, `sync.overnight`, `loudness`) register before launch completes (P0-11).
+@MainActor
+final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            // Register all 3 BGTaskScheduler launch handlers unconditionally before launch finishes,
+            // even if both durable and in-memory database initialization fail; providers rebind on recovery.
+            MobileSyncBackgroundTasks.registerSystemTasksAtLaunch()
+            MobileLoudnessBackgroundScanner.registerBackgroundTask { nil }
+            _ = MobileAppContainer.shared
+        }
+        return true
+    }
+}
 
 /// Per-window modal presentation state so multiple iPadOS windows never collide on shared
 /// sheet or file-importer bindings (`IPD-B2`).
@@ -53,13 +74,15 @@ final class MobileScenePresentationState: ObservableObject {
 final class MobileAppContainer: ObservableObject {
     static let shared = MobileAppContainer()
 
-    private static let widgetAccentDefaultsKey = "audio.sonokeep.mobile.activeAccentRawValue.v1"
+    private static let widgetAccentDefaultsKey = WidgetNowPlayingSnapshot.widgetAccentDefaultsKey
+    private static let studioPreferencesDefaultsKey = "mobile.studio.preferences.v1"
 
-    private(set) var database: LibraryDatabase
-    private(set) var libraryStore: MobileLibraryStore
+    private(set) var database: LibraryDatabase?
+    private(set) var libraryStore: MobileLibraryStore?
     private(set) var playbackController: MobilePlaybackController
-    private(set) var importManager: MobileImportManager
-    private(set) var syncManager: MobileSyncManager
+    private(set) var importManager: MobileImportManager?
+    private(set) var syncManager: MobileSyncManager?
+    let linkedFoldersStore: LinkedFoldersStore
     let openSubsonicStore: MobileOpenSubsonicStore
     let radioStore: MobileRadioStore
     let supporterManager: SupporterStoreManager
@@ -87,12 +110,10 @@ final class MobileAppContainer: ObservableObject {
 
     private init() {
         let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        let db: LibraryDatabase
+        let db: LibraryDatabase?
         var openFailureMessage: String?
         if isRunningUnitTests {
-            db = (try? LibraryDatabase.inMemory()) ?? {
-                fatalError("Unable to initialize test LibraryDatabase")
-            }()
+            db = try? LibraryDatabase.inMemory()
         } else {
             do {
                 db = try LibraryDatabase(url: MobileAppGroup.databaseURL)
@@ -101,64 +122,95 @@ final class MobileAppContainer: ObservableObject {
                     error,
                     fallback: "SonoKeep couldn't open your library database on this device."
                 )
-                db = (try? LibraryDatabase.inMemory()) ?? {
-                    fatalError("Unable to initialize SonoKeep recovery fallback database")
-                }()
+                db = try? LibraryDatabase.inMemory()
             }
+        }
+        if db == nil && openFailureMessage == nil {
+            openFailureMessage = "SonoKeep couldn't open your library database on this device."
         }
 
         let defaults = isRunningUnitTests
             ? UserDefaults(suiteName: "audio.sonokeep.tests.host") ?? .standard
             : (UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard)
+        let foldersStore = isRunningUnitTests
+            ? LinkedFoldersStore(
+                storageURL: FileManager.default.temporaryDirectory
+                    .appendingPathComponent("sonokeep-tests-linked-folders.json")
+            )
+            : LinkedFoldersStore.shared
+        let scopedAccessResolver: @Sendable (String) -> (() -> Void)? = { path in
+            foldersStore.beginSecurityScopedAccess(forFilePath: path)
+        }
+        MobileArtworkCache.shared.securityScopedAccessResolver = scopedAccessResolver
+
         self.sharedDefaults = defaults
+        self.linkedFoldersStore = foldersStore
         self.database = db
         self.databaseOpenError = openFailureMessage
-        self.libraryStore = MobileLibraryStore(
-            database: db,
-            artworkCache: .shared,
-            userDefaults: defaults
-        )
-        self.playbackController = MobilePlaybackController(
-            database: db,
-            userDefaults: defaults,
-            enableSystemIntegration: !isRunningUnitTests
-        )
-        self.importManager = MobileImportManager(database: db)
-        self.syncManager = MobileSyncManager(
-            database: db,
-            observeAppLifecycle: !isRunningUnitTests,
-            albumNotesStore: self.libraryStore.albumNotesStore
-        )
         self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults)
         self.radioStore = MobileRadioStore(userDefaults: defaults)
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
-        libraryStore.attachPlaybackController(playbackController)
-        libraryStore.onTracksDeleted = { [weak playbackController] deletedIDs in
-            playbackController?.removeTracks(withIDs: deletedIDs)
+        let playback = MobilePlaybackController(
+            database: db,
+            userDefaults: defaults,
+            enableSystemIntegration: !isRunningUnitTests && db != nil
+        )
+        playback.engine.securityScopedAccessResolver = scopedAccessResolver
+        self.playbackController = playback
+
+        if let db {
+            let library = MobileLibraryStore(
+                database: db,
+                artworkCache: .shared,
+                userDefaults: defaults
+            )
+            let importer = MobileImportManager(
+                database: db,
+                linkedFoldersStore: foldersStore
+            )
+            let sync = MobileSyncManager(
+                database: db,
+                observeAppLifecycle: !isRunningUnitTests,
+                albumNotesStore: library.albumNotesStore
+            )
+            self.libraryStore = library
+            self.importManager = importer
+            self.syncManager = sync
+
+            library.attachPlaybackController(playback)
+            library.onTracksDeleted = { [weak playback] deletedIDs in
+                playback?.removeTracks(withIDs: deletedIDs)
+            }
+        } else {
+            self.libraryStore = nil
+            self.importManager = nil
+            self.syncManager = nil
         }
+
         syncWidgetAccentDefaults(reloadTimelines: false)
 
-        if !isRunningUnitTests && openFailureMessage == nil {
+        if !isRunningUnitTests, openFailureMessage == nil, let db, let library = self.libraryStore,
+           let importer = self.importManager, let sync = self.syncManager {
             MobileIntentRouter.shared.attach(
-                playbackController: playbackController,
+                playbackController: playback,
                 database: db
             )
 
             Task { [weak self] in
                 guard let self else { return }
-                await self.playbackController.restoreLastSessionIfNeeded()
-                await self.importManager.ingestShareExtensionInbox()
-                await self.libraryStore.reload()
-                await self.playbackController.refreshSavedQueues()
+                await playback.restoreLastSessionIfNeeded()
+                await importer.ingestShareExtensionInbox()
+                await library.reload()
+                await playback.refreshSavedQueues()
                 // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
                 self.syncWidgetAccentDefaults(reloadTimelines: true)
                 self.hasCompletedInitialStartup = true
-                if !self.syncManager.pairedPeers.isEmpty && self.syncManager.autoSyncEnabled {
-                    self.syncManager.startDiscovery()
+                if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+                    sync.startDiscovery()
                 }
-                if self.playbackController.loudnessLevellingEnabled {
-                    self.playbackController.startBackgroundLoudnessScan()
+                if playback.loudnessLevellingEnabled {
+                    playback.startBackgroundLoudnessScan()
                 }
             }
         }
@@ -169,47 +221,64 @@ final class MobileAppContainer: ObservableObject {
         let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         do {
             let durableDB = try LibraryDatabase(url: MobileAppGroup.databaseURL)
-            self.database = durableDB
-            self.libraryStore = MobileLibraryStore(
+            let foldersStore = self.linkedFoldersStore
+            let scopedAccessResolver: @Sendable (String) -> (() -> Void)? = { path in
+                foldersStore.beginSecurityScopedAccess(forFilePath: path)
+            }
+            MobileArtworkCache.shared.securityScopedAccessResolver = scopedAccessResolver
+
+            let library = MobileLibraryStore(
                 database: durableDB,
                 artworkCache: .shared,
                 userDefaults: sharedDefaults
             )
-            self.playbackController = MobilePlaybackController(
+            let playback = MobilePlaybackController(
                 database: durableDB,
                 userDefaults: sharedDefaults,
                 enableSystemIntegration: !isRunningUnitTests
             )
-            self.importManager = MobileImportManager(database: durableDB)
-            self.syncManager = MobileSyncManager(
+            playback.engine.securityScopedAccessResolver = scopedAccessResolver
+            let importer = MobileImportManager(
+                database: durableDB,
+                linkedFoldersStore: foldersStore
+            )
+            let sync = MobileSyncManager(
                 database: durableDB,
                 observeAppLifecycle: !isRunningUnitTests,
-                albumNotesStore: self.libraryStore.albumNotesStore
+                albumNotesStore: library.albumNotesStore
             )
-            self.libraryStore.attachPlaybackController(self.playbackController)
-            self.libraryStore.onTracksDeleted = { [weak playback = self.playbackController] deletedIDs in
+
+            library.attachPlaybackController(playback)
+            library.onTracksDeleted = { [weak playback] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
             }
+
+            self.database = durableDB
+            self.libraryStore = library
+            self.playbackController = playback
+            self.importManager = importer
+            self.syncManager = sync
             self.databaseOpenError = nil
             self.containerGeneration &+= 1
+
             if !isRunningUnitTests {
                 MobileIntentRouter.shared.attach(
-                    playbackController: self.playbackController,
+                    playbackController: playback,
                     database: durableDB
                 )
                 Task { [weak self] in
                     guard let self else { return }
-                    await self.playbackController.restoreLastSessionIfNeeded()
-                    await self.importManager.ingestShareExtensionInbox()
-                    await self.libraryStore.reload()
-                    await self.playbackController.refreshSavedQueues()
+                    await playback.restoreLastSessionIfNeeded()
+                    await importer.ingestShareExtensionInbox()
+                    await library.reload()
+                    await playback.refreshSavedQueues()
                     self.syncWidgetAccentDefaults(reloadTimelines: true)
                     self.hasCompletedInitialStartup = true
-                    if !self.syncManager.pairedPeers.isEmpty && self.syncManager.autoSyncEnabled {
-                        self.syncManager.startDiscovery()
+                    if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+                        sync.startDiscovery()
                     }
-                    if self.playbackController.loudnessLevellingEnabled {
-                        self.playbackController.startBackgroundLoudnessScan()
+                    if playback.loudnessLevellingEnabled {
+                        playback.startBackgroundLoudnessScan()
                     }
                 }
             }
@@ -224,28 +293,35 @@ final class MobileAppContainer: ObservableObject {
     func handleForegroundActive() {
         guard databaseOpenError == nil else { return }
         guard hasCompletedInitialStartup else { return }
+        guard let importer = importManager, let sync = syncManager else { return }
         Task { [weak self] in
             guard let self else { return }
-            await self.importManager.ingestShareExtensionInbox()
+            await importer.ingestShareExtensionInbox()
             // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
             let now = Date()
-            if !self.importManager.linkedFolders.isEmpty,
+            if !importer.linkedFolders.isEmpty,
                now.timeIntervalSince(self.lastLinkedFolderRescanAt) >= 300 {
                 self.lastLinkedFolderRescanAt = now
-                await self.importManager.rescanLinkedFolders()
+                await importer.rescanLinkedFolders()
             }
         }
-        if !syncManager.pairedPeers.isEmpty && syncManager.autoSyncEnabled {
-            syncManager.startDiscovery()
+        if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+            sync.startDiscovery()
         }
     }
 
     func syncWidgetAccentDefaults(reloadTimelines: Bool = true) {
         let activeRaw: String
-        if let supporterAccent = libraryStore.cosmetics.activeSupporterAccent(entitlement: supporterManager.entitlement) {
+        if let studioData = UserDefaults.standard.data(forKey: Self.studioPreferencesDefaultsKey),
+           let studioSettings = try? JSONDecoder().decode(MobileStudioSettings.self, from: studioData) {
+            activeRaw = studioSettings.resolvedWidgetAccentRawValue(owned: supporterManager.isSupporter)
+        } else if let libraryStore,
+                  let supporterAccent = libraryStore.cosmetics.activeSupporterAccent(entitlement: supporterManager.entitlement) {
             activeRaw = "supporter:\(supporterAccent.rawValue)"
-        } else {
+        } else if let libraryStore {
             activeRaw = libraryStore.cosmetics.freeAccent.rawValue
+        } else {
+            activeRaw = SKAccentColor.system.rawValue
         }
         if sharedDefaults.string(forKey: Self.widgetAccentDefaultsKey) != activeRaw {
             sharedDefaults.set(activeRaw, forKey: Self.widgetAccentDefaultsKey)
@@ -266,7 +342,7 @@ final class MobileAppContainer: ObservableObject {
     ) {
         switch action {
         case .fromMac:
-            presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
+            presentation.presentMacSync(isPaired: !(syncManager?.pairedPeers.isEmpty ?? true))
         case .fromFiles:
             presentation.presentFilePickerForImport()
         case .trySampleMusic:
@@ -275,14 +351,24 @@ final class MobileAppContainer: ObservableObject {
     }
 
     func handleIncomingURL(_ url: URL) {
+        guard databaseOpenError == nil else { return }
         if url.scheme?.lowercased() == "sonokeep" {
             _ = MobileIntentRouter.shared.handleURL(url)
             return
         }
         guard url.isFileURL else { return }
+        let ext = url.pathExtension.lowercased()
+        if ext == StudioThemeDocument.kindIdentifier || ext == StudioLayoutDocument.kindIdentifier {
+            NotificationCenter.default.post(
+                name: .sonoKeepMobileImportStudioDocument,
+                object: StudioDocumentImportRequest(url: url)
+            )
+            return
+        }
+        guard let importer = importManager, let library = libraryStore else { return }
         Task {
-            await importManager.importFileURLs([url], linkFolderIfPossible: false)
-            await libraryStore.reload()
+            await importer.importFileURLs([url], linkFolderIfPossible: false)
+            await library.reload()
         }
     }
 
@@ -323,8 +409,8 @@ final class MobileAppContainer: ObservableObject {
                 guard let self else { return }
                 if track.id == self.playbackController.currentTrack?.id {
                     Task { await self.playbackController.toggleLoveCurrentTrack() }
-                } else {
-                    Task { await self.libraryStore.toggleLoved(for: track) }
+                } else if let libraryStore = self.libraryStore {
+                    Task { await libraryStore.toggleLoved(for: track) }
                 }
             },
             onOpenEQ: onOpenEQ ?? { [weak presentation] in
@@ -374,14 +460,14 @@ final class MobileAppContainer: ObservableObject {
 
 @main
 struct SonoKeepMobileApp: App {
+    @UIApplicationDelegateAdaptor(SonoKeepMobileAppDelegate.self) private var appDelegate
     @StateObject private var container = MobileAppContainer.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup("SonoKeep", id: MobileWindowID.main) {
-            SonoKeepMainSceneRoot(container: container)
+            SonoKeepMainSceneContainer(container: container)
                 .id(container.containerGeneration)
-                .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
                 .onOpenURL { url in
                     container.handleIncomingURL(url)
                 }
@@ -397,16 +483,131 @@ struct SonoKeepMobileApp: App {
             case .inactive, .background:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 container.playbackController.checkpointSession()
-                if newPhase == .background { container.syncManager.handleAppDidEnterBackground() }
             default:
                 break
             }
         }
 
         WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
-            SonoKeepNowPlayingSceneRoot(container: container)
-                .modifier(StudioSceneModifier(library: container.libraryStore, store: container.supporterManager, playback: container.playbackController))
+            SonoKeepNowPlayingSceneContainer(container: container)
+                .id(container.containerGeneration)
         }
+    }
+}
+
+/// Mounts either the non-destructive recovery screen or the live main workspace wrapped inside
+/// `StudioSceneModifier`, so `.id(container.containerGeneration)` sits OUTSIDE `StudioSceneModifier` (P0-15).
+private struct SonoKeepMainSceneContainer: View {
+    @ObservedObject var container: MobileAppContainer
+
+    var body: some View {
+        if let dbError = container.databaseOpenError {
+            MobileDatabaseRecoveryView(
+                errorMessage: dbError,
+                databaseURL: MobileAppGroup.databaseURL,
+                onRetry: { container.retryDurableDatabaseAccess() }
+            )
+            .mobileTheme(
+                cosmetics: container.libraryStore?.cosmetics ?? CosmeticPreferences(),
+                entitlement: container.supporterManager.entitlement
+            )
+        } else if let libraryStore = container.libraryStore,
+                  let importManager = container.importManager,
+                  let syncManager = container.syncManager {
+            SonoKeepMainSceneRoot(
+                container: container,
+                libraryStore: libraryStore,
+                playback: container.playbackController,
+                importManager: importManager,
+                syncManager: syncManager
+            )
+            .modifier(
+                StudioSceneModifier(
+                    library: libraryStore,
+                    store: container.supporterManager,
+                    playback: container.playbackController,
+                    handlesStudioDocumentImports: true
+                )
+            )
+        } else {
+            MobileDatabaseRecoveryView(
+                errorMessage: "SonoKeep couldn't open your library database on this device.",
+                databaseURL: MobileAppGroup.databaseURL,
+                onRetry: { container.retryDurableDatabaseAccess() }
+            )
+            .mobileTheme(
+                cosmetics: CosmeticPreferences(),
+                entitlement: container.supporterManager.entitlement
+            )
+        }
+    }
+}
+
+/// Mounts either the recovery screen or the dedicated Now Playing window inside `StudioSceneModifier` (P0-15).
+private struct SonoKeepNowPlayingSceneContainer: View {
+    @ObservedObject var container: MobileAppContainer
+
+    var body: some View {
+        if let dbError = container.databaseOpenError {
+            MobileDatabaseRecoveryView(
+                errorMessage: dbError,
+                databaseURL: MobileAppGroup.databaseURL,
+                onRetry: { container.retryDurableDatabaseAccess() }
+            )
+            .mobileTheme(
+                cosmetics: container.libraryStore?.cosmetics ?? CosmeticPreferences(),
+                entitlement: container.supporterManager.entitlement
+            )
+        } else if let libraryStore = container.libraryStore,
+                  let importManager = container.importManager,
+                  let syncManager = container.syncManager {
+            SonoKeepNowPlayingSceneRoot(
+                container: container,
+                libraryStore: libraryStore,
+                playback: container.playbackController,
+                importManager: importManager,
+                syncManager: syncManager
+            )
+            .modifier(
+                StudioSceneModifier(
+                    library: libraryStore,
+                    store: container.supporterManager,
+                    playback: container.playbackController,
+                    handlesStudioDocumentImports: true
+                )
+            )
+        } else {
+            MobileDatabaseRecoveryView(
+                errorMessage: "SonoKeep couldn't open your library database on this device.",
+                databaseURL: MobileAppGroup.databaseURL,
+                onRetry: { container.retryDurableDatabaseAccess() }
+            )
+            .mobileTheme(
+                cosmetics: CosmeticPreferences(),
+                entitlement: container.supporterManager.entitlement
+            )
+        }
+    }
+}
+
+/// Isolates high-frequency `MobilePlaybackController` `@Published` updates (such as 10+ Hz background
+/// loudness scan counts) away from the root shell so only meaningful `IPadNowPlayingState` diffs trigger updates.
+@MainActor
+private final class MainShellNowPlayingBridge: ObservableObject {
+    @Published private(set) var state: IPadNowPlayingState
+    private var cancellable: AnyCancellable?
+
+    init(playback: MobilePlaybackController) {
+        self.state = IPadNowPlayingState(from: playback)
+        self.cancellable = playback.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak playback] _ in
+                guard let self, let playback else { return }
+                let next = IPadNowPlayingState(from: playback)
+                if next != self.state {
+                    self.state = next
+                }
+            }
     }
 }
 
@@ -426,35 +627,41 @@ private struct SavedQueueResumeFeedback: ViewModifier {
 }
 
 private struct SonoKeepMainSceneRoot: View {
-    @ObservedObject var container: MobileAppContainer
+    let container: MobileAppContainer
+    let playback: MobilePlaybackController
+    let importManager: MobileImportManager
+    let syncManager: MobileSyncManager
+
     @StateObject private var music: MobileMusicWorkspace
+    @StateObject private var nowPlayingBridge: MainShellNowPlayingBridge
     @ObservedObject private var libraryStore: MobileLibraryStore
-    @ObservedObject private var playback: MobilePlaybackController
-    @ObservedObject private var importManager: MobileImportManager
-    @ObservedObject private var syncManager: MobileSyncManager
     @ObservedObject private var supporter: SupporterStoreManager
 
     @StateObject private var presentation = MobileScenePresentationState()
     @StateObject private var dropChange = LibraryChange()
 
     @Environment(\.openWindow) private var openWindow
+    @State private var sidebarSyncPhase: MobileSyncPhase
     @State private var isSearching = false
-    @State private var storageUsage: MobileStorageUsage?
     @State private var fileImporterErrorMessage: String?
 
-    init(container: MobileAppContainer) {
+    init(
+        container: MobileAppContainer,
+        libraryStore: MobileLibraryStore,
+        playback: MobilePlaybackController,
+        importManager: MobileImportManager,
+        syncManager: MobileSyncManager
+    ) {
         self.container = container
+        self.playback = playback
+        self.importManager = importManager
+        self.syncManager = syncManager
         self._music = StateObject(wrappedValue: MobileMusicWorkspace(
-            store: container.libraryStore, player: container.playbackController, importer: container.importManager))
-        self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
-        self._playback = ObservedObject(wrappedValue: container.playbackController)
-        self._importManager = ObservedObject(wrappedValue: container.importManager)
-        self._syncManager = ObservedObject(wrappedValue: container.syncManager)
+            store: libraryStore, player: playback, importer: importManager))
+        self._nowPlayingBridge = StateObject(wrappedValue: MainShellNowPlayingBridge(playback: playback))
+        self._libraryStore = ObservedObject(wrappedValue: libraryStore)
         self._supporter = ObservedObject(wrappedValue: container.supporterManager)
-    }
-
-    private var nowPlayingState: IPadNowPlayingState {
-        IPadNowPlayingState(from: playback)
+        self._sidebarSyncPhase = State(initialValue: syncManager.phase)
     }
 
     private var nowPlayingActions: IPadNowPlayingActions {
@@ -466,36 +673,10 @@ private struct SonoKeepMainSceneRoot: View {
         )
     }
 
-    private var cosmeticsBinding: Binding<CosmeticPreferences> {
-        Binding(
-            get: { libraryStore.cosmetics },
-            set: { libraryStore.updateCosmetics($0) }
-        )
-    }
-
-    private var sleepTimerStaticStatusText: String {
-        switch playback.sleepTimerMode {
-        case .endOfSong: return "End of this song"
-        case .endOfAlbum: return "End of this album"
-        case .endOfQueue: return "End of queue"
-        case .timed: return "Timer active"
-        case .off: return playback.sleepTimerEndOfSong ? "End of this song" : "Off"
-        }
-    }
-
     var body: some View {
-        if let dbError = container.databaseOpenError {
-            MobileDatabaseRecoveryView(
-                errorMessage: dbError,
-                databaseURL: MobileAppGroup.databaseURL,
-                onRetry: { container.retryDurableDatabaseAccess() }
-            )
-            .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
-        } else {
-            mainShellContent.modifier(SavedQueueResumeFeedback())
-                .musicHost()
-                .environment(\.musicWorkspace, music)
-        }
+        mainShellContent.modifier(SavedQueueResumeFeedback())
+            .musicHost()
+            .environment(\.musicWorkspace, music)
     }
 
     private var mainShellContent: some View {
@@ -506,12 +687,17 @@ private struct SonoKeepMainSceneRoot: View {
             entitlement: supporter.entitlement,
             sidebarPlaylists: libraryStore.manualPlaylists,
             sidebarSmartPlaylists: libraryStore.smartPlaylists,
-            syncPhase: syncManager.phase,
-            nowPlayingState: nowPlayingState,
+            syncPhase: sidebarSyncPhase,
+            nowPlayingState: nowPlayingBridge.state,
             nowPlayingActions: nowPlayingActions,
             playbackClock: playback.clock,
             onDropAudioURLs: { urls in
+                guard container.databaseOpenError == nil else {
+                    MobileAudioDropHelper.cleanupStagedDropURLs(urls)
+                    return
+                }
                 Task {
+                    defer { MobileAudioDropHelper.cleanupStagedDropURLs(urls) }
                     await importManager.importFileURLs(urls, linkFolderIfPossible: false)
                     await libraryStore.reload()
                 }
@@ -577,6 +763,8 @@ private struct SonoKeepMainSceneRoot: View {
             iPadNowPlaying: { panelBinding in
                 IPadNowPlayingSheetHost(
                     container: container,
+                    libraryStore: libraryStore,
+                    playback: playback,
                     selectedPanel: panelBinding,
                     openNowPlayingWindow: { openWindow(id: MobileWindowID.nowPlaying) }
                 )
@@ -591,26 +779,14 @@ private struct SonoKeepMainSceneRoot: View {
                 )
             },
             emptyState: {
-                if presentation.showingListeningRoom && libraryStore.lastErrorMessage == nil
-                    && fileImporterErrorMessage == nil && importManager.lastRefusalMessage == nil {
-                    MobileListeningFlightView(room: music.flight, done: {
-                        presentation.showingListeningRoom = false
-                        Task { await libraryStore.reload() }
-                    }, add: { presentation.presentUtilitySheet(.importHub) },
-                       files: { presentation.presentFilePickerForImport() },
-                       mac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) })
-                } else {
-                    EmptyLibraryView(
-                    isImporting: importManager.isImporting,
-                    progressText: importManager.importProgressText,
-                    statusMessage: importManager.lastImportSummary,
-                    refusalMessage: importManager.lastRefusalMessage,
-                    errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,
-                    onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
-                    onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
-                    onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
-                    )
-                }
+                EmptyLibrarySceneHost(
+                    container: container,
+                    libraryStore: libraryStore,
+                    importManager: importManager,
+                    presentation: presentation,
+                    music: music,
+                    fileImporterErrorMessage: fileImporterErrorMessage
+                )
             },
             importHub: {
                 CompactNestedSheetHost(container: container, presentation: presentation) {
@@ -630,110 +806,21 @@ private struct SonoKeepMainSceneRoot: View {
             },
             settings: {
                 CompactNestedSheetHost(container: container, presentation: presentation) {
-                    MobileSettingsView(
-                        cosmetics: cosmeticsBinding,
-                        loudnessLevellingEnabled: $playback.loudnessLevellingEnabled,
-                        crossfadeEnabled: $playback.crossfadeEnabled,
-                        crossfadeDurationSeconds: $playback.crossfadeDurationSeconds,
-                        syncScope: $syncManager.scope,
-                        matchUSBDACSampleRate: $playback.matchUSBDACSampleRate,
-                        sweetFadesEnabled: $playback.transitionSettings.sweetFadesEnabled,
-                        gesturePreferences: $playback.gesturePreferences,
-                        state: MobileSettingsState(
-                            entitlement: supporter.entitlement,
-                            loudnessScanStatus: MobileLoudnessScanStatus(
-                                isScanning: playback.isScanningLoudness,
-                                scannedCount: playback.loudnessScannedCount,
-                                totalNeedingScan: playback.loudnessTotalNeedingScan
-                            ),
-                            activeRouteKind: playback.telemetry.outputRouteKind,
-                            activeRouteName: playback.telemetry.outputRouteName,
-                            perRouteEQ: playback.perRouteEQ,
-                            sleepTimerStatusText: sleepTimerStaticStatusText,
-                            sleepTimerEndOfSong: playback.sleepTimerEndOfSong,
-                            isImporting: importManager.isImporting,
-                            importProgressText: importManager.importProgressText,
-                            lastImportSummary: importManager.lastImportSummary,
-                            lastRefusalMessage: importManager.lastRefusalMessage,
-                            isWiFiTransferRunning: importManager.isWiFiTransferRunning,
-                            wifiTransferURL: importManager.wifiTransferURL,
-                            syncPhase: syncManager.phase,
-                            pairedPeers: syncManager.pairedPeers,
-                            lastSyncDate: syncManager.lastSyncDate,
-                            hasSampleMusicImported: libraryStore.hasSampleMusicImported,
-                            storageUsage: storageUsage
-                        ),
-                        actions: MobileSettingsActions(
-                            onOpenSupporter: { presentation.presentUtilitySheet(.supporter) },
-                            onSelectAppIcon: { icon in
-                                var updated = libraryStore.cosmetics
-                                let succeeded = await supporter.applyAppIcon(icon, updating: &updated)
-                                if succeeded {
-                                    libraryStore.updateCosmetics(updated)
-                                    return nil
-                                }
-                                return supporter.errorMessage ?? "Could not change the app icon on this device."
-                            },
-                            onStartLoudnessScan: { playback.startBackgroundLoudnessScan() },
-                            onStopLoudnessScan: {
-                                Task { await playback.stopBackgroundLoudnessScan() }
-                            },
-                            onOpenPerRouteEQ: { presentation.presentUtilitySheet(.eq) },
-                            onOpenSleepTimer: { presentation.presentUtilitySheet(.sleepTimer) },
-                            onOpenAddMusic: { presentation.presentUtilitySheet(.importHub) },
-                            onImportFromFiles: { presentation.presentFilePickerForImport() },
-                            onRescanLinkedFolders: {
-                                Task {
-                                    await importManager.rescanLinkedFolders()
-                                    await libraryStore.reload()
-                                }
-                            },
-                            onOpenWiFiTransfer: { presentation.presentUtilitySheet(.wifiTransfer) },
-                            onImportFromAppleMusic: {
-                                Task {
-                                    _ = await importManager.importFromAppleMusicLibrary()
-                                    await libraryStore.reload()
-                                }
-                            },
-                            onImportSampleMusic: {
-                                Task {
-                                    await importManager.importSampleMusic()
-                                    await libraryStore.reload()
-                                }
-                            },
-                            onOpenMacSync: {
-                                presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
-                            },
-                            onSyncNow: { Task { await syncManager.syncNow() } },
-                            onOpenSyncScope: { presentation.presentUtilitySheet(.syncScope) },
-                            onSyncScopeDidChange: { newScope in
-                                Task { await syncManager.updateScope(newScope) }
-                            },
-                            onClearArtworkCache: {
-                                MobileArtworkCache.shared.clearMemoryCache()
-                                try await Task.detached(priority: .utility) {
-                                    try MobileStorageUsage.clearArtworkCacheDirectory()
-                                }.value
-                                let refreshed = await Task.detached(priority: .utility) {
-                                    MobileStorageUsage.measure()
-                                }.value
-                                storageUsage = refreshed
-                            }
-                        ),
+                    MobileSettingsSceneHost(
+                        libraryStore: libraryStore,
+                        playback: playback,
+                        importManager: importManager,
                         syncManager: syncManager,
-                        playbackClock: playback.clock,
-                        albumNotesStore: libraryStore.albumNotesStore
+                        supporter: supporter,
+                        presentation: presentation
                     )
-                    .task {
-                        // Measure storage usage lazily only when Settings opens instead of walking disk on every reload (E-P0-2).
-                        storageUsage = await Task.detached(priority: .utility) {
-                            MobileStorageUsage.measure()
-                        }.value
-                    }
                 }
             }
         )
         .libraryChangeFeedback(dropChange)
+        .onReceive(syncManager.$phase.removeDuplicates()) { phase in
+            sidebarSyncPhase = phase
+        }
         .onChange(of: libraryStore.cosmetics) { _, _ in
             container.syncWidgetAccentDefaults(reloadTimelines: true)
         }
@@ -774,6 +861,7 @@ private struct SonoKeepMainSceneRoot: View {
         .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
+                .environment(\.nowPlayingLibrary, libraryStore)
                 .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
                 .environment(\.mobileRadioStore, container.radioStore)
                 .environment(\.mobilePlaybackController, playback)
@@ -783,6 +871,174 @@ private struct SonoKeepMainSceneRoot: View {
         .environment(\.mobileRadioStore, container.radioStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)
+    }
+}
+
+/// Observes `importManager` only while the empty-library view is mounted, avoiding root-scene churn during imports.
+private struct EmptyLibrarySceneHost: View {
+    let container: MobileAppContainer
+    @ObservedObject var libraryStore: MobileLibraryStore
+    @ObservedObject var importManager: MobileImportManager
+    @ObservedObject var presentation: MobileScenePresentationState
+    let music: MobileMusicWorkspace
+    let fileImporterErrorMessage: String?
+
+    var body: some View {
+        if presentation.showingListeningRoom && libraryStore.lastErrorMessage == nil
+            && fileImporterErrorMessage == nil && importManager.lastRefusalMessage == nil {
+            MobileListeningFlightView(room: music.flight, done: {
+                presentation.showingListeningRoom = false
+                Task { await libraryStore.reload() }
+            }, add: { presentation.presentUtilitySheet(.importHub) },
+               files: { presentation.presentFilePickerForImport() },
+               mac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) })
+        } else {
+            EmptyLibraryView(
+                isImporting: importManager.isImporting,
+                progressText: importManager.importProgressText,
+                statusMessage: importManager.lastImportSummary,
+                refusalMessage: importManager.lastRefusalMessage,
+                errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,
+                onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
+                onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
+                onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
+            )
+        }
+    }
+}
+
+/// Observes `playback`, `importManager`, and `syncManager` locally only while Settings is mounted.
+private struct MobileSettingsSceneHost: View {
+    @ObservedObject var libraryStore: MobileLibraryStore
+    @ObservedObject var playback: MobilePlaybackController
+    @ObservedObject var importManager: MobileImportManager
+    @ObservedObject var syncManager: MobileSyncManager
+    @ObservedObject var supporter: SupporterStoreManager
+    @ObservedObject var presentation: MobileScenePresentationState
+
+    @State private var storageUsage: MobileStorageUsage?
+
+    private var cosmeticsBinding: Binding<CosmeticPreferences> {
+        Binding(
+            get: { libraryStore.cosmetics },
+            set: { libraryStore.updateCosmetics($0) }
+        )
+    }
+
+    private var sleepTimerStaticStatusText: String {
+        if let songs = playback.sleepTimerRemainingSongs, songs > 0 {
+            return songs == 1 ? "After 1 song" : "After \(songs) songs"
+        }
+        switch playback.sleepTimerMode {
+        case .endOfSong: return "End of this song"
+        case .endOfAlbum: return "End of this album"
+        case .endOfQueue: return "End of queue"
+        case .timed: return "Timer active"
+        case .off: return playback.sleepTimerEndOfSong ? "End of this song" : "Off"
+        }
+    }
+
+    var body: some View {
+        MobileSettingsView(
+            cosmetics: cosmeticsBinding,
+            loudnessLevellingEnabled: $playback.loudnessLevellingEnabled,
+            crossfadeEnabled: $playback.crossfadeEnabled,
+            crossfadeDurationSeconds: $playback.crossfadeDurationSeconds,
+            syncScope: $syncManager.scope,
+            matchUSBDACSampleRate: $playback.matchUSBDACSampleRate,
+            sweetFadesEnabled: $playback.transitionSettings.sweetFadesEnabled,
+            gesturePreferences: $playback.gesturePreferences,
+            state: MobileSettingsState(
+                entitlement: supporter.entitlement,
+                loudnessScanStatus: MobileLoudnessScanStatus(
+                    isScanning: playback.isScanningLoudness,
+                    scannedCount: playback.loudnessScannedCount,
+                    totalNeedingScan: playback.loudnessTotalNeedingScan
+                ),
+                activeRouteKind: playback.telemetry.outputRouteKind,
+                activeRouteName: playback.telemetry.outputRouteName,
+                perRouteEQ: playback.perRouteEQ,
+                sleepTimerStatusText: sleepTimerStaticStatusText,
+                sleepTimerEndOfSong: playback.sleepTimerEndOfSong,
+                isImporting: importManager.isImporting,
+                importProgressText: importManager.importProgressText,
+                lastImportSummary: importManager.lastImportSummary,
+                lastRefusalMessage: importManager.lastRefusalMessage,
+                isWiFiTransferRunning: importManager.isWiFiTransferRunning,
+                wifiTransferURL: importManager.wifiTransferURL,
+                syncPhase: syncManager.phase,
+                pairedPeers: syncManager.pairedPeers,
+                lastSyncDate: syncManager.lastSyncDate,
+                hasSampleMusicImported: libraryStore.hasSampleMusicImported,
+                storageUsage: storageUsage
+            ),
+            actions: MobileSettingsActions(
+                onOpenSupporter: { presentation.presentUtilitySheet(.supporter) },
+                onSelectAppIcon: { icon in
+                    var updated = libraryStore.cosmetics
+                    let succeeded = await supporter.applyAppIcon(icon, updating: &updated)
+                    if succeeded {
+                        libraryStore.updateCosmetics(updated)
+                        return nil
+                    }
+                    return supporter.errorMessage ?? "Could not change the app icon on this device."
+                },
+                onStartLoudnessScan: { playback.startBackgroundLoudnessScan() },
+                onStopLoudnessScan: {
+                    Task { await playback.stopBackgroundLoudnessScan() }
+                },
+                onOpenPerRouteEQ: { presentation.presentUtilitySheet(.eq) },
+                onOpenSleepTimer: { presentation.presentUtilitySheet(.sleepTimer) },
+                onOpenAddMusic: { presentation.presentUtilitySheet(.importHub) },
+                onImportFromFiles: { presentation.presentFilePickerForImport() },
+                onRescanLinkedFolders: {
+                    Task {
+                        await importManager.rescanLinkedFolders()
+                        await libraryStore.reload()
+                    }
+                },
+                onOpenWiFiTransfer: { presentation.presentUtilitySheet(.wifiTransfer) },
+                onImportFromAppleMusic: {
+                    Task {
+                        _ = await importManager.importFromAppleMusicLibrary()
+                        await libraryStore.reload()
+                    }
+                },
+                onImportSampleMusic: {
+                    Task {
+                        await importManager.importSampleMusic()
+                        await libraryStore.reload()
+                    }
+                },
+                onOpenMacSync: {
+                    presentation.presentMacSync(isPaired: !syncManager.pairedPeers.isEmpty)
+                },
+                onSyncNow: { Task { await syncManager.syncNow() } },
+                onOpenSyncScope: { presentation.presentUtilitySheet(.syncScope) },
+                onSyncScopeDidChange: { newScope in
+                    Task { await syncManager.updateScope(newScope) }
+                },
+                onClearArtworkCache: {
+                    MobileArtworkCache.shared.clearMemoryCache()
+                    try await Task.detached(priority: .utility) {
+                        try MobileStorageUsage.clearArtworkCacheDirectory()
+                    }.value
+                    let refreshed = await Task.detached(priority: .utility) {
+                        MobileStorageUsage.measure()
+                    }.value
+                    storageUsage = refreshed
+                }
+            ),
+            syncManager: syncManager,
+            playbackClock: playback.clock,
+            albumNotesStore: libraryStore.albumNotesStore
+        )
+        .task {
+            // Measure storage usage lazily only when Settings opens instead of walking disk on every reload (E-P0-2).
+            storageUsage = await Task.detached(priority: .utility) {
+                MobileStorageUsage.measure()
+            }.value
+        }
     }
 }
 
@@ -1027,23 +1283,29 @@ private struct UtilitySheetDestinationView: View {
     var body: some View {
         switch sheet {
         case .macPairing:
-            MacSyncPairingSheet(syncManager: container.syncManager)
-                .mobilePresentationSizingForm()
+            if let syncManager = container.syncManager {
+                MacSyncPairingSheet(syncManager: syncManager)
+                    .mobilePresentationSizingForm()
+            }
         case .macSync:
-            NavigationStack {
-                MacSyncDetailView(syncManager: container.syncManager)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { dismiss() }
+            if let syncManager = container.syncManager {
+                NavigationStack {
+                    MacSyncDetailView(syncManager: syncManager)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { dismiss() }
+                            }
                         }
-                    }
+                }
+                .mobilePresentationSizingPage()
             }
-            .mobilePresentationSizingPage()
         case .wifiTransfer:
-            NavigationStack {
-                WiFiBrowserTransferView(importManager: container.importManager, showsDoneButton: true)
+            if let importManager = container.importManager {
+                NavigationStack {
+                    WiFiBrowserTransferView(importManager: importManager, showsDoneButton: true)
+                }
+                .mobilePresentationSizingForm()
             }
-            .mobilePresentationSizingForm()
         case .eq:
             PerRouteEQSheet(controller: container.playbackController)
                 .mobilePresentationSizingPage()
@@ -1052,25 +1314,38 @@ private struct UtilitySheetDestinationView: View {
                 .mobilePresentationSizingForm()
                 .presentationDetents([.medium, .large])
         case .supporter:
-            NavigationStack {
-                SupporterView(
-                    libraryStore: container.libraryStore,
-                    supporterManager: container.supporterManager,
-                    showsDoneButton: true
-                )
-            }
-            .mobilePresentationSizingPage()
-        case .syncScope:
-            NavigationStack {
-                MobileSyncScopeEditorView(
-                    syncManager: container.syncManager,
-                    isPresentedAsSheet: true
-                )
-            }
-            .mobilePresentationSizingPage()
-        case .importHub:
-            ImportHubModalHost(container: container)
+            if let libraryStore = container.libraryStore {
+                NavigationStack {
+                    SupporterView(
+                        libraryStore: libraryStore,
+                        supporterManager: container.supporterManager,
+                        showsDoneButton: true
+                    )
+                }
                 .mobilePresentationSizingPage()
+            }
+        case .syncScope:
+            if let syncManager = container.syncManager {
+                NavigationStack {
+                    MobileSyncScopeEditorView(
+                        syncManager: syncManager,
+                        isPresentedAsSheet: true
+                    )
+                }
+                .mobilePresentationSizingPage()
+            }
+        case .importHub:
+            if let importManager = container.importManager,
+               let libraryStore = container.libraryStore,
+               let syncManager = container.syncManager {
+                ImportHubModalHost(
+                    container: container,
+                    importManager: importManager,
+                    libraryStore: libraryStore,
+                    syncManager: syncManager
+                )
+                .mobilePresentationSizingPage()
+            }
         }
     }
 }
@@ -1079,16 +1354,19 @@ private struct UtilitySheetDestinationView: View {
 /// tapping "Sync from Your Mac" never mutates a parent sheet binding in place (`IPH-M2`).
 private struct ImportHubModalHost: View {
     @ObservedObject var container: MobileAppContainer
+    let importManager: MobileImportManager
+    @ObservedObject var libraryStore: MobileLibraryStore
+    @ObservedObject var syncManager: MobileSyncManager
     @State private var macSyncSheet: MobileAppContainer.ActiveUtilitySheet?
 
     var body: some View {
         NavigationStack {
             ImportHubView(
-                importManager: container.importManager,
-                showSampleMusicOption: !container.libraryStore.hasSampleMusicImported,
+                importManager: importManager,
+                showSampleMusicOption: !libraryStore.hasSampleMusicImported,
                 showsDoneButton: true,
                 onOpenMacSync: {
-                    macSyncSheet = container.syncManager.pairedPeers.isEmpty ? .macPairing : .macSync
+                    macSyncSheet = syncManager.pairedPeers.isEmpty ? .macPairing : .macSync
                 }
             )
         }
@@ -1107,6 +1385,7 @@ private struct CompactNestedSheetHost<Content: View>: View {
     @ObservedObject var presentation: MobileScenePresentationState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.mobileShellLayoutTier) private var shellLayoutTier
+    @State private var nestedFileImporterErrorMessage: String?
     let content: () -> Content
 
     init(
@@ -1137,9 +1416,13 @@ private struct CompactNestedSheetHost<Content: View>: View {
                 .sheet(item: $presentation.compactNestedSheet) { sheet in
                     UtilitySheetDestinationView(container: container, sheet: sheet)
                         .mobileTheme(
-                            cosmetics: container.libraryStore.cosmetics,
+                            cosmetics: container.libraryStore?.cosmetics ?? CosmeticPreferences(),
                             entitlement: container.supporterManager.entitlement
                         )
+                        .environment(\.nowPlayingLibrary, container.libraryStore)
+                        .environment(\.mobileOpenSubsonicStore, container.openSubsonicStore)
+                        .environment(\.mobileRadioStore, container.radioStore)
+                        .environment(\.mobilePlaybackController, container.playbackController)
                         .environment(\.mobileSyncManager, container.syncManager)
                 }
                 .fileImporter(
@@ -1147,12 +1430,33 @@ private struct CompactNestedSheetHost<Content: View>: View {
                     allowedContentTypes: ImportHubView.importableAudioContentTypes + [.folder],
                     allowsMultipleSelection: true
                 ) { result in
-                    if case .success(let urls) = result, !urls.isEmpty {
+                    switch result {
+                    case .success(let urls) where !urls.isEmpty:
+                        guard let importManager = container.importManager,
+                              let libraryStore = container.libraryStore else { return }
                         Task {
-                            await container.importManager.importFileURLs(urls, linkFolderIfPossible: true)
-                            await container.libraryStore.reload()
+                            await importManager.importFileURLs(urls, linkFolderIfPossible: true)
+                            await libraryStore.reload()
                         }
+                    case .success:
+                        break
+                    case .failure(let error):
+                        nestedFileImporterErrorMessage = UserFacingErrorFormatter.format(
+                            error,
+                            fallback: "Couldn't open the selected files. Try again."
+                        )
                     }
+                }
+                .alert(
+                    "Import Failed",
+                    isPresented: Binding(
+                        get: { nestedFileImporterErrorMessage != nil },
+                        set: { if !$0 { nestedFileImporterErrorMessage = nil } }
+                    )
+                ) {
+                    Button("OK", role: .cancel) { nestedFileImporterErrorMessage = nil }
+                } message: {
+                    Text(nestedFileImporterErrorMessage ?? "")
                 }
         }
     }
@@ -1193,12 +1497,14 @@ private struct IPadNowPlayingSheetHost: View {
 
     init(
         container: MobileAppContainer,
+        libraryStore: MobileLibraryStore,
+        playback: MobilePlaybackController,
         selectedPanel: Binding<IPadNowPlayingPanel>,
         openNowPlayingWindow: @escaping () -> Void
     ) {
         self.container = container
-        self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
-        self._playback = ObservedObject(wrappedValue: container.playbackController)
+        self._libraryStore = ObservedObject(wrappedValue: libraryStore)
+        self._playback = ObservedObject(wrappedValue: playback)
         self._supporter = ObservedObject(wrappedValue: container.supporterManager)
         self._selectedPanel = selectedPanel
         self.openNowPlayingWindow = openNowPlayingWindow
@@ -1258,7 +1564,8 @@ private struct SonoKeepNowPlayingSceneRoot: View {
         var id: String { rawValue }
     }
 
-    @ObservedObject var container: MobileAppContainer
+    let container: MobileAppContainer
+    let syncManager: MobileSyncManager
     @StateObject private var music: MobileMusicWorkspace
     @ObservedObject private var libraryStore: MobileLibraryStore
     @ObservedObject private var playback: MobilePlaybackController
@@ -1267,12 +1574,19 @@ private struct SonoKeepNowPlayingSceneRoot: View {
     @State private var localSheet: LocalSheet?
     @Environment(\.openWindow) private var openWindow
 
-    init(container: MobileAppContainer) {
+    init(
+        container: MobileAppContainer,
+        libraryStore: MobileLibraryStore,
+        playback: MobilePlaybackController,
+        importManager: MobileImportManager,
+        syncManager: MobileSyncManager
+    ) {
         self.container = container
+        self.syncManager = syncManager
         self._music = StateObject(wrappedValue: MobileMusicWorkspace(
-            store: container.libraryStore, player: container.playbackController, importer: container.importManager))
-        self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
-        self._playback = ObservedObject(wrappedValue: container.playbackController)
+            store: libraryStore, player: playback, importer: importManager))
+        self._libraryStore = ObservedObject(wrappedValue: libraryStore)
+        self._playback = ObservedObject(wrappedValue: playback)
         self._supporter = ObservedObject(wrappedValue: container.supporterManager)
     }
 
@@ -1301,7 +1615,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
         .musicHost()
         .environment(\.nowPlayingLibrary, libraryStore)
         .environment(\.mobilePlaybackController, playback)
-        .environment(\.mobileSyncManager, container.syncManager)
+        .environment(\.mobileSyncManager, syncManager)
         .environment(\.musicWorkspace, music)
         .sheet(item: $localSheet) { sheet in
             switch sheet {

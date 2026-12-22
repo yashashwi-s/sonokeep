@@ -54,6 +54,7 @@ targets:
         PRODUCT_NAME: SonoKeep
         INFOPLIST_KEY_CFBundleDisplayName: SonoKeep
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         GENERATE_INFOPLIST_FILE: YES
     info:
       path: Sources/App/Info.plist
@@ -78,22 +79,25 @@ targets:
           - audio.sonokeep.mac.sync.continued
           - audio.sonokeep.mac.sync.overnight
           - audio.sonokeep.mac.loudness
-        NSLocalNetworkUsageDescription: "SonoKeep uses your local Wi-Fi network to find your Mac and sync your music library directly."
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "SonoKeep uses your local network to sync with your Mac, control SonoKeep on your Mac remotely, transfer files over Wi-Fi, and connect to local music servers."
         NSAppleMusicUsageDescription: "SonoKeep can import local, DRM-free audio files you already own in the Music app."
         NSBonjourServices:
           - _sonokeep-sync._tcp
           - _sonokeep-pair._tcp
           - _sonokeep-remote._tcp
-          - _http._tcp
         LSSupportsOpeningDocumentsInPlace: true
-        UIFileSharingEnabled: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
-            CPTemplateApplicationSceneSessionRoleApplication:
-              - UISceneClassName: CPTemplateApplicationScene
-                UISceneConfigurationName: CarPlay
-                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
+            # CarPlay scene omitted until Apple approves com.apple.developer.carplay-audio for audio.sonokeep.mac.
+            # To re-enable alongside `com.apple.developer.carplay-audio: true` in entitlements:
+            # CPTemplateApplicationSceneSessionRoleApplication:
+            #   - UISceneClassName: CPTemplateApplicationScene
+            #     UISceneConfigurationName: CarPlay
+            #     UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
             UIWindowSceneSessionRoleExternalDisplayNonInteractive:
               - UISceneClassName: UIWindowScene
                 UISceneConfigurationName: "External Display"
@@ -116,6 +120,16 @@ targets:
               - com.monkeysaudio.ape
               - com.sony.dsf
               - com.philips.dff
+          - CFBundleTypeName: SonoKeep Theme
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - audio.sonokeep.theme
+          - CFBundleTypeName: SonoKeep Layout
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - audio.sonokeep.layout
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.sony.dsf
             UTTypeDescription: DSD Stream File (DSF)
@@ -127,6 +141,26 @@ targets:
             UTTypeConformsTo: [public.audio]
             UTTypeTagSpecification:
               public.filename-extension: [dff]
+          - UTTypeIdentifier: org.xiph.ogg-vorbis
+            UTTypeDescription: Ogg Vorbis Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [ogg, oga]
+          - UTTypeIdentifier: org.xiph.opus
+            UTTypeDescription: Opus Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [opus]
+          - UTTypeIdentifier: com.wavpack.audio
+            UTTypeDescription: WavPack Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [wv]
+          - UTTypeIdentifier: com.monkeysaudio.ape
+            UTTypeDescription: Monkey's Audio (APE)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [ape]
         CFBundleURLTypes:
           - CFBundleTypeRole: Viewer
             CFBundleURLName: audio.sonokeep.url
@@ -188,6 +222,8 @@ targets:
           - PrivacyInfo.xcprivacy
       - path: Widgets/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: Sources/Resources/Localizable.xcstrings
+        buildPhase: resources
       - path: Sources/Shared/SonoKeepLiveActivityAttributes.swift
     entitlements:
       path: Widgets/SonoKeepWidgets.entitlements
@@ -206,6 +242,14 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: SonoKeep Widgets
+        CFBundleLocalizations:
+          - en
+          - de
+          - es
+          - fr
+          - ja
+          - ko
+          - zh-Hans
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
@@ -224,6 +268,8 @@ targets:
           - PrivacyInfo.xcprivacy
       - path: ShareExtension/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: Sources/Resources/Localizable.xcstrings
+        buildPhase: resources
     entitlements:
       path: ShareExtension/SonoKeepShareExtension.entitlements
       properties:
@@ -240,12 +286,50 @@ targets:
       path: ShareExtension/Info.plist
       properties:
         CFBundleDisplayName: Add to SonoKeep
+        CFBundleLocalizations:
+          - en
+          - de
+          - es
+          - fr
+          - ja
+          - ko
+          - zh-Hans
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.sony.dsf
+            UTTypeDescription: DSD Stream File (DSF)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [dsf]
+          - UTTypeIdentifier: com.philips.dff
+            UTTypeDescription: DSD Interchange File Format (DFF)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [dff]
+          - UTTypeIdentifier: org.xiph.ogg-vorbis
+            UTTypeDescription: Ogg Vorbis Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [ogg, oga]
+          - UTTypeIdentifier: org.xiph.opus
+            UTTypeDescription: Opus Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [opus]
+          - UTTypeIdentifier: com.wavpack.audio
+            UTTypeDescription: WavPack Audio
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [wv]
+          - UTTypeIdentifier: com.monkeysaudio.ape
+            UTTypeDescription: Monkey's Audio (APE)
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [ape]
         NSExtension:
           NSExtensionAttributes:
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsFileWithMaxCount: 100
+            NSExtensionActivationRule: 'extensionItems.@count >= 1 AND extensionItems.@count <= 100 AND SUBQUERY(extensionItems, $extensionItem, SUBQUERY($extensionItem.attachments, $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.sony.dsf" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.philips.dff" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.xiph.ogg-vorbis" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.xiph.opus" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.wavpack.audio" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.monkeysaudio.ape").@count >= 1 AND $extensionItem.attachments.@count <= 100).@count == extensionItems.@count'
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
     dependencies:

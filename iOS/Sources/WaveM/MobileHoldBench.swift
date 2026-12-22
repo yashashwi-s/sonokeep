@@ -19,9 +19,40 @@ struct MobileHoldBench: View {
     @State private var lever = CrossfeedListen.dry
     @State private var a: Pin?
     @State private var b: Pin?
-    @State private var differenceDown = false
+    @State private var isVisible = false
+    @State private var holdTask: Task<Void, Never>?
+    @GestureState private var isScrubbingDepth = false
+    @GestureState private var isHoldingDifference = false
+    @State private var cachedColumnsFrameID: UInt64?
+    @State private var cachedColumnsDepth = -1
+    @State private var cachedColumns: [LogSpectrumColumnReading?] = []
+    @State private var cachedImpulsePreset: CrossfeedPreset?
+    @State private var cachedImpulseSampleRate = 0.0
+    @State private var cachedImpulse: (direct: [Float], crossed: [Float]) = ([], [])
     private var engine: MobileAudioEngine { workspace.player.engine }
     private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+
+    private struct ProbeSubscriptionKey: Equatable {
+        let source: BenchSource
+        let triggerMode: BenchTriggerMode
+        let triggerLevel: Float
+        let triggerRising: Bool
+        let triggerHoldoffSamples: Int
+        let msPerDiv: Double
+        let longFFTMode: Bool
+    }
+
+    private var probeSubscriptionKey: ProbeSubscriptionKey {
+        ProbeSubscriptionKey(
+            source: settings.source,
+            triggerMode: settings.triggerMode,
+            triggerLevel: settings.triggerLevel,
+            triggerRising: settings.triggerRising,
+            triggerHoldoffSamples: settings.triggerHoldoffSamples,
+            msPerDiv: settings.msPerDiv,
+            longFFTMode: settings.longFFTMode
+        )
+    }
 
     private struct Pin {
         let frame: BenchFrame
@@ -78,6 +109,7 @@ struct MobileHoldBench: View {
                             crossfeed(frame)
                         }
                     }
+                    .scrollDisabled(isScrubbingDepth)
                 } else {
                     Text(wm("bench.wait"))
                     Button(wm("play")) {
@@ -88,11 +120,31 @@ struct MobileHoldBench: View {
                 }
             }
         }
-        .onAppear { flat = reduced; subscribe() }
+        .onAppear {
+            isVisible = true
+            flat = reduced
+            refreshCachedImpulse(preset: preset, sampleRate: frame?.sampleRate ?? 48_000)
+            subscribe()
+        }
         .onChange(of: reduced) { _, value in if value { flat = true } }
-        .onChange(of: settings) { _, _ in subscribe() }
-        .onChange(of: phase) { _, value in if value == .active { subscribe() } else { unsubscribe() } }
-        .onDisappear { unsubscribe() }
+        .onChange(of: probeSubscriptionKey) { _, _ in if isVisible { subscribe() } }
+        .onChange(of: depth) { _, newDepth in
+            if let frame { refreshCachedColumns(for: frame, depth: newDepth) }
+        }
+        .onChange(of: preset) { _, newPreset in
+            refreshCachedImpulse(preset: newPreset, sampleRate: frame?.sampleRate ?? 48_000)
+        }
+        .onChange(of: phase) { _, value in
+            if value == .active {
+                if isVisible && held == nil { subscribe() }
+            } else {
+                unsubscribe()
+            }
+        }
+        .onDisappear {
+            isVisible = false
+            unsubscribe()
+        }
     }
 
     @ViewBuilder private var adjustments: some View {
@@ -119,13 +171,17 @@ struct MobileHoldBench: View {
         return GeometryReader { geo in
             MobileRidgeRenderer(frame: frame, flat: flat, depth: depth, cursor: cursor, ink: ink)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    let age = max(0, min(1, (1-value.location.y/max(1,geo.size.height))/(flat ? 1 : 0.72)))
-                    let skew = flat ? 0.0 : BenchGeometry.defaultObliqueSkewFraction
-                    cursor = min(1,max(0,(value.location.x/max(1,geo.size.width) - age*skew)/(1-skew)))
-                    let index = Int((age*Double(last)).rounded())
-                    if held == nil || index != depth { hold(index) }
-                })
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isScrubbingDepth) { _, state, _ in state = true }
+                        .onChanged { value in
+                            let age = max(0, min(1, (1 - value.location.y / max(1, geo.size.height)) / (flat ? 1 : 0.72)))
+                            let skew = flat ? 0.0 : BenchGeometry.defaultObliqueSkewFraction
+                            cursor = min(1, max(0, (value.location.x / max(1, geo.size.width) - age * skew) / (1 - skew)))
+                            let index = Int((age * Double(last)).rounded())
+                            if held == nil || index != depth { hold(index) }
+                        }
+                )
         }
         .accessibilityElement().accessibilityLabel(wm("bench.depth"))
         .accessibilityValue(pin(frame).map(readout) ?? "—")
@@ -136,10 +192,49 @@ struct MobileHoldBench: View {
 
     private func pin(_ frame: BenchFrame) -> Pin? {
         guard frame.waterfallRidges.indices.contains(depth), frame.ridgeTimestamps.indices.contains(depth) else { return nil }
-        let columns = MobileRidgeRenderer.columns(frame.waterfallRidges[depth], frame: frame, width: 256)
-        let index = Int((cursor*255).rounded())
-        guard columns.indices.contains(index), let peak = columns[index] else { return nil }
+        let columns: [LogSpectrumColumnReading?]
+        if cachedColumnsFrameID == frame.frameID && cachedColumnsDepth == depth && !cachedColumns.isEmpty {
+            columns = cachedColumns
+        } else {
+            columns = MobileRidgeRenderer.columns(frame.waterfallRidges[depth], frame: frame, width: 256)
+        }
+        let targetIndex = Int((cursor * 255).rounded())
+        guard let peak = nearestColumn(in: columns, targetIndex: targetIndex) else { return nil }
         return Pin(frame: frame, peak: peak, time: frame.ridgeTimestamps[depth])
+    }
+
+    private func nearestColumn(in columns: [LogSpectrumColumnReading?], targetIndex: Int) -> LogSpectrumColumnReading? {
+        guard !columns.isEmpty else { return nil }
+        let clamped = min(columns.count - 1, max(0, targetIndex))
+        if let direct = columns[clamped] { return direct }
+        for offset in 1..<columns.count {
+            let left = clamped - offset
+            let right = clamped + offset
+            if left >= 0, let reading = columns[left] { return reading }
+            if right < columns.count, let reading = columns[right] { return reading }
+        }
+        return nil
+    }
+
+    private func refreshCachedColumns(for frame: BenchFrame, depth: Int) {
+        guard frame.waterfallRidges.indices.contains(depth) else {
+            cachedColumns = []
+            cachedColumnsFrameID = frame.frameID
+            cachedColumnsDepth = depth
+            return
+        }
+        cachedColumns = MobileRidgeRenderer.columns(frame.waterfallRidges[depth], frame: frame, width: 256)
+        cachedColumnsFrameID = frame.frameID
+        cachedColumnsDepth = depth
+    }
+
+    private func refreshCachedImpulse(preset: CrossfeedPreset, sampleRate: Double) {
+        guard cachedImpulsePreset != preset || abs(cachedImpulseSampleRate - sampleRate) > 0.5 || cachedImpulse.direct.isEmpty else {
+            return
+        }
+        cachedImpulse = CrossfeedDifference.impulse(preset: preset, sampleRate: sampleRate, frameCount: 160)
+        cachedImpulsePreset = preset
+        cachedImpulseSampleRate = sampleRate
     }
 
     private func readout(_ pin: Pin) -> String {
@@ -156,7 +251,9 @@ struct MobileHoldBench: View {
     @ViewBuilder private func crossfeed(_ frame: BenchFrame) -> some View {
         let frequency = pin(frame)?.peak.peakFrequencyHz ?? 1000
         let response = CrossfeedDifference.response(preset: preset, sampleRate: frame.sampleRate, frequencyHz: frequency)
-        let impulse = CrossfeedDifference.impulse(preset: preset, sampleRate: frame.sampleRate, frameCount: 160)
+        let impulse = (cachedImpulsePreset == preset && abs(cachedImpulseSampleRate - frame.sampleRate) <= 0.5 && !cachedImpulse.direct.isEmpty)
+            ? cachedImpulse
+            : CrossfeedDifference.impulse(preset: preset, sampleRate: frame.sampleRate, frameCount: 160)
         Text(wm("bench.isolated")).font(.headline)
         Picker("Crossfeed", selection: $preset) {
             Text(wm("off")).tag(CrossfeedPreset.off)
@@ -177,14 +274,39 @@ struct MobileHoldBench: View {
                     listen(mode)
                 }.frame(minWidth: 44, minHeight: 44).bold(lever == mode)
             }
-            Button(wm("bench.difference")) { listen(.difference) }
-                .frame(minHeight: 44)
-                .simultaneousGesture(LongPressGesture(minimumDuration: 0.2).onEnded { _ in
-                    differenceDown = true
+            Text(wm("bench.difference"))
+                .fontWeight(isHoldingDifference ? .bold : .regular)
+                .foregroundStyle(
+                    held?.isContinuityReliable == true
+                        ? (isHoldingDifference ? ink.terracottaLow.color : ink.primaryInk.color)
+                        : ink.secondaryInk.color
+                )
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isHoldingDifference) { _, state, _ in
+                            state = true
+                        }
+                )
+                .onChange(of: isHoldingDifference) { _, active in
+                    if active {
+                        guard held?.isContinuityReliable == true else { return }
+                        lever = .difference
+                        listen(.difference)
+                    } else {
+                        workspace.stopListening()
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(wm("bench.difference"))
+                .accessibilityAction {
+                    guard held?.isContinuityReliable == true else { return }
+                    lever = .difference
                     listen(.difference)
-                }.sequenced(before: DragGesture(minimumDistance: 0)).onEnded { _ in
-                    if differenceDown { workspace.stopListening(); differenceDown = false }
-                })
+                }
         }.disabled(held?.isContinuityReliable != true)
     }
 
@@ -211,14 +333,24 @@ struct MobileHoldBench: View {
     private func hold(_ index: Int) {
         guard let frame, frame.ridgeTimestamps.indices.contains(index) else { return }
         let output = UInt64(max(0, (frame.ridgeTimestamps[index] * frame.sampleRate).rounded()))
+        holdTask?.cancel()
         request += 1
         let revision = request
         depth = index
-        Task {
+        refreshCachedColumns(for: frame, depth: index)
+        holdTask = Task {
             do {
                 let slice = try await engine.holdBench(at: output)
-                if revision == request { held = slice }
-            } catch { if revision == request { workspace.error = wm("bench.gap"); subscribe() } }
+                guard !Task.isCancelled, revision == request else { return }
+                held = slice
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled, revision == request {
+                    workspace.error = wm("bench.gap")
+                    subscribe()
+                }
+            }
         }
     }
 
@@ -227,15 +359,22 @@ struct MobileHoldBench: View {
         frame = nil
         held = nil
         depth = 0
+        cachedColumns = []
+        cachedColumnsFrameID = nil
+        cachedColumnsDepth = -1
         observer = engine.observeBench(settings) { next in
             if frame?.epoch != next.epoch { a = nil; b = nil; held = nil }
             frame = next
+            refreshCachedColumns(for: next, depth: depth)
+            refreshCachedImpulse(preset: preset, sampleRate: next.sampleRate)
         }
         engine.benchProbe.armDifference(true)
     }
 
     private func unsubscribe() {
         request += 1
+        holdTask?.cancel()
+        holdTask = nil
         workspace.stopListening()
         if let observer { engine.removeBenchObserver(observer) }
         observer = nil

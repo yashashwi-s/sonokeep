@@ -19,12 +19,20 @@ public final class MobileAlbumSessionController: ObservableObject {
     @Published public private(set) var pendingSideBreakLabel: String?
     @Published public private(set) var lastCompletedRecord: AlbumSessionRecord?
 
-    @Published public var pauseBetweenSides: Bool = false
+    @Published public var pauseBetweenSides: Bool = false {
+        didSet {
+            guard pauseBetweenSides != oldValue else { return }
+            onPauseBetweenSidesChanged?()
+        }
+    }
     @Published public var selectedMedium: AlbumSideMedium = .vinylLP12
+
+    public var onPauseBetweenSidesChanged: (() -> Void)?
 
     private let database: LibraryDatabase?
     private var currentTrackID: UUID?
     private var currentTrackElapsed: Double = 0
+    private var savedPreSessionShuffleMode: ShuffleMode = .off
 
     public init(database: LibraryDatabase? = nil) {
         self.database = database
@@ -82,6 +90,7 @@ public final class MobileAlbumSessionController: ObservableObject {
 
         let plan = AlbumSessionPlanner.plan(tracks: ordered, medium: resolvedMedium)
         let previousState = playback.currentAlbumSessionPlaybackState()
+        savedPreSessionShuffleMode = playback.shuffleMode
         let signalSummary = Self.formatSignalPathSummary(telemetry: playback.telemetry, track: ordered.first)
 
         let tracker = AlbumSessionTracker(
@@ -143,9 +152,37 @@ public final class MobileAlbumSessionController: ObservableObject {
         playback: MobilePlaybackController,
         at date: Date = Date()
     ) async -> AlbumSessionRecord? {
+        guard let record = finishSessionCore(playback: playback, at: date) else { return nil }
+        if let database {
+            try? await database.insertAlbumSession(record)
+        }
+        return record
+    }
+
+    /// Synchronous entry point for callers like `stopPlayback()` and `clearQueue()` that must
+    /// immediately conclude session state and restore playback options while persisting asynchronously.
+    @discardableResult
+    public func endSessionSynchronouslyAndPersist(
+        playback: MobilePlaybackController,
+        at date: Date = Date()
+    ) -> AlbumSessionRecord? {
+        guard let record = finishSessionCore(playback: playback, at: date) else { return nil }
+        if let database {
+            Task {
+                try? await database.insertAlbumSession(record)
+            }
+        }
+        return record
+    }
+
+    private func finishSessionCore(
+        playback: MobilePlaybackController,
+        at date: Date
+    ) -> AlbumSessionRecord? {
         guard var tracker = activeTracker else { return nil }
         let record = tracker.finish(at: date)
         let restored = tracker.restoredPlaybackState
+        let restoredShuffleMode = savedPreSessionShuffleMode
 
         activeTracker = nil
         activePlan = nil
@@ -157,14 +194,11 @@ public final class MobileAlbumSessionController: ObservableObject {
         pendingSideBreakLabel = nil
         currentTrackID = nil
         currentTrackElapsed = 0
+        savedPreSessionShuffleMode = .off
         lastCompletedRecord = record
 
-        playback.applyAlbumSessionPlaybackState(restored)
+        playback.applyAlbumSessionPlaybackState(restored, shuffleModeOverride: restoredShuffleMode)
         playback.refreshSystemOutputsForSessionChange()
-
-        if let database {
-            try? await database.insertAlbumSession(record)
-        }
         return record
     }
 

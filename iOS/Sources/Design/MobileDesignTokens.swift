@@ -378,7 +378,9 @@ public struct MobileAlphabetIndexRail: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var scrubbingLetter: String?
+    @GestureState private var scrubbingLetter: String?
+    @State private var lastSelectedLetter: String?
+    @ScaledMetric(relativeTo: .title2) private var hudDimension: CGFloat = 48
 
     public init(
         anchors: [AlphabetIndexAnchor],
@@ -518,6 +520,15 @@ public struct MobileAlphabetIndexRail: View {
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .updating($scrubbingLetter) { value, state, _ in
+                                let idx = Self.resolvedAnchorIndex(
+                                    forLocationY: value.location.y,
+                                    railHeight: geo.size.height,
+                                    anchors: anchors,
+                                    slots: slots
+                                )
+                                state = anchors[idx].letter
+                            }
                             .onChanged { value in
                                 let idx = Self.resolvedAnchorIndex(
                                     forLocationY: value.location.y,
@@ -526,22 +537,29 @@ public struct MobileAlphabetIndexRail: View {
                                     slots: slots
                                 )
                                 let target = anchors[idx]
-                                if scrubbingLetter != target.letter {
-                                    scrubbingLetter = target.letter
+                                if lastSelectedLetter != target.letter {
+                                    lastSelectedLetter = target.letter
                                     MobileHaptics.selectionConfirmed()
                                     onSelect(target)
                                 }
                             }
                             .onEnded { _ in
-                                scrubbingLetter = nil
+                                lastSelectedLetter = nil
                             }
                     )
+                    .onChange(of: scrubbingLetter) { _, current in
+                        if current == nil {
+                            lastSelectedLetter = nil
+                        }
+                    }
 
                     if let hud = scrubbingLetter {
                         Text(hud)
                             .font(.title2.bold())
                             .foregroundStyle(palette.onFill)
-                            .frame(width: 48, height: 48)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(minWidth: hudDimension, minHeight: hudDimension)
                             .background(palette.accentButtonFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .offset(x: -50)
                             .allowsHitTesting(false)

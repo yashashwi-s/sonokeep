@@ -15,10 +15,18 @@ public struct MobileNightContourView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var recentDoseHistory: [HearingDoseDailyRecord] = []
     @State private var headroomStatusMessage: String?
     @State private var statusMessage: String?
+    @State private var draftReferenceSPLdB: Double = 78.0
+    @State private var draftMaxBassBoostDb: Double = 12.0
+    @State private var draftMaxTrebleBoostDb: Double = 6.0
+    @State private var draftFineDigitalTrimDb: Double = 0.0
+    @State private var isEditingContourSlider = false
+    @State private var isEditingTrimSlider = false
 
     public init(playback: MobilePlaybackController, store: MobileLibraryStore) {
         self.playback = playback
@@ -49,9 +57,42 @@ public struct MobileNightContourView: View {
         palette.terracottaLow.color
     }
 
+    private var isDSPLocked: Bool {
+        playback.hasPrivateAudition
+    }
+
+    private var displayedNightContourSettings: NightContourSettings {
+        var settings = playback.nightContourSettings
+        if isEditingContourSlider {
+            settings.referenceSPLdB = draftReferenceSPLdB
+            settings.maxBassBoostDb = draftMaxBassBoostDb
+            settings.maxTrebleBoostDb = draftMaxTrebleBoostDb
+        }
+        return settings
+    }
+
+    private var displayedFineTrimDb: Double {
+        isEditingTrimSlider ? draftFineDigitalTrimDb : playback.fineDigitalTrimDb
+    }
+
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if isDSPLocked {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(cautionAlertColor)
+                        Text("DSP adjustments are paused while a blind ABX or private audition is active.")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(cautionAlertColor.opacity(0.55), lineWidth: hairline)
+                    )
+                }
                 nightContourCard
                 fineDigitalTrimCard
                 clippingHeadroomCard
@@ -66,7 +107,21 @@ public struct MobileNightContourView: View {
         .navigationTitle("Night Contour")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            syncDraftsFromPlayback()
             playback.refreshClippingMetrics()
+        }
+        .onDisappear {
+            flushPendingDrafts()
+        }
+        .onChange(of: playback.nightContourSettings) { _, _ in
+            if !isEditingContourSlider {
+                syncContourDrafts()
+            }
+        }
+        .onChange(of: playback.fineDigitalTrimDb) { _, next in
+            if !isEditingTrimSlider {
+                draftFineDigitalTrimDb = next
+            }
         }
         .onChange(of: metersState.todayHearingDose?.dayKey) { _, _ in
             Task {
@@ -76,7 +131,10 @@ public struct MobileNightContourView: View {
         .task {
             await playback.refreshTodayHearingDose()
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
-            // 4 Hz post-DSP clip polling while visible; hearing dose is written solely by MobilePlaybackController.
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            // 4 Hz post-DSP clip polling while visible and foregrounded; hearing dose is written solely by MobilePlaybackController.
             while !Task.isCancelled {
                 playback.refreshClippingMetrics()
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -87,7 +145,7 @@ public struct MobileNightContourView: View {
     // MARK: - N1 Night Contour (ISO 226:2023)
 
     private var nightContourCard: some View {
-        let settings = playback.nightContourSettings
+        let settings = displayedNightContourSettings
         return instrumentCard(
             title: "NIGHT CONTOUR",
             trailing: settings.isEffectivelyActive
@@ -100,6 +158,7 @@ public struct MobileNightContourView: View {
                 Toggle(isOn: Binding(
                     get: { playback.nightContourSettings.isEnabled },
                     set: { next in
+                        guard !isDSPLocked else { return }
                         if next {
                             var updated = playback.nightContourSettings
                             updated.listeningVolumeLinear = max(0.02, min(1.0, updated.listeningVolumeLinear))
@@ -115,64 +174,118 @@ public struct MobileNightContourView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .tint(palette.celadonHigh.color)
+                .disabled(isDSPLocked)
 
-                // Live Telemetry Strip
-                HStack(spacing: 10) {
-                    telemetryCell(
-                        label: "EST. SPL",
-                        value: String(format: "%.1f dB", settings.estimatedSPLdB),
-                        accent: palette.primaryInk.color
-                    )
-                    telemetryCell(
-                        label: "BELOW REF",
-                        value: String(format: "−%.1f dB", settings.attenuationBelowReferenceDb),
-                        accent: palette.secondaryInk.color
-                    )
-                    telemetryCell(
-                        label: "80 Hz SHELF",
-                        value: String(format: "+%.2f dB", settings.computedBassBoostDb),
-                        accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
-                    )
-                    telemetryCell(
-                        label: "10 kHz SHELF",
-                        value: String(format: "+%.2f dB", settings.computedTrebleBoostDb),
-                        accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
-                    )
+                // Live Telemetry Strip (2x2 Grid on compact iPhone width to prevent clipping)
+                if horizontalSizeClass == .compact {
+                    Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                        GridRow {
+                            telemetryCell(
+                                label: "EST. SPL",
+                                value: String(format: "%.1f dB", settings.estimatedSPLdB),
+                                accent: palette.primaryInk.color
+                            )
+                            telemetryCell(
+                                label: "BELOW REF",
+                                value: String(format: "−%.1f dB", settings.attenuationBelowReferenceDb),
+                                accent: palette.secondaryInk.color
+                            )
+                        }
+                        GridRow {
+                            telemetryCell(
+                                label: "80 Hz SHELF",
+                                value: String(format: "+%.2f dB", settings.computedBassBoostDb),
+                                accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
+                            )
+                            telemetryCell(
+                                label: "10 kHz SHELF",
+                                value: String(format: "+%.2f dB", settings.computedTrebleBoostDb),
+                                accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
+                            )
+                        }
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        telemetryCell(
+                            label: "EST. SPL",
+                            value: String(format: "%.1f dB", settings.estimatedSPLdB),
+                            accent: palette.primaryInk.color
+                        )
+                        telemetryCell(
+                            label: "BELOW REF",
+                            value: String(format: "−%.1f dB", settings.attenuationBelowReferenceDb),
+                            accent: palette.secondaryInk.color
+                        )
+                        telemetryCell(
+                            label: "80 Hz SHELF",
+                            value: String(format: "+%.2f dB", settings.computedBassBoostDb),
+                            accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
+                        )
+                        telemetryCell(
+                            label: "10 kHz SHELF",
+                            value: String(format: "+%.2f dB", settings.computedTrebleBoostDb),
+                            accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
+                        )
+                    }
                 }
+
+                // Read-only Hardware Output Level (synced directly with AVAudioSession outputVolume & Hearing Dose)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Hardware Output Volume")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                        Spacer()
+                        Text(String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb))
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.steelReference.color.opacity(0.18))
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.primaryInk.color.opacity(0.75))
+                                .frame(width: max(3, geo.size.width * min(1.0, max(0.0, settings.listeningVolumeLinear))))
+                        }
+                    }
+                    .frame(height: 6)
+                    Text("Tracked automatically from device volume buttons to stay aligned with Hearing Dose.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Hardware output volume")
+                .accessibilityValue(String(format: "%.0f percent, minus %.1f decibels", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb))
 
                 sliderRow(
                     title: "Reference SPL",
-                    valueText: String(format: "%.0f dB SPL", settings.referenceSPLdB),
-                    value: $playback.nightContourSettings.referenceSPLdB,
+                    valueText: String(format: "%.0f dB SPL", draftReferenceSPLdB),
+                    value: $draftReferenceSPLdB,
                     range: 65.0...90.0,
-                    step: 1.0
-                )
-
-                sliderRow(
-                    title: "Listening Level",
-                    valueText: String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb),
-                    value: Binding(
-                        get: { max(0.02, min(1.0, playback.nightContourSettings.listeningVolumeLinear)) },
-                        set: { playback.nightContourSettings.listeningVolumeLinear = max(0.02, min(1.0, $0)) }
-                    ),
-                    range: 0.02...1.0,
-                    step: 0.01
+                    step: 1.0,
+                    disabled: isDSPLocked,
+                    onEditingChanged: handleContourSliderEditingChanged
                 )
 
                 sliderRow(
                     title: "Max Bass Boost (80 Hz)",
-                    valueText: String(format: "+%.1f dB", settings.maxBassBoostDb),
-                    value: $playback.nightContourSettings.maxBassBoostDb,
+                    valueText: String(format: "+%.1f dB", draftMaxBassBoostDb),
+                    value: $draftMaxBassBoostDb,
                     range: 0.0...15.0,
-                    step: 0.5
+                    step: 0.5,
+                    disabled: isDSPLocked,
+                    onEditingChanged: handleContourSliderEditingChanged
                 )
 
                 sliderRow(
                     title: "Max Treble Boost (10 kHz)",
-                    valueText: String(format: "+%.1f dB", settings.maxTrebleBoostDb),
-                    value: $playback.nightContourSettings.maxTrebleBoostDb,
+                    valueText: String(format: "+%.1f dB", draftMaxTrebleBoostDb),
+                    value: $draftMaxTrebleBoostDb,
                     range: 0.0...9.0,
-                    step: 0.5
+                    step: 0.5,
+                    disabled: isDSPLocked,
+                    onEditingChanged: handleContourSliderEditingChanged
                 )
             }
         }
@@ -181,7 +294,7 @@ public struct MobileNightContourView: View {
     // MARK: - Per-DAC Fine Digital Volume Trim
 
     private var fineDigitalTrimCard: some View {
-        let trimDb = playback.fineDigitalTrimDb
+        let trimDb = displayedFineTrimDb
         return instrumentCard(
             title: "FINE VOLUME TRIM",
             trailing: abs(trimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", trimDb),
@@ -202,17 +315,27 @@ public struct MobileNightContourView: View {
                 }
 
                 Slider(
-                    value: $playback.fineDigitalTrimDb,
+                    value: $draftFineDigitalTrimDb,
                     in: -24.0...0.0,
-                    step: 0.5
+                    step: 0.5,
+                    onEditingChanged: { editing in
+                        isEditingTrimSlider = editing
+                        if !editing {
+                            commitFineTrimDraft()
+                        }
+                    }
                 )
                 .tint(palette.primaryInk.color)
+                .disabled(isDSPLocked)
                 .accessibilityLabel("Fine digital volume trim")
                 .accessibilityValue(String(format: "%.1f decibels", trimDb))
 
                 HStack(spacing: 10) {
                     Button {
-                        playback.fineDigitalTrimDb = max(-24.0, playback.fineDigitalTrimDb - 0.5)
+                        guard !isDSPLocked else { return }
+                        let next = max(-24.0, playback.fineDigitalTrimDb - 0.5)
+                        draftFineDigitalTrimDb = next
+                        playback.fineDigitalTrimDb = next
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Text("−0.5 dB")
@@ -222,8 +345,11 @@ public struct MobileNightContourView: View {
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isDSPLocked)
 
                     Button {
+                        guard !isDSPLocked else { return }
+                        draftFineDigitalTrimDb = 0.0
                         playback.fineDigitalTrimDb = 0.0
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
@@ -234,9 +360,13 @@ public struct MobileNightContourView: View {
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isDSPLocked)
 
                     Button {
-                        playback.fineDigitalTrimDb = min(0.0, playback.fineDigitalTrimDb + 0.5)
+                        guard !isDSPLocked else { return }
+                        let next = min(0.0, playback.fineDigitalTrimDb + 0.5)
+                        draftFineDigitalTrimDb = next
+                        playback.fineDigitalTrimDb = next
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Text("+0.5 dB")
@@ -246,6 +376,7 @@ public struct MobileNightContourView: View {
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isDSPLocked)
                 }
             }
         }
@@ -314,6 +445,7 @@ public struct MobileNightContourView: View {
 
                     if metrics.suggestedAttenuationDb < -0.1 {
                         Button {
+                            guard !isDSPLocked else { return }
                             let applied = playback.applySuggestedHeadroomAttenuation()
                             headroomStatusMessage = String(format: "Upstream Stereo Matrix headroom set to %.1f dB.", applied)
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
@@ -329,6 +461,7 @@ public struct MobileNightContourView: View {
                             .background(criticalAlertColor, in: RoundedRectangle(cornerRadius: 4))
                         }
                         .buttonStyle(.plain)
+                        .disabled(isDSPLocked)
                     }
                 }
 
@@ -544,7 +677,9 @@ public struct MobileNightContourView: View {
         valueText: String,
         value: Binding<Double>,
         range: ClosedRange<Double>,
-        step: Double
+        step: Double,
+        disabled: Bool = false,
+        onEditingChanged: @escaping (Bool) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -556,10 +691,65 @@ public struct MobileNightContourView: View {
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
             }
-            Slider(value: value, in: range, step: step)
+            Slider(value: value, in: range, step: step, onEditingChanged: onEditingChanged)
                 .tint(palette.primaryInk.color)
+                .disabled(disabled)
                 .accessibilityLabel(title)
                 .accessibilityValue(valueText)
+        }
+    }
+
+    private func syncDraftsFromPlayback() {
+        syncContourDrafts()
+        draftFineDigitalTrimDb = playback.fineDigitalTrimDb
+    }
+
+    private func syncContourDrafts() {
+        let current = playback.nightContourSettings
+        draftReferenceSPLdB = current.referenceSPLdB
+        draftMaxBassBoostDb = current.maxBassBoostDb
+        draftMaxTrebleBoostDb = current.maxTrebleBoostDb
+    }
+
+    private func handleContourSliderEditingChanged(_ editing: Bool) {
+        isEditingContourSlider = editing
+        if !editing {
+            commitContourDrafts()
+        }
+    }
+
+    private func commitContourDrafts() {
+        guard !isDSPLocked else {
+            syncContourDrafts()
+            return
+        }
+        var updated = playback.nightContourSettings
+        updated.referenceSPLdB = draftReferenceSPLdB
+        updated.maxBassBoostDb = draftMaxBassBoostDb
+        updated.maxTrebleBoostDb = draftMaxTrebleBoostDb
+        if updated != playback.nightContourSettings {
+            playback.nightContourSettings = updated
+        }
+    }
+
+    private func commitFineTrimDraft() {
+        guard !isDSPLocked else {
+            draftFineDigitalTrimDb = playback.fineDigitalTrimDb
+            return
+        }
+        if abs(draftFineDigitalTrimDb - playback.fineDigitalTrimDb) > 0.001 {
+            playback.fineDigitalTrimDb = draftFineDigitalTrimDb
+        }
+    }
+
+    private func flushPendingDrafts() {
+        if isEditingContourSlider {
+            isEditingContourSlider = false
+            commitContourDrafts()
+        }
+        if isEditingTrimSlider {
+            isEditingTrimSlider = false
+            commitFineTrimDraft()
         }
     }
 

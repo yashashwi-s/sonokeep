@@ -25,6 +25,7 @@ public struct MobileDiscoverView: View {
     @State private var preview: DiscoveryPreview?
     @State private var playlistName = ""
     @State private var namingPlaylist = false
+    @State private var tracksPendingPlaylistSave: [Track] = []
     @State private var status: String?
 
     public init(store: MobileLibraryStore) {
@@ -104,6 +105,24 @@ public struct MobileDiscoverView: View {
                 }
             }
             .mobileSheetTheme()
+        }
+        .alert("Save as Playlist", isPresented: $namingPlaylist) {
+            TextField("Playlist name", text: $playlistName)
+            Button("Save") {
+                let name = playlistName
+                let trackIDs = tracksPendingPlaylistSave.map(\.id)
+                guard !trackIDs.isEmpty else { return }
+                Task {
+                    do {
+                        let saved = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+                        status = "Saved “\(saved.name)”"
+                    } catch {
+                        status = "Couldn’t save the playlist. \(error.localizedDescription)"
+                    }
+                }
+            }
+            .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
         }
         .task(id: store.searchIndexVersion) {
             let loaded = await LocalProfiles.load(
@@ -247,16 +266,55 @@ public struct MobileDiscoverView: View {
             if !result.items.isEmpty {
                 actions(result)
                 if let status { Text(status).font(.callout) }
+                let allTracks = result.items.map(\.track)
                 ForEach(Array(result.items.enumerated()), id: \.element.id) { index, item in
-                    HStack(spacing: 10) {
-                        Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.filePath,
-                                           size: 44, cache: store.artworkCache)
-                            .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.track.displayTitle).font(.body.weight(.medium))
-                            Text(item.track.artistDisplay).font(.subheadline).foregroundStyle(.secondary)
-                            if !item.reason.isEmpty { Text(item.reason).font(.caption).foregroundStyle(palette.secondaryInk) }
+                    Button {
+                        if let playback {
+                            Task { await playback.play(tracks: allTracks, startingAt: index, sourceLabel: result.name) }
+                        } else {
+                            store.play(tracks: allTracks, startingAt: index)
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            MobileArtworkImage(artworkHash: item.track.artworkHash, trackFilePath: item.track.filePath,
+                                               size: 44, cache: store.artworkCache)
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.track.displayTitle)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text(item.track.artistDisplay)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                if !item.reason.isEmpty {
+                                    Text(item.reason)
+                                        .font(.caption)
+                                        .foregroundStyle(palette.secondaryInk)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
+                    .contextMenu {
+                        Button("Play", systemImage: "play.fill") {
+                            if let playback {
+                                Task { await playback.play(tracks: allTracks, startingAt: index, sourceLabel: result.name) }
+                            } else {
+                                store.play(tracks: allTracks, startingAt: index)
+                            }
+                        }
+                        Button("Play Next", systemImage: "text.insert") {
+                            store.playNext([item.track])
+                            status = "Playing next · \(item.track.displayTitle)"
+                        }
+                        Button("Add to Queue", systemImage: "text.append") {
+                            store.addToQueue([item.track])
+                            status = "Added \(item.track.displayTitle) to the queue"
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -303,6 +361,7 @@ public struct MobileDiscoverView: View {
             }
             Button {
                 playlistName = result.name
+                tracksPendingPlaylistSave = tracks
                 namingPlaylist = true
             } label: {
                 Label("Save as Playlist", systemImage: "music.note.list").frame(minHeight: 44)
@@ -310,22 +369,6 @@ public struct MobileDiscoverView: View {
         }
         .font(.subheadline.weight(.medium))
         .buttonStyle(.borderless)
-        .alert("Save as Playlist", isPresented: $namingPlaylist) {
-            TextField("Playlist name", text: $playlistName)
-            Button("Save") {
-                let name = playlistName
-                Task {
-                    do {
-                        let saved = try await store.createManualPlaylist(name: name, trackIDs: tracks.map(\.id))
-                        status = "Saved “\(saved.name)”"
-                    } catch {
-                        status = "Couldn’t save the playlist. \(error.localizedDescription)"
-                    }
-                }
-            }
-            .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) {}
-        }
     }
 }
 
@@ -364,7 +407,7 @@ private struct MoodPad: View {
                     .position(point)
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 warmth = min(1, max(0, (drag.location.x - 22) / width))
                 energy = 1 - min(1, max(0, (drag.location.y - 22) / height))
             })
@@ -460,11 +503,13 @@ private struct LocalProfiles: Sendable {
     static func load(_ tracks: [Track], database: LibraryDatabase, revision: Int) async -> Self {
         var result = Self(revision: revision)
         do {
-            for track in tracks {
+            let allRecords = try await database.fetchAllSonicFeatures()
+            let trackIDs = Set(tracks.lazy.map(\.id))
+            result.vectors.reserveCapacity(min(allRecords.count, trackIDs.count))
+            for (trackID, record) in allRecords where trackIDs.contains(trackID) {
                 if Task.isCancelled { break }
-                if let record = try await database.fetchSonicFeatures(trackID: track.id),
-                   let vector = SonicFeatureVector(bytes: record.vector), vector.isNonZero {
-                    result.vectors[track.id] = vector
+                if let vector = SonicFeatureVector(bytes: record.vector), vector.isNonZero {
+                    result.vectors[trackID] = vector
                 }
             }
         } catch {

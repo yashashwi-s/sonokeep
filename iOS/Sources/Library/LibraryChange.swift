@@ -221,49 +221,55 @@ struct MobileTrackActionsMenuContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let liveTrack = store.track(by: track.id) ?? track
         if let onPlay {
             Button(action: onPlay) {
                 Label("Play", systemImage: "play")
             }
         }
         Button {
-            store.playNext([track])
+            store.playNext([liveTrack])
             MobileHaptics.queueAdded(reduceMotion: reduceMotion)
         } label: {
             Label("Play Next", systemImage: "text.insert")
         }
         Button {
-            store.addToQueue([track])
+            store.addToQueue([liveTrack])
             MobileHaptics.queueAdded(reduceMotion: reduceMotion)
         } label: {
             Label("Add to Queue", systemImage: "text.append")
         }
         Button {
-            onAddToPlaylist([track.id])
+            onAddToPlaylist([liveTrack.id])
         } label: {
             Label("Add to Playlist", systemImage: "text.badge.plus")
         }
         Divider()
         Button {
-            MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
-            Task { await store.toggleLoved(for: track) }
+            let targetLoved = !liveTrack.isLoved
+            Task {
+                await store.setLoved(targetLoved, for: [liveTrack.id])
+                if store.track(by: liveTrack.id)?.isLoved == targetLoved {
+                    MobileHaptics.loveToggled(isLoved: targetLoved, reduceMotion: reduceMotion)
+                }
+            }
         } label: {
             Label(
-                track.isLoved ? "Remove from Loved" : "Love Song",
-                systemImage: track.isLoved ? "heart.slash" : "heart"
+                liveTrack.isLoved ? "Remove from Loved" : "Love Song",
+                systemImage: liveTrack.isLoved ? "heart.slash" : "heart"
             )
         }
-        MobileStarRatingMenu(currentRating: track.rating) { stars in
-            Task { await store.setStarRating(stars, for: [track.id]) }
+        MobileStarRatingMenu(currentRating: liveTrack.rating) { stars in
+            Task { await store.setStarRating(stars, for: [liveTrack.id]) }
         }
         Button {
-            onEditTags([track])
+            onEditTags([liveTrack])
         } label: {
             Label("Edit Tags", systemImage: "tag")
         }
         Divider()
         Button(role: .destructive) {
-            onRequestRemoval(SongRemoval([track]))
+            onRequestRemoval(SongRemoval([liveTrack]))
         } label: {
             Label("Remove from Device", systemImage: "trash")
         }
@@ -310,6 +316,7 @@ struct MobileRichTrackRow: View {
     }
 
     var body: some View {
+        let track = store.track(by: self.track.id) ?? self.track
         HStack(spacing: 8) {
             Button(action: onPlay) {
                 HStack(spacing: 12) {
@@ -317,7 +324,7 @@ struct MobileRichTrackRow: View {
                         ZStack {
                             MobileArtworkImage(
                                 artworkHash: track.artworkHash,
-                                trackFilePath: track.filePath,
+                                trackFilePath: track.artworkFallbackFilePath,
                                 size: 44,
                                 cornerRadius: 6,
                                 cache: store.artworkCache

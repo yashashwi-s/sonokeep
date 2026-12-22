@@ -82,7 +82,11 @@ struct MobileListeningFlightView: View {
         .foregroundStyle(palette.primaryInk.color).tint(palette.terracottaLow.color)
         .task { await room.prepare() }
         .onChange(of: tool) { _, value in if value != .eq { room.gain = 0; room.bypass = false } }
-        .onChange(of: phase) { _, value in if value != .active { room.stop() } }
+        .onChange(of: phase) { _, value in
+            if value != .active && room.phase != .keeping {
+                room.stop()
+            }
+        }
         .onDisappear { keeping?.cancel(); room.cancel() }
     }
 

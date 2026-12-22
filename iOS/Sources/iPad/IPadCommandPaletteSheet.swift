@@ -6,6 +6,7 @@ enum IPadPaletteCommand: Hashable {
     case togglePlayback, next, previous, love, shuffle, repeatMode
     case inspector, audioLab, signalPath, nowPlaying, newWindow, playerWindow
     case session(UUID), song(UUID), album(String)
+    case music(MusicSurface)
 }
 
 /// Keep the keyboard in the search field while the selected result follows arrow keys.
@@ -22,19 +23,15 @@ struct IPadCommandPaletteSheet: View {
     @State private var query = ""
     @State private var matches: FuzzyLibrarySearchResults?
     @Environment(\.musicWorkspace) private var music
-    @State private var presentingMusic = false
     @State private var selected: Choice?
     private enum Choice: Hashable {
         case command(IPadPaletteCommand)
-        case music(MusicSurface)
     }
 
     private func choose(_ choice: Choice) {
         switch choice {
-        case .command(let command): onChoose(command)
-        case .music(let surface):
-            music?.open(surface)
-            presentingMusic = true
+        case .command(let command):
+            onChoose(command)
         }
     }
 
@@ -46,7 +43,7 @@ struct IPadCommandPaletteSheet: View {
         let keywords: String
 
         init(surface: MusicSurface) {
-            id = .music(surface)
+            id = .command(.music(surface))
             title = surface.mobileTitle
             icon = "book.pages"
             detail = ""
@@ -194,14 +191,16 @@ struct IPadCommandPaletteSheet: View {
             }
         }
         .mobilePresentationSizingPage()
+        .mobileSheetTheme()
         .onAppear { focused = true }
-        .sheet(isPresented: $presentingMusic, onDismiss: { music?.close(); dismiss() }) {
-            if let music { MusicNavigation(workspace: music).mobilePresentationSizingPage() }
-        }
         .onChange(of: query) { _, _ in selected = nil }
         .task(id: term) {
-            matches = nil
-            guard !term.isEmpty, let library else { return }
+            guard !term.isEmpty, let library else {
+                matches = nil
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
             let result = await library.search(query: term, limitPerCategory: 5)
             guard !Task.isCancelled else { return }
             matches = result

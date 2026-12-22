@@ -132,6 +132,7 @@ public final class ResumableFileWriter: @unchecked Sendable {
     public static let defaultSafetyReserveBytes: Int64 = 250 * 1024 * 1024 // 250 MiB
 
     public let contentSHA256: String
+    public let isTranscodedAAC256: Bool
     public let partFileURL: URL
     private let lock = NSLock()
     private var fileHandle: FileHandle?
@@ -141,11 +142,14 @@ public final class ResumableFileWriter: @unchecked Sendable {
         lock.withLock { _bytesWritten }
     }
 
-    public init(stagingDirectory: URL, contentSHA256: String) throws {
+    public init(stagingDirectory: URL, contentSHA256: String, preferAAC256: Bool = false) throws {
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
         let sanitized = contentSHA256.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
-        let fileName = (sanitized.isEmpty ? UUID().uuidString : sanitized) + ".skpart"
+        let baseName = sanitized.isEmpty ? UUID().uuidString : sanitized
+        let suffix = preferAAC256 ? "-aac256.skpart" : ".skpart"
+        let fileName = baseName + suffix
         self.contentSHA256 = contentSHA256
+        self.isTranscodedAAC256 = preferAAC256
         self.partFileURL = stagingDirectory.appendingPathComponent(fileName)
 
         let fm = FileManager.default
@@ -530,7 +534,11 @@ public actor SyncParallelTCPPool {
             throw SyncTransferError.connectionFailed("No open TCP data lanes")
         }
 
-        let writer = try ResumableFileWriter(stagingDirectory: stagingDirectory, contentSHA256: contentSHA256)
+        let writer = try ResumableFileWriter(
+            stagingDirectory: stagingDirectory,
+            contentSHA256: contentSHA256,
+            preferAAC256: preferAAC256
+        )
         defer { writer.closeHandle() }
 
         let safeChunkSize = max(16 * 1024, min(chunkSize, 4 * 1024 * 1024))
@@ -545,8 +553,9 @@ public actor SyncParallelTCPPool {
             maxRetries: maxChunkRetries
         )
 
-        // If remote file shrank below our stale `.skpart` offset (e.g. transcode toggled), restart from 0.
-        if firstResp.meta.totalBytes < writer.currentByteOffset {
+        // If remote file shrank below our stale `.skpart` offset or transcode format changed, restart from 0.
+        if firstResp.meta.totalBytes < writer.currentByteOffset
+            || (writer.currentByteOffset > 0 && firstResp.meta.isTranscodedAAC256 != preferAAC256) {
             try writer.resetPartialFile()
             firstResp = try await fetchChunkWithRetry(
                 lane: lanes[0],

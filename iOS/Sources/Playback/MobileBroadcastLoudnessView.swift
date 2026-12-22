@@ -16,6 +16,8 @@ public struct MobileBroadcastLoudnessPanel: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var valueMetricSize: CGFloat = 14
 
     private static let minHistoryLUFS: Double = -48.0
     private static let maxHistoryLUFS: Double = 0.0
@@ -110,12 +112,11 @@ public struct MobileBroadcastLoudnessPanel: View {
     }
 
     private func metricsGrid(style: MobileMeterFaceStyle, pixel: CGFloat) -> some View {
-        let columns = [
-            GridItem(.flexible(), spacing: 6),
-            GridItem(.flexible(), spacing: 6),
-            GridItem(.flexible(), spacing: 6),
-            GridItem(.flexible(), spacing: 6)
-        ]
+        let twoColumn = typeSize >= .xLarge || compact
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: 6),
+            count: twoColumn ? 2 : 4
+        )
 
         return VStack(spacing: compact ? 6 : 8) {
             LazyVGrid(columns: columns, spacing: 6) {
@@ -181,22 +182,22 @@ public struct MobileBroadcastLoudnessPanel: View {
         style: MobileMeterFaceStyle,
         pixel: CGFloat
     ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 3) {
                 Text(label)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.caption2.weight(.bold).monospaced())
                     .foregroundStyle(style.secondaryInk)
                 Spacer(minLength: 0)
                 Text(unit)
-                    .font(.system(size: 8, weight: .medium, design: .monospaced))
+                    .font(.caption2.weight(.medium).monospaced())
                     .foregroundStyle(style.secondaryInk)
             }
             Text(value)
-                .font(.system(size: compact ? 13 : 15, weight: .semibold, design: .monospaced))
+                .font(.system(size: min(compact ? 20 : 24, max(compact ? 13 : 15, valueMetricSize)), weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(alert ? style.danger : style.primaryInk)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.72)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, compact ? 4 : 6)
@@ -352,9 +353,9 @@ public struct MobileBroadcastLoudnessPanel: View {
 
         return HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(.caption2.weight(.semibold).monospaced())
                 .foregroundStyle(style.secondaryInk)
-                .frame(width: 44, alignment: .leading)
+                .frame(minWidth: 48, alignment: .leading)
 
             GeometryReader { geo in
                 let w = max(1, geo.size.width)
@@ -378,15 +379,18 @@ public struct MobileBroadcastLoudnessPanel: View {
             .frame(height: 8)
 
             Text(formatDBTP(peak))
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(.caption2.weight(.semibold).monospaced())
                 .monospacedDigit()
                 .foregroundStyle(over ? style.danger : style.primaryInk)
-                .frame(width: 42, alignment: .trailing)
+                .frame(minWidth: 46, alignment: .trailing)
         }
     }
 
     private func controlsRow(style: MobileMeterFaceStyle, pixel: CGFloat) -> some View {
-        HStack(spacing: 8) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Menu {
                 Picker("Loudness Target", selection: $target) {
                     ForEach(LoudnessTargetReference.allCases) { option in
@@ -416,7 +420,9 @@ public struct MobileBroadcastLoudnessPanel: View {
             .accessibilityLabel("Loudness Target")
             .accessibilityValue(target.displayName)
 
-            Spacer(minLength: 4)
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 4)
+            }
 
             if let onResetIntegrated {
                 Button(action: onResetIntegrated) {

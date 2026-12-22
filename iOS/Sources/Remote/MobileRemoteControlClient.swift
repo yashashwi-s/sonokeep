@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import Network
 import Security
+import UIKit
 import SonoKeepCore
 
 /// Keep a verified token bound to one endpoint. Selecting another Mac never forwards it.
@@ -113,6 +114,8 @@ public final class MobileRemoteControlClient: ObservableObject {
     private var resolver: NWConnection?
     private var resolveTimeout: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private var isPollingSuspended = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
     private var generation: UInt64 = 0
     private var commandRevision: UInt64 = 0
     private var searchRevision: UInt64 = 0
@@ -148,6 +151,28 @@ public final class MobileRemoteControlClient: ObservableObject {
         portText = String(stored?.port ?? port)
         pairingToken = stored?.token ?? ""
         storageMessage = storageError
+
+        let center = NotificationCenter.default
+        lifecycleObservers.append(
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.suspendPollingForBackground()
+                }
+            }
+        )
+        lifecycleObservers.append(
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.resumePollingFromBackground()
+                }
+            }
+        )
+    }
+
+    deinit {
+        for observer in lifecycleObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     private func restoreMatchingToken() {
@@ -284,7 +309,26 @@ public final class MobileRemoteControlClient: ObservableObject {
     public func connectAndStartPolling() {
         disconnect()
         guard prepareConnection() else { return }
-        let ticket = generation
+        isPollingSuspended = false
+        startPollLoop(ticket: generation)
+    }
+
+    public func suspendPollingForBackground() {
+        guard !isPollingSuspended else { return }
+        isPollingSuspended = true
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    public func resumePollingFromBackground() {
+        guard isPollingSuspended else { return }
+        isPollingSuspended = false
+        guard activePairing != nil, canDisconnect else { return }
+        startPollLoop(ticket: generation)
+    }
+
+    private func startPollLoop(ticket: UInt64) {
+        pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled, self?.generation == ticket {
                 await self?.refreshStatus()
@@ -296,6 +340,7 @@ public final class MobileRemoteControlClient: ObservableObject {
 
     public func stopPolling() {
         generation &+= 1
+        isPollingSuspended = false
         connectionState = .disconnected
         activePairing = nil
         pollTask?.cancel()

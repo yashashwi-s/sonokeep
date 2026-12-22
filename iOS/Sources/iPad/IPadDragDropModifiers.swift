@@ -44,6 +44,8 @@ public struct MobileDraggableTrack: Codable, Hashable, Sendable, Transferable {
 // MARK: - Dropped Audio URL Helpers
 
 public enum MobileAudioDropHelper {
+    fileprivate static let dropStagingRootName = "SonoKeepDroppedAudio"
+
     /// Filters dropped URLs down to unique local file or folder URLs so web links never trigger audio import.
     public static func filterDroppedFileURLs(_ urls: [URL]) -> [URL] {
         var seen = Set<URL>()
@@ -57,6 +59,24 @@ public enum MobileAudioDropHelper {
         return result
     }
 
+    /// Removes temporary drop-staging folders created by `MobileAudioFileDropModifier` once import completes.
+    public static func cleanupStagedDropURLs(_ urls: [URL]) {
+        let fm = FileManager.default
+        let stagingRoot = fm.temporaryDirectory
+            .appendingPathComponent(dropStagingRootName, isDirectory: true)
+            .standardizedFileURL.path
+        var directoriesToRemove = Set<URL>()
+        for url in urls where url.isFileURL {
+            let parent = url.standardizedFileURL.deletingLastPathComponent()
+            if parent.path.hasPrefix(stagingRoot + "/") {
+                directoriesToRemove.insert(parent)
+            }
+        }
+        for dir in directoriesToRemove {
+            try? fm.removeItem(at: dir)
+        }
+    }
+
     /// Deduplicates dropped track IDs while keeping drag order intact.
     public static func uniqueTrackIDs(from tracks: [MobileDraggableTrack]) -> [UUID] {
         var seen = Set<UUID>()
@@ -67,6 +87,46 @@ public enum MobileAudioDropHelper {
             }
         }
         return result
+    }
+}
+
+/// Transferable audio/folder item that stages ephemeral drag-and-drop files synchronously inside
+/// SwiftUI's `FileRepresentation` import closure before iOS deletes the temporary drop URL.
+private struct MobileDroppedAudioItem: Transferable, Sendable {
+    let url: URL
+
+    private static func stageReceivedFile(_ sourceURL: URL) throws -> URL {
+        let fm = FileManager.default
+        let stagingRoot = fm.temporaryDirectory.appendingPathComponent(
+            MobileAudioDropHelper.dropStagingRootName,
+            isDirectory: true
+        )
+        let batchDir = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: batchDir, withIntermediateDirectories: true)
+        let safeName = sourceURL.lastPathComponent.isEmpty ? "dropped-audio" : sourceURL.lastPathComponent
+        let destination = batchDir.appendingPathComponent(safeName)
+        let didScope = sourceURL.startAccessingSecurityScopedResource()
+        defer { if didScope { sourceURL.stopAccessingSecurityScopedResource() } }
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.copyItem(at: sourceURL, to: destination)
+        return destination
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .audio) { received in
+            MobileDroppedAudioItem(url: try Self.stageReceivedFile(received.file))
+        }
+        FileRepresentation(importedContentType: .folder) { received in
+            MobileDroppedAudioItem(url: try Self.stageReceivedFile(received.file))
+        }
+        ProxyRepresentation { (url: URL) in
+            guard url.isFileURL else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            return MobileDroppedAudioItem(url: url)
+        }
     }
 }
 
@@ -95,8 +155,8 @@ public struct MobileAudioFileDropModifier: ViewModifier {
 
     public func body(content: Content) -> some View {
         content
-            .dropDestination(for: URL.self) { items, _ in
-                let fileURLs = MobileAudioDropHelper.filterDroppedFileURLs(items)
+            .dropDestination(for: MobileDroppedAudioItem.self) { items, _ in
+                let fileURLs = MobileAudioDropHelper.filterDroppedFileURLs(items.map(\.url))
                 guard !fileURLs.isEmpty else { return false }
                 MobileHaptics.dropAccepted(reduceMotion: reduceMotion)
                 onDropAudioURLs(fileURLs)
@@ -231,6 +291,7 @@ public struct MobileDraggableTrackPreview: View {
 
 public struct MobileStackedTracksDragPreview: View {
     public let tracks: [Track]
+    @Environment(\.mobileThemePalette) private var palette
 
     public init(tracks: [Track]) { self.tracks = tracks }
 
@@ -248,8 +309,8 @@ public struct MobileStackedTracksDragPreview: View {
                     if tracks.count > 1 {
                         Text("+\(tracks.count - 1)")
                             .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(.white).padding(6)
-                            .background(Color.indigo, in: Capsule())
+                            .foregroundStyle(palette.onFill).padding(6)
+                            .background(palette.accentButtonFill, in: Capsule())
                             .offset(x: 10, y: -10)
                     }
                 }

@@ -10,6 +10,7 @@ public struct MobileABXView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mobileStudio) private var studio
     @Environment(\.dismiss) private var dismiss
 
@@ -29,8 +30,11 @@ public struct MobileABXView: View {
     @State private var activeSlot: ABXAuditionSlot? = nil
     @State private var isAuditioning: Bool = false
     @State private var auditionTask: Task<Void, Never>?
+    @State private var auditionGeneration: UInt64 = 0
     @State private var auditionToken: UUID? = nil
     @State private var errorMessage: String?
+    @State private var verificationReport: String? = nil
+    @State private var isGeneratingReport: Bool = false
 
     private enum TrackPickSlot: String, Identifiable {
         case a = "A"
@@ -89,6 +93,19 @@ public struct MobileABXView: View {
         (trackA?.format.isDSD ?? false) || (trackB?.format.isDSD ?? false)
     }
 
+    private var commonTrackDurationSeconds: Double {
+        let durA = trackA?.effectiveDurationSeconds ?? 0
+        let durB = trackB?.effectiveDurationSeconds ?? 0
+        if durA > 0 && durB > 0 {
+            return min(durA, durB)
+        }
+        return max(durA, durB)
+    }
+
+    private var maxLoopStartSeconds: Double {
+        max(0.0, commonTrackDurationSeconds - 1.0)
+    }
+
     public var body: some View {
         NavigationStack {
             ScrollView {
@@ -118,23 +135,63 @@ public struct MobileABXView: View {
                 }
             }
             .sheet(item: $pickingSlot) { source in
-                trackPickerSheet(for: source)
+                ABXTrackPickerSheet(slotTitle: source.rawValue, tracks: store.tracks) { selected in
+                    if source == .a {
+                        trackA = selected
+                    } else {
+                        trackB = selected
+                    }
+                    loudnessMatchOverrideDb = nil
+                    alignmentOffsetSeconds = 0
+                    alignmentDriftPPM = 0
+                    loopStartSeconds = min(loopStartSeconds, maxLoopStartSeconds)
+                    pickingSlot = nil
+                } onCancel: {
+                    pickingSlot = nil
+                }
+            }
+            .task(id: phase) {
+                if phase == .completed {
+                    isGeneratingReport = true
+                    let comparator = engine
+                    let generated = await Task.detached(priority: .userInitiated) {
+                        comparator.generateVerificationReport()
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    verificationReport = generated
+                    isGeneratingReport = false
+                } else {
+                    verificationReport = nil
+                    isGeneratingReport = false
+                }
+            }
+            .onChange(of: trackA?.id) { _, _ in
+                loopStartSeconds = min(loopStartSeconds, maxLoopStartSeconds)
+            }
+            .onChange(of: trackB?.id) { _, _ in
+                loopStartSeconds = min(loopStartSeconds, maxLoopStartSeconds)
             }
             .onDisappear {
                 teardownAuditionSession()
             }
         }
+        .interactiveDismissDisabled(phase == .running)
     }
 
     // MARK: - Setup Phase
 
     private var setupView: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Double-Blind ABX Comparator")
-                .font(.system(.title2, design: .serif, weight: .semibold))
-            Text("Audition A, B, and hidden X (plus complementary Y) with private playback. Trial identities remain strictly sealed until the session finishes.")
-                .font(.subheadline)
-                .foregroundStyle(palette.secondaryInk.color)
+            HStack(spacing: 8) {
+                Text("Double-Blind ABX Comparator")
+                    .font(.system(.title2, design: .serif, weight: .semibold))
+                Spacer(minLength: 4)
+                MobileInfoPopoverButton(
+                    title: "Double-Blind ABX",
+                    message: "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
+                    tint: palette.secondaryInk.color
+                )
+            }
 
             VStack(spacing: 10) {
                 trackSelectorRow(slot: .a, track: trackA)
@@ -181,19 +238,25 @@ public struct MobileABXView: View {
                         .foregroundStyle(palette.secondaryInk.color)
                 }
 
-                if let dur = trackA?.effectiveDurationSeconds, dur > 2 {
+                if maxLoopStartSeconds >= 1 {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Audition Start Position")
                                 .font(.caption)
                                 .foregroundStyle(palette.secondaryInk.color)
                             Spacer()
-                            Text(HeardInFullIndexEntry.formatDuration(loopStartSeconds))
+                            Text(HeardInFullIndexEntry.formatDuration(min(loopStartSeconds, maxLoopStartSeconds)))
                                 .font(.system(.caption, design: .monospaced))
                                 .monospacedDigit()
                         }
-                        Slider(value: $loopStartSeconds, in: 0...max(1, dur - 1))
-                            .tint(palette.terracottaLow.color)
+                        Slider(
+                            value: Binding(
+                                get: { min(loopStartSeconds, maxLoopStartSeconds) },
+                                set: { loopStartSeconds = min(max(0, $0), maxLoopStartSeconds) }
+                            ),
+                            in: 0...max(1, maxLoopStartSeconds)
+                        )
+                        .tint(palette.terracottaLow.color)
                     }
                 }
             }
@@ -229,7 +292,9 @@ public struct MobileABXView: View {
                 Text(slot.rawValue)
                     .font(.system(.headline, design: .monospaced, weight: .bold))
                     .foregroundStyle(palette.instrumentPaper.color)
-                    .frame(width: 32, height: 32)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(minWidth: 36, minHeight: 36)
                     .background(slot == .a ? palette.primaryInk.color : palette.oxblood.color, in: RoundedRectangle(cornerRadius: 4))
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -278,6 +343,10 @@ public struct MobileABXView: View {
 
             if let warning = engine.config?.missingLoudnessMatchWarning {
                 warningCallout(warning)
+            }
+
+            if let errorMessage {
+                warningCallout(errorMessage)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -380,7 +449,6 @@ public struct MobileABXView: View {
     private var completedView: some View {
         let stats = engine.revealedStatistics
         let trials = engine.revealedTrials ?? []
-        let report = engine.generateVerificationReport()
 
         return VStack(alignment: .leading, spacing: 16) {
             if let stats {
@@ -407,7 +475,7 @@ public struct MobileABXView: View {
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
             }
 
-            if let report {
+            if let report = verificationReport {
                 ShareLink(item: report, subject: Text("SonoKeep ABX Verification Report")) {
                     Label("Share Verification Report (SHA-256)", systemImage: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
@@ -415,6 +483,14 @@ public struct MobileABXView: View {
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
+            } else if isGeneratingReport {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Computing SHA-256 verification report…")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -426,9 +502,9 @@ public struct MobileABXView: View {
                 ForEach(trials) { trial in
                     HStack {
                         Text(String(format: "#%02d", trial.index + 1))
-                            .frame(width: 34, alignment: .leading)
+                            .frame(minWidth: 34, alignment: .leading)
                         Text("X = \(trial.hiddenX.rawValue)")
-                            .frame(width: 56, alignment: .leading)
+                            .frame(minWidth: 56, alignment: .leading)
                         Text("Guess = \(trial.guess?.rawValue ?? "—")")
                         Spacer()
                         Text(trial.isCorrect == true ? "✓" : "✕")
@@ -445,10 +521,12 @@ public struct MobileABXView: View {
             }
 
             Button {
+                teardownAuditionSession()
                 engine.reset()
                 phase = .idle
                 currentTrialIndex = 0
                 activeSlot = nil
+                errorMessage = nil
             } label: {
                 Text("New Blind Test")
                     .font(.subheadline.weight(.semibold))
@@ -483,48 +561,24 @@ public struct MobileABXView: View {
         }
     }
 
-    private func trackPickerSheet(for source: TrackPickSlot) -> some View {
-        NavigationStack {
-            List(store.tracks.prefix(250), id: \.id) { track in
-                Button {
-                    if source == .a {
-                        trackA = track
-                    } else {
-                        trackB = track
-                    }
-                    loudnessMatchOverrideDb = nil
-                    alignmentOffsetSeconds = 0
-                    alignmentDriftPPM = 0
-                    pickingSlot = nil
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.displayTitle)
-                            .font(.body)
-                        Text("\(track.artistDisplay) · \(track.album)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-            }
-            .navigationTitle("Choose Song \(source.rawValue)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { pickingSlot = nil }
-                }
-            }
-        }
+    private func sharedLockedSampleRate(for config: ABXSessionConfig) -> Double {
+        let rateA = MobileAudioEngine.preferredPCMOutputSampleRate(for: config.trackA)
+        let rateB = MobileAudioEngine.preferredPCMOutputSampleRate(for: config.trackB)
+        return max(44_100.0, max(rateA, rateB))
     }
 
     private func startSession() {
         guard let config = currentConfig else { return }
         errorMessage = nil
+        loopStartSeconds = min(loopStartSeconds, maxLoopStartSeconds)
+        if let playback, auditionToken == nil {
+            auditionToken = playback.beginPrivateAudition(lockedSampleRateHz: sharedLockedSampleRate(for: config))
+        }
         engine.startSession(config: config)
         phase = engine.phase
         currentTrialIndex = engine.currentTrialIndex
         activeSlot = nil
-        MobileHaptics.selectionConfirmed()
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func audition(slot: ABXAuditionSlot) {
@@ -536,18 +590,42 @@ public struct MobileABXView: View {
         }
 
         if auditionToken == nil {
-            auditionToken = playback.beginPrivateAudition()
+            auditionToken = playback.beginPrivateAudition(lockedSampleRateHz: sharedLockedSampleRate(for: config))
         }
 
         let audioEngine = playback.engine
         auditionTask?.cancel()
+        auditionGeneration &+= 1
+        let gen = auditionGeneration
+        errorMessage = nil
         activeSlot = slot
         isAuditioning = true
-        MobileHaptics.selectionConfirmed()
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
 
-        let startSeconds = engine.alignedStartPosition(for: slot, fromPositionA: config.loopStartSeconds)
+        let rawStart = engine.alignedStartPosition(for: slot, fromPositionA: config.loopStartSeconds)
+        let targetDuration = targetTrack.effectiveDurationSeconds
+        let startSeconds = targetDuration > 0.5 ? min(max(0, rawStart), max(0, targetDuration - 0.5)) : max(0, rawStart)
         let isTrackB = (targetTrack.id == config.trackB.id) && (config.trackA.id != config.trackB.id)
         let gainTrimDb = isTrackB ? engine.loudnessMatchGainDbForB : 0.0
+
+        // Compute uniform audible duration window across A and B so a shorter Track B never leaks EOF silence.
+        let durA = config.trackA.effectiveDurationSeconds
+        let durB = config.trackB.effectiveDurationSeconds
+        let commonStopLimit: Double? = (durA > 0 && durB > 0)
+            ? max(0.5, min(durA, durB) - 0.15)
+            : nil
+
+        audioEngine.onPrivateAuditionStreamCompleted = {
+            guard self.auditionGeneration == gen else { return }
+            self.isAuditioning = false
+            self.activeSlot = nil
+        }
+        audioEngine.onPrivateAuditionProgressUpdated = { elapsed, _ in
+            guard self.auditionGeneration == gen, let limit = commonStopLimit else { return }
+            if elapsed >= limit {
+                self.stopAudition()
+            }
+        }
 
         auditionTask = Task { @MainActor in
             do {
@@ -559,8 +637,16 @@ public struct MobileABXView: View {
                     privateAudition: true,
                     auditionGainTrimDb: gainTrimDb
                 )
+                guard !Task.isCancelled, self.auditionGeneration == gen else { return }
+                if audioEngine.status != .playing {
+                    self.isAuditioning = false
+                    self.activeSlot = nil
+                    self.errorMessage = "Audio playback could not start."
+                }
             } catch {
+                guard !Task.isCancelled, self.auditionGeneration == gen else { return }
                 self.isAuditioning = false
+                self.activeSlot = nil
                 self.errorMessage = error.localizedDescription
             }
         }
@@ -572,12 +658,15 @@ public struct MobileABXView: View {
         currentTrialIndex = engine.currentTrialIndex
         phase = engine.phase
         activeSlot = nil
-        MobileHaptics.selectionConfirmed()
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func stopAudition() {
+        auditionGeneration &+= 1
         auditionTask?.cancel()
         auditionTask = nil
+        playback?.engine.onPrivateAuditionStreamCompleted = nil
+        playback?.engine.onPrivateAuditionProgressUpdated = nil
         if isAuditioning {
             playback?.stopPrivateAuditionAudio()
         }
@@ -590,6 +679,53 @@ public struct MobileABXView: View {
         if let token = auditionToken {
             auditionToken = nil
             playback?.scheduleEndPrivateAudition(token: token)
+        }
+    }
+}
+
+/// Searchable full-library track picker for Blind ABX slot selection (no 250-track cap).
+private struct ABXTrackPickerSheet: View {
+    let slotTitle: String
+    let tracks: [Track]
+    let onSelect: (Track) -> Void
+    let onCancel: () -> Void
+
+    @State private var query: String = ""
+
+    private var filteredTracks: [Track] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return tracks }
+        return tracks.filter { track in
+            track.displayTitle.localizedCaseInsensitiveContains(trimmed)
+                || track.artistDisplay.localizedCaseInsensitiveContains(trimmed)
+                || track.album.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(filteredTracks, id: \.id) { track in
+                Button {
+                    onSelect(track)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.displayTitle)
+                            .font(.body)
+                        Text("\(track.artistDisplay) · \(track.album)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44, alignment: .leading)
+                }
+            }
+            .searchable(text: $query, prompt: "Search songs, artists, albums")
+            .navigationTitle("Choose Song \(slotTitle)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
+            }
         }
     }
 }

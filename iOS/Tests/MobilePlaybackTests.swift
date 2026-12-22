@@ -1042,11 +1042,26 @@ final class MobilePlaybackTests: XCTestCase {
 
         // Calling router.togglePlayPause() must pause ONCE (not pause then resume via duplicate notification).
         await router.togglePlayPause()
-        try await Task.sleep(nanoseconds: 60_000_000)
+        let paused = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+            !controller.isPlaying
+        }
+        XCTAssertTrue(paused, "Router toggle should pause playback")
+        // Drain pending main-queue and MainActor notification observer turns to ensure no echo flips state back.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        await Task.yield()
         XCTAssertFalse(controller.isPlaying, "Router toggle must not double-execute via notification echo")
 
         await router.togglePlayPause()
-        try await Task.sleep(nanoseconds: 60_000_000)
+        let resumed = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+            controller.isPlaying
+        }
+        XCTAssertTrue(resumed, "Router toggle should resume playback")
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        await Task.yield()
         XCTAssertTrue(controller.isPlaying)
         controller.stopPlayback()
     }

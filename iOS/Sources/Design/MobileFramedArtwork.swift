@@ -1136,12 +1136,17 @@ public struct MobileCatalogSleeveView: View {
     @State private var loadedEdgeInk: ArtworkEdgeInkResult?
     @State private var loadedEdgeInkKey: EdgeInkKey?
 
-    private struct EdgeInkKey: Equatable {
+    private struct EdgeInkKey: Hashable {
         let artworkHash: String?
         let trackFilePath: String?
         let canvasHex: String
         let matteHex: String
         let corner: ArtworkOverlayCorner
+    }
+
+    private struct EdgeSampleTaskKey: Hashable {
+        let edgeKey: EdgeInkKey
+        let hasImage: Bool
     }
 
     public init(
@@ -1246,25 +1251,6 @@ public struct MobileCatalogSleeveView: View {
         }
         .task(id: currentImageTaskID) {
             if cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) != nil {
-                if cache.cachedEdgeInk(
-                    forHash: artworkHash,
-                    trackFilePath: trackFilePath,
-                    canvasRGB: canvasRGB,
-                    matteRGB: matteRGB,
-                    overlayCorner: overlayCorner
-                ) != nil {
-                    return
-                }
-                if let sampled = await cache.loadEdgeInk(
-                    artworkHash: artworkHash,
-                    trackFilePath: trackFilePath,
-                    canvasRGB: canvasRGB,
-                    matteRGB: matteRGB,
-                    overlayCorner: overlayCorner
-                ), !Task.isCancelled {
-                    loadedEdgeInk = sampled
-                    loadedEdgeInkKey = currentEdgeKey
-                }
                 return
             }
 
@@ -1276,30 +1262,13 @@ public struct MobileCatalogSleeveView: View {
             guard !Task.isCancelled else { return }
             loadedImage = image
             loadedImageTaskID = currentImageTaskID
-
-            if image == nil {
+        }
+        .task(id: EdgeSampleTaskKey(edgeKey: currentEdgeKey, hasImage: displayImage != nil)) {
+            guard displayImage != nil else {
                 loadedEdgeInk = missingFallbackInk
                 loadedEdgeInkKey = currentEdgeKey
-            } else if cache.cachedEdgeInk(
-                forHash: artworkHash,
-                trackFilePath: trackFilePath,
-                canvasRGB: canvasRGB,
-                matteRGB: matteRGB,
-                overlayCorner: overlayCorner
-            ) != nil {
                 return
-            } else if let sampled = await cache.loadEdgeInk(
-                artworkHash: artworkHash,
-                trackFilePath: trackFilePath,
-                canvasRGB: canvasRGB,
-                matteRGB: matteRGB,
-                overlayCorner: overlayCorner
-            ), !Task.isCancelled {
-                loadedEdgeInk = sampled
-                loadedEdgeInkKey = currentEdgeKey
             }
-        }
-        .onChange(of: currentEdgeKey) { _, nextKey in
             if cache.cachedEdgeInk(
                 forHash: artworkHash,
                 trackFilePath: trackFilePath,
@@ -1308,9 +1277,16 @@ public struct MobileCatalogSleeveView: View {
                 overlayCorner: overlayCorner
             ) != nil {
                 return
-            } else if loadedEdgeInkKey != nextKey {
-                loadedEdgeInk = nil
-                loadedEdgeInkKey = nil
+            }
+            if let sampled = await cache.loadEdgeInk(
+                artworkHash: artworkHash,
+                trackFilePath: trackFilePath,
+                canvasRGB: canvasRGB,
+                matteRGB: matteRGB,
+                overlayCorner: overlayCorner
+            ), !Task.isCancelled {
+                loadedEdgeInk = sampled
+                loadedEdgeInkKey = currentEdgeKey
             }
         }
         .accessibilityHidden(true)

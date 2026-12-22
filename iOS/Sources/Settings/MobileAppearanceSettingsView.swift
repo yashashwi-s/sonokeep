@@ -52,6 +52,8 @@ public struct MobileAppearanceSettingsView: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.displayScale) private var displayScale
     @State private var hex = "#227453"
+    @State private var colorCommitTask: Task<Void, Never>?
+    @State private var pendingColorHex: String?
     @State private var importing = false
     @State private var exporting = false
     @State private var sharing: URL?
@@ -123,6 +125,7 @@ public struct MobileAppearanceSettingsView: View {
             }
         }
         .onChange(of: studio.value) { _, _ in sharing = nil }
+        .onDisappear { flushPendingColorCommit() }
     }
 
     private var profiles: some View {
@@ -136,7 +139,7 @@ public struct MobileAppearanceSettingsView: View {
                     .disabled(!canSaveProfile)
             }
             if studio.preview != nil {
-                Text("Keep or revert your preview before saving or deleting a profile.")
+                Text("Keep or revert your preview before saving, duplicating, or deleting a profile.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(studio.saved.savedProfiles) { profile in
@@ -149,20 +152,20 @@ public struct MobileAppearanceSettingsView: View {
                                 renameProfileDraft = profile.name
                             }
                             .tint(palette.accentColor)
+                            Button("Duplicate") {
+                                duplicateSavedProfile(profile)
+                            }
+                            .tint(palette.secondaryInk)
                         }
-                        Button("Duplicate") {
-                            duplicateSavedProfile(profile)
-                        }
-                        .tint(palette.secondaryInk)
                     }
                     .contextMenu {
                         Button("Apply Profile", systemImage: "checkmark.circle") {
                             studio.applyProfile(profile)
                         }
-                        Button("Duplicate", systemImage: "doc.on.doc") {
-                            duplicateSavedProfile(profile)
-                        }
                         if studio.preview == nil {
+                            Button("Duplicate", systemImage: "doc.on.doc") {
+                                duplicateSavedProfile(profile)
+                            }
                             Button("Rename…", systemImage: "pencil") {
                                 renamingProfile = profile
                                 renameProfileDraft = profile.name
@@ -174,9 +177,13 @@ public struct MobileAppearanceSettingsView: View {
                     }
             }
         } header: {
-            Text("My Profiles · Included")
-        } footer: {
-            Text("Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device.")
+            HStack(spacing: 6) {
+                Text("My Profiles · Included")
+                MobileInfoPopoverButton(
+                    title: "My Profiles",
+                    message: "Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device."
+                )
+            }
         }
         .alert(
             "Rename Profile",
@@ -211,6 +218,7 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     private func duplicateSavedProfile(_ profile: StudioProfileDocument) {
+        guard studio.preview == nil else { return }
         if let copy = studio.duplicateProfile(id: profile.id) {
             renamingProfile = copy
             renameProfileDraft = copy.name
@@ -325,9 +333,13 @@ public struct MobileAppearanceSettingsView: View {
                 .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
                 .listRowBackground(Color.clear)
         } header: {
-            Text("Studio Collections")
-        } footer: {
-            Text("Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched.")
+            HStack(spacing: 6) {
+                Text("Studio Collections")
+                MobileInfoPopoverButton(
+                    title: "Studio Collections",
+                    message: "Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched."
+                )
+            }
         }
 
         Section("Skin") {
@@ -448,7 +460,7 @@ public struct MobileAppearanceSettingsView: View {
                         appIconErrorMessage = "Alternate icons unavailable on this device"
                         return
                     }
-                    guard !icon.isSupporterOnly || entitlement.isSupporter else { onOpenSupporter(); return }
+                    guard !icon.isSupporterOnly || studio.owned else { onOpenSupporter(); return }
                     Task {
                         if let onSelectAppIcon {
                             appIconErrorMessage = await onSelectAppIcon(icon)
@@ -474,9 +486,21 @@ public struct MobileAppearanceSettingsView: View {
         }
         Section {
             Button("Reset Look") {
+                colorCommitTask?.cancel()
+                colorCommitTask = nil
+                pendingColorHex = nil
+                if studio.preview != nil {
+                    studio.revert()
+                }
                 studio.edit {
                     $0.look = .default
                     $0.artworkFrame = .clean
+                    $0.playerSkin = .editorial
+                    $0.widgetSkin = .standard
+                    $0.timeline = .classicBar
+                    $0.shelf = .standard
+                    $0.spectrogramPalette = .analyticalMonochrome
+                    $0.listening.mobileStage = .standard
                     $0.activeProfileID = nil
                 }
             }
@@ -621,7 +645,7 @@ public struct MobileAppearanceSettingsView: View {
             }, set: { color in
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                 if UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) {
-                    setHex(StudioSRGB(red: r, green: g, blue: b).hexString)
+                    scheduleDebouncedHex(StudioSRGB(red: r, green: g, blue: b).hexString)
                 }
             }), supportsOpacity: false)
             TextField("Six hex digits", text: $hex).autocorrectionDisabled().textInputAutocapitalization(.characters)
@@ -639,10 +663,37 @@ public struct MobileAppearanceSettingsView: View {
         }
     }
 
+    private func scheduleDebouncedHex(_ value: String) {
+        guard let color = StudioSRGB(hex: value) else { return }
+        let normalized = color.hexString
+        hex = normalized
+        pendingColorHex = normalized
+        colorCommitTask?.cancel()
+        colorCommitTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let pending = pendingColorHex else { return }
+            pendingColorHex = nil
+            colorCommitTask = nil
+            setHex(pending)
+        }
+    }
+
+    private func flushPendingColorCommit() {
+        colorCommitTask?.cancel()
+        colorCommitTask = nil
+        if let pending = pendingColorHex {
+            pendingColorHex = nil
+            setHex(pending)
+        }
+    }
+
     private func setHex(_ value: String) {
         guard let color = StudioSRGB(hex: value) else { return }
-        hex = color.hexString
-        studio.edit { $0.look.accentSource = .custom(hex: hex) }
+        let normalized = color.hexString
+        hex = normalized
+        if look.accentSource != .custom(hex: normalized) {
+            studio.edit { $0.look.accentSource = .custom(hex: normalized) }
+        }
     }
 
     private var craft: some View {
@@ -1042,11 +1093,21 @@ private struct MobileFontFamilyPickerView: View {
 private struct MobileThemeOverridesEditorView: View {
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @State private var editingDark = true
+    @State private var hasInitializedScheme = false
+    @State private var draftHexByToken: [String: String] = [:]
+    @State private var pendingKeyPathsByToken: [String: WritableKeyPath<StudioThemeInheritanceOverrides, String?>] = [:]
+    @State private var debounceTasks: [String: Task<Void, Never>] = [:]
 
     private var overrides: StudioThemeInheritanceOverrides { studio.value.look.themeOverrides }
 
     var body: some View {
+        let schemeSample = StudioColorResolver.resolve(
+            skin: studio.value.look.skin,
+            isDark: editingDark,
+            accentSource: studio.value.look.accentSource
+        )
         Form {
             Section {
                 Text("Inherits \(studio.value.look.skin.displayName). Override individual tokens for Light or Dark mode.")
@@ -1065,15 +1126,32 @@ private struct MobileThemeOverridesEditorView: View {
             }
 
             Section("Color Tokens · Studio Pass") {
-                overridePicker("Canvas", keyPath: editingDark ? \.dark.canvasHex : \.light.canvasHex, fallback: palette.canvasBackground)
-                overridePicker("Surface", keyPath: editingDark ? \.dark.surfaceHex : \.light.surfaceHex, fallback: palette.surfaceBackground)
-                overridePicker("Sidebar", keyPath: editingDark ? \.dark.sidebarHex : \.light.sidebarHex, fallback: palette.surfaceBackground)
-                overridePicker("Accent", keyPath: editingDark ? \.dark.accentHex : \.light.accentHex, fallback: palette.accentButtonFill)
+                overridePicker(
+                    "Canvas",
+                    keyPath: editingDark ? \.dark.canvasHex : \.light.canvasHex,
+                    fallback: schemeSample.surfaces.canvas.color
+                )
+                overridePicker(
+                    "Surface",
+                    keyPath: editingDark ? \.dark.surfaceHex : \.light.surfaceHex,
+                    fallback: schemeSample.surfaces.surface.color
+                )
+                overridePicker(
+                    "Sidebar",
+                    keyPath: editingDark ? \.dark.sidebarHex : \.light.sidebarHex,
+                    fallback: schemeSample.surfaces.sidebar.color
+                )
+                overridePicker(
+                    "Accent",
+                    keyPath: editingDark ? \.dark.accentHex : \.light.accentHex,
+                    fallback: schemeSample.accent.fill.color
+                )
             }
 
             if !overrides.isEmpty {
                 Section {
                     Button("Reset All Overrides", role: .destructive) {
+                        cancelAllDebounces()
                         studio.edit { $0.look.themeOverrides = .empty }
                     }
                     .frame(minHeight: 44)
@@ -1083,6 +1161,18 @@ private struct MobileThemeOverridesEditorView: View {
         .mobileGroupedListSurface()
         .navigationTitle("Parent Theme Overrides")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if !hasInitializedScheme {
+                hasInitializedScheme = true
+                editingDark = (colorScheme == .dark)
+            }
+        }
+        .onChange(of: editingDark) { _, _ in
+            flushAllDebounces()
+        }
+        .onDisappear {
+            flushAllDebounces()
+        }
     }
 
     private func overridePicker(
@@ -1090,7 +1180,8 @@ private struct MobileThemeOverridesEditorView: View {
         keyPath: WritableKeyPath<StudioThemeInheritanceOverrides, String?>,
         fallback: Color
     ) -> some View {
-        let currentHex = overrides[keyPath: keyPath]
+        let tokenKey = "\(editingDark ? "dark" : "light").\(label)"
+        let currentHex = draftHexByToken[tokenKey] ?? overrides[keyPath: keyPath]
         return HStack {
             ColorPicker(label, selection: Binding(
                 get: { currentHex.flatMap(StudioSRGB.init(hex:))?.color ?? fallback },
@@ -1098,12 +1189,28 @@ private struct MobileThemeOverridesEditorView: View {
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                     if UIColor(next).getRed(&r, green: &g, blue: &b, alpha: &a) {
                         let hex = StudioSRGB(red: r, green: g, blue: b).hexString
-                        studio.edit { $0.look.themeOverrides[keyPath: keyPath] = hex }
+                        draftHexByToken[tokenKey] = hex
+                        pendingKeyPathsByToken[tokenKey] = keyPath
+                        debounceTasks[tokenKey]?.cancel()
+                        debounceTasks[tokenKey] = Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(250))
+                            guard !Task.isCancelled else { return }
+                            debounceTasks.removeValue(forKey: tokenKey)
+                            if let pendingHex = draftHexByToken.removeValue(forKey: tokenKey),
+                               let pendingKP = pendingKeyPathsByToken.removeValue(forKey: tokenKey),
+                               overrides[keyPath: pendingKP] != pendingHex {
+                                studio.edit { $0.look.themeOverrides[keyPath: pendingKP] = pendingHex }
+                            }
+                        }
                     }
                 }
             ), supportsOpacity: false)
             if currentHex != nil {
                 Button("Clear") {
+                    debounceTasks[tokenKey]?.cancel()
+                    debounceTasks.removeValue(forKey: tokenKey)
+                    draftHexByToken.removeValue(forKey: tokenKey)
+                    pendingKeyPathsByToken.removeValue(forKey: tokenKey)
                     studio.edit { $0.look.themeOverrides[keyPath: keyPath] = nil }
                 }
                 .font(.caption)
@@ -1111,6 +1218,30 @@ private struct MobileThemeOverridesEditorView: View {
             }
         }
         .frame(minHeight: 44)
+    }
+
+    private func cancelAllDebounces() {
+        for task in debounceTasks.values { task.cancel() }
+        debounceTasks.removeAll()
+        draftHexByToken.removeAll()
+        pendingKeyPathsByToken.removeAll()
+    }
+
+    private func flushAllDebounces() {
+        for task in debounceTasks.values { task.cancel() }
+        debounceTasks.removeAll()
+        let pending = draftHexByToken
+        let keyPaths = pendingKeyPathsByToken
+        draftHexByToken.removeAll()
+        pendingKeyPathsByToken.removeAll()
+        guard !pending.isEmpty else { return }
+        studio.edit { settings in
+            for (tokenKey, hex) in pending {
+                if let kp = keyPaths[tokenKey] {
+                    settings.look.themeOverrides[keyPath: kp] = hex
+                }
+            }
+        }
     }
 }
 

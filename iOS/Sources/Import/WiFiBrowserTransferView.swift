@@ -10,8 +10,10 @@ public struct WiFiBrowserTransferView: View {
     @State private var copyResetTask: Task<Void, Never>?
     @State private var manualStartTask: Task<Void, Never>?
     @State private var isViewActive = false
+    @State private var shouldRestartOnForeground = false
     @State private var idleTimerToken = UUID()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -79,6 +81,7 @@ public struct WiFiBrowserTransferView: View {
                             .mobilePointerHover(.highlight)
 
                             Button {
+                                shouldRestartOnForeground = false
                                 importManager.stopWiFiTransferServer()
                                 SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
                             } label: {
@@ -206,8 +209,35 @@ public struct WiFiBrowserTransferView: View {
         .onChange(of: importManager.isWiFiTransferRunning) { _, running in
             SharedIdleTimerCoordinator.shared.setKeepAwake(running && isViewActive, token: idleTimerToken)
         }
+        .onChange(of: scenePhase) { _, newPhase in
+            switch newPhase {
+            case .background:
+                manualStartTask?.cancel()
+                manualStartTask = nil
+                if importManager.isWiFiTransferRunning {
+                    shouldRestartOnForeground = true
+                    importManager.stopWiFiTransferServer()
+                }
+                SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+            case .active:
+                guard isViewActive, shouldRestartOnForeground, !importManager.isWiFiTransferRunning else { return }
+                shouldRestartOnForeground = false
+                manualStartTask?.cancel()
+                manualStartTask = Task { @MainActor in
+                    await importManager.startWiFiTransferServer()
+                    guard !Task.isCancelled, isViewActive else {
+                        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+                        return
+                    }
+                    SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
+                }
+            default:
+                break
+            }
+        }
         .onDisappear {
             isViewActive = false
+            shouldRestartOnForeground = false
             manualStartTask?.cancel()
             manualStartTask = nil
             copyResetTask?.cancel()

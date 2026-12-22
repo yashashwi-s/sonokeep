@@ -13,6 +13,14 @@ public struct MobileCrossfeedCurveView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
+    @State private var cachedPoints: [CrossfeedFrequencyPoint] = []
+
+    private struct CurveKey: Equatable {
+        let active: Bool
+        let cutoffHz: Double
+        let feedLevelDb: Double
+        let sampleRate: Double
+    }
 
     private static let minDB: Double = -24.0
     private static let maxDB: Double = 3.0
@@ -41,17 +49,17 @@ public struct MobileCrossfeedCurveView: View {
         isEnabled && cutoffHz.isFinite && cutoffHz > 0 && feedLevelDb.isFinite
     }
 
-    private var curvePoints: [CrossfeedFrequencyPoint] {
-        CrossfeedFrequencyCurve.compute(
+    private var curveKey: CurveKey {
+        CurveKey(
+            active: active,
             cutoffHz: active ? cutoffHz : 0,
             feedLevelDb: active ? feedLevelDb : 0,
-            pointCount: 64,
             sampleRate: sampleRate
         )
     }
 
     public var body: some View {
-        let points = curvePoints
+        let points = cachedPoints
         let pixel = 1.0 / max(1.0, scale)
         let isDark = scheme == .dark
         let cardBG = isDark ? Color(white: 0.10) : Color(white: 0.96)
@@ -63,24 +71,22 @@ public struct MobileCrossfeedCurveView: View {
         let crossColor = isDark ? Color(red: 0.95, green: 0.62, blue: 0.25) : Color(red: 0.78, green: 0.36, blue: 0.08)
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(directColor)
-                        .frame(width: 14, height: 2)
-                    Text("Direct L→L")
+            let readoutText = active ? String(format: "%.0f Hz · %.1f dB", cutoffHz, feedLevelDb) : "Bypassed"
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    legendItems(directColor: directColor, crossColor: crossColor)
+                    Spacer(minLength: 4)
+                    Text(readoutText)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(active ? primaryInk : secondaryInk)
+                        .fixedSize()
                 }
-                HStack(spacing: 5) {
-                    Rectangle()
-                        .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
-                        .foregroundStyle(crossColor)
-                        .frame(width: 14, height: 2)
-                    Text("Cross R→L")
+                VStack(alignment: .leading, spacing: 4) {
+                    legendItems(directColor: directColor, crossColor: crossColor)
+                    Text(readoutText)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(active ? primaryInk : secondaryInk)
                 }
-                Spacer(minLength: 4)
-                Text(active ? String(format: "%.0f Hz · %.1f dB", cutoffHz, feedLevelDb) : "Bypassed")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(active ? primaryInk : secondaryInk)
             }
             .font(.caption2.monospaced())
             .foregroundStyle(secondaryInk)
@@ -238,5 +244,31 @@ public struct MobileCrossfeedCurveView: View {
                 ? String(format: "Active, cutoff %.0f hertz, feed level %.1f decibels", cutoffHz, feedLevelDb)
                 : "Bypassed"
         )
+        .onChange(of: curveKey, initial: true) { _, next in
+            cachedPoints = CrossfeedFrequencyCurve.compute(
+                cutoffHz: next.cutoffHz,
+                feedLevelDb: next.feedLevelDb,
+                pointCount: 64,
+                sampleRate: next.sampleRate
+            )
+        }
+    }
+
+    private func legendItems(directColor: Color, crossColor: Color) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(directColor)
+                    .frame(width: 14, height: 2)
+                Text("Direct L→L").fixedSize()
+            }
+            HStack(spacing: 5) {
+                Rectangle()
+                    .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                    .foregroundStyle(crossColor)
+                    .frame(width: 14, height: 2)
+                Text("Cross R→L").fixedSize()
+            }
+        }
     }
 }

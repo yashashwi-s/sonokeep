@@ -428,6 +428,9 @@ public final class SupporterStoreManager: ObservableObject {
 
     private func applyEntitlement(_ next: SupporterEntitlement) {
         entitlement = next
+        if next.isSupporter {
+            errorMessage = nil
+        }
         if let data = try? JSONEncoder().encode(next) {
             userDefaults.set(data, forKey: Self.cachedEntitlementDefaultsKey)
         }

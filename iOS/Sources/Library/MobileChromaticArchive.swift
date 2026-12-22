@@ -18,7 +18,7 @@ enum MobileArchiveIndex {
             if let found = known[hash] {
                 result[album.id] = found
             } else if let image = await cache.loadImage(artworkHash: album.artworkHash,
-                trackFilePath: album.tracks.first?.filePath, maxPixelSize: 48)?.cgImage {
+                trackFilePath: album.artworkFallbackFilePath, maxPixelSize: 48)?.cgImage {
                 let entry = ArtworkArchiveExtractor.extract(from: image, artworkHash: hash)
                 result[album.id] = entry
                 if !hash.isEmpty {
@@ -83,7 +83,7 @@ enum MobileArchiveIndex {
                 targets.append(PendingTarget(
                     hash: h,
                     artworkHash: album.artworkHash,
-                    filePath: album.tracks.first?.filePath,
+                    filePath: album.artworkFallbackFilePath,
                     persistable: hashes.contains(h)
                 ))
             }
@@ -217,9 +217,41 @@ struct MobileChromaticArchive: View {
                 .padding(.vertical, 6)
             }
             .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in browsing = true })
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let pending = update {
+                    HStack(spacing: 10) {
+                        Image(systemName: "swatchpalette")
+                            .foregroundStyle(palette.accentColor)
+                            .accessibilityHidden(true)
+                        Text("Updated colour sort ready")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            wall = pending
+                            update = nil
+                            browsing = false
+                        } label: {
+                            Text("Refresh Colours")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.accentColor)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, margin)
+                    .background(.bar)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(palette.separator).frame(height: 1 / max(1, scale))
+                    }
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let selection, let album = store.album(by: selection) {
-                    rail(album, stacked: type.isAccessibilitySize || geometry.size.width < 360)
+                    rail(album, stacked: type.isAccessibilitySize || geometry.size.width < 430)
                 }
             }
             .overlay {
@@ -239,6 +271,7 @@ struct MobileChromaticArchive: View {
                         Button("Refresh Colours", systemImage: "arrow.clockwise") {
                             wall = update
                             self.update = nil
+                            browsing = false
                         }
                     }
                 } label: {
@@ -272,7 +305,10 @@ struct MobileChromaticArchive: View {
             MobileArchiveEditionSheet(albums: wall.sleeves + wall.pending + wall.missing, store: store)
                 .mobileSheetTheme()
         }
-        .sheet(item: $reverse) { MobileReverseSleeveView(album: $0, store: store) }
+        .sheet(item: $reverse) {
+            MobileReverseSleeveView(album: $0, store: store)
+                .mobileSheetTheme()
+        }
     }
 
     private func columns(for width: CGFloat) -> [GridItem] {
@@ -287,6 +323,15 @@ struct MobileChromaticArchive: View {
         }
     }
 
+    private static func trackListFingerprint(for album: GroupedAlbum) -> Int {
+        var hasher = Hasher()
+        hasher.combine(album.tracks.count)
+        for track in album.tracks {
+            hasher.combine(track.id)
+        }
+        return hasher.finalize()
+    }
+
     private func wallCell(_ album: GroupedAlbum) -> some View {
         let selected = selection == album.id
         let thumbSize: CGFloat = wide ? 112 : 88
@@ -296,7 +341,8 @@ struct MobileChromaticArchive: View {
             title: album.title,
             albumArtist: album.albumArtist,
             artworkHash: album.artworkHash,
-            firstTrackPath: album.tracks.first?.filePath,
+            firstTrackPath: album.artworkFallbackFilePath,
+            trackListFingerprint: Self.trackListFingerprint(for: album),
             selected: selected,
             thumbSize: thumbSize,
             hairline: hairline,
@@ -321,7 +367,7 @@ struct MobileChromaticArchive: View {
     }
 
     private func thumbnail(_ album: GroupedAlbum, size: CGFloat) -> some View {
-        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath,
+        MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.artworkFallbackFilePath,
                            size: size, cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
             .accessibilityHidden(true)
     }
@@ -371,6 +417,7 @@ private struct ChromaticWallCell: View, Equatable {
     let albumArtist: String
     let artworkHash: String?
     let firstTrackPath: String?
+    let trackListFingerprint: Int
     let selected: Bool
     let thumbSize: CGFloat
     let hairline: CGFloat
@@ -388,6 +435,7 @@ private struct ChromaticWallCell: View, Equatable {
             && lhs.albumArtist == rhs.albumArtist
             && lhs.artworkHash == rhs.artworkHash
             && lhs.firstTrackPath == rhs.firstTrackPath
+            && lhs.trackListFingerprint == rhs.trackListFingerprint
             && lhs.selected == rhs.selected
             && lhs.thumbSize == rhs.thumbSize
             && lhs.hairline == rhs.hairline

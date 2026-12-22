@@ -64,7 +64,9 @@ public struct HomeSectionEditorSheet: View {
                         ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
                     }
                     Picker("Album cards", selection: $draftShelf) {
-                        ForEach(StudioHomeShelfStyle.allCases) { Text($0.displayName + ($0.isStudioPass ? " · Studio Pass" : "")).tag($0) }
+                        ForEach(StudioHomeShelfStyle.allCases) {
+                            Text($0.displayName + (!studio.owned && $0.isStudioPass ? " · Studio Pass" : "")).tag($0)
+                        }
                     }
                 }
                 activeSectionsGroup
@@ -92,11 +94,11 @@ public struct HomeSectionEditorSheet: View {
                     Button("Done") {
                         store.updateHomeConfig(draftConfig)
                         store.updateHomeCustomization(draftCustomization)
-                        if draftSmart != initialSmart || draftShelf != initialShelf {
-                            studio.edit {
-                                $0.smart = draftSmart
-                                $0.shelf = draftShelf
-                            }
+                        if draftSmart != initialSmart {
+                            studio.edit { $0.smart = draftSmart }
+                        }
+                        if draftShelf != initialShelf {
+                            studio.edit({ $0.shelf = draftShelf }, label: draftShelf.displayName)
                         }
                         dismiss()
                     }
@@ -415,7 +417,12 @@ public struct HomeSectionEditorSheet: View {
             Button("Reset to Default Layout") {
                 showingResetConfirmation = true
             }
-            .disabled(draftConfig == .default && draftCustomization == MobileHomeCustomizationStore())
+            .disabled(
+                draftConfig == .default
+                    && draftCustomization == MobileHomeCustomizationStore()
+                    && draftSmart == .automatic
+                    && draftShelf == .standard
+            )
             .mobilePointerHover(.highlight)
         }
     }

@@ -19,20 +19,42 @@ public struct MobileTravelVaultView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var policy = TravelVaultBudgetPolicy(
         isEnabled: true,
-        targetBudgetBytes: 32 * 1_073_741_824,
+        targetBudgetBytes: 32 * 1_000_000_000,
         pinnedTrackIDs: [],
         pinnedAlbumKeys: [],
         tailTranscodeBitrateKbps: 192
     )
+    @State private var draftBudgetGB: Double = 32.0
+    @State private var isEditingBudgetSlider = false
+    @State private var hasLoadedPolicy = false
+    @State private var computedPlan = TravelVaultPlan(
+        pinnedLosslessTrackIDs: [],
+        tailTranscodeTrackIDs: [],
+        excludedTrackIDs: [],
+        pinnedBytes: 0,
+        estimatedTailBytes: 0,
+        totalEstimatedBytes: 0,
+        fitsBudget: true,
+        shortfallBytes: 0
+    )
     @State private var activeTab: SelectionTab = .albums
     @State private var searchText = ""
 
-    private static let bytesPerGB: Double = 1_073_741_824.0
+    /// Decimal SI gigabytes (1,000,000,000 B) matching `ByteCountFormatter` `.file` and iOS Storage.
+    private static let bytesPerGBInt: Int64 = 1_000_000_000
+    private static let bytesPerGB: Double = 1_000_000_000.0
     private static let bitratePresets: [Int] = [128, 192, 256]
     private static let budgetPresetsGB: [Int] = [8, 16, 32, 64, 128]
+
+    private struct PlanTaskKey: Hashable {
+        let policy: TravelVaultBudgetPolicy
+        let trackCount: Int
+        let albumCount: Int
+    }
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -46,12 +68,24 @@ public struct MobileTravelVaultView: View {
         max(0.5, 1.0 / max(1.0, displayScale))
     }
 
+    private var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard
+    }
+
     private var budgetGB: Double {
         max(2.0, min(256.0, Double(policy.targetBudgetBytes) / Self.bytesPerGB))
     }
 
-    private var plan: TravelVaultPlan {
-        TravelVaultPlanner.plan(tracks: store.tracks, policy: policy)
+    private var displayedBudgetGB: Double {
+        isEditingBudgetSlider ? draftBudgetGB : budgetGB
+    }
+
+    private var planTaskKey: PlanTaskKey {
+        PlanTaskKey(
+            policy: policy,
+            trackCount: store.tracks.count,
+            albumCount: store.groupedAlbums.count
+        )
     }
 
     private var filteredAlbums: [GroupedAlbum] {
@@ -87,18 +121,43 @@ public struct MobileTravelVaultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             loadPersistedPolicy()
+            draftBudgetGB = budgetGB
+        }
+        .onDisappear {
+            if isEditingBudgetSlider {
+                isEditingBudgetSlider = false
+                commitDraftBudget()
+            }
         }
         .onChange(of: policy) { _, next in
-            savePersistedPolicy(next)
+            if hasLoadedPolicy {
+                savePersistedPolicy(next)
+            }
+            if !isEditingBudgetSlider {
+                draftBudgetGB = max(2.0, min(256.0, Double(next.targetBudgetBytes) / Self.bytesPerGB))
+            }
+        }
+        .task(id: planTaskKey) {
+            let tracks = store.tracks
+            let activePolicy = policy
+            let result = await Task.detached(priority: .userInitiated) {
+                TravelVaultPlanner.plan(tracks: tracks, policy: activePolicy)
+            }.value
+            guard !Task.isCancelled else { return }
+            computedPlan = result
         }
     }
 
     // MARK: - Budget & Transcode Controls
 
     private var budgetControlsCard: some View {
-        instrumentCard(
+        let shownGB = displayedBudgetGB
+        let shownBytes = Int64((shownGB * Self.bytesPerGB).rounded())
+        return instrumentCard(
             title: "STORAGE BUDGET & TAIL TRANSCODE",
-            trailing: String(format: "%.0f GB TARGET", budgetGB)
+            trailing: String(format: "%.0f GB TARGET", shownGB),
+            infoTitle: "Offline Storage Budget",
+            infoMessage: "Sets your decimal GB target (matching iOS Storage). Pinned albums and tracks stay lossless; remaining space packs unpinned tracks at the chosen tail bitrate."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -107,33 +166,37 @@ public struct MobileTravelVaultView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                         Spacer()
-                        Text(formatBytes(policy.targetBudgetBytes))
+                        Text(formatBytes(shownBytes))
                             .font(.system(.subheadline, design: .monospaced, weight: .bold))
                             .monospacedDigit()
                     }
                     Slider(
-                        value: Binding(
-                            get: { budgetGB },
-                            set: { gb in
-                                policy.targetBudgetBytes = Int64((gb * Self.bytesPerGB).rounded())
-                            }
-                        ),
+                        value: $draftBudgetGB,
                         in: 2.0...256.0,
-                        step: 1.0
+                        step: 1.0,
+                        onEditingChanged: { editing in
+                            isEditingBudgetSlider = editing
+                            if !editing {
+                                commitDraftBudget()
+                            }
+                        }
                     )
                     .tint(palette.primaryInk.color)
                     .accessibilityLabel("Target storage budget in gigabytes")
+                    .accessibilityValue(String(format: "%.0f gigabytes", shownGB))
 
                     HStack(spacing: 6) {
                         ForEach(Self.budgetPresetsGB, id: \.self) { gb in
-                            let selected = Int(budgetGB.rounded()) == gb
+                            let selected = Int(shownGB.rounded()) == gb
                             Button {
-                                policy.targetBudgetBytes = Int64(gb) * 1_073_741_824
+                                draftBudgetGB = Double(gb)
+                                policy.targetBudgetBytes = Int64(gb) * Self.bytesPerGBInt
                                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                             } label: {
                                 Text("\(gb) GB")
                                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                                     .foregroundStyle(selected ? palette.instrumentPaper.color : palette.primaryInk.color)
                                     .background(selected ? palette.primaryInk.color : Color.clear, in: RoundedRectangle(cornerRadius: 4))
                                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline))
@@ -161,35 +224,40 @@ public struct MobileTravelVaultView: View {
     // MARK: - Fit / Shortfall Breakdown Bar
 
     private var allocationBreakdownCard: some View {
-        let currentPlan = plan
+        let currentPlan = computedPlan
         let budget = max(Int64(1), policy.targetBudgetBytes)
         let denominator = Double(max(budget, currentPlan.totalEstimatedBytes))
-        let pinnedFrac = Double(currentPlan.pinnedBytes) / denominator
+        let inBudgetPinnedBytes = min(currentPlan.pinnedBytes, budget)
+        let pinnedFrac = Double(inBudgetPinnedBytes) / denominator
         let tailFrac = Double(currentPlan.estimatedTailBytes) / denominator
         let shortfallFrac = Double(currentPlan.shortfallBytes) / denominator
 
         return instrumentCard(
             title: "TIERED ALLOCATION PLAN",
-            trailing: currentPlan.fitsBudget ? "FITS BUDGET" : "OVER BY \(formatBytes(currentPlan.shortfallBytes))"
+            trailing: currentPlan.fitsBudget ? "FITS BUDGET" : "OVER BY \(formatBytes(currentPlan.shortfallBytes))",
+            infoTitle: "Tiered Allocation Plan",
+            infoMessage: "Prussian shows lossless pins within budget, Celadon shows transcoded tail tracks, and Oxblood highlights any pinned over-budget shortfall."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
                     let w = max(1.0, geo.size.width)
+                    let activeSegments = (pinnedFrac > 0 ? 1 : 0) + (tailFrac > 0 ? 1 : 0) + ((!currentPlan.fitsBudget && shortfallFrac > 0) ? 1 : 0)
+                    let availableWidth = max(1.0, w - CGFloat(max(0, activeSegments - 1)))
                     HStack(spacing: 1) {
                         if pinnedFrac > 0 {
                             Rectangle()
                                 .fill(palette.prussian.color)
-                                .frame(width: max(3, w * pinnedFrac))
+                                .frame(width: min(availableWidth, max(3, availableWidth * pinnedFrac)))
                         }
                         if tailFrac > 0 {
                             Rectangle()
                                 .fill(palette.celadonHigh.color)
-                                .frame(width: max(3, w * tailFrac))
+                                .frame(width: min(availableWidth, max(3, availableWidth * tailFrac)))
                         }
                         if !currentPlan.fitsBudget, shortfallFrac > 0 {
                             Rectangle()
                                 .fill(palette.oxblood.color)
-                                .frame(width: max(4, w * shortfallFrac))
+                                .frame(width: min(availableWidth, max(4, availableWidth * shortfallFrac)))
                         }
                         Spacer(minLength: 0)
                     }
@@ -198,25 +266,52 @@ public struct MobileTravelVaultView: View {
                 }
                 .frame(height: 14)
 
-                HStack(spacing: 10) {
-                    legendMetric(
-                        swatch: palette.prussian.color,
-                        title: "Pinned Lossless",
-                        tracks: currentPlan.pinnedLosslessTrackIDs.count,
-                        bytes: formatBytes(currentPlan.pinnedBytes)
-                    )
-                    legendMetric(
-                        swatch: palette.celadonHigh.color,
-                        title: "Tail \(policy.tailTranscodeBitrateKbps)k",
-                        tracks: currentPlan.tailTranscodeTrackIDs.count,
-                        bytes: formatBytes(currentPlan.estimatedTailBytes)
-                    )
-                    legendMetric(
-                        swatch: palette.steelReference.color.opacity(0.5),
-                        title: "Excluded",
-                        tracks: currentPlan.excludedTrackIDs.count,
-                        bytes: currentPlan.fitsBudget ? "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))" : "Shortfall \(formatBytes(currentPlan.shortfallBytes))"
-                    )
+                if horizontalSizeClass == .compact {
+                    VStack(spacing: 8) {
+                        legendMetricCompact(
+                            swatch: palette.prussian.color,
+                            title: "Pinned Lossless",
+                            tracks: currentPlan.pinnedLosslessTrackIDs.count,
+                            bytes: formatBytes(currentPlan.pinnedBytes)
+                        )
+                        legendMetricCompact(
+                            swatch: palette.celadonHigh.color,
+                            title: "Tail \(policy.tailTranscodeBitrateKbps)k",
+                            tracks: currentPlan.tailTranscodeTrackIDs.count,
+                            bytes: formatBytes(currentPlan.estimatedTailBytes)
+                        )
+                        legendMetricCompact(
+                            swatch: currentPlan.fitsBudget ? palette.steelReference.color.opacity(0.5) : palette.oxblood.color,
+                            title: "Excluded",
+                            tracks: currentPlan.excludedTrackIDs.count,
+                            bytes: currentPlan.fitsBudget
+                                ? "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))"
+                                : "Shortfall \(formatBytes(currentPlan.shortfallBytes))"
+                        )
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        legendMetric(
+                            swatch: palette.prussian.color,
+                            title: "Pinned Lossless",
+                            tracks: currentPlan.pinnedLosslessTrackIDs.count,
+                            bytes: formatBytes(currentPlan.pinnedBytes)
+                        )
+                        legendMetric(
+                            swatch: palette.celadonHigh.color,
+                            title: "Tail \(policy.tailTranscodeBitrateKbps)k",
+                            tracks: currentPlan.tailTranscodeTrackIDs.count,
+                            bytes: formatBytes(currentPlan.estimatedTailBytes)
+                        )
+                        legendMetric(
+                            swatch: currentPlan.fitsBudget ? palette.steelReference.color.opacity(0.5) : palette.oxblood.color,
+                            title: "Excluded",
+                            tracks: currentPlan.excludedTrackIDs.count,
+                            bytes: currentPlan.fitsBudget
+                                ? "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))"
+                                : "Shortfall \(formatBytes(currentPlan.shortfallBytes))"
+                        )
+                    }
                 }
 
                 if !currentPlan.fitsBudget {
@@ -237,7 +332,9 @@ public struct MobileTravelVaultView: View {
     private var pinSelectionCard: some View {
         instrumentCard(
             title: "PIN LOSSLESS FAVORITES",
-            trailing: "\(policy.pinnedAlbumKeys.count) ALBUMS · \(policy.pinnedTrackIDs.count) TRACKS"
+            trailing: "\(policy.pinnedAlbumKeys.count) ALBUMS · \(policy.pinnedTrackIDs.count) TRACKS",
+            infoTitle: "Pinned Lossless Favorites",
+            infoMessage: "Pinned albums and tracks are always reserved first at original bit-exact lossless quality before unpinned tracks are transcoded to fit the remaining budget."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Selection", selection: $activeTab) {
@@ -375,6 +472,39 @@ public struct MobileTravelVaultView: View {
         .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.steelReference.color.opacity(0.28), lineWidth: hairline))
     }
 
+    private func legendMetricCompact(swatch: Color, title: String, tracks: Int, bytes: String) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(swatch).frame(width: 8, height: 8)
+            Text(title)
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .foregroundStyle(palette.primaryInk.color)
+            Spacer(minLength: 4)
+            Text("\(tracks) tracks")
+                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(palette.secondaryInk.color)
+            Text("·")
+                .foregroundStyle(palette.secondaryInk.color)
+            Text(bytes)
+                .font(.system(.caption2, design: .monospaced, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(palette.primaryInk.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.steelReference.color.opacity(0.28), lineWidth: hairline))
+    }
+
+    private func commitDraftBudget() {
+        let clampedGB = max(2.0, min(256.0, draftBudgetGB.rounded()))
+        draftBudgetGB = clampedGB
+        let targetBytes = Int64(clampedGB) * Self.bytesPerGBInt
+        if policy.targetBudgetBytes != targetBytes {
+            policy.targetBudgetBytes = targetBytes
+        }
+    }
+
     private func albumKey(for album: GroupedAlbum) -> String {
         if let first = album.tracks.first {
             return TravelVaultPlanner.canonicalAlbumKey(for: first)
@@ -387,34 +517,55 @@ public struct MobileTravelVaultView: View {
     }
 
     private func loadPersistedPolicy() {
-        guard let data = UserDefaults.standard.data(forKey: DefaultsKey.policy),
-              let decoded = try? JSONDecoder().decode(TravelVaultBudgetPolicy.self, from: data) else {
+        defer { hasLoadedPolicy = true }
+        let defaults = sharedDefaults
+        if let data = defaults.data(forKey: DefaultsKey.policy),
+           let decoded = try? JSONDecoder().decode(TravelVaultBudgetPolicy.self, from: data) {
+            policy = decoded
             return
         }
-        policy = decoded
+        // Migrate legacy standard defaults into App Group defaults on first open.
+        if let legacyData = UserDefaults.standard.data(forKey: DefaultsKey.policy),
+           let decoded = try? JSONDecoder().decode(TravelVaultBudgetPolicy.self, from: legacyData) {
+            policy = decoded
+            defaults.set(legacyData, forKey: DefaultsKey.policy)
+        }
     }
 
     private func savePersistedPolicy(_ next: TravelVaultBudgetPolicy) {
         if let data = try? JSONEncoder().encode(next) {
-            UserDefaults.standard.set(data, forKey: DefaultsKey.policy)
+            sharedDefaults.set(data, forKey: DefaultsKey.policy)
         }
     }
 
     private func instrumentCard<Content: View>(
         title: String,
         trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))

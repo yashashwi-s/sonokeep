@@ -38,6 +38,11 @@ public struct SmartPlaylistEditorView: View {
     private var hasEdits: Bool { draft != initial }
     private var maxLimitAmount: Int { max(5000, initial.limit?.amount ?? 0) }
     private var rulesReadyForPreview: Bool { SmartRuleRows.canSave(draft.rootGroup) }
+    private var isLimitValid: Bool {
+        guard draft.limit != nil else { return true }
+        guard let parsed = Int(limitText), parsed >= 1, parsed <= maxLimitAmount else { return false }
+        return true
+    }
 
     private var limitEnabled: Binding<Bool> {
         Binding(get: { draft.limit != nil }, set: { enabled in
@@ -108,7 +113,8 @@ public struct SmartPlaylistEditorView: View {
                     }
                     .fontWeight(.semibold)
                     .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || !rulesReadyForPreview)
+                              || !rulesReadyForPreview
+                              || !isLimitValid)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -155,10 +161,9 @@ public struct SmartPlaylistEditorView: View {
                         set: { raw in
                             let digits = raw.filter(\.isNumber)
                             limitText = digits
-                            if let parsed = Int(digits), parsed >= 1 {
-                                let clamped = min(maxLimitAmount, parsed)
-                                limitAmount = clamped
-                                draft.limit?.amount = clamped
+                            if let parsed = Int(digits), parsed >= 1, parsed <= maxLimitAmount {
+                                limitAmount = parsed
+                                draft.limit?.amount = parsed
                             }
                         }
                     ))
@@ -168,11 +173,6 @@ public struct SmartPlaylistEditorView: View {
                     .frame(width: 84)
                     .monospacedDigit()
                     .accessibilityLabel("Limit amount")
-                    .onChange(of: limitFieldFocused) { _, focused in
-                        if !focused {
-                            limitText = String(limitAmount)
-                        }
-                    }
 
                     Spacer()
 
@@ -186,6 +186,11 @@ public struct SmartPlaylistEditorView: View {
                             limitText = String(value)
                         }
                     }
+                }
+                if !isLimitValid {
+                    Text("Enter a limit between 1 and \(maxLimitAmount).")
+                        .font(.caption)
+                        .foregroundStyle(palette.criticalColor)
                 }
                 Picker("Unit", selection: $limitUnit) {
                     ForEach(SmartLimitUnit.allCases, id: \.self) { unit in
@@ -212,13 +217,14 @@ struct SmartRuleRows: View {
     @State private var pendingGroupDeletionID: UUID?
     @State private var confirmingSelfRemove = false
 
-    private static let utcDateFormatter: DateFormatter = {
+    private static func makeLocalCalendarDateFormatter() -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.calendar = Calendar.current
+        formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
-    }()
+    }
 
     private static let iso8601Formatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -243,7 +249,7 @@ struct SmartRuleRows: View {
         ("Library & Tags", [
             .title, .artist, .album, .albumArtist, .genre, .year, .originalYear,
             .trackNumber, .discNumber, .bpm, .comment, .grouping, .recordLabel,
-            .mood, .style, .isCompilation, .anyText
+            .mood, .style, .isCompilation, .playlist, .anyText
         ]),
         ("Classical & Credits", [
             .composer, .work, .movement, .conductor, .performer
@@ -302,18 +308,21 @@ struct SmartRuleRows: View {
     private static func parseCalendarDate(_ raw: String) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        // Reject bare numbers (such as day counts "30", years "2024", or "nan"/"inf")
-        if let exact = utcDateFormatter.date(from: trimmed) {
+        if let exact = makeLocalCalendarDateFormatter().date(from: trimmed) {
             return exact
         }
         if let iso = iso8601Formatter.date(from: trimmed) {
             return iso
         }
+        // Accept Mac-synced Unix epoch timestamps while rejecting bare day counts ("30") or years ("2024").
+        if let epoch = Double(trimmed), epoch.isFinite, abs(epoch) >= 100_000 {
+            return Date(timeIntervalSince1970: epoch)
+        }
         return nil
     }
 
     private static func formatCalendarDate(_ date: Date) -> String {
-        utcDateFormatter.string(from: date)
+        makeLocalCalendarDateFormatter().string(from: date)
     }
 
     private static func issue(for rule: SmartRulePredicate) -> String? {
@@ -716,11 +725,6 @@ struct SmartRuleRows: View {
             ),
             displayedComponents: .date
         )
-        .onAppear {
-            if Self.parseCalendarDate(value.wrappedValue) == nil {
-                value.wrappedValue = Self.formatCalendarDate(parsed)
-            }
-        }
     }
 
     private func integrityPicker(selection: Binding<String>) -> some View {
@@ -743,11 +747,16 @@ struct SmartRuleRows: View {
     }
 
     private func ratingInput(_ label: String, selection: Binding<String>) -> some View {
-        Picker(label, selection: Binding(
-            get: { Int(selection.wrappedValue).map { MobileLibraryFormatting.stars(fromRating: $0) } ?? -1 },
+        let parsedStars: Int = {
+            let trimmed = selection.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, let numeric = Double(trimmed), numeric.isFinite else { return -1 }
+            return MobileLibraryFormatting.stars(fromRating: Int(numeric.rounded()))
+        }()
+        return Picker(label, selection: Binding(
+            get: { parsedStars },
             set: { selection.wrappedValue = String(MobileLibraryFormatting.rawRating(fromStars: $0)) }
         )) {
-            if selection.wrappedValue.isEmpty { Text("Choose rating").tag(-1) }
+            if parsedStars < 0 { Text("Choose rating").tag(-1) }
             ForEach(0...5, id: \.self) { stars in
                 Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
             }
@@ -821,6 +830,7 @@ struct SmartRuleRows: View {
         case .bitrate: return "kbps (e.g. 320)"
         case .sampleRate: return "Hz (e.g. 96000)"
         case .bitDepth: return "Bits (e.g. 24)"
+        case .playlist: return "Playlist name"
         default: return "Value"
         }
     }

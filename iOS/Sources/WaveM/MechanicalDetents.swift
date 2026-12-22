@@ -14,6 +14,7 @@ final class MechanicalDetents {
     private var lastTime = -Double.infinity
     private var lastPulse = -Double.infinity
     private var engine: CHHapticEngine?
+    private var engineGeneration: UInt64 = 0
     private var running = false
     private let sink: ((Pulse) -> Void)?
     private let fallback: @MainActor () -> Void
@@ -35,15 +36,40 @@ final class MechanicalDetents {
         do {
             if engine == nil {
                 let unit = try CHHapticEngine()
+                engineGeneration &+= 1
+                let generation = engineGeneration
                 unit.playsHapticsOnly = true
                 unit.isAutoShutdownEnabled = true
-                unit.stoppedHandler = { [weak self] _ in Task { @MainActor in self?.running = false } }
-                unit.resetHandler = { [weak self] in Task { @MainActor in self?.running = false } }
+                unit.stoppedHandler = { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.engineGeneration == generation else { return }
+                        self.running = false
+                    }
+                }
+                unit.resetHandler = { [weak self] in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.engineGeneration == generation else { return }
+                        self.running = false
+                        self.engine = nil
+                    }
+                }
                 engine = unit
             }
             try engine?.start()
             running = true
-        } catch { running = false }
+        } catch {
+            running = false
+            engineGeneration &+= 1
+            engine = nil
+        }
+    }
+
+    func stop() {
+        engineGeneration &+= 1
+        running = false
+        let activeEngine = engine
+        engine = nil
+        activeEngine?.stop(completionHandler: { _ in })
     }
 
     func reset() { tooth = nil }
@@ -77,18 +103,28 @@ final class MechanicalDetents {
     }
 
     private func emit(_ pulse: Pulse) {
-        prepare()
-        guard let engine, running else { fallback(); return }
-        do {
-            let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
-                .init(parameterID: .hapticIntensity, value: pulse.intensity),
-                .init(parameterID: .hapticSharpness, value: pulse.sharpness)
-            ], relativeTime: 0)
-            let pattern = try CHHapticPattern(events: [event], parameters: [])
-            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
-        } catch {
-            running = false
-            fallback()
+        for attempt in 0..<2 {
+            prepare()
+            guard let engine, running else {
+                fallback()
+                return
+            }
+            do {
+                let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
+                    .init(parameterID: .hapticIntensity, value: pulse.intensity),
+                    .init(parameterID: .hapticSharpness, value: pulse.sharpness)
+                ], relativeTime: 0)
+                let pattern = try CHHapticPattern(events: [event], parameters: [])
+                try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+                return
+            } catch {
+                running = false
+                engineGeneration &+= 1
+                self.engine = nil
+                if attempt == 1 {
+                    fallback()
+                }
+            }
         }
     }
 }

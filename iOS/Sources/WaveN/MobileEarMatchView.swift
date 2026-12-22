@@ -26,9 +26,15 @@ public struct MobileEarMatchView: View {
     @State private var auditionTask: Task<Void, Never>?
     @State private var statusMessage: String?
     @State private var showingExportPreview = false
+    @State private var draftPins: [EarMatchNotchPin] = []
+    @State private var isEditingPinSlider = false
 
     private var pins: [EarMatchNotchPin] {
-        playback.earMatchPins
+        draftPins
+    }
+
+    private var isPrivateAuditionBlocking: Bool {
+        playback.hasPrivateAudition || playback.privateListen.isActive
     }
 
     private var isAuditioning: Bool {
@@ -76,6 +82,21 @@ public struct MobileEarMatchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 safetyBanner
+                if isPrivateAuditionBlocking {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(palette.terracottaLow.color)
+                        Text("Ear-Match probes and Route EQ apply are paused while a blind ABX or private audition is active.")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk.color)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(palette.terracottaLow.color.opacity(0.55), lineWidth: hairline)
+                    )
+                }
                 probeGeneratorCard
                 notchPinsCard
                 exportAndApplyCard
@@ -88,8 +109,22 @@ public struct MobileEarMatchView: View {
         .foregroundStyle(palette.primaryInk.color)
         .navigationTitle("Ear-Match Bench")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            draftPins = playback.earMatchPins
+        }
         .onDisappear {
+            flushDraftPins()
             stopPreview()
+        }
+        .onChange(of: playback.earMatchPins) { _, next in
+            if !isEditingPinSlider {
+                draftPins = next
+            }
+        }
+        .onChange(of: playback.hasPrivateAudition) { _, active in
+            if active && ownedPreviewToken != nil {
+                stopPreview()
+            }
         }
         .onChange(of: config.mode) { _, _ in
             if ownedPreviewToken != nil {
@@ -270,11 +305,14 @@ public struct MobileEarMatchView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .contentShape(Rectangle())
                             .background(
-                                isAuditioning ? palette.oxblood.color : palette.primaryInk.color,
+                                isAuditioning
+                                    ? palette.oxblood.color
+                                    : (isPrivateAuditionBlocking ? palette.steelReference.color.opacity(0.45) : palette.primaryInk.color),
                                 in: RoundedRectangle(cornerRadius: 6)
                             )
                     }
                     .buttonStyle(.plain)
+                    .disabled(!isAuditioning && isPrivateAuditionBlocking)
 
                     Button {
                         dropPinAtCurrentFrequency()
@@ -312,7 +350,7 @@ public struct MobileEarMatchView: View {
                     .foregroundStyle(palette.secondaryInk.color)
             } else {
                 VStack(spacing: 12) {
-                    ForEach($playback.earMatchPins) { $pin in
+                    ForEach($draftPins) { $pin in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(formatFrequency(pin.frequencyHz))
@@ -330,10 +368,12 @@ public struct MobileEarMatchView: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(isPrivateAuditionBlocking)
                                 .accessibilityLabel("Audition \(formatFrequency(pin.frequencyHz))")
 
                                 Button(role: .destructive) {
-                                    playback.earMatchPins.removeAll { $0.id == pin.id }
+                                    draftPins.removeAll { $0.id == pin.id }
+                                    playback.earMatchPins = draftPins
                                 } label: {
                                     Image(systemName: "trash")
                                         .foregroundStyle(palette.oxblood.color)
@@ -349,19 +389,35 @@ public struct MobileEarMatchView: View {
                                     Text(String(format: "Gain %+.1f dB", pin.gainDb))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
-                                    Slider(value: $pin.gainDb, in: -12.0...6.0, step: 0.5)
-                                        .tint(palette.primaryInk.color)
-                                        .accessibilityLabel("Gain for \(formatFrequency(pin.frequencyHz)) pin")
-                                        .accessibilityValue(String(format: "%+.1f decibels", pin.gainDb))
+                                    Slider(
+                                        value: $pin.gainDb,
+                                        in: -12.0...6.0,
+                                        step: 0.5,
+                                        onEditingChanged: { editing in
+                                            isEditingPinSlider = editing
+                                            if !editing { flushDraftPins() }
+                                        }
+                                    )
+                                    .tint(palette.primaryInk.color)
+                                    .accessibilityLabel("Gain for \(formatFrequency(pin.frequencyHz)) pin")
+                                    .accessibilityValue(String(format: "%+.1f decibels", pin.gainDb))
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(String(format: "Q %.1f", pin.q))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
-                                    Slider(value: $pin.q, in: 0.5...18.0, step: 0.5)
-                                        .tint(palette.steelReference.color)
-                                        .accessibilityLabel("Q factor for \(formatFrequency(pin.frequencyHz)) pin")
-                                        .accessibilityValue(String(format: "Q %.1f", pin.q))
+                                    Slider(
+                                        value: $pin.q,
+                                        in: 0.5...18.0,
+                                        step: 0.5,
+                                        onEditingChanged: { editing in
+                                            isEditingPinSlider = editing
+                                            if !editing { flushDraftPins() }
+                                        }
+                                    )
+                                    .tint(palette.steelReference.color)
+                                    .accessibilityLabel("Q factor for \(formatFrequency(pin.frequencyHz)) pin")
+                                    .accessibilityValue(String(format: "Q %.1f", pin.q))
                                 }
                             }
                         }
@@ -395,12 +451,12 @@ public struct MobileEarMatchView: View {
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .contentShape(Rectangle())
                         .background(
-                            pins.isEmpty ? palette.steelReference.color.opacity(0.4) : palette.celadonHigh.color,
+                            (pins.isEmpty || isPrivateAuditionBlocking) ? palette.steelReference.color.opacity(0.4) : palette.celadonHigh.color,
                             in: RoundedRectangle(cornerRadius: 6)
                         )
                 }
                 .buttonStyle(.plain)
-                .disabled(pins.isEmpty)
+                .disabled(pins.isEmpty || isPrivateAuditionBlocking)
 
                 HStack(spacing: 10) {
                     ShareLink(
@@ -448,6 +504,10 @@ public struct MobileEarMatchView: View {
     // MARK: - Actions & Formatting
 
     private func startPreview() {
+        guard !isPrivateAuditionBlocking else {
+            statusMessage = "Finish blind ABX or private audition before running Ear-Match probes."
+            return
+        }
         let token = UUID()
         ownedPreviewToken = token
         auditionTask?.cancel()
@@ -457,6 +517,14 @@ public struct MobileEarMatchView: View {
         playback.claimEarMatchPreviewToken(token)
         let activeConfig = config
         auditionTask = Task { @MainActor in
+            await playback.privateListen.waitForRestoration()
+            guard !Task.isCancelled, ownedPreviewToken == token else { return }
+            guard !playback.hasPrivateAudition, !playback.privateListen.isActive else {
+                ownedPreviewToken = nil
+                playback.stopEarMatchPreview(token: token)
+                statusMessage = "Finish blind ABX or private audition before running Ear-Match probes."
+                return
+            }
             do {
                 try await playback.startEarMatchPreview(activeConfig, token: token)
             } catch is CancellationError {
@@ -482,6 +550,13 @@ public struct MobileEarMatchView: View {
         }
     }
 
+    private func flushDraftPins() {
+        isEditingPinSlider = false
+        if draftPins != playback.earMatchPins {
+            playback.earMatchPins = draftPins
+        }
+    }
+
     private func dropPinAtCurrentFrequency() {
         let pin = EarMatchNotchPin(
             frequencyHz: config.frequencyHz,
@@ -489,13 +564,19 @@ public struct MobileEarMatchView: View {
             q: 5.0,
             note: modeTitle(config.mode)
         )
-        playback.earMatchPins.append(pin)
-        playback.earMatchPins.sort { $0.frequencyHz < $1.frequencyHz }
+        draftPins.append(pin)
+        draftPins.sort { $0.frequencyHz < $1.frequencyHz }
+        playback.earMatchPins = draftPins
         statusMessage = "Pinned \(formatFrequency(pin.frequencyHz)) at −3.0 dB (Q 5.0)."
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func applyPinsToCurrentEQ() {
+        guard !isPrivateAuditionBlocking else {
+            statusMessage = "Route EQ cannot be changed while a blind ABX or private audition is active."
+            return
+        }
+        flushDraftPins()
         guard !pins.isEmpty else { return }
         var updated = playback.activeEQSettings
         updated.isEnabled = true
@@ -504,6 +585,14 @@ public struct MobileEarMatchView: View {
         let newIDs = Set(newBands.map(\.id))
         updated.parametricBands.removeAll { newIDs.contains($0.id) }
         updated.parametricBands.append(contentsOf: newBands)
+        let maxBoost = updated.parametricBands
+            .filter(\.isEnabled)
+            .map(\.gainDb)
+            .filter { $0 > 0 }
+            .max() ?? 0.0
+        if maxBoost > 0 {
+            updated.preampDb = min(updated.preampDb, -maxBoost)
+        }
         playback.updateEQSettings(
             updated,
             for: playback.telemetry.outputRouteKind,

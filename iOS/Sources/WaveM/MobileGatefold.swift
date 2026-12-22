@@ -9,7 +9,7 @@ struct MobileGatefold: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.displayScale) private var scale
     @State private var fraction = 0.0
-    @State private var dragStart: Double?
+    @GestureState private var dragStart: Double? = nil
     @State private var page = 0
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var editions: [PhysicalEdition] = []
@@ -48,9 +48,21 @@ struct MobileGatefold: View {
                                 Spacer()
                                 Text(String(format: "%02d / %02d", page+1, pages)).monospacedDigit()
                                 Spacer()
-                                Button { page = (page+1) % pages; if wide { settle(true) } } label: {
-                                    Image(systemName: "chevron.right").frame(width: 44,height: 44)
-                                }.accessibilityLabel(wm("down"))
+                                Button {
+                                    if wide {
+                                        if fraction < 0.5 {
+                                            settle(true)
+                                        } else if page + 1 < pages {
+                                            page += 1
+                                        }
+                                    } else if page + 1 < pages {
+                                        page += 1
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                                }
+                                .disabled(wide ? (fraction >= 0.5 && page >= pages - 1) : (page >= pages - 1))
+                                .accessibilityLabel(wm("down"))
                             }
                             if wide {
                                 spread(album, width: geo.size.width/2)
@@ -72,19 +84,26 @@ struct MobileGatefold: View {
             }
             .onAppear { if selection.hasValidMediaRange { practice = true } }
             .task(id: track.id) {
+                document = nil
+                booklets = []
+                editions = []
                 let library = store.database
                 let key = AlbumGrouper.canonicalAlbumKey(for: track)
+                let localRows = await Task.detached(priority: .userInitiated) {
+                    rows.filter(\.canListenLocally)
+                }.value
+                guard !Task.isCancelled else { return }
                 let links = (try? await library.fetchPhysicalEditionLinks(trackID: track.id)) ?? []
                 let matches = (try? await library.fetchPhysicalEditions(albumKey: key)) ?? []
-                let assets = await MobileAlbumBooklets.discover(for: rows.filter(\.canListenLocally))
-                let liner = await Task.detached {
+                let assets = await MobileAlbumBooklets.discover(for: localRows)
+                let liner = await Task.detached(priority: .userInitiated) {
                     AlbumLinerDocument.build(albumTitle: track.album, albumArtist: track.artistDisplay, tracks: rows)
                 }.value
                 guard !Task.isCancelled else { return }
                 document = liner
                 booklets = assets
                 editions = matches.filter { edition in links.contains { $0.editionID == edition.id } }
-                page = min(page, pages-1)
+                page = min(page, pages - 1)
             }
             .sheet(isPresented: $comparing) {
                 MobileEditionCompareView(trackA: track, store: store, playback: workspace.player)
@@ -177,15 +196,23 @@ struct MobileGatefold: View {
             Color.clear.frame(width: 44).contentShape(Rectangle())
                 .offset(x: min(width*2-44, max(0, width - projection.projectedOuterEdgeOffset - 22)))
                 .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .updating($dragStart) { _, state, _ in
+                        if state == nil { state = fraction }
+                    }
                     .onChanged { drag in
-                        if dragStart == nil { dragStart = fraction }
-                        if !reduced { fraction = max(0,min(1,(dragStart ?? 0)-drag.translation.width/max(1,width))) }
+                        let start = dragStart ?? fraction
+                        if !reduced { fraction = max(0, min(1, start - drag.translation.width / max(1, width))) }
                     }.onEnded { drag in
-                        let u = max(0,min(1,(dragStart ?? 0)-drag.translation.width/max(1,width)))
-                        dragStart = nil
+                        let start = dragStart ?? fraction
+                        let u = max(0, min(1, start - drag.translation.width / max(1, width)))
                         settle(GatefoldLayout.shouldSettleOpen(openFraction: u,
                             velocityPointsPerSecond: -drag.velocity.width, leafWidth: width))
                     })
+                .onChange(of: dragStart) { old, new in
+                    if old != nil && new == nil && fraction > 0 && fraction < 1 {
+                        settle(fraction >= 0.5)
+                    }
+                }
         }
     }
 

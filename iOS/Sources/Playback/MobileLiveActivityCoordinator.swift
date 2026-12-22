@@ -33,6 +33,8 @@ public final class MobileLiveActivityCoordinator {
     private var lastKey: UpdateKey?
     private var lastAnchorStartDate: Date?
     private var lastPausedElapsedBucket: Int?
+    private var latestOperationID: UInt64 = 0
+    private var activeOperationTask: Task<Void, Never>?
 
     public init() {}
 
@@ -322,23 +324,38 @@ public final class MobileLiveActivityCoordinator {
         }
 
         guard key != lastKey || needsTimeResync else { return }
-        lastKey = key
-        lastAnchorStartDate = payload.state.trackStartDate
-        lastPausedElapsedBucket = isPlaying ? nil : Int((payload.state.elapsedSeconds / 3.0).rounded())
 
         let content = ActivityContent(state: payload.state, staleDate: payload.staleDate)
+        let pausedBucket: Int? = isPlaying ? nil : Int((payload.state.elapsedSeconds / 3.0).rounded())
+        let activities = Activity<SonoKeepPlaybackAttributes>.activities
 
-        if let existing = Activity<SonoKeepPlaybackAttributes>.activities.first {
-            Task {
+        if let existing = activities.first {
+            let duplicates = Array(activities.dropFirst())
+            lastKey = key
+            lastAnchorStartDate = payload.state.trackStartDate
+            lastPausedElapsedBucket = pausedBucket
+            latestOperationID &+= 1
+            let opID = latestOperationID
+            let priorTask = activeOperationTask
+            activeOperationTask = Task { @MainActor [weak self] in
+                await priorTask?.value
+                for duplicate in duplicates {
+                    await duplicate.end(nil, dismissalPolicy: .immediate)
+                }
+                guard let self, self.latestOperationID == opID else { return }
                 await existing.update(content)
             }
         } else if isPlaying {
             let attributes = SonoKeepPlaybackAttributes()
-            _ = try? Activity<SonoKeepPlaybackAttributes>.request(
+            if let _ = try? Activity<SonoKeepPlaybackAttributes>.request(
                 attributes: attributes,
                 content: content,
                 pushType: nil
-            )
+            ) {
+                lastKey = key
+                lastAnchorStartDate = payload.state.trackStartDate
+                lastPausedElapsedBucket = nil
+            }
         }
         #else
         _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, sessionSideLabel, sideRemainingSeconds, sleepTimerBadgeKey, now)
@@ -349,10 +366,15 @@ public final class MobileLiveActivityCoordinator {
         lastKey = nil
         lastAnchorStartDate = nil
         lastPausedElapsedBucket = nil
+        latestOperationID &+= 1
         #if canImport(ActivityKit) && !os(macOS)
         guard #available(iOS 16.2, *) else { return }
-        for activity in Activity<SonoKeepPlaybackAttributes>.activities {
-            Task {
+        let activities = Activity<SonoKeepPlaybackAttributes>.activities
+        guard !activities.isEmpty else { return }
+        let priorTask = activeOperationTask
+        activeOperationTask = Task { @MainActor in
+            await priorTask?.value
+            for activity in activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }

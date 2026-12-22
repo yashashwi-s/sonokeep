@@ -99,6 +99,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     var abortAfterChunkCountForSHA: [String: Int] = [:]
     private var servedChunkCountForSHA: [String: Int] = [:]
     var delayNanosecondsBySHA: [String: UInt64] = [:]
+    private var armedGates: Set<String> = []
+    private var gateWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
 
     func configure(
         scope: SyncScopeConfiguration? = nil,
@@ -133,6 +135,28 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
 
     func setDelay(sha256: String, nanoseconds: UInt64) {
         delayNanosecondsBySHA[sha256] = nanoseconds
+    }
+
+    func armGate(sha256: String) {
+        armedGates.insert(sha256)
+    }
+
+    func releaseGate(sha256: String) {
+        armedGates.remove(sha256)
+        if let waiters = gateWaiters.removeValue(forKey: sha256) {
+            for waiter in waiters {
+                waiter.resume()
+            }
+        }
+    }
+
+    func releaseAllGates() {
+        armedGates.removeAll()
+        let allWaiters = gateWaiters.values.flatMap { $0 }
+        gateWaiters.removeAll()
+        for waiter in allWaiters {
+            waiter.resume()
+        }
     }
 
     func clearChunkLog() {
@@ -211,6 +235,16 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
 
     func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
         requestedFileChunks.append((req.contentSHA256, req.byteOffset, req.preferAAC256))
+
+        if armedGates.contains(req.contentSHA256) {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if armedGates.contains(req.contentSHA256) {
+                    gateWaiters[req.contentSHA256, default: []].append(continuation)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
 
         if let delay = delayNanosecondsBySHA[req.contentSHA256], delay > 0 {
             try? await Task.sleep(nanoseconds: delay)
@@ -543,9 +577,9 @@ final class MobileSyncClientTests: XCTestCase {
         await handler.setFile(sha256: f2.sha256, url: f2.url)
         await handler.setFile(sha256: f3.sha256, url: f3.url)
         await handler.setArtwork(sha256: artSHA, data: sharedAlbumArt)
-        // Add a modest delay on track 2 & 3 so we can deterministically inspect track 1 while track 2 is still in flight
-        await handler.setDelay(sha256: f2.sha256, nanoseconds: 120_000_000)
-        await handler.setDelay(sha256: f3.sha256, nanoseconds: 120_000_000)
+        // Gate track 2 deterministically so track 1 can be inspected while track 2 is still in flight
+        await handler.armGate(sha256: f2.sha256)
+        defer { Task { await handler.releaseAllGates() } }
         await handler.configure(
             entries: [
                 ChangeLogEntry(seq: 1, entityType: .track, entityID: t1.id.uuidString, op: .upsert),
@@ -580,8 +614,10 @@ final class MobileSyncClientTests: XCTestCase {
 
         // Observe `.sonoKeepMobileLibraryDidChange` to verify track 1 is already committed and playable
         // BEFORE track 2 and track 3 finish!
+        @MainActor final class SyncCompletionFlag { var finished = false }
         var firstCommitObservedWhileSyncing = false
         var firstCommittedTrackID: UUID?
+        let syncState = SyncCompletionFlag()
         let observer = nc.addObserver(forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: nil) { note in
             guard let tid = note.userInfo?["trackID"] as? UUID else { return }
             MainActor.assumeIsolated {
@@ -594,7 +630,21 @@ final class MobileSyncClientTests: XCTestCase {
         }
         defer { nc.removeObserver(observer) }
 
-        let summary = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        let syncTask = Task {
+            defer { syncState.finished = true }
+            return try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
+        }
+
+        let track1CommittedMidSync = await waitUntil(timeout: 5.0, pollInterval: 0.01) {
+            firstCommittedTrackID != nil || syncState.finished
+        }
+        XCTAssertTrue(track1CommittedMidSync, "Timed out waiting for first track commit notification")
+        if let committedID = firstCommittedTrackID {
+            let midSyncTrack = try await db.fetchTrack(id: committedID)
+            XCTAssertNotNil(midSyncTrack, "Track 1 must be persisted and playable while track 2 is still gated")
+        }
+        await handler.releaseGate(sha256: f2.sha256)
+        let summary = try await syncTask.value
 
         XCTAssertEqual(summary.downloadedAudioCount, 3)
         XCTAssertEqual(summary.downloadedArtworkCount, 1)
@@ -776,8 +826,11 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(manager.phase.statusLine, "Not enough space. Free 4 MB to continue")
         XCTAssertFalse(idleTimer.isIdleTimerDisabled, "Idle timer must always reset to false on storage full")
 
-        // Give server a brief moment to record the storageFull frame
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // Wait deterministically for the server actor to record the storageFull frame
+        let recordedNotice = await waitUntil(timeout: 3.0, pollInterval: 0.01) {
+            await !handler.recordedStorageFullNotices.isEmpty
+        }
+        XCTAssertTrue(recordedNotice, "Timed out waiting for Mac server to record storageFull notice")
         let notices = await handler.recordedStorageFullNotices
         XCTAssertEqual(notices.count, 1)
         XCTAssertEqual(notices.first?.pausedContentSHA256, fixture.sha256)
@@ -989,7 +1042,14 @@ final class MobileSyncClientTests: XCTestCase {
 
         // Simulate iOS background expiration -> must pause cleanly with exact status copy and restore idle timer
         mockContinued.simulateExpiration()
-        try await Task.sleep(nanoseconds: 50_000_000)
+        let pausedForBackground = await waitUntil(timeout: 3.0, pollInterval: 0.01) {
+            guard mockContinued.finishedSuccess != nil else { return false }
+            if case .pausedBackground = manager.phase {
+                return true
+            }
+            return false
+        }
+        XCTAssertTrue(pausedForBackground, "Timed out waiting for background expiration to pause sync")
 
         XCTAssertEqual(mockContinued.finishedSuccess, false)
         XCTAssertFalse(idleTimer.isIdleTimerDisabled)
@@ -1099,14 +1159,12 @@ final class MobileSyncClientTests: XCTestCase {
         manager.handleDiscoveredMacsUpdate([discoveredForSync])
         manager.handleDiscoveredMacsUpdate([discoveredForSync])
 
-        // Wait for debounced auto-sync to complete
-        for _ in 0..<40 {
-            let fetched = try await db.fetchTrack(id: track.id)
-            if fetched != nil && manager.phase == .idle {
-                break
-            }
-            try await Task.sleep(nanoseconds: 100_000_000)
+        // Wait deterministically for debounced auto-sync to complete
+        let autoSyncCompleted = await waitUntil(timeout: 5.0, pollInterval: 0.02) {
+            let fetched = try? await db.fetchTrack(id: track.id)
+            return fetched != nil && manager.phase == .idle
         }
+        XCTAssertTrue(autoSyncCompleted, "Timed out waiting for debounced auto-sync to complete")
 
         let autoSyncedTrack = try await db.fetchTrack(id: track.id)
         let unwrapped = try XCTUnwrap(autoSyncedTrack)

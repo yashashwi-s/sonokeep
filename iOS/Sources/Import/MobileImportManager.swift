@@ -100,9 +100,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var linkedFolders: [LinkedFolderRecord] = []
     @Published public private(set) var lastImportReport: MobileImportReport? = nil
 
+    public nonisolated static let darwinShareInboxStagedNotification = "audio.sonokeep.mobile.shareInboxStaged"
+
     @Published public private(set) var latestReceipt: MobileImportReceipt?
     @Published public private(set) var retryableFileCount = 0
-    private var processingStagedFiles = false
+    private var importSerialTail: Task<Void, Never>?
+    private var hasDarwinShareInboxObserver = false
     private var receiptURL: URL {
         shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("LatestImport.json")
     }
@@ -147,7 +150,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         self.musicDirectoryURL = musicDirectoryURL
         self.artworkCacheDirectoryURL = artworkCacheDirectoryURL
         self.shareInboxDirectoryURL = shareInboxDirectoryURL
-        self.linkedFoldersStore = linkedFoldersStore ?? LinkedFoldersStore()
+        self.linkedFoldersStore = linkedFoldersStore ?? .shared
         self.appleMusicImporter = appleMusicImporter
         self.preferredWiFiPort = preferredWiFiPort
         self.linkedFolders = self.linkedFoldersStore.allRecords()
@@ -159,10 +162,55 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             latestReceipt = try? JSONDecoder().decode(MobileImportReceipt.self, from: data)
         }
         retryableFileCount = stagedFiles(in: retryDirectory).count
+
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterAddObserver(
+                center,
+                Unmanaged.passUnretained(self).toOpaque(),
+                { _, observer, _, _, _ in
+                    guard let observer else { return }
+                    let manager = Unmanaged<MobileImportManager>.fromOpaque(observer).takeUnretainedValue()
+                    Task { @MainActor in
+                        await manager.ingestShareExtensionInbox()
+                    }
+                },
+                Self.darwinShareInboxStagedNotification as CFString,
+                nil,
+                .deliverImmediately
+            )
+            hasDarwinShareInboxObserver = true
+        }
     }
 
     deinit {
         wifiServer?.stop()
+        if hasDarwinShareInboxObserver {
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterRemoveObserver(
+                center,
+                Unmanaged.passUnretained(self).toOpaque(),
+                CFNotificationName(Self.darwinShareInboxStagedNotification as CFString),
+                nil
+            )
+        }
+    }
+
+    /// Serializes all import entry points in FIFO order so concurrent triggers (e.g. Share Inbox +
+    /// Linked Folder rescan + Files picker + Wi-Fi uploads) never corrupt `isImporting` state or
+    /// race on file moves and SQLite commits.
+    private func runSerializedImport<T>(_ operation: @MainActor () async throws -> T) async rethrows -> T {
+        let previous = importSerialTail
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        importSerialTail = Task { @MainActor in
+            await previous?.value
+            for await _ in stream {}
+        }
+        await previous?.value
+        defer {
+            continuation.finish()
+        }
+        return try await operation()
     }
 
     // MARK: - Files, Linked Folders & Open in SonoKeep
@@ -172,6 +220,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// the storage provider permits persistent access, falling back cleanly to copying into `musicDirectoryURL`.
     public func importFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
         guard !urls.isEmpty else { return }
+        await runSerializedImport {
+            await performImportFileURLs(urls, linkFolderIfPossible: linkFolderIfPossible)
+        }
+    }
+
+    private func performImportFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
         guard let database else {
             var report = MobileImportReport()
             report.failedItems = urls.map {
@@ -291,6 +345,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Re-scans every linked folder (on demand or on app foreground) to discover newly added files without copying.
     public func rescanLinkedFolders() async {
+        await runSerializedImport {
+            await performRescanLinkedFolders()
+        }
+    }
+
+    private func performRescanLinkedFolders() async {
         guard let database else { return }
         let currentFolders = linkedFoldersStore.allRecords()
         guard !currentFolders.isEmpty else { return }
@@ -305,6 +365,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var report = MobileImportReport()
         var newlyImportedTracks: [Track] = []
         var removedAnyTracks = false
+        var updatedOfflineState = false
         var seenHashes = Set<String>()
 
         for record in currentFolders {
@@ -349,17 +410,38 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
             newlyImportedTracks.append(contentsOf: folderResult.tracks)
 
-            // Remove tracks whose files were deleted from an online linked folder.
+            // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
+            // deleting them from SQLite so play counts, ratings, playlists, and bookmarks are preserved.
+            var evictedTrackIDs: [UUID] = []
             var staleTrackIDs: [UUID] = []
             for (path, fingerprints) in existingManifest where !folderResult.discoveredPaths.contains(path) {
-                staleTrackIDs.append(contentsOf: fingerprints.map(\.id))
+                if folderResult.evictedPaths.contains(path) {
+                    evictedTrackIDs.append(contentsOf: fingerprints.map(\.id))
+                } else {
+                    staleTrackIDs.append(contentsOf: fingerprints.map(\.id))
+                }
+            }
+            if !evictedTrackIDs.isEmpty {
+                if let fetched = try? await database.fetchTracks(ids: evictedTrackIDs) {
+                    var toMarkOffline: [Track] = []
+                    for var track in fetched where !track.isOffline {
+                        track.isOffline = true
+                        toMarkOffline.append(track)
+                    }
+                    if !toMarkOffline.isEmpty {
+                        try? await database.upsertTracks(toMarkOffline)
+                        updatedOfflineState = true
+                    }
+                }
             }
             if !staleTrackIDs.isEmpty {
                 try? await database.deleteTracks(ids: staleTrackIDs)
                 removedAnyTracks = true
             }
 
-            let remainingExisting = existingManifest.filter { folderResult.discoveredPaths.contains($0.key) }.values.reduce(0) { $0 + $1.count }
+            let remainingExisting = existingManifest.filter {
+                folderResult.discoveredPaths.contains($0.key) || folderResult.evictedPaths.contains($0.key)
+            }.values.reduce(0) { $0 + $1.count }
             let updatedTotal = remainingExisting + folderResult.tracks.count
             linkedFoldersStore.updateScanStats(id: record.id, trackCount: updatedTotal, isAvailable: true)
             if let refreshed = linkedFoldersStore.record(id: record.id) {
@@ -368,8 +450,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         linkedFolders = linkedFoldersStore.allRecords()
-        if !newlyImportedTracks.isEmpty || report != MobileImportReport() || removedAnyTracks {
-            await finishBatch(newlyImportedTracks, report: report, database: database, removedTracks: removedAnyTracks)
+        if !newlyImportedTracks.isEmpty || report != MobileImportReport() || removedAnyTracks || updatedOfflineState {
+            await finishBatch(
+                newlyImportedTracks,
+                report: report,
+                database: database,
+                removedTracks: removedAnyTracks || updatedOfflineState
+            )
         }
     }
 
@@ -398,21 +485,24 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     @discardableResult
     func keepFlight(_ flight: ListeningFlight?) async throws -> FlightReceipt {
-        guard !isImporting, let database else { throw MobileMusicError.busy }
-        isImporting = true
-        importProgressText = wm("flight.preparing")
-        lastRefusalMessage = nil
-        defer { isImporting = false; importProgressText = nil }
-        let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
-        let cache = artworkCacheDirectoryURL
-        let task = Task.detached(priority: .userInitiated) {
-            try await Self.stageFlight(flight, root: root, database: database, cache: cache)
+        try await runSerializedImport {
+            try Task.checkCancellation()
+            guard let database else { throw MobileMusicError.busy }
+            isImporting = true
+            importProgressText = wm("flight.preparing")
+            lastRefusalMessage = nil
+            defer { isImporting = false; importProgressText = nil }
+            let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
+            let cache = artworkCacheDirectoryURL
+            let task = Task.detached(priority: .userInitiated) {
+                try await Self.stageFlight(flight, root: root, database: database, cache: cache)
+            }
+            let (receipt, added) = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: { task.cancel() }
+            applyFinishedReport(MobileImportReport(duplicatesSkipped: receipt.entries.count - added.count), imported: added)
+            return receipt
         }
-        let (receipt, added) = try await withTaskCancellationHandler {
-            try await task.value
-        } onCancel: { task.cancel() }
-        applyFinishedReport(MobileImportReport(duplicatesSkipped: receipt.entries.count - added.count), imported: added)
-        return receipt
     }
 
     private nonisolated static func digest(_ url: URL) throws -> String {
@@ -423,7 +513,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                                                 database: LibraryDatabase, cache: URL) async throws -> (FlightReceipt, [Track]) {
         let fm = FileManager.default
         let prior = try await database.fetchFlightReceipt(packID: flightPackID)
-        let version = prior?.packRevision ?? requested?.revision ?? 0
+        let version = requested?.revision ?? prior?.packRevision ?? 0
         let flight: ListeningFlight?
         if version == 0 { flight = nil }
         else if let requested { flight = requested }
@@ -534,6 +624,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     public func importFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
+        await runSerializedImport {
+            await performImportFromAppleMusicLibrary()
+        }
+    }
+
+    private func performImportFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         guard let database else {
             let msg = "Library database is unavailable."
             lastImportSummary = msg
@@ -572,6 +668,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 await MainActor.run { [weak self] in
                     self?.importProgressText = status
                 }
+            },
+            isAlreadyImported: { exportedURL in
+                let hash = await Task.detached(priority: .userInitiated) {
+                    try? SyncSHA256.hashFile(at: exportedURL)
+                }.value
+                guard let hash, !hash.isEmpty else { return false }
+                return (try? await database.fetchTrack(contentSHA256: hash)) != nil
             },
             importExportedFile: { [weak self] exportedURL, suggestedFilename in
                 guard let self else { return .failed("Importer unavailable.") }
@@ -743,6 +846,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     private func handleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
+        await runSerializedImport {
+            await performHandleIncomingWiFiFile(stagedURL: stagedURL, originalFilename: originalFilename)
+        }
+    }
+
+    private func performHandleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
         guard let database else {
             let reason = "Library database is unavailable."
             var report = MobileImportReport()
@@ -796,11 +905,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Ingests all audio files queued in `MobileAppGroup.shareInboxDirectoryURL` by `SonoKeepShareExtension`.
     public func ingestShareExtensionInbox() async {
-        await processStagedFiles(stagedFiles(in: shareInboxDirectoryURL))
+        await runSerializedImport {
+            let files = stagedFiles(in: shareInboxDirectoryURL)
+            await processStagedFiles(files)
+        }
     }
 
     public func retryFailedImports() async {
-        await processStagedFiles(stagedFiles(in: retryDirectory))
+        await runSerializedImport {
+            let files = stagedFiles(in: retryDirectory)
+            await processStagedFiles(files)
+        }
     }
 
     // Enumerate only our private directories. A receipt is never authority to delete an arbitrary path.
@@ -818,26 +933,27 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let fm = FileManager.default
         let name = filename.map { WiFiBrowserTransferServer.sanitizeFilename($0) }
             ?? Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
-        var retained = url
-        if url.deletingLastPathComponent().standardizedFileURL != retryDirectory.standardizedFileURL {
+        var retained: URL? = nil
+        if url.deletingLastPathComponent().standardizedFileURL == retryDirectory.standardizedFileURL {
+            retained = url
+        } else {
             do {
                 try fm.createDirectory(at: retryDirectory, withIntermediateDirectories: true)
                 let destination = retryDirectory.appendingPathComponent("\(UUID().uuidString.prefix(8))__\(name)")
                 try fm.moveItem(at: url, to: destination)
                 retained = destination
             } catch {
-                // Keep the source intact if the retry directory is temporarily unavailable.
+                // Report nil stagedFilePath so callers never reference a transient path that fails or disappears.
+                retained = nil
             }
         }
-        return MobileImportFailedItem(filename: name, reason: reason, stagedFilePath: retained.path)
+        return MobileImportFailedItem(filename: name, reason: reason, stagedFilePath: retained?.path)
     }
 
     private func processStagedFiles(_ files: [URL]) async {
-        guard !processingStagedFiles, !files.isEmpty else { return }
-        processingStagedFiles = true
+        guard !files.isEmpty else { return }
         isImporting = true
         defer {
-            processingStagedFiles = false
             isImporting = false
             importProgressText = nil
         }
@@ -905,6 +1021,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var report: MobileImportReport
         var tracks: [Track]
         var discoveredPaths: Set<String>
+        var evictedPaths: Set<String>
         var totalKnownTrackCount: Int
     }
 
@@ -917,11 +1034,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         existingManifest: [String: [TrackScanFingerprint]] = [:],
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
-        let candidates: [URL] = await Task.detached(priority: .userInitiated) {
+        let scanEnumeration: (candidates: [URL], evictedPaths: Set<String>) = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
                 Self.enumerateAudioCandidates(in: scopedRoot)
             }
         }.value
+        let candidates = scanEnumeration.candidates
+        let evictedPaths = scanEnumeration.evictedPaths
 
         var report = MobileImportReport()
         var tracks: [Track] = []
@@ -967,6 +1086,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report: report,
             tracks: tracks,
             discoveredPaths: discoveredPaths,
+            evictedPaths: evictedPaths,
             totalKnownTrackCount: unchangedCount + tracks.count
         )
     }
@@ -1014,21 +1134,24 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         // 2. Magic-byte format inspection + SHA-256 content hashing off the main actor
+        //    (coordinating ubiquitous / iCloud Drive items so evicted files materialize cleanly).
         let inspectionResult: Result<(format: AudioFormat, contentSHA256: String), Error> = await Task.detached(priority: .userInitiated) {
-            do {
-                let detectedMagic = MetadataIO.detectMagicFormat(at: sourceURL)
-                let resolvedFormat = detectedMagic ?? AudioFormat.from(fileExtension: effectiveExt)
-                let decision = SupportedMobileFormats.evaluate(format: resolvedFormat)
-                if case .refused(_, let reason) = decision {
-                    return .failure(MobileImportRefusalError(reason: reason))
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableURL -> Result<(format: AudioFormat, contentSHA256: String), Error> in
+                do {
+                    let detectedMagic = MetadataIO.detectMagicFormat(at: readableURL)
+                    let resolvedFormat = detectedMagic ?? AudioFormat.from(fileExtension: effectiveExt)
+                    let decision = SupportedMobileFormats.evaluate(format: resolvedFormat)
+                    if case .refused(_, let reason) = decision {
+                        return .failure(MobileImportRefusalError(reason: reason))
+                    }
+                    if detectedMagic == nil {
+                        return .failure(MobileImportFailureError(reason: "Could not read audio header in \(preferredFilename)."))
+                    }
+                    let hash = try SyncSHA256.hashFile(at: readableURL)
+                    return .success((resolvedFormat, hash))
+                } catch {
+                    return .failure(error)
                 }
-                if detectedMagic == nil {
-                    return .failure(MobileImportFailureError(reason: "Could not read audio header in \(preferredFilename)."))
-                }
-                let hash = try SyncSHA256.hashFile(at: sourceURL)
-                return .success((resolvedFormat, hash))
-            } catch {
-                return .failure(error)
             }
         }.value
 
@@ -1065,90 +1188,98 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let artCacheDir = self.artworkCacheDirectoryURL
 
         let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?), Error> = await Task.detached(priority: .userInitiated) {
-            let finalURL: URL
-            do {
-                if inPlace {
-                    finalURL = sourceURL.resolvingSymlinksInPath().standardizedFileURL
-                } else {
-                    finalURL = try Self.copyIntoMusicDirectory(
-                        sourceURL: sourceURL,
-                        preferredFilename: preferredFilename,
-                        musicDirectoryURL: musicDir
-                    )
-                }
-            } catch {
-                return .failure(error)
-            }
-
-            do {
-                let (parsedTrack, embeddedArtworks) = try MetadataIO.readTrack(at: finalURL, sourceID: sourceID)
-                var track = parsedTrack
-                track.filePath = finalURL.path
-                track.contentSHA256 = contentSHA256
-                track.fileHash = contentSHA256
-                track.dateAdded = Date()
-
-                if let linkedRootURL {
-                    let rootPrefix = linkedRootURL.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-                    if finalURL.path.hasPrefix(rootPrefix) {
-                        track.relativePath = String(finalURL.path.dropFirst(rootPrefix.count))
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?), Error> in
+                let finalURL: URL
+                var copiedLRCURL: URL? = nil
+                do {
+                    if inPlace {
+                        finalURL = readableSourceURL.resolvingSymlinksInPath().standardizedFileURL
+                    } else {
+                        let copied = try Self.copyIntoMusicDirectory(
+                            sourceURL: readableSourceURL,
+                            preferredFilename: preferredFilename,
+                            musicDirectoryURL: musicDir
+                        )
+                        finalURL = copied.audioURL
+                        copiedLRCURL = copied.copiedLRCURL
                     }
-                } else {
-                    let musicPrefix = musicDir.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-                    if finalURL.path.hasPrefix(musicPrefix) {
-                        track.relativePath = String(finalURL.path.dropFirst(musicPrefix.count))
-                    }
+                } catch {
+                    return .failure(error)
                 }
 
-                if track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    let stem = URL(fileURLWithPath: preferredFilename).deletingPathExtension().lastPathComponent
-                    track.title = stem.isEmpty ? finalURL.deletingPathExtension().lastPathComponent : stem
-                }
+                do {
+                    let (parsedTrack, embeddedArtworks) = try MetadataIO.readTrack(at: finalURL, sourceID: sourceID)
+                    var track = parsedTrack
+                    track.filePath = finalURL.path
+                    track.contentSHA256 = contentSHA256
+                    track.fileHash = contentSHA256
+                    track.dateAdded = Date()
 
-                // Sidecar `.lrc` / `.txt` lyrics discovery (source location first, then destination)
-                if track.lyricsSyncedLRC == nil || track.lyricsPlain == nil {
-                    let sidecar = LyricsManager.readSidecarLyrics(for: sourceURL)
-                        ?? LyricsManager.readSidecarLyrics(for: finalURL)
-                    if let sidecar {
-                        if track.lyricsSyncedLRC == nil {
-                            track.lyricsSyncedLRC = sidecar.syncedLRC
+                    if let linkedRootURL {
+                        let rootPrefix = linkedRootURL.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+                        if finalURL.path.hasPrefix(rootPrefix) {
+                            track.relativePath = String(finalURL.path.dropFirst(rootPrefix.count))
                         }
-                        if track.lyricsPlain == nil {
-                            track.lyricsPlain = sidecar.plainText
+                    } else {
+                        let musicPrefix = musicDir.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+                        if finalURL.path.hasPrefix(musicPrefix) {
+                            track.relativePath = String(finalURL.path.dropFirst(musicPrefix.count))
                         }
                     }
-                }
 
-                // Embedded or sidecar folder artwork extraction & disk caching
-                var cachedArt: CachedArtwork? = nil
-                let chosenArtData: Data?
-                if let primaryEmbedded = embeddedArtworks.first(where: { $0.kind == .frontCover }) ?? embeddedArtworks.first {
-                    chosenArtData = primaryEmbedded.data
-                } else {
-                    chosenArtData = Self.loadSidecarArtworkData(near: sourceURL)
-                }
+                    if track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        let stem = URL(fileURLWithPath: preferredFilename).deletingPathExtension().lastPathComponent
+                        track.title = stem.isEmpty ? finalURL.deletingPathExtension().lastPathComponent : stem
+                    }
 
-                if let artData = chosenArtData, let dims = ArtworkManager.inspectImage(artData) {
-                    track.artworkHash = dims.sha256
-                    track.artworkWidth = dims.width
-                    track.artworkHeight = dims.height
-                    track.hasFrontCover = true
-                    cachedArt = CachedArtwork(
-                        hash: dims.sha256,
-                        mimeType: dims.mimeType,
-                        width: dims.width,
-                        height: dims.height,
-                        data: artData
-                    )
-                    Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
-                }
+                    // Sidecar `.lrc` / `.txt` lyrics discovery (source location first, then destination)
+                    if track.lyricsSyncedLRC == nil || track.lyricsPlain == nil {
+                        let sidecar = LyricsManager.readSidecarLyrics(for: readableSourceURL)
+                            ?? LyricsManager.readSidecarLyrics(for: finalURL)
+                        if let sidecar {
+                            if track.lyricsSyncedLRC == nil {
+                                track.lyricsSyncedLRC = sidecar.syncedLRC
+                            }
+                            if track.lyricsPlain == nil {
+                                track.lyricsPlain = sidecar.plainText
+                            }
+                        }
+                    }
 
-                return .success((track, cachedArt))
-            } catch {
-                if !inPlace {
-                    try? FileManager.default.removeItem(at: finalURL)
+                    // Embedded or sidecar folder artwork extraction & disk caching
+                    var cachedArt: CachedArtwork? = nil
+                    let chosenArtData: Data?
+                    if let primaryEmbedded = embeddedArtworks.first(where: { $0.kind == .frontCover }) ?? embeddedArtworks.first {
+                        chosenArtData = primaryEmbedded.data
+                    } else {
+                        chosenArtData = Self.loadSidecarArtworkData(near: readableSourceURL)
+                    }
+
+                    if let artData = chosenArtData, let dims = ArtworkManager.inspectImage(artData) {
+                        track.artworkHash = dims.sha256
+                        track.artworkWidth = dims.width
+                        track.artworkHeight = dims.height
+                        track.hasFrontCover = true
+                        cachedArt = CachedArtwork(
+                            hash: dims.sha256,
+                            mimeType: dims.mimeType,
+                            width: dims.width,
+                            height: dims.height,
+                            data: artData
+                        )
+                        Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
+                    }
+
+                    return .success((track, cachedArt))
+                } catch {
+                    if !inPlace {
+                        try? FileManager.default.removeItem(at: finalURL)
+                        if let copiedLRCURL {
+                            try? FileManager.default.removeItem(at: copiedLRCURL)
+                        }
+                    }
+                    return .failure(error)
                 }
-                return .failure(error)
             }
         }.value
 
@@ -1275,72 +1406,180 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     // MARK: - Non-Isolated Filesystem Utilities
 
-    private nonisolated static func enumerateAudioCandidates(in rootURL: URL) -> [URL] {
+    private nonisolated static let copyStorageReserveBytes: Int64 = 64 * 1024 * 1024 // 64 MiB
+
+    private nonisolated static func withCoordinatedUbiquitousRead<T>(
+        at url: URL,
+        _ body: (URL) -> T
+    ) -> T {
+        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+        let isUbiquitous = values?.isUbiquitousItem == true
+        let isPlaceholder = url.lastPathComponent.hasPrefix(".") && url.lastPathComponent.hasSuffix(".icloud")
+        guard isUbiquitous || isPlaceholder else {
+            return body(url)
+        }
+        if values?.ubiquitousItemDownloadingStatus != .current {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        }
+        var coordError: NSError?
+        var output: T?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { coordinatedURL in
+            output = body(coordinatedURL)
+        }
+        if let output {
+            return output
+        }
+        return body(url)
+    }
+
+    private nonisolated static func enumerateAudioCandidates(in rootURL: URL) -> (candidates: [URL], evictedPaths: Set<String>) {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: rootURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .isDirectoryKey,
+                .isUbiquitousItemKey,
+                .ubiquitousItemDownloadingStatusKey
+            ],
+            options: [.skipsPackageDescendants]
         ) else {
-            return []
+            return ([], [])
         }
 
         let knownAudioExtensions = SupportedMobileFormats.supportedExtensions
             .union(SupportedMobileFormats.refusedExtensions)
 
         var results: [URL] = []
+        var evictedPaths = Set<String>()
         for case let itemURL as URL in enumerator {
             let name = itemURL.lastPathComponent
+            let vals = try? itemURL.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .isDirectoryKey,
+                .isUbiquitousItemKey,
+                .ubiquitousItemDownloadingStatusKey
+            ])
+
+            if vals?.isDirectory == true {
+                if name.hasPrefix(".") {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+
+            // Detect evicted iCloud Drive placeholder files (`.Track.flac.icloud`) so rescans
+            // mark the track offline instead of permanently deleting it from SQLite.
+            if name.hasPrefix(".") && name.hasSuffix(".icloud") && name.count > ".icloud".count + 1 {
+                let realName = String(name.dropFirst().dropLast(".icloud".count))
+                let ext = URL(fileURLWithPath: realName).pathExtension.lowercased()
+                if knownAudioExtensions.contains(ext) {
+                    let realURL = itemURL.deletingLastPathComponent().appendingPathComponent(realName)
+                    let realPath = realURL.resolvingSymlinksInPath().standardizedFileURL.path
+                    evictedPaths.insert(realPath)
+                }
+                continue
+            }
+
             if name.hasPrefix(".") || name.hasPrefix("._") {
                 continue
             }
-            guard (try? itemURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+            guard vals?.isRegularFile == true else {
                 continue
             }
             let ext = itemURL.pathExtension.lowercased()
-            if knownAudioExtensions.contains(ext) {
-                results.append(itemURL)
+            guard knownAudioExtensions.contains(ext) else {
+                continue
             }
+            if vals?.isUbiquitousItem == true && vals?.ubiquitousItemDownloadingStatus == .notDownloaded {
+                let path = itemURL.resolvingSymlinksInPath().standardizedFileURL.path
+                evictedPaths.insert(path)
+                continue
+            }
+            results.append(itemURL)
         }
-        return results.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        let sorted = results.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        return (sorted, evictedPaths)
     }
 
     private nonisolated static func copyIntoMusicDirectory(
         sourceURL: URL,
         preferredFilename: String,
         musicDirectoryURL: URL
-    ) throws -> URL {
+    ) throws -> (audioURL: URL, copiedLRCURL: URL?) {
         let fm = FileManager.default
         try fm.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
+
+        // Check available device storage before copying large lossless audio files.
+        let sourceSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        if sourceSize > 0 {
+            let capValues = try? musicDirectoryURL.resourceValues(forKeys: [
+                .volumeAvailableCapacityForImportantUsageKey,
+                .volumeAvailableCapacityKey
+            ])
+            let available: Int64?
+            if let important = capValues?.volumeAvailableCapacityForImportantUsage, important > 0 {
+                available = important
+            } else if let regular = capValues?.volumeAvailableCapacity, regular > 0 {
+                available = Int64(regular)
+            } else {
+                available = nil
+            }
+            if let available, available < sourceSize + copyStorageReserveBytes {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+        }
 
         let safeFileName = WiFiBrowserTransferServer.sanitizeFilename(preferredFilename)
         let baseStem = URL(fileURLWithPath: safeFileName).deletingPathExtension().lastPathComponent
         let ext = URL(fileURLWithPath: safeFileName).pathExtension
         let safeStem = baseStem.isEmpty ? UUID().uuidString : baseStem
 
-        var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
-        var counter = 2
-        while fm.fileExists(atPath: candidate.path) {
-            let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
-            candidate = musicDirectoryURL.appendingPathComponent(nextName)
-            counter += 1
-        }
-
         let tempCopy = musicDirectoryURL.appendingPathComponent(".\(UUID().uuidString).sktmp")
         defer { try? fm.removeItem(at: tempCopy) }
         try fm.copyItem(at: sourceURL, to: tempCopy)
-        try fm.moveItem(at: tempCopy, to: candidate)
+
+        var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
+        var counter = 2
+        var finalURL: URL?
+        for _ in 0..<100 {
+            while fm.fileExists(atPath: candidate.path) {
+                let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
+                candidate = musicDirectoryURL.appendingPathComponent(nextName)
+                counter += 1
+            }
+            do {
+                try fm.moveItem(at: tempCopy, to: candidate)
+                finalURL = candidate
+                break
+            } catch let cocoaErr as CocoaError where cocoaErr.code == .fileWriteFileExists {
+                let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
+                candidate = musicDirectoryURL.appendingPathComponent(nextName)
+                counter += 1
+            } catch let posixErr as POSIXError where posixErr.code == .EEXIST {
+                let nextName = ext.isEmpty ? "\(safeStem)-\(counter)" : "\(safeStem)-\(counter).\(ext)"
+                candidate = musicDirectoryURL.appendingPathComponent(nextName)
+                counter += 1
+            }
+        }
+        guard let finalURL else {
+            throw CocoaError(.fileWriteFileExists)
+        }
 
         // Preserve sibling `.lrc` sidecar next to the imported file when available.
+        var copiedLRCURL: URL? = nil
         let sourceLRC = sourceURL.deletingPathExtension().appendingPathExtension("lrc")
         if fm.fileExists(atPath: sourceLRC.path) {
-            let destLRC = candidate.deletingPathExtension().appendingPathExtension("lrc")
+            let destLRC = finalURL.deletingPathExtension().appendingPathExtension("lrc")
             if !fm.fileExists(atPath: destLRC.path) {
-                try? fm.copyItem(at: sourceLRC, to: destLRC)
+                if (try? fm.copyItem(at: sourceLRC, to: destLRC)) != nil {
+                    copiedLRCURL = destLRC
+                }
             }
         }
 
-        return candidate
+        return (finalURL, copiedLRCURL)
     }
 
     private nonisolated static func loadSidecarArtworkData(near audioURL: URL) -> Data? {

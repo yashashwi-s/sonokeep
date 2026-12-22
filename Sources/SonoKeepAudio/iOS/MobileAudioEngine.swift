@@ -88,11 +88,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     private var primaryTrack: Track
     private var primaryDecoder: any PCMStreamDecoder
     private var primaryResampler: StreamingStereoResampler
+    private var primaryAccessRelease: (() -> Void)?
     private var primaryOutputFramesProduced: Int64 = 0
 
     private var nextTrack: Track?
     private var nextDecoder: (any PCMStreamDecoder)?
     private var nextResampler: StreamingStereoResampler?
+    private var nextAccessRelease: (() -> Void)?
     private var nextTransitionPlan: SweetFadePlan?
     private var nextStartFrame: Int64 = 0
 
@@ -121,11 +123,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         decoder: any PCMStreamDecoder,
         outputSampleRate: Double,
         crossfadeEnabled: Bool = false,
-        crossfadeDurationSeconds: Double = 4.0
+        crossfadeDurationSeconds: Double = 4.0,
+        primaryAccessRelease: (() -> Void)? = nil
     ) {
         self.outputSampleRate = max(8_000.0, outputSampleRate)
         self.primaryTrack = track
         self.primaryDecoder = decoder
+        self.primaryAccessRelease = primaryAccessRelease
         self.primaryResampler = StreamingStereoResampler(
             inputRate: decoder.format.sampleRate,
             outputRate: self.outputSampleRate
@@ -174,7 +178,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     public func setStopAtEndOfCurrentTrack(_ stop: Bool, fadeOutSeconds: Double = 2.0) {
         lock.lock()
         stopAtEndOfCurrentTrack = stop
-        endOfTrackFadeOutSeconds = max(0.0, min(8.0, fadeOutSeconds))
+        endOfTrackFadeOutSeconds = max(0.0, min(15.0, fadeOutSeconds))
         if stop {
             crossfadeActive = false
             crossfadeFramesTotal = 0
@@ -226,12 +230,15 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         track: Track,
         decoder: any PCMStreamDecoder,
         sweetFadePlan: SweetFadePlan? = nil,
-        startFrame: Int64 = 0
+        startFrame: Int64 = 0,
+        nextAccessRelease: (() -> Void)? = nil
     ) {
         lock.lock()
         let previousNext = nextDecoder
+        let previousRelease = self.nextAccessRelease
         nextTrack = track
         nextDecoder = decoder
+        self.nextAccessRelease = nextAccessRelease
         nextTransitionPlan = sweetFadePlan
         nextStartFrame = max(0, startFrame)
         nextResampler = StreamingStereoResampler(
@@ -244,14 +251,17 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.unlock()
 
         previousNext?.close()
+        previousRelease?()
     }
 
     public func clearPreloadedNext() {
         lock.lock()
         let previousNext = nextDecoder
+        let previousRelease = nextAccessRelease
         nextTrack = nil
         nextDecoder = nil
         nextResampler = nil
+        nextAccessRelease = nil
         nextTransitionPlan = nil
         nextStartFrame = 0
         crossfadeActive = false
@@ -260,6 +270,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.unlock()
 
         previousNext?.close()
+        previousRelease?()
     }
 
     public func seekPrimary(toSeconds seconds: Double) throws {
@@ -282,15 +293,21 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.lock()
         let p = primaryDecoder
         let n = nextDecoder
+        let pRelease = primaryAccessRelease
+        let nRelease = nextAccessRelease
+        primaryAccessRelease = nil
         nextTrack = nil
         nextDecoder = nil
         nextResampler = nil
+        nextAccessRelease = nil
         nextTransitionPlan = nil
         nextStartFrame = 0
         lock.unlock()
 
         p.close()
         n?.close()
+        pRelease?()
+        nRelease?()
     }
 
     /// Reads up to `maxFrames` stereo output frames into `left` and `right`, seamlessly splicing
@@ -471,15 +488,18 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
                 if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let oldDecoder = primaryDecoder
+                    let oldRelease = primaryAccessRelease
                     let finished = primaryTrack
                     let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                     primaryTrack = nTrack
                     primaryDecoder = nDec
                     primaryResampler = nRes
+                    primaryAccessRelease = nextAccessRelease
                     primaryOutputFramesProduced = crossfadeFramesElapsed
                     nextTrack = nil
                     nextDecoder = nil
                     nextResampler = nil
+                    nextAccessRelease = nil
                     nextTransitionPlan = nil
                     nextStartFrame = 0
                     loopStartFrame = nil
@@ -489,6 +509,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     crossfadeFramesTotal = 0
                     crossfadeFramesElapsed = 0
                     oldDecoder.close()
+                    oldRelease?()
 
                     transitions.append(
                         MobileGaplessTransition(
@@ -512,21 +533,25 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                let nRes = nextResampler,
                primaryDecoder.currentFrame >= effectivePrimaryTotalFrames {
                 let oldDecoder = primaryDecoder
+                let oldRelease = primaryAccessRelease
                 let finished = primaryTrack
                 let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                 primaryTrack = nTrack
                 primaryDecoder = nDec
                 primaryResampler = nRes
+                primaryAccessRelease = nextAccessRelease
                 primaryOutputFramesProduced = 0
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
+                nextAccessRelease = nil
                 nextTransitionPlan = nil
                 nextStartFrame = 0
                 loopStartFrame = nil
                 loopEndFrame = nil
                 loopStartSeconds = 0.0
                 oldDecoder.close()
+                oldRelease?()
 
                 transitions.append(
                     MobileGaplessTransition(
@@ -606,21 +631,25 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                let nRes = nextResampler {
                 // TRUE GAPLESS PROMOTION: zero silence frames, immediate continuation!
                 let oldDecoder = primaryDecoder
+                let oldRelease = primaryAccessRelease
                 let finished = primaryTrack
                 let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
                 primaryTrack = nTrack
                 primaryDecoder = nDec
                 primaryResampler = nRes
+                primaryAccessRelease = nextAccessRelease
                 primaryOutputFramesProduced = 0
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
+                nextAccessRelease = nil
                 nextTransitionPlan = nil
                 nextStartFrame = 0
                 loopStartFrame = nil
                 loopEndFrame = nil
                 loopStartSeconds = 0.0
                 oldDecoder.close()
+                oldRelease?()
 
                 transitions.append(
                     MobileGaplessTransition(
@@ -1252,13 +1281,28 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var onPrivateAuditionProgressUpdated: ((Double, Double) -> Void)?
     public var onGaplessTrackAdvanced: ((Track, MobileEngineFormatSnapshot) -> Void)?
     public var onStreamCompleted: (() -> Void)?
+    public var onPrivateAuditionStreamCompleted: (() -> Void)?
     public var onSleepFadeFinished: (() -> Void)?
     public var onRouteChanged: ((AudioOutputRouteKind, String) -> Void)?
+    public var onRouteChangedWithReason: ((AudioOutputRouteKind, String, AVAudioSession.RouteChangeReason?) -> Void)?
     public var onHeadphonesUnplugged: (() -> Void)?
+    public var onInterruptionStateChanged: ((Bool) -> Void)?
+    public var onMediaServicesReset: (() -> Void)?
     public var onClippingMetricsChanged: ((ClippingMetrics) -> Void)?
     /// Invoked on the main actor when an isolated private preview (EarMatch sweep or Bench excerpt) finishes naturally at EOF.
     public var onPrivatePreviewCompleted: (() -> Void)?
     public var onError: ((String) -> Void)?
+
+    /// Optional security-scoped access lease resolver for Linked Folders on physical iOS devices.
+    /// Given a file path, returns a release closure to invoke once the file is no longer being accessed.
+    public var securityScopedAccessResolver: (@Sendable (String) -> (() -> Void)?)? = nil
+
+    /// Optional locked output sample rate held across Blind ABX auditions so switching between A, B, and X
+    /// never renegotiates a USB-C DAC sample rate or reveals track identity via relay clicks/latency.
+    public var lockedPrivateAuditionSampleRateHz: Double? = nil
+
+    /// Most recent `AVAudioSession.RouteChangeReason` while dispatching route-change callbacks.
+    public private(set) var lastRouteChangeReason: AVAudioSession.RouteChangeReason? = nil
 
     // MARK: - Shared DSP Instances
 
@@ -1336,7 +1380,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     /// Requests iOS `AVAudioSession.setPreferredSampleRate` to match track sample rate when
     /// connected to a USB-C DAC or wired hi-res output (default: ON).
-    public var matchUSBDACSampleRate: Bool = true
+    public var matchUSBDACSampleRate: Bool = true {
+        didSet {
+            guard matchUSBDACSampleRate != oldValue else { return }
+            reapplyPreferredHardwareSampleRateIfNeeded()
+        }
+    }
 
     /// Plexamp-inspired Sweet Fades & Silence Trimmer configuration (OFF by default; always preserves gapless albums).
     public var transitionIntelligenceSettings: TransitionIntelligenceSettings = TransitionIntelligenceSettings()
@@ -1495,14 +1544,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var pollTimer: Timer?
     private var pendingEnginePauseTask: Task<Void, Never>?
     private var isBackgroundPlaybackMode: Bool = false
+    private var isSeeking: Bool = false
+    private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
     private var endOfTrackFadeOutSeconds: Double = 2.0
 
-    // AVAudioSession notifications
+    // AVAudioSession & AVAudioEngine notifications
     private var routeObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
     private var resetObserver: NSObjectProtocol?
+    private var engineConfigObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption: Bool = false
     private let enableAudioSession: Bool
 
@@ -1539,6 +1591,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if let obs = routeObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = interruptionObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = resetObserver { NotificationCenter.default.removeObserver(obs) }
+        if let obs = engineConfigObserver { NotificationCenter.default.removeObserver(obs) }
         pendingEnginePauseTask?.cancel()
         pollTimer?.invalidate()
         decodeWakeCondition.lock()
@@ -1722,6 +1775,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         benchProbe.stopListening()
         resetClippingCounter()
         isPrivateOnlyEngineRunning = false
+        isSeeking = false
         if currentTrack?.id != track.id {
             disarmPracticeInternal(resetDrive: false)
         }
@@ -1729,7 +1783,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         setAuditionGainTrimDb(auditionGainTrimDb)
 
         // 1. Validate format synchronously (refuses DSD & WMA immediately with clear one-line reason)
+        let validationLease = securityScopedAccessResolver?(track.filePath)
         let decision = Self.validateFormat(for: track)
+        let existsOnDisk = FileManager.default.fileExists(atPath: track.filePath)
+        validationLease?()
+
         if case .refused(_, let reason) = decision {
             status = .stopped
             isPrivateAuditionActive = false
@@ -1740,7 +1798,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             throw SonoKeepError.unsupportedFormat(reason)
         }
 
-        guard FileManager.default.fileExists(atPath: track.filePath) else {
+        guard existsOnDisk else {
             let msg = "Audio file not found for \(track.displayTitle)."
             status = .stopped
             isPrivateAuditionActive = false
@@ -1751,12 +1809,24 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             throw SonoKeepError.fileNotFound(track.filePath)
         }
 
-        // 2. Ensure audio session is active and match USB-C DAC sample rate when requested
+        // 2. Ensure audio session is active and match USB-C DAC sample rate when requested.
+        // During Blind ABX / private audition, lock a single shared output rate so switching
+        // tracks never renegotiates a USB-C DAC relay or leaks track identity.
         let preferredTrackRate = Self.preferredPCMOutputSampleRate(for: track)
+        let effectivePreferredRate: Double
+        if privateAudition {
+            effectivePreferredRate = lockedPrivateAuditionSampleRateHz ?? configuredOutputSampleRate
+        } else {
+            effectivePreferredRate = preferredTrackRate
+        }
         if enableAudioSession {
             refreshCurrentRoute(notify: false)
-            let shouldRequestExactRate = matchUSBDACSampleRate && (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones)
-            activateAudioSessionIfNeeded(preferredSampleRate: shouldRequestExactRate ? preferredTrackRate : 48_000.0)
+            if privateAudition {
+                activateAudioSessionIfNeeded(preferredSampleRate: effectivePreferredRate)
+            } else {
+                let shouldRequestExactRate = matchUSBDACSampleRate && (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones)
+                activateAudioSessionIfNeeded(preferredSampleRate: shouldRequestExactRate ? preferredTrackRate : 48_000.0)
+            }
             refreshCurrentRoute(notify: false)
         }
 
@@ -1771,7 +1841,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         clearPendingTransitions()
         status = .loading
 
-        let targetOutputRate = resolvedOutputSampleRate(fallbackTrackRate: preferredTrackRate)
+        let targetOutputRate: Double
+        if privateAudition {
+            targetOutputRate = resolvedOutputSampleRate(fallbackTrackRate: effectivePreferredRate)
+        } else {
+            targetOutputRate = resolvedOutputSampleRate(fallbackTrackRate: preferredTrackRate)
+        }
         try ensureAudioGraphConfigured(outputSampleRate: targetOutputRate)
 
         guard let ctx = renderContext else {
@@ -1799,10 +1874,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             && (track.durationSeconds <= 0 || track.durationSeconds >= 15.0)
 
         // 4. Open decoder & prime first PCM burst on high-priority decode queue (< 150 ms target)
+        let accessResolver = self.securityScopedAccessResolver
         let opened: (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
         do {
             opened = try await withCheckedThrowingContinuation { continuation in
                 decodeQueue.async {
+                    let primaryAccessLease = accessResolver?(track.filePath)
+                    var leaseTransferredToStream = false
+                    defer {
+                        if !leaseTransferredToStream {
+                            primaryAccessLease?()
+                        }
+                    }
                     do {
                         // Double-check real magic bytes on disk before decoding
                         let url = URL(fileURLWithPath: track.filePath)
@@ -1833,8 +1916,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             decoder: decoder,
                             outputSampleRate: targetOutputRate,
                             crossfadeEnabled: xfadeEnabled,
-                            crossfadeDurationSeconds: xfadeDuration
+                            crossfadeDurationSeconds: xfadeDuration,
+                            primaryAccessRelease: primaryAccessLease
                         )
+                        leaseTransferredToStream = true
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
 
@@ -2026,9 +2111,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             status = .paused
         } else {
             ctx.isPlayingFlag.store(true, ordering: .releasing)
-            startAudioEngineIfNeeded()
-            status = .playing
-            startPollTimer()
+            if startAudioEngineIfNeeded() {
+                status = .playing
+                startPollTimer()
+            } else {
+                ctx.isPlayingFlag.store(false, ordering: .releasing)
+                status = .paused
+                stopPollTimer()
+            }
         }
 
         lastStartLatencyMilliseconds = (CFAbsoluteTimeGetCurrent() - tapStart) * 1000.0
@@ -2085,21 +2175,32 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         guard let ctx = renderContext, currentTrack != nil else { return }
+        if isSeeking {
+            // Honor latest playback intent without unmuting pre-seek ring frames; seek completion will arm output.
+            status = .playing
+            return
+        }
         if enableAudioSession {
             activateAudioSessionIfNeeded(preferredSampleRate: configuredOutputSampleRate)
         }
         ctx.cancelSleepFade()
         ctx.isPlayingFlag.store(true, ordering: .releasing)
-        startAudioEngineIfNeeded()
-        status = .playing
-        startPollTimer()
-        signalDecodeWake()
+        if startAudioEngineIfNeeded() {
+            status = .playing
+            startPollTimer()
+            signalDecodeWake()
+        } else {
+            ctx.isPlayingFlag.store(false, ordering: .releasing)
+            status = .paused
+            stopPollTimer()
+        }
     }
 
     public func stop() {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         isPrivateOnlyEngineRunning = false
+        isSeeking = false
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
         signalDecodeWake()
@@ -2142,6 +2243,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         guard let stream = activeStreamBox.current() else { return }
 
         let wasPlaying = (status == .playing)
+        isSeeking = true
+        pendingSeekTargetSeconds = target
         decodeCancelGeneration.store(gen, ordering: .releasing)
         signalDecodeWake()
         ctx.isPlayingFlag.store(false, ordering: .releasing)
@@ -2270,9 +2373,21 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                 Task { @MainActor in
                     guard gen == self.currentGeneration else { return }
-                    if wasPlaying {
+                    self.isSeeking = false
+                    // Honor the latest playback intent (e.g. if pause() or headphone unplug fired mid-seek, stay paused).
+                    if self.status == .playing {
                         ctx.isPlayingFlag.store(true, ordering: .releasing)
-                        self.startAudioEngineIfNeeded()
+                        if self.startAudioEngineIfNeeded() {
+                            self.status = .playing
+                            self.startPollTimer()
+                        } else {
+                            ctx.isPlayingFlag.store(false, ordering: .releasing)
+                            self.status = .paused
+                            self.stopPollTimer()
+                        }
+                    } else {
+                        ctx.isPlayingFlag.store(false, ordering: .releasing)
+                        self.stopPollTimer()
                     }
                     if self.isPrivateAuditionActive {
                         self.onPrivateAuditionProgressUpdated?(target, self.currentTrackDuration)
@@ -2285,6 +2400,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 }
             } catch {
                 Task { @MainActor in
+                    if gen == self.currentGeneration {
+                        self.isSeeking = false
+                    }
                     self.onError?(error.localizedDescription)
                 }
             }
@@ -2311,7 +2429,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         // Refuse unsupported next tracks cleanly without aborting current track playback
-        guard Self.validateFormat(for: track).isSupported else {
+        let preloadCheckLease = securityScopedAccessResolver?(track.filePath)
+        let isNextSupported = Self.validateFormat(for: track).isSupported
+        preloadCheckLease?()
+        guard isNextSupported else {
             preloadQueue.async {
                 stream.clearPreloadedNext()
             }
@@ -2324,8 +2445,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let transitionConfig = self.transitionIntelligenceSettings
         let fallbackCrossfadeEnabled = self.crossfadeEnabled
         let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
+        let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async {
             guard cancelGen.load(ordering: .acquiring) == gen else { return }
+            let nextAccessLease = accessResolver?(track.filePath)
+            var leaseTransferredToStream = false
+            defer {
+                if !leaseTransferredToStream {
+                    nextAccessLease?()
+                }
+            }
             let url = URL(fileURLWithPath: track.filePath)
             guard Self.validateFormat(at: url, trackFormat: track.format).isSupported else {
                 stream.clearPreloadedNext()
@@ -2343,10 +2472,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                    let current = currentTrackForTransition,
                    current.cueSheetPath == nil,
                    track.cueSheetPath == nil {
+                    let currentLease = accessResolver?(current.filePath)
                     let fromEnv = try? TransitionIntelligence.analyzeEnvelope(
                         at: URL(fileURLWithPath: current.filePath),
                         silenceThresholdDb: transitionConfig.silenceThresholdDb
                     )
+                    currentLease?()
                     let toEnv = try? TransitionIntelligence.analyzeEnvelope(
                         at: url,
                         silenceThresholdDb: transitionConfig.silenceThresholdDb
@@ -2374,7 +2505,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 } else {
                     stream.updateCrossfade(enabled: fallbackCrossfadeEnabled, durationSeconds: fallbackCrossfadeSeconds)
                 }
-                stream.setPreloadedNext(track: track, decoder: nextDec, sweetFadePlan: computedPlan, startFrame: nextStartFrame)
+                stream.setPreloadedNext(
+                    track: track,
+                    decoder: nextDec,
+                    sweetFadePlan: computedPlan,
+                    startFrame: nextStartFrame,
+                    nextAccessRelease: nextAccessLease
+                )
+                leaseTransferredToStream = true
             } catch {
                 stream.clearPreloadedNext()
             }
@@ -2414,6 +2552,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     /// Loads an impulse response file (`.wav`, `.aiff`, `.caf`) off the audio thread and swaps cleanly.
     public func loadImpulseResponse(at url: URL) throws -> LoadedImpulseInfo {
+        let lease = securityScopedAccessResolver?(url.path)
+        defer { lease?() }
         convolutionEngine.updateSampleRate(configuredOutputSampleRate)
         let info = try convolutionEngine.loadImpulseFile(at: url)
         syncAlgorithmicDelayFrames()
@@ -2553,7 +2693,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
         try ensureAudioGraphConfigured(outputSampleRate: targetRate)
         if audioEngine?.isRunning != true {
-            startAudioEngineIfNeeded()
+            guard startAudioEngineIfNeeded() else {
+                throw SonoKeepError.audioEngineError("Unable to start audio output for private preview.")
+            }
             isPrivateOnlyEngineRunning = true
         } else if status != .playing {
             isPrivateOnlyEngineRunning = true
@@ -2625,7 +2767,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if currentFormatSnapshot.replayGainDB != nil {
             labels.append("ReplayGain")
         }
-        if abs(auditionGainTrimDb) >= 0.005 {
+        if !isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005 {
             labels.append(String(format: "Audition Trim %+.2f dB", auditionGainTrimDb))
         }
         if equalizerDSP.isEffectivelyActive {
@@ -2678,7 +2820,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         )
     }
 
-    private static func preferredPCMOutputSampleRate(for track: Track) -> Double {
+    public static func preferredPCMOutputSampleRate(for track: Track) -> Double {
         if track.format == .dsf || track.format == .dff {
             if track.sampleRate >= 5_644_800 {
                 return 176_400.0
@@ -2698,7 +2840,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// Configures whether playback stops cleanly (with gentle fade out) at the end of the current song.
     public func setStopAtEndOfCurrentTrack(_ stop: Bool, fadeOutSeconds: Double = 2.0) {
         stopAtEndOfCurrentTrack = stop
-        endOfTrackFadeOutSeconds = max(0.0, min(8.0, fadeOutSeconds))
+        endOfTrackFadeOutSeconds = max(0.0, min(15.0, fadeOutSeconds))
         activeStreamBox.current()?.setStopAtEndOfCurrentTrack(stop, fadeOutSeconds: endOfTrackFadeOutSeconds)
     }
 
@@ -2714,7 +2856,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     /// Current playback elapsed position in seconds from the real-time render frame counter.
     public var currentPlaybackTimeSeconds: Double {
-        renderContext?.currentPlaybackSeconds() ?? 0.0
+        if isSeeking {
+            return pendingSeekTargetSeconds
+        }
+        return renderContext?.currentPlaybackSeconds() ?? 0.0
     }
 
     /// Approximate ring buffer PCM memory footprint in bytes (for memory verification tests).
@@ -2958,17 +3103,25 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 settings: rgSettings,
                                 isSequentialAlbumPlayback: isSeqAlbum
                             )
+                            let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
+                            let dsdLabel = isDSD ? Self.dsdRateLabel(for: transition.nextTrack) : nil
                             let snapshot = MobileEngineFormatSnapshot(
                                 codecName: transition.nextFormat.codecName.isEmpty
                                     ? transition.nextTrack.format.displayName
                                     : transition.nextFormat.codecName,
-                                bitDepth: transition.nextFormat.bitDepth > 0
+                                bitDepth: isDSD ? 1 : (transition.nextFormat.bitDepth > 0
                                     ? transition.nextFormat.bitDepth
-                                    : transition.nextTrack.bitDepth,
-                                sampleRateHz: Int(transition.nextFormat.sampleRate.rounded()),
+                                    : transition.nextTrack.bitDepth),
+                                sampleRateHz: isDSD
+                                    ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
+                                    : Int(transition.nextFormat.sampleRate.rounded()),
                                 channels: transition.nextFormat.channels,
                                 outputSampleRateHz: outRate,
-                                replayGainDB: rg.isActive ? rg.appliedGainDb : nil
+                                audioSessionSampleRateHz: outRate,
+                                replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
+                                isDSDSource: isDSD,
+                                dsdRateLabel: dsdLabel,
+                                activeDSPStages: []
                             )
                             let markerID = transitionsBox.register(
                                 track: transition.nextTrack,
@@ -3155,18 +3308,89 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         self.sourceNode = node
     }
 
-    private func startAudioEngineIfNeeded() {
-        guard let engine = audioEngine else { return }
-        if !engine.isRunning {
-            do {
-                try engine.start()
-            } catch {
-                // In headless Simulator environments without audio hardware, keep logical playback non-crashing
-                // while surfacing real errors on physical devices.
-                #if !targetEnvironment(simulator)
-                onError?("Unable to start audio output: \(error.localizedDescription)")
-                #endif
+    private func rebuildAudioEngineKeepingRenderContext() throws {
+        guard let ctx = renderContext else { return }
+        let clampedRate = max(8_000.0, configuredOutputSampleRate)
+        audioEngine?.stop()
+        audioEngine = nil
+        sourceNode = nil
+
+        guard let stereoFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: clampedRate,
+            channels: 2,
+            interleaved: false
+        ) else {
+            throw SonoKeepError.audioEngineError("Unable to create stereo Float32 AVAudioFormat at \(clampedRate) Hz.")
+        }
+
+        let meter = telemetryTap
+        let node = AVAudioSourceNode(format: stereoFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+            let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            let count = Int(frameCount)
+            guard abl.count >= 2,
+                  let rawL = abl[0].mData,
+                  let rawR = abl[1].mData else {
+                for buf in abl {
+                    if let data = buf.mData {
+                        memset(data, 0, Int(buf.mDataByteSize))
+                    }
+                }
+                return noErr
             }
+            let leftPtr = rawL.assumingMemoryBound(to: Float.self)
+            let rightPtr = rawR.assumingMemoryBound(to: Float.self)
+            let renderedPrivate = ctx.render(left: leftPtr, right: rightPtr, frameCount: count)
+            if !renderedPrivate && meter.isObserverActive {
+                meter.pushAudioThread(left: leftPtr, right: rightPtr, frameCount: count, sampleRate: clampedRate, isDoP: false)
+            }
+            return noErr
+        }
+
+        let engine = AVAudioEngine()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: stereoFormat)
+        engine.prepare()
+
+        self.audioEngine = engine
+        self.sourceNode = node
+    }
+
+    @discardableResult
+    private func startAudioEngineIfNeeded() -> Bool {
+        guard let engine = audioEngine else { return false }
+        if engine.isRunning { return true }
+        do {
+            try engine.start()
+            return true
+        } catch {
+            #if targetEnvironment(simulator)
+            // In headless Simulator unit tests without audio hardware, keep logical playback non-crashing
+            // while surfacing real hardware failures when audio session is active.
+            if !enableAudioSession {
+                return true
+            }
+            #endif
+            onError?("Unable to start audio output: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func reapplyPreferredHardwareSampleRateIfNeeded() {
+        guard enableAudioSession,
+              !isPrivateAuditionActive,
+              (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones),
+              let track = currentTrack else {
+            refreshFormatSnapshotDSPStages()
+            return
+        }
+        let desired = matchUSBDACSampleRate ? Self.preferredPCMOutputSampleRate(for: track) : 48_000.0
+        try? AVAudioSession.sharedInstance().setPreferredSampleRate(desired)
+        let sessionRate = AVAudioSession.sharedInstance().sampleRate
+        if sessionRate >= 8_000.0 && abs(sessionRate - configuredOutputSampleRate) >= 1.0 {
+            reconfigureForHardwareSampleRateChange(newSampleRate: sessionRate)
+        } else {
+            refreshFormatSnapshotDSPStages()
         }
     }
 
@@ -3235,13 +3459,71 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 self?.handleMediaServicesReset()
             }
         }
+
+        engineConfigObserver = nc.addObserver(
+            forName: Notification.Name.AVAudioEngineConfigurationChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let changedEngine = notification.object as? AVAudioEngine
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let changedEngine, let currentEngine = self.audioEngine, changedEngine !== currentEngine {
+                    return
+                }
+                self.handleEngineConfigurationChange()
+            }
+        }
+    }
+
+    /// Recovers cleanly when iOS stops `AVAudioEngine` due to AirPlay handoff, Bluetooth HFP↔A2DP
+    /// profile switches, or async USB-C DAC configuration changes (prevents permanent silent stall).
+    public func handleEngineConfigurationChange() {
+        if enableAudioSession {
+            refreshCurrentRoute(notify: true)
+            let sessionRate = AVAudioSession.sharedInstance().sampleRate
+            if !isPrivateAuditionActive && sessionRate >= 8_000.0 && abs(sessionRate - configuredOutputSampleRate) >= 1.0 {
+                reconfigureForHardwareSampleRateChange(newSampleRate: sessionRate)
+                return
+            }
+        }
+
+        let shouldBeRunning = (status == .playing) || (isPrivateOnlyEngineRunning && privatePCMSource.isActive)
+        guard shouldBeRunning else { return }
+
+        if audioEngine?.isRunning != true {
+            if enableAudioSession {
+                let targetRate = lockedPrivateAuditionSampleRateHz ?? configuredOutputSampleRate
+                activateAudioSessionIfNeeded(preferredSampleRate: targetRate)
+            }
+            if let engine = audioEngine {
+                engine.prepare()
+                if (try? engine.start()) == nil {
+                    try? rebuildAudioEngineKeepingRenderContext()
+                    if !startAudioEngineIfNeeded(), status == .playing {
+                        renderContext?.isPlayingFlag.store(false, ordering: .releasing)
+                        status = .paused
+                        stopPollTimer()
+                    }
+                }
+            } else {
+                try? rebuildAudioEngineKeepingRenderContext()
+                if !startAudioEngineIfNeeded(), status == .playing {
+                    renderContext?.isPlayingFlag.store(false, ordering: .releasing)
+                    status = .paused
+                    stopPollTimer()
+                }
+            }
+        }
     }
 
     /// Processes an `AVAudioSession.routeChangeNotification` (also callable directly from unit tests).
     public func handleRouteChangeNotification(reasonRaw: UInt?) {
-        if let reasonRaw,
-           let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
-           reason == .oldDeviceUnavailable {
+        let reason = reasonRaw.flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+        lastRouteChangeReason = reason
+        defer { lastRouteChangeReason = nil }
+
+        if reason == .oldDeviceUnavailable {
             // Pause cleanly on headphone unplug or Bluetooth disconnect
             benchProbe.stopListening()
             if status == .playing {
@@ -3255,17 +3537,23 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         // If a USB-C DAC or wired device changed the hardware sample rate, reconfigure DSP & graph cleanly.
         if enableAudioSession {
-            if matchUSBDACSampleRate,
+            if !isPrivateAuditionActive,
+               matchUSBDACSampleRate,
                (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones),
                let track = currentTrack {
                 let desired = Self.preferredPCMOutputSampleRate(for: track)
                 try? AVAudioSession.sharedInstance().setPreferredSampleRate(desired)
+            } else if isPrivateAuditionActive, let lockedRate = lockedPrivateAuditionSampleRateHz {
+                try? AVAudioSession.sharedInstance().setPreferredSampleRate(lockedRate)
             }
             let sessionRate = AVAudioSession.sharedInstance().sampleRate
-            if sessionRate >= 8_000.0 && abs(sessionRate - configuredOutputSampleRate) >= 1.0 {
+            if !isPrivateAuditionActive && sessionRate >= 8_000.0 && abs(sessionRate - configuredOutputSampleRate) >= 1.0 {
                 reconfigureForHardwareSampleRateChange(newSampleRate: sessionRate)
             } else {
                 refreshFormatSnapshotDSPStages()
+                if status == .playing && audioEngine?.isRunning == false {
+                    handleEngineConfigurationChange()
+                }
             }
         }
     }
@@ -3322,12 +3610,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             wasPlayingBeforeInterruption = (status == .playing)
             if wasPlayingBeforeInterruption {
                 pause()
+                onInterruptionStateChanged?(true)
             }
         case .ended:
             let options = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
             if wasPlayingBeforeInterruption && options.contains(.shouldResume) {
                 wasPlayingBeforeInterruption = false
                 resume()
+                if status == .playing {
+                    onInterruptionStateChanged?(false)
+                }
             } else {
                 wasPlayingBeforeInterruption = false
             }
@@ -3339,6 +3631,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private func handleMediaServicesReset() {
         let wasPlaying = (status == .playing)
         let savedTrack = currentTrack
+        let savedPreloaded = activeStreamBox.current()?.preloadedNextTrack
         let savedTime = currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
@@ -3351,15 +3644,20 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         configureAudioSessionIfNeeded()
         refreshCurrentRoute(notify: true)
         if let track = savedTrack {
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 try? await self.play(
                     track: track,
+                    nextTrack: wasPrivate ? nil : savedPreloaded,
                     startAtSeconds: savedTime,
                     startPaused: !wasPlaying,
                     privateAudition: wasPrivate,
                     auditionGainTrimDb: savedTrimDb
                 )
+                self.onMediaServicesReset?()
             }
+        } else {
+            onMediaServicesReset?()
         }
     }
 
@@ -3377,6 +3675,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         currentRouteName = name
         if changed || forceNotify {
             onRouteChanged?(kind, name)
+            onRouteChangedWithReason?(kind, name, lastRouteChangeReason)
         }
     }
 
@@ -3407,6 +3706,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             onPrivatePreviewCompleted?()
         }
 
+        guard !isSeeking else { return }
         guard let ctx = renderContext else { return }
 
         while let event = ctx.eventQueue.pop() {
@@ -3419,17 +3719,32 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     resetClippingCounter()
                     currentTrack = info.track
                     currentFormatSnapshot = info.format
+                    let hydrated = MobileEngineFormatSnapshot(
+                        codecName: info.format.codecName,
+                        bitDepth: info.format.bitDepth,
+                        sampleRateHz: info.format.sampleRateHz,
+                        channels: info.format.channels,
+                        outputSampleRateHz: configuredOutputSampleRate,
+                        audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+                        replayGainDB: info.format.replayGainDB,
+                        isDSDSource: info.format.isDSDSource,
+                        dsdRateLabel: info.format.dsdRateLabel,
+                        activeDSPStages: activeDSPStageLabels()
+                    )
+                    currentFormatSnapshot = hydrated
                     let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
                     currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
                     if !isPrivateAuditionActive {
-                        onGaplessTrackAdvanced?(info.track, info.format)
+                        onGaplessTrackAdvanced?(info.track, hydrated)
                     }
                 }
             case .streamCompleted:
                 stopPollTimer()
                 status = .stopped
                 resetClippingCounter()
-                if !isPrivateAuditionActive {
+                if isPrivateAuditionActive {
+                    onPrivateAuditionStreamCompleted?()
+                } else {
                     onStreamCompleted?()
                 }
                 return
@@ -3464,7 +3779,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 stopPollTimer()
                 status = .stopped
                 resetClippingCounter()
-                if !isPrivateAuditionActive {
+                if isPrivateAuditionActive {
+                    onPrivateAuditionStreamCompleted?()
+                } else {
                     onStreamCompleted?()
                 }
                 return

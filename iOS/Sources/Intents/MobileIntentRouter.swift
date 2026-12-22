@@ -73,6 +73,7 @@ public enum MobileIntentCommand: Sendable, Equatable {
     case loveCurrentTrack
     case bookmarkCurrentTrack(note: String?)
     case toggleEQBypass
+    case setEQBypass(Bool)
     case startSleepTimer(minutes: Int)
     case playConfiguredTarget(kind: String, id: UUID)
     case resumeSavedQueue(targetSavedQueueID: UUID?)
@@ -148,10 +149,13 @@ public final class MobileIntentRouter: ObservableObject {
 
     public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
 
+    private var destinationHandlers: [String: (MobileDeepLinkDestination) -> Void] = [:]
+    private var destinationHandlerOrder: [String] = []
     private weak var playbackController: (any MobilePlaybackControlling)?
     private var database: LibraryDatabase?
     private var pendingCommands: [MobileIntentCommand] = []
-    private var lastProcessedWidgetCommandID: UUID?
+    private var processedWidgetCommandIDs: [UUID] = []
+    private var widgetCommandDrainTail: Task<Void, Never>?
     private var notificationTokens: [NSObjectProtocol] = []
     private var hasDarwinObserver = false
 
@@ -393,9 +397,13 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func switchSavedQueue(id: UUID) async -> Bool {
         if let controller = playbackController {
+            let concrete = controller as? MobilePlaybackController
+            if controller.savedQueues.isEmpty {
+                await concrete?.refreshSavedQueues()
+            }
             await controller.switchToSavedQueue(id)
             guard controller.activeSavedQueueID == id else {
-                lastCommandError = (controller as? MobilePlaybackController)?.queueError ?? "Saved queue unavailable."
+                lastCommandError = concrete?.queueError ?? "Saved queue unavailable."
                 return false
             }
             lastCommandError = nil
@@ -448,6 +456,7 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func nextTrack() async {
         if let controller = playbackController {
+            await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
             await controller.nextTrack()
             postPlaybackStateNotification(action: "nextTrack")
             return
@@ -458,6 +467,7 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func previousTrack() async {
         if let controller = playbackController {
+            await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
             await controller.previousTrack()
             postPlaybackStateNotification(action: "previousTrack")
             return
@@ -470,6 +480,7 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func toggleLoveCurrentTrack() async -> Bool {
         if let concrete = playbackController as? MobilePlaybackController {
+            await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             await concrete.toggleLoveCurrentTrack()
             postPlaybackStateNotification(action: "loveCurrentTrack")
@@ -568,6 +579,7 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func bookmarkCurrentTrack(note: String? = nil) async -> Bool {
         if let concrete = playbackController as? MobilePlaybackController {
+            await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             let created = await concrete.addBookmark(name: note)
             postPlaybackStateNotification(action: "bookmarkCurrentTrack")
@@ -594,6 +606,23 @@ public final class MobileIntentRouter: ObservableObject {
             return nil
         }
         return nil
+    }
+
+    /// Explicitly sets EQ bypass on/off, preserving the target boolean even if buffered during cold launch.
+    @discardableResult
+    public func setEQBypass(_ bypassed: Bool) -> Bool {
+        if let concrete = playbackController as? MobilePlaybackController {
+            if concrete.isEQBypassedForCompare != bypassed {
+                concrete.isEQBypassedForCompare = bypassed
+            }
+            postPlaybackStateNotification(action: "toggleEQBypass", extra: ["bypassed": concrete.isEQBypassedForCompare])
+            return concrete.isEQBypassedForCompare
+        }
+        if playbackController == nil {
+            enqueueColdCommand(.setEQBypass(bypassed))
+            return bypassed
+        }
+        return bypassed
     }
 
     /// Starts a timed sleep timer for `minutes` minutes (or cancels if `minutes <= 0`).
@@ -631,10 +660,17 @@ public final class MobileIntentRouter: ObservableObject {
     }
 
     /// Returns a concise formatted metadata summary of the currently playing song for Shortcuts / Action Button.
+    /// Respects Lock Screen Privacy Mode (`hideTrackTitleOnLockScreen`) so titles/artists are never leaked.
     public func currentTrackInfoSummary() -> String? {
         guard let concrete = playbackController as? MobilePlaybackController,
               let track = concrete.currentTrack else {
             return nil
+        }
+        let elapsed = MobileLibraryFormatting.trackDuration(concrete.currentTime)
+        let total = MobileLibraryFormatting.trackDuration(concrete.duration > 0 ? concrete.duration : track.effectiveDurationSeconds)
+        if concrete.hideTrackTitleOnLockScreen {
+            let stateText = concrete.isPlaying ? "Private Listening" : "Paused"
+            return "SonoKeep · \(stateText) · \(elapsed) / \(total)"
         }
         var parts: [String] = []
         let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
@@ -646,17 +682,55 @@ public final class MobileIntentRouter: ObservableObject {
         if !badge.isEmpty {
             parts.append(badge)
         }
-        let elapsed = MobileLibraryFormatting.trackDuration(concrete.currentTime)
-        let total = MobileLibraryFormatting.trackDuration(concrete.duration > 0 ? concrete.duration : track.effectiveDurationSeconds)
         parts.append("\(elapsed) / \(total)")
         return parts.joined(separator: " · ")
     }
 
     // MARK: - Deep Link & Widget Command Bridge
 
+    /// Registers a per-scene/window destination handler so closing one iPadOS window never strands
+    /// deep links on a dead scene and opening a new window never replays an already-delivered link.
+    public func registerDestinationHandler(
+        id: UUID,
+        handler: @escaping (MobileDeepLinkDestination) -> Void
+    ) {
+        registerDestinationHandler(id: id.uuidString, handler: handler)
+    }
+
+    public func unregisterDestinationHandler(id: UUID) {
+        unregisterDestinationHandler(id: id.uuidString)
+    }
+
+    public func registerDestinationHandler(
+        id: String,
+        handler: @escaping (MobileDeepLinkDestination) -> Void
+    ) {
+        destinationHandlers[id] = handler
+        destinationHandlerOrder.removeAll { $0 == id }
+        destinationHandlerOrder.append(id)
+        if let pending = consumePendingDestination() {
+            handler(pending)
+        }
+    }
+
+    public func unregisterDestinationHandler(id: String) {
+        destinationHandlers.removeValue(forKey: id)
+        destinationHandlerOrder.removeAll { $0 == id }
+    }
+
     public func openDestination(_ destination: MobileDeepLinkDestination) {
+        if let activeID = destinationHandlerOrder.last,
+           let handler = destinationHandlers[activeID] {
+            pendingDestination = nil
+            handler(destination)
+            return
+        }
+        if let legacyHandler = onOpenDestination {
+            pendingDestination = nil
+            legacyHandler(destination)
+            return
+        }
         pendingDestination = destination
-        onOpenDestination?(destination)
     }
 
     public func consumePendingDestination() -> MobileDeepLinkDestination? {
@@ -718,30 +792,62 @@ public final class MobileIntentRouter: ObservableObject {
         }
     }
 
-    /// Reads and executes any pending command file written by WidgetKit or Control Center.
+    /// Reads and drains any queued command file written by WidgetKit or Control Center using
+    /// `NSFileCoordinator` so rapid taps never race or overwrite each other.
     public func consumePendingWidgetCommandIfNeeded() {
         let url = MobileAppGroup.pendingWidgetCommandURL
         guard FileManager.default.fileExists(atPath: url.path) else {
             return
         }
-        guard let data = try? Data(contentsOf: url),
-              let command = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) else {
+
+        var coordinatorError: NSError?
+        var drainedCommands: [PendingWidgetCommand] = []
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: url, options: .forDeleting, error: &coordinatorError) { coordinatedURL in
+            guard let data = try? Data(contentsOf: coordinatedURL) else {
+                try? FileManager.default.removeItem(at: coordinatedURL)
+                return
+            }
+            if let batch = try? JSONDecoder().decode([PendingWidgetCommand].self, from: data) {
+                drainedCommands = batch
+            } else if let single = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) {
+                drainedCommands = [single]
+            }
+            try? FileManager.default.removeItem(at: coordinatedURL)
+        }
+
+        if coordinatorError != nil && drainedCommands.isEmpty && FileManager.default.fileExists(atPath: url.path) {
+            if let data = try? Data(contentsOf: url) {
+                if let batch = try? JSONDecoder().decode([PendingWidgetCommand].self, from: data) {
+                    drainedCommands = batch
+                } else if let single = try? JSONDecoder().decode(PendingWidgetCommand.self, from: data) {
+                    drainedCommands = [single]
+                }
+            }
             try? FileManager.default.removeItem(at: url)
-            return
         }
-        try? FileManager.default.removeItem(at: url)
 
-        guard command.id != lastProcessedWidgetCommandID else {
-            return
+        let now = Date()
+        var freshCommands: [PendingWidgetCommand] = []
+        for command in drainedCommands {
+            guard !processedWidgetCommandIDs.contains(command.id) else { continue }
+            // Ignore stale commands left on disk for more than 10 minutes.
+            guard now.timeIntervalSince(command.createdAt) < 600 else { continue }
+            processedWidgetCommandIDs.append(command.id)
+            if processedWidgetCommandIDs.count > 64 {
+                processedWidgetCommandIDs.removeFirst(processedWidgetCommandIDs.count - 64)
+            }
+            freshCommands.append(command)
         }
-        // Ignore stale commands left on disk for more than 10 minutes.
-        guard Date().timeIntervalSince(command.createdAt) < 600 else {
-            return
-        }
-        lastProcessedWidgetCommandID = command.id
 
-        Task { @MainActor in
-            await self.executeWidgetCommand(command)
+        guard !freshCommands.isEmpty else { return }
+
+        let previousTask = widgetCommandDrainTail
+        widgetCommandDrainTail = Task { @MainActor in
+            await previousTask?.value
+            for command in freshCommands {
+                await self.executeWidgetCommand(command)
+            }
         }
     }
 
@@ -764,13 +870,9 @@ public final class MobileIntentRouter: ObservableObject {
         case .bookmarkCurrentTrack:
             _ = await bookmarkCurrentTrack()
         case .toggleEQBypass:
-            if let explicit = command.targetIdentifier,
-               let concrete = playbackController as? MobilePlaybackController {
+            if let explicit = command.targetIdentifier {
                 let desired = (explicit == "true")
-                if concrete.isEQBypassedForCompare != desired {
-                    concrete.isEQBypassedForCompare = desired
-                }
-                postPlaybackStateNotification(action: "toggleEQBypass", extra: ["bypassed": desired])
+                _ = setEQBypass(desired)
             } else {
                 _ = toggleEQBypass()
             }
@@ -873,7 +975,7 @@ public final class MobileIntentRouter: ObservableObject {
             }
             pendingCommands.append(command)
         case .togglePlayPause, .play, .pause, .nextTrack, .previousTrack, .loveCurrentTrack,
-             .bookmarkCurrentTrack, .toggleEQBypass, .startSleepTimer, .resumeSavedQueue, .openDestination:
+             .bookmarkCurrentTrack, .toggleEQBypass, .setEQBypass, .startSleepTimer, .resumeSavedQueue, .openDestination:
             pendingCommands.append(command)
             if pendingCommands.count > 8 {
                 pendingCommands.removeFirst(pendingCommands.count - 8)
@@ -926,6 +1028,8 @@ public final class MobileIntentRouter: ObservableObject {
             _ = await bookmarkCurrentTrack(note: note)
         case .toggleEQBypass:
             _ = toggleEQBypass()
+        case .setEQBypass(let bypassed):
+            _ = setEQBypass(bypassed)
         case .startSleepTimer(let minutes):
             _ = startSleepTimer(minutes: minutes)
         case .playConfiguredTarget(let kind, let id):

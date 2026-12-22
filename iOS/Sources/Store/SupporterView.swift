@@ -22,11 +22,18 @@ public struct SupporterView: View {
         self.showsDoneButton = showsDoneButton
     }
 
+    private var pricingSummaryText: String {
+        if let price = supporterManager.loadedDisplayPrice, !price.isEmpty {
+            return "\(price) One-Time · Cosmetics Only · Mac, iPhone & iPad"
+        }
+        return "One-Time Purchase · Cosmetics Only · Mac, iPhone & iPad"
+    }
+
     public var body: some View {
         Form {
             Section {
                 StudioPassShowcase()
-                Label("$19.99 One-Time · Cosmetics Only · Mac, iPhone & iPad", systemImage: "checkmark.seal.fill")
+                Label(pricingSummaryText, systemImage: "checkmark.seal.fill")
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             } footer: {
@@ -74,15 +81,21 @@ public struct SupporterView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .task { await supporterManager.loadProduct() }
-        .onChange(of: supporterManager.isSupporter) { _, owned in if owned { dismiss() } }
+        .task {
+            supporterManager.clearTransientMessages()
+            if !supporterManager.isSupporter {
+                await supporterManager.loadProduct()
+            }
+        }
+        .onDisappear {
+            supporterManager.clearTransientMessages()
+        }
     }
 }
 
 private struct StudioPassShowcase: View {
     private static let recipes = StudioCollectionRecipe.allRecipes
     @State private var selectionID: StudioCollectionID = .braunArchive
-    @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.displayScale) private var displayScale
 
@@ -94,9 +107,9 @@ private struct StudioPassShowcase: View {
         MobileStudioSettings(
             look: recipe.appliedAppearance(to: .default),
             listening: .default,
-            playerSkin: studio.value.oledPureBlackAccessibility ? .oledPureBlack : .editorial,
+            playerSkin: .editorial,
             artworkFrame: recipe.artworkFrame,
-            oledPureBlackAccessibility: studio.value.oledPureBlackAccessibility
+            oledPureBlackAccessibility: false
         )
     }
 

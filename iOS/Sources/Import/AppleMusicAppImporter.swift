@@ -155,6 +155,7 @@ public struct AppleMusicAppImporter: Sendable {
     /// Requests Music library authorization and imports all readable local non-DRM songs via `importExportedFile`.
     public func importLocalSongs(
         progress: (@Sendable (String) async -> Void)? = nil,
+        isAlreadyImported: (@Sendable (URL) async -> Bool)? = nil,
         importExportedFile: @Sendable (URL, String) async -> AppleMusicSingleImportOutcome
     ) async -> AppleMusicImportSummary {
         let authStatus = await requestAuthorization()
@@ -172,8 +173,10 @@ public struct AppleMusicAppImporter: Sendable {
         }
 
         await progress?("Inspecting Music app library")
-        let descriptors = loadMediaLibraryDescriptors()
+        var (descriptors, eligibleMediaItems) = loadMediaLibraryCandidates()
         let (eligible, skippedDRMOrCloud) = Self.classifyItems(descriptors)
+        let totalInspected = descriptors.count
+        descriptors.removeAll(keepingCapacity: false)
 
         var importedCount = 0
         var duplicateCount = 0
@@ -187,6 +190,7 @@ public struct AppleMusicAppImporter: Sendable {
 
         for (index, item) in eligible.enumerated() {
             await progress?("Importing \(index + 1) of \(totalEligible) from Music app")
+            let mediaItem = eligibleMediaItems.removeValue(forKey: item.persistentID)
             guard let assetURL = item.assetURL else {
                 failedCount += 1
                 continue
@@ -198,7 +202,20 @@ public struct AppleMusicAppImporter: Sendable {
                     descriptor: item,
                     stagingDirectory: tempRoot
                 )
-                enrichExportedTagsIfNeeded(at: exportedURL, descriptor: item)
+                defer { try? FileManager.default.removeItem(at: exportedURL) }
+
+                if let isAlreadyImported, await isAlreadyImported(exportedURL) {
+                    duplicateCount += 1
+                    continue
+                }
+
+                autoreleasepool {
+                    enrichExportedTagsIfNeeded(
+                        at: exportedURL,
+                        descriptor: item,
+                        mediaItem: mediaItem
+                    )
+                }
                 let suggestedName = Self.suggestedFileName(for: item, extension: exportedURL.pathExtension)
                 let outcome = await importExportedFile(exportedURL, suggestedName)
                 switch outcome {
@@ -209,14 +226,13 @@ public struct AppleMusicAppImporter: Sendable {
                 case .refused, .failed:
                     failedCount += 1
                 }
-                try? FileManager.default.removeItem(at: exportedURL)
             } catch {
                 failedCount += 1
             }
         }
 
         let message = Self.formatSummaryMessage(
-            totalInspected: descriptors.count,
+            totalInspected: totalInspected,
             imported: importedCount,
             skippedDRMOrCloud: skippedDRMOrCloud,
             duplicatesSkipped: duplicateCount,
@@ -245,43 +261,56 @@ public struct AppleMusicAppImporter: Sendable {
         }
     }
 
-    private func loadMediaLibraryDescriptors() -> [AppleMusicCandidateDescriptor] {
+    /// Inspects `MPMediaQuery.songs()` without decoding any artwork into RAM.
+    /// Filters `!isCloudItem && !hasProtectedAsset && assetURL != nil` before retaining `MPMediaItem`
+    /// handles so artwork extraction is deferred until exporting a non-duplicate eligible track.
+    private func loadMediaLibraryCandidates() -> (descriptors: [AppleMusicCandidateDescriptor], eligibleItems: [UInt64: MPMediaItem]) {
         let query = MPMediaQuery.songs()
         let items = query.items ?? []
-        return items.map { item in
-            let year: Int?
-            if let releaseDate = item.releaseDate {
-                year = Calendar.current.component(.year, from: releaseDate)
-            } else {
-                year = nil
+        var descriptors: [AppleMusicCandidateDescriptor] = []
+        descriptors.reserveCapacity(items.count)
+        var eligibleItems: [UInt64: MPMediaItem] = [:]
+
+        for item in items {
+            autoreleasepool {
+                let isCloud = item.isCloudItem
+                let isProtected = item.hasProtectedAsset
+                let assetURL = item.assetURL
+                let isEligible = !isCloud && !isProtected && assetURL != nil
+
+                let year: Int?
+                if isEligible, let releaseDate = item.releaseDate {
+                    year = Calendar.current.component(.year, from: releaseDate)
+                } else {
+                    year = nil
+                }
+
+                if isEligible {
+                    eligibleItems[item.persistentID] = item
+                }
+
+                descriptors.append(AppleMusicCandidateDescriptor(
+                    persistentID: item.persistentID,
+                    title: item.title ?? "",
+                    artist: isEligible ? item.artist : nil,
+                    albumTitle: isEligible ? item.albumTitle : nil,
+                    albumArtist: isEligible ? item.albumArtist : nil,
+                    genre: isEligible ? item.genre : nil,
+                    composer: isEligible ? item.composer : nil,
+                    trackNumber: isEligible && item.albumTrackNumber > 0 ? item.albumTrackNumber : nil,
+                    trackCount: isEligible && item.albumTrackCount > 0 ? item.albumTrackCount : nil,
+                    discNumber: isEligible && item.discNumber > 0 ? item.discNumber : nil,
+                    discCount: isEligible && item.discCount > 0 ? item.discCount : nil,
+                    year: year,
+                    isCompilation: isEligible ? item.isCompilation : false,
+                    isCloudItem: isCloud,
+                    hasProtectedAsset: isProtected,
+                    assetURL: assetURL,
+                    artworkJPEGData: nil
+                ))
             }
-            let artworkData: Data?
-            if let artwork = item.artwork,
-               let image = artwork.image(at: CGSize(width: 1000, height: 1000)) {
-                artworkData = image.jpegData(compressionQuality: 0.90)
-            } else {
-                artworkData = nil
-            }
-            return AppleMusicCandidateDescriptor(
-                persistentID: item.persistentID,
-                title: item.title ?? "",
-                artist: item.artist,
-                albumTitle: item.albumTitle,
-                albumArtist: item.albumArtist,
-                genre: item.genre,
-                composer: item.composer,
-                trackNumber: item.albumTrackNumber > 0 ? item.albumTrackNumber : nil,
-                trackCount: item.albumTrackCount > 0 ? item.albumTrackCount : nil,
-                discNumber: item.discNumber > 0 ? item.discNumber : nil,
-                discCount: item.discCount > 0 ? item.discCount : nil,
-                year: year,
-                isCompilation: item.isCompilation,
-                isCloudItem: item.isCloudItem,
-                hasProtectedAsset: item.hasProtectedAsset,
-                assetURL: item.assetURL,
-                artworkJPEGData: artworkData
-            )
         }
+        return (descriptors, eligibleItems)
     }
 
     private func exportMediaAsset(
@@ -336,7 +365,11 @@ public struct AppleMusicAppImporter: Sendable {
         return nil
     }
 
-    private func enrichExportedTagsIfNeeded(at fileURL: URL, descriptor: AppleMusicCandidateDescriptor) {
+    private func enrichExportedTagsIfNeeded(
+        at fileURL: URL,
+        descriptor: AppleMusicCandidateDescriptor,
+        mediaItem: MPMediaItem? = nil
+    ) {
         guard let (existingTrack, existingArtworks) = try? MetadataIO.readTrack(at: fileURL) else {
             return
         }
@@ -395,18 +428,30 @@ public struct AppleMusicAppImporter: Sendable {
         }
 
         var artworksToWrite: [EmbeddedArtwork]? = nil
-        if existingArtworks.isEmpty, let artData = descriptor.artworkJPEGData, !artData.isEmpty {
-            let dims = ArtworkManager.inspectImage(artData)
-            artworksToWrite = [
-                EmbeddedArtwork(
-                    kind: .frontCover,
-                    mimeType: dims?.mimeType ?? "image/jpeg",
-                    width: dims?.width ?? 0,
-                    height: dims?.height ?? 0,
-                    data: artData
-                )
-            ]
-            needsWrite = true
+        if existingArtworks.isEmpty {
+            let artData: Data? = autoreleasepool {
+                if let preset = descriptor.artworkJPEGData, !preset.isEmpty {
+                    return preset
+                }
+                guard let artwork = mediaItem?.artwork,
+                      let image = artwork.image(at: CGSize(width: 1000, height: 1000)) else {
+                    return nil
+                }
+                return image.jpegData(compressionQuality: 0.90)
+            }
+            if let artData, !artData.isEmpty {
+                let dims = ArtworkManager.inspectImage(artData)
+                artworksToWrite = [
+                    EmbeddedArtwork(
+                        kind: .frontCover,
+                        mimeType: dims?.mimeType ?? "image/jpeg",
+                        width: dims?.width ?? 0,
+                        height: dims?.height ?? 0,
+                        data: artData
+                    )
+                ]
+                needsWrite = true
+            }
         }
 
         guard needsWrite else { return }

@@ -38,8 +38,28 @@ public actor MobileLoudnessBackgroundScanner {
     private var isScanning: Bool = false
 
     #if os(iOS)
-    private static var hasRegisteredBGTask = false
-    private static let bgLock = NSLock()
+    private final class BGRegistrationState: @unchecked Sendable {
+        let lock = NSLock()
+        var hasRegistered = false
+        var databaseProvider: (@Sendable () -> LibraryDatabase?)?
+    }
+    private static let bgState = BGRegistrationState()
+
+    /// Re-bindable database provider used by the background loudness task.
+    /// Updating this after durable database recovery immediately points the registered
+    /// `BGTaskScheduler` handler at the live database without re-registering.
+    public static var sharedDatabaseProvider: (@Sendable () -> LibraryDatabase?)? {
+        get {
+            bgState.lock.lock()
+            defer { bgState.lock.unlock() }
+            return bgState.databaseProvider
+        }
+        set {
+            bgState.lock.lock()
+            bgState.databaseProvider = newValue
+            bgState.lock.unlock()
+        }
+    }
     #endif
 
     public init(database: LibraryDatabase) {
@@ -49,11 +69,15 @@ public actor MobileLoudnessBackgroundScanner {
     #if os(iOS)
     /// Registers the iOS `BGProcessingTaskRequest` handler (`audio.sonokeep.mac.loudness`)
     /// so iOS can opportunistically finish loudness scans while the device is idle.
+    /// Safe to invoke early in `didFinishLaunching` and again after database recovery:
+    /// `BGTaskScheduler.shared.register` executes at most once, while `sharedDatabaseProvider`
+    /// is always updated to the latest live provider.
     public static func registerBackgroundTask(databaseProvider: @escaping @Sendable () -> LibraryDatabase?) {
-        bgLock.lock()
-        let alreadyRegistered = hasRegisteredBGTask
-        hasRegisteredBGTask = true
-        bgLock.unlock()
+        bgState.lock.lock()
+        bgState.databaseProvider = databaseProvider
+        let alreadyRegistered = bgState.hasRegistered
+        bgState.hasRegistered = true
+        bgState.lock.unlock()
         guard !alreadyRegistered else { return }
 
         BGTaskScheduler.shared.register(
@@ -64,7 +88,7 @@ public actor MobileLoudnessBackgroundScanner {
                 task.setTaskCompleted(success: false)
                 return
             }
-            guard let db = databaseProvider() else {
+            guard let db = Self.sharedDatabaseProvider?() else {
                 processingTask.setTaskCompleted(success: true)
                 return
             }

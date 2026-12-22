@@ -8,12 +8,14 @@ import SonoKeepCore
 final class ShareViewController: UIViewController {
 
     private static let appGroupIdentifier = "group.audio.sonokeep.shared"
+    private static let darwinShareInboxStagedNotification = "audio.sonokeep.mobile.shareInboxStaged"
+    private static let storageSafetyReserveBytes: Int64 = 64 * 1024 * 1024 // 64 MiB
     private static let asfHeaderGUID = Data([
         0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11,
         0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C
     ])
 
-    private struct ShareBatchOutcome {
+    private struct ShareBatchOutcome: Sendable {
         var stagedCount: Int = 0
         var refusedCount: Int = 0
         var failedCount: Int = 0
@@ -28,6 +30,11 @@ final class ShareViewController: UIViewController {
     private let doneButton = UIButton(configuration: .filled())
 
     private var hasStartedProcessing = false
+    private var processingTask: Task<Void, Never>?
+
+    deinit {
+        processingTask?.cancel()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -38,9 +45,15 @@ final class ShareViewController: UIViewController {
         super.viewDidAppear(animated)
         guard !hasStartedProcessing else { return }
         hasStartedProcessing = true
-        Task { [weak self] in
+        processingTask = Task { [weak self] in
             await self?.processSharedItems()
         }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        processingTask?.cancel()
+        processingTask = nil
     }
 
     // MARK: - Native UIKit Layout
@@ -61,14 +74,14 @@ final class ShareViewController: UIViewController {
         iconView.contentMode = .scaleAspectFit
         iconView.isAccessibilityElement = false
 
-        titleLabel.text = "Staging for SonoKeep"
+        titleLabel.text = String(localized: "Staging for SonoKeep")
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
-        detailLabel.text = "SonoKeep will index these files when you open the app."
+        detailLabel.text = String(localized: "SonoKeep will index these files when you open the app.")
         detailLabel.font = .preferredFont(forTextStyle: .subheadline)
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.textColor = .secondaryLabel
@@ -86,7 +99,7 @@ final class ShareViewController: UIViewController {
         activityIndicator.startAnimating()
 
         var buttonConfig = UIButton.Configuration.filled()
-        buttonConfig.title = "Done"
+        buttonConfig.title = String(localized: "Done")
         buttonConfig.cornerStyle = .medium
         doneButton.configuration = buttonConfig
         doneButton.isEnabled = false
@@ -136,16 +149,32 @@ final class ShareViewController: UIViewController {
 
         guard let inboxDir = Self.resolveShareInboxDirectory() else {
             presentOutcome(ShareBatchOutcome(failedCount: providers.count))
-            detailLabel.text = "0 staged · \(providers.count) failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files."
+            detailLabel.text = String(localized: "0 staged · \(providers.count) failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.")
             return
         }
         var outcome = ShareBatchOutcome()
 
         for provider in providers {
+            guard !Task.isCancelled else { return }
             await handleItemProvider(provider, inboxDirectory: inboxDir, outcome: &outcome)
         }
 
+        guard !Task.isCancelled else { return }
+        if outcome.stagedCount > 0 {
+            Self.postShareInboxStagedNotification()
+        }
         presentOutcome(outcome)
+    }
+
+    private static func postShareInboxStagedNotification() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterPostNotification(
+            center,
+            CFNotificationName(darwinShareInboxStagedNotification as CFString),
+            nil,
+            nil,
+            true
+        )
     }
 
     private func extractItemProviders() -> [NSItemProvider] {
@@ -166,12 +195,22 @@ final class ShareViewController: UIViewController {
         inboxDirectory: URL,
         outcome: inout ShareBatchOutcome
     ) async {
-        // Prefer loading direct file URL or audio file representation without loading entire audio file into RAM.
+        // Check UTType.fileURL BEFORE UTType.audio so Files.app audio items copy directly once
+        // instead of double-copying through loadFileRepresentation's temporary file.
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+           let url = await loadFileURL(from: provider) {
+            await stageFileOffMainActor(
+                at: url,
+                suggestedName: provider.suggestedName,
+                inboxDirectory: inboxDirectory,
+                outcome: &outcome
+            )
+            return
+        }
+
         let typeIdentifier: String?
         if provider.hasItemConformingToTypeIdentifier(UTType.audio.identifier) {
             typeIdentifier = UTType.audio.identifier
-        } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            typeIdentifier = UTType.fileURL.identifier
         } else if let firstAudioLike = provider.registeredTypeIdentifiers.first(where: { id in
             guard let ut = UTType(id) else { return false }
             return ut.conforms(to: .audio) || ut.conforms(to: .data) || ut.conforms(to: .item)
@@ -186,20 +225,23 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        // Fast-path: if it's a file URL item, inspect URL and copy directly.
-        if typeIdentifier == UTType.fileURL.identifier,
-           let url = await loadFileURL(from: provider) {
-            stageFile(at: url, suggestedName: provider.suggestedName, inboxDirectory: inboxDirectory, outcome: &outcome)
-            return
-        }
-
         // Standard Share Sheet audio representation: streams/provides temporary file URL on disk.
         let stagedResult = await copyFileRepresentation(
             from: provider,
             typeIdentifier: typeIdentifier,
             inboxDirectory: inboxDirectory
         )
-        switch stagedResult {
+        applyStageResult(stagedResult, to: &outcome)
+    }
+
+    private enum SingleStageResult: Sendable, Equatable {
+        case staged
+        case refused(String)
+        case failed
+    }
+
+    private func applyStageResult(_ result: SingleStageResult, to outcome: inout ShareBatchOutcome) {
+        switch result {
         case .staged:
             outcome.stagedCount += 1
         case .refused(let reason):
@@ -210,12 +252,6 @@ final class ShareViewController: UIViewController {
         case .failed:
             outcome.failedCount += 1
         }
-    }
-
-    private enum SingleStageResult {
-        case staged
-        case refused(String)
-        case failed
     }
 
     private func loadFileURL(from provider: NSItemProvider) async -> URL? {
@@ -256,35 +292,70 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func stageFile(
+    private func stageFileOffMainActor(
         at sourceURL: URL,
         suggestedName: String?,
         inboxDirectory: URL,
         outcome: inout ShareBatchOutcome
-    ) {
-        let didStart = sourceURL.startAccessingSecurityScopedResource()
-        defer {
-            if didStart {
-                sourceURL.stopAccessingSecurityScopedResource()
+    ) async {
+        let result: SingleStageResult = await Task.detached(priority: .userInitiated) {
+            let didStart = sourceURL.startAccessingSecurityScopedResource()
+            defer {
+                if didStart {
+                    sourceURL.stopAccessingSecurityScopedResource()
+                }
             }
-        }
 
-        let result = Self.validateAndStageAtomically(
-            sourceURL: sourceURL,
-            suggestedName: suggestedName,
-            inboxDirectory: inboxDirectory
-        )
-        switch result {
-        case .staged:
-            outcome.stagedCount += 1
-        case .refused(let reason):
-            outcome.refusedCount += 1
-            if !outcome.refusalReasons.contains(reason) {
-                outcome.refusalReasons.append(reason)
+            guard !Task.isCancelled else { return .failed }
+
+            // Trigger download and coordinate reading for evicted iCloud Drive / File Provider items.
+            if let values = try? sourceURL.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
+               values.isUbiquitousItem == true,
+               values.ubiquitousItemDownloadingStatus != .current {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: sourceURL)
             }
-        case .failed:
-            outcome.failedCount += 1
+
+            var coordinatorError: NSError?
+            var coordinatedResult: SingleStageResult = .failed
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinatorError) { coordinatedURL in
+                coordinatedResult = Self.validateAndStageAtomically(
+                    sourceURL: coordinatedURL,
+                    suggestedName: suggestedName,
+                    inboxDirectory: inboxDirectory
+                )
+            }
+
+            if coordinatorError != nil && coordinatedResult == .failed {
+                return Self.validateAndStageAtomically(
+                    sourceURL: sourceURL,
+                    suggestedName: suggestedName,
+                    inboxDirectory: inboxDirectory
+                )
+            }
+            return coordinatedResult
+        }.value
+
+        applyStageResult(result, to: &outcome)
+    }
+
+    private static func hasSufficientSpace(for sourceURL: URL, in inboxDirectory: URL) -> Bool {
+        let sourceSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        guard sourceSize > 0 else { return true }
+        let values = try? inboxDirectory.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+        let available: Int64?
+        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 {
+            available = important
+        } else if let regular = values?.volumeAvailableCapacity, regular > 0 {
+            available = Int64(regular)
+        } else {
+            available = nil
         }
+        guard let available else { return true }
+        return available >= sourceSize + storageSafetyReserveBytes
     }
 
     private static func validateAndStageAtomically(
@@ -324,10 +395,13 @@ final class ShareViewController: UIViewController {
             return .refused(extDecision.refusalReason ?? SupportedMobileFormats.unknownRefusalReason)
         }
 
-        // 3. Atomic copy into shared App Group `ShareInbox`
+        // 3. Free-space check + atomic copy into shared App Group `ShareInbox`
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: inboxDirectory, withIntermediateDirectories: true)
+            guard hasSufficientSpace(for: sourceURL, in: inboxDirectory) else {
+                return .failed
+            }
             let prefix = String(UUID().uuidString.prefix(8)).lowercased()
             let finalURL = inboxDirectory.appendingPathComponent("\(prefix)__\(cleanName)")
             let tempURL = inboxDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
@@ -386,12 +460,15 @@ final class ShareViewController: UIViewController {
         let symbol = incomplete || !hasFiles ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
         iconView.image = UIImage(systemName: symbol, withConfiguration: symbolConfig)
         iconView.tintColor = incomplete || !hasFiles ? .systemOrange : .systemGreen
-        titleLabel.text = hasFiles ? "Staged for SonoKeep" : "No Files Staged"
-        var counts = ["\(outcome.stagedCount) staged", "\(outcome.failedCount) failed"]
-        if outcome.refusedCount > 0 { counts.append("\(outcome.refusedCount) unsupported") }
+        titleLabel.text = hasFiles ? String(localized: "Staged for SonoKeep") : String(localized: "No Files Staged")
+        var counts = [
+            String(localized: "\(outcome.stagedCount) staged"),
+            String(localized: "\(outcome.failedCount) failed")
+        ]
+        if outcome.refusedCount > 0 { counts.append(String(localized: "\(outcome.refusedCount) unsupported")) }
         let nextStep = hasFiles
-            ? "Open SonoKeep to index the staged files in your library."
-            : "Share supported audio files to try again."
+            ? String(localized: "Open SonoKeep to index the staged files in your library.")
+            : String(localized: "Share supported audio files to try again.")
         detailLabel.text = counts.joined(separator: " · ") + "\n" + nextStep
 
         if let firstRefusal = outcome.refusalReasons.first {
@@ -403,6 +480,8 @@ final class ShareViewController: UIViewController {
     }
 
     private func finishExtension() {
+        processingTask?.cancel()
+        processingTask = nil
         extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
     }
 }

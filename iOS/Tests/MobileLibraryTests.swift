@@ -572,6 +572,7 @@ final class MobileLibraryTests: XCTestCase {
 
     func testAllUsedMobileSFSymbolsExistInUIKit() {
         var symbolNames: [String] = [
+            // Core player, transport & navigation
             "list.bullet.rectangle",
             "shuffle",
             "repeat",
@@ -592,16 +593,87 @@ final class MobileLibraryTests: XCTestCase {
             "heart",
             "heart.fill",
             "chevron.down",
+            "chevron.up",
+            "chevron.left",
+            "chevron.right",
             "macwindow.badge.plus",
             "rectangle.grid.2x2",
             "laptopcomputer.and.iphone",
             "ellipsis.circle",
-            "tag"
+            "tag",
+            // Wave M (Gatefold, Hold Bench, Rehearsal, Session Lines, Sound Map)
+            "book.pages",
+            "minus",
+            "plus",
+            "ellipsis",
+            "arrow.right",
+            "scope",
+            "pin.fill",
+            "stop.fill",
+            "ear",
+            // Wave N (Night Contour, Ear-Match, Pressing Forensics, Annotated Folio, Travel Vault)
+            "moon.stars",
+            "ear.and.waveform",
+            "checkmark.shield",
+            "bookmark.square",
+            "externaldrive.badge.checkmark",
+            "book",
+            "pencil",
+            "trash",
+            "doc.richtext",
+            "curlybraces",
+            "lock.fill",
+            "shield.lefthalf.filled",
+            "play.fill",
+            "pin",
+            "play.circle",
+            "square.and.arrow.up",
+            "doc.on.doc",
+            "arrow.counterclockwise",
+            "dial.low",
+            "plus.circle",
+            "checklist",
+            "checkmark.seal.fill",
+            "checkmark.circle.fill",
+            "exclamationmark.triangle.fill",
+            // Widgets, Live Activity & Control Center
+            "music.note",
+            "music.note.list",
+            "pause.fill",
+            "forward.fill",
+            "backward.fill",
+            "clock",
+            "magnifyingglass",
+            "play.square.stack",
+            "bookmark.fill",
+            "slider.horizontal.below.rectangle",
+            "gearshape.2",
+            // Popover, Design, CarPlay & Supporter showcase
+            "info.circle",
+            "checkmark",
+            "textformat.abc",
+            "hifispeaker",
+            "antenna.radiowaves.left.and.right",
+            "rectangle.split.3x1",
+            "wifi",
+            "paintpalette",
+            "textformat",
+            "photo.artframe",
+            "text.insert",
+            "guitars",
+            "music.quarternote.3",
+            "music.mic",
+            "square.stack",
+            "folder"
         ]
         symbolNames.append(contentsOf: HomeSectionConfig.default.sections.map(\.kind.systemImage))
+        symbolNames.append(contentsOf: HomeSectionKind.allBuiltInKinds.map(\.systemImage))
         symbolNames.append(contentsOf: MobileLibraryCategory.allCases.map(\.systemImage))
         symbolNames.append(contentsOf: IPadNowPlayingPanel.allCases.map(\.systemImage))
         symbolNames.append(contentsOf: AudioOutputRouteKind.allCases.map(\.systemImage))
+        symbolNames.append(contentsOf: MobileWaveNInstrument.allCases.map(\.systemImage))
+        symbolNames.append(contentsOf: LinkedFolderProviderKind.allCases.map(\.systemImage))
+        symbolNames.append(contentsOf: AlternateAppIcon.allCases.map(MobileCosmeticColors.appIconSymbol(for:)))
 
         for name in Set(symbolNames) {
             XCTAssertNotNil(UIImage(systemName: name), "SF Symbol '\(name)' does not exist in UIKit")
@@ -728,11 +800,11 @@ final class MobileLibraryTests: XCTestCase {
             ]
         )
 
-        // Allow MainActor notification task to settle.
-        for _ in 0..<20 {
-            if store.tracks.first?.isLoved == true { break }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        // Allow MainActor notification task to settle deterministically.
+        let deltaApplied = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+            store.tracks.first?.isLoved == true
         }
+        XCTAssertTrue(deltaApplied, "Timed out waiting for surgical track metadata delta to apply")
 
         XCTAssertEqual(store.tracks.first?.isLoved, true)
         XCTAssertEqual(store.tracks.first?.rating, 5)

@@ -293,11 +293,13 @@ public struct SetEQBypassControlIntent: SetValueIntent, AudioPlaybackIntent {
         )
         #else
         await MainActor.run {
-            let container = MobileAppContainer.shared
-            if container.playbackController.isEQBypassedForCompare != value {
-                container.playbackController.isEQBypassedForCompare = value
-            }
+            _ = MobileAppContainer.shared
+            _ = MobileIntentRouter.shared.setEQBypass(value)
         }
+        UserDefaults(suiteName: MobileAppGroup.identifier)?.set(
+            value,
+            forKey: "audio.sonokeep.mobile.eqBypassed.v1"
+        )
         WidgetCenter.shared.reloadAllTimelines()
         ControlCenter.shared.reloadAllControls()
         #endif

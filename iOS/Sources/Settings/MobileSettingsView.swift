@@ -225,10 +225,10 @@ public struct MobileSettingsView: View {
     }
 
     private var hasAnySearchMatch: Bool {
-        matchesSearch(["appearance", "theme", "accent", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"])
+        matchesSearch(["appearance", "theme", "accent", "icon", "app icon", "studio", "skin", "font", "widget", "oled", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"])
             || matchesSearch(["navigation", "gestures", "swipe", "tab bar", "leading", "trailing"])
             || matchesSearch(["library", "import", "add music", "rescan", "folders", "wi-fi", "wifi", "transfer"])
-            || matchesSearch(["mac", "sync", "pair", "peer", "scope"])
+            || matchesSearch(["mac", "sync", "pair", "peer", "scope", "remote", "mac remote", "studio link", "handoff", "hal"])
             || matchesSearch(["storage", "privacy", "cache", "artwork", "disk", "notes", "offline"])
             || (playback != nil && matchesSearch(["scrobble", "scrobbling", "last.fm", "listenbrainz"]))
             || (playback != nil && matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]))
@@ -243,7 +243,7 @@ public struct MobileSettingsView: View {
                 ContentUnavailableView.search(text: settingsSearchText)
                     .listRowBackground(Color.clear)
             } else {
-                if matchesSearch(["appearance", "theme", "accent", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"]) {
+                if matchesSearch(["appearance", "theme", "accent", "icon", "app icon", "studio", "skin", "font", "widget", "oled", "playback", "replaygain", "loudness", "equalizer", "eq", "dac", "crossfade", "sweet fades", "silence", "sleep timer", "haptics", "gestures", "bluetooth", "volume", "hearing", "lock screen", "pause fade", "general"]) {
                     appearanceAndPlaybackSection
                         .listRowBackground(customRowBackground)
                 }
@@ -255,7 +255,7 @@ public struct MobileSettingsView: View {
                     libraryAndImportSection
                         .listRowBackground(customRowBackground)
                 }
-                if matchesSearch(["mac", "sync", "pair", "peer", "scope"]) {
+                if matchesSearch(["mac", "sync", "pair", "peer", "scope", "remote", "mac remote", "studio link", "handoff", "hal"]) {
                     macSyncSection
                         .listRowBackground(customRowBackground)
                 }
@@ -733,7 +733,8 @@ public struct MobileSettingsView: View {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append("Loudness On") }
         if crossfadeEnabled { items.append(String(format: "Crossfade %.0fs", crossfadeDurationSeconds)) }
-        let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind)
+        let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
+        let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
             items.append("EQ On")
         }
@@ -946,8 +947,16 @@ private struct MobileScrobblePreferences: View {
         Form {
             Section {
                 LabeledContent("Active services", value: playback.scrobbleStatusSummary)
+            } header: {
+                HStack(spacing: 6) {
+                    Text("Status")
+                    MobileInfoPopoverButton(
+                        title: "Scrobbling Privacy",
+                        message: "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens."
+                    )
+                }
             } footer: {
-                Text("Off by default · Zero network unless enabled. Saving an enabled service shares song titles, artists, albums and listening times with that service, including queued listens.")
+                Text("Off by default · Zero network unless enabled.")
             }
 
             Section {

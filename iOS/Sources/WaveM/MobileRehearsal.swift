@@ -52,6 +52,7 @@ struct MobileRehearsal: View {
     let initial: Range<Double>?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var envelope: WaveformEnvelope?
     @State private var a = 0.0
     @State private var b = 0.0
@@ -62,6 +63,9 @@ struct MobileRehearsal: View {
     @State private var target = Target.head
     @State private var fine = true
     @State private var dragging = false
+    @GestureState private var isWaveformGestureActive = false
+    @GestureState private var isFlywheelGestureActive = false
+    @FocusState private var focusedField: TimeField?
     @State private var ramp = false
     @State private var measured: Double?
     @State private var loopName = ""
@@ -73,16 +77,20 @@ struct MobileRehearsal: View {
     @State private var offset = 0.0
     @State private var origin = 0.0
     @State private var coast: Task<Void, Never>?
+    @State private var coastGeneration: UInt64 = 0
     @State private var active = false
     @State private var initialized = false
     @State private var busy = false
     private enum Target: String, CaseIterable { case head, a, b }
+    private enum TimeField: Hashable { case a, b }
     private var duration: Double { max(0,track.effectiveDurationSeconds) }
     private var step: Double { fine ? 0.01 : 0.25 }
     private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
     private var valid: Bool { TrackPracticeLoop.isValidRange(start: a, end: b, trackDuration: duration) }
     private var current: Bool { player.currentTrack?.id == track.id }
     private var value: Double { target == .head ? head : target == .a ? a : b }
+    private var rateBounds: ClosedRange<Double> { drive.mode == .tape ? 0.88...1.12 : 0.5...1.5 }
+    private var isInteracting: Bool { dragging || isWaveformGestureActive || isFlywheelGestureActive }
 
     var body: some View {
         ScrollView {
@@ -98,23 +106,33 @@ struct MobileRehearsal: View {
                     Text(wm("deck.coarse")).tag(false)
                 }.pickerStyle(.segmented)
                 flywheel
-                HStack {
-                    timeField("A", bound: $a)
-                    timeField("B", bound: $b)
-                    Button(wm("save")) {
-                        workspace.perform {
-                            try await ensureTrack()
-                            player.abLoopStartSeconds = a
-                            player.abLoopEndSeconds = b
-                            _ = await player.saveCurrentPracticeLoop()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        timeField("A", field: .a, bound: $a)
+                        timeField("B", field: .b, bound: $b)
+                        saveLoopButton
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            timeField("A", field: .a, bound: $a)
+                            timeField("B", field: .b, bound: $b)
                         }
-                    }.disabled(!valid).frame(minHeight: 44)
+                        saveLoopButton
+                    }
                 }
                 Divider()
                 controls
                 rampScale
                 saved
             }.padding(.bottom,24)
+        }
+        .scrollDisabled(isInteracting)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(wm("done")) { focusedField = nil }
+            }
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
@@ -136,8 +154,25 @@ struct MobileRehearsal: View {
             head = current ? player.currentTime : a
             wheel.prepare()
         }
-        .onReceive(player.clock.$currentTime) { time in if current && !dragging { head = time } }
+        .onReceive(player.clock.$currentTime) { time in if current && !isInteracting { head = time } }
         .onChange(of: player.currentTrack?.id) { _, id in if id != track.id { active = false; pass = nil; effective = nil } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { wheel.stop() }
+        }
+        .onChange(of: isWaveformGestureActive) { _, active in
+            if !active && dragging {
+                dragging = false
+            }
+        }
+        .onChange(of: isFlywheelGestureActive) { _, active in
+            if !active {
+                previousAngle = nil
+                velocity = 0
+                if coast == nil && dragging {
+                    dragging = false
+                }
+            }
+        }
         .task {
             guard track.canListenLocally else { return }
             let rev = MapMeasurementWriter.TrackRevision.resolve(for: track)
@@ -157,7 +192,15 @@ struct MobileRehearsal: View {
                 }
             }
         }
-        .onDisappear { coast?.cancel(); restore() }
+        .onDisappear {
+            coastGeneration &+= 1
+            coast?.cancel()
+            coast = nil
+            dragging = false
+            previousAngle = nil
+            wheel.stop()
+            restore()
+        }
         .alert(wm("name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(wm("name"), text: $loopName)
             Button(wm("save")) {
@@ -189,37 +232,71 @@ struct MobileRehearsal: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                    if !dragging {
-                        coast?.cancel()
-                        let touch = drag.startLocation.x/width*total
-                        if min(abs(touch-a),abs(touch-b)) <= 22/width*total {
-                            target = abs(touch-a) < abs(touch-b) ? .a : .b
-                        } else { target = .head }
-                    }
-                    dragging = true
-                    set(drag.location.x/width*total)
-                }.onEnded { _ in finish() })
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isWaveformGestureActive) { _, state, _ in state = true }
+                        .onChanged { drag in
+                            if !dragging {
+                                coastGeneration &+= 1
+                                coast?.cancel()
+                                coast = nil
+                                let touch = drag.startLocation.x / width * total
+                                if min(abs(touch - a), abs(touch - b)) <= 22 / width * total {
+                                    target = abs(touch - a) < abs(touch - b) ? .a : .b
+                                } else { target = .head }
+                            }
+                            dragging = true
+                            set(drag.location.x / width * total)
+                        }
+                        .onEnded { _ in finish() }
+                )
             }.frame(height: 92)
-            if dragging {
+            if isInteracting {
                 MusicSpectralStrip(envelope: envelope, fallback: track.waveformPeaks,
                                    progress: value/max(0.001,duration), loupe: true).frame(height: 44)
             }
         }
     }
 
-    private func timeField(_ label: String, bound: Binding<Double>) -> some View {
-        HStack {
+    private var saveLoopButton: some View {
+        Button(wm("save")) {
+            focusedField = nil
+            workspace.perform {
+                try await ensureTrack()
+                player.abLoopStartSeconds = a
+                player.abLoopEndSeconds = b
+                _ = await player.saveCurrentPracticeLoop()
+            }
+        }.disabled(!valid).frame(minHeight: 44)
+    }
+
+    private func timeField(_ label: String, field: TimeField, bound: Binding<Double>) -> some View {
+        let clamped = Binding<Double>(
+            get: { bound.wrappedValue },
+            set: { newValue in
+                let safe = newValue.isFinite ? min(duration, max(0, newValue)) : 0
+                bound.wrappedValue = safe
+            }
+        )
+        return HStack(spacing: 4) {
             Text(label)
-            TextField(label, value: bound, format: .number.precision(.fractionLength(3)))
-                .keyboardType(.decimalPad).monospacedDigit().textFieldStyle(.roundedBorder)
-                .onChange(of: bound.wrappedValue) { _, _ in if !dragging { boundsChanged() } }
+            TextField(label, value: clamped, format: .number.precision(.fractionLength(3)))
+                .focused($focusedField, equals: field)
+                .keyboardType(.decimalPad)
+                .monospacedDigit()
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: bound.wrappedValue) { _, newValue in
+                    let safe = newValue.isFinite ? min(duration, max(0, newValue)) : 0
+                    if safe != newValue { bound.wrappedValue = safe }
+                    if !dragging { boundsChanged() }
+                }
         }
     }
 
     private var flywheel: some View {
         HStack {
             Button { nudge(-1) } label: { Image(systemName: "minus").frame(width: 44,height: 44) }
+                .accessibilityLabel(wm("deck.step") + " −")
                 .keyboardShortcut(.leftArrow, modifiers: [])
             Spacer()
             ZStack {
@@ -237,53 +314,75 @@ struct MobileRehearsal: View {
                 Text(String(format: "%.3f s",value)).font(.body.monospacedDigit()).bold()
             }
             .frame(width: 156,height: 156).contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { event in
-                let x = event.location.x-78, y = event.location.y-78
-                coast?.cancel()
-                guard hypot(x,y) > 28 else { previousAngle = nil; velocity = 0; return }
-                let angle = atan2(y,x)
-                let now = ProcessInfo.processInfo.systemUptime
-                defer { previousAngle = angle; previousTime = now }
-                guard let previousAngle else {
-                    dragging = true; velocity = 0; offset = 0; origin = value; wheel.reset()
-                    return
-                }
-                let delta = atan2(sin(angle-previousAngle),cos(angle-previousAngle))*30 / Double.pi
-                let old = offset
-                offset += delta
-                let requested = origin + offset.rounded()*step
-                let tooth = wheel.crossDetent(from: old, to: offset, endpoint: requested <= 0 || requested >= duration)
-                set(origin + Double(tooth)*step)
-                velocity = delta*step / max(0.001,now-previousTime)
-            }.onEnded { _ in
-                previousAngle = nil
-                if target == .head && !reduced && abs(velocity) > 0.1 { coastHead() }
-                else { finish() }
-            })
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isFlywheelGestureActive) { _, state, _ in state = true }
+                    .onChanged { event in
+                        let x = event.location.x - 78, y = event.location.y - 78
+                        coastGeneration &+= 1
+                        coast?.cancel()
+                        coast = nil
+                        guard hypot(x, y) > 28 else { previousAngle = nil; velocity = 0; return }
+                        let angle = atan2(y, x)
+                        let now = ProcessInfo.processInfo.systemUptime
+                        defer { previousAngle = angle; previousTime = now }
+                        guard let previousAngle else {
+                            dragging = true; velocity = 0; offset = 0; origin = value; wheel.reset()
+                            return
+                        }
+                        let delta = atan2(sin(angle - previousAngle), cos(angle - previousAngle)) * 30 / Double.pi
+                        let old = offset
+                        offset += delta
+                        let requested = origin + offset.rounded() * step
+                        let tooth = wheel.crossDetent(from: old, to: offset, endpoint: requested <= 0 || requested >= duration)
+                        set(origin + Double(tooth) * step)
+                        velocity = delta * step / max(0.001, now - previousTime)
+                    }
+                    .onEnded { _ in
+                        previousAngle = nil
+                        if target == .head && !reduced && abs(velocity) > 0.1 { coastHead() }
+                        else { finish() }
+                    }
+            )
             .accessibilityElement().accessibilityLabel(wm("deck.step"))
             .accessibilityValue(String(format: "%.3f s",value))
             .accessibilityAdjustableAction { nudge($0 == .increment ? 1 : -1) }
             Spacer()
             Button { nudge(1) } label: { Image(systemName: "plus").frame(width: 44,height: 44) }
+                .accessibilityLabel(wm("deck.step") + " +")
                 .keyboardShortcut(.rightArrow, modifiers: [])
         }
     }
 
     private func coastHead() {
+        coast?.cancel()
+        coastGeneration &+= 1
+        let generation = coastGeneration
         let start = ProcessInfo.processInfo.systemUptime, base = head, speed = velocity
         coast = Task {
+            defer {
+                if coastGeneration == generation {
+                    dragging = false
+                    coast = nil
+                }
+            }
             while !Task.isCancelled {
-                let time = ProcessInfo.processInfo.systemUptime-start
+                let time = ProcessInfo.processInfo.systemUptime - start
                 let travel = RehearsalMath.integrateWheelCoast(initialVelocity: speed, elapsedSeconds: time)
-                head = min(duration,max(0,base+travel))
-                if time >= 0.35 || head == 0 || head == duration || abs(travel) >= 2 { finish(); return }
+                head = min(duration, max(0, base + travel))
+                if time >= 0.35 || head == 0 || head == duration || abs(travel) >= 2 {
+                    if coastGeneration == generation { finish() }
+                    return
+                }
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
             }
         }
     }
 
     private func nudge(_ direction: Double) {
+        coastGeneration &+= 1
         coast?.cancel()
+        coast = nil
         dragging = true
         set(value + step*direction)
         finish()
@@ -319,11 +418,24 @@ struct MobileRehearsal: View {
                 ramp = false
             }
         }
-        Slider(value: $drive.rate, in: drive.mode == .tape ? 0.88...1.12 : 0.5...1.5, step: 0.01)
+        let bounds = rateBounds
+        Slider(
+            value: Binding(
+                get: { min(bounds.upperBound, max(bounds.lowerBound, drive.rate)) },
+                set: { drive.rate = min(bounds.upperBound, max(bounds.lowerBound, $0)) }
+            ),
+            in: bounds,
+            step: 0.01
+        )
             .accessibilityLabel(wm("deck.rate")).disabled(ramp)
             .onChange(of: drive.rate) { old, new in
+                let activeBounds = rateBounds
                 wheel.reset()
-                wheel.crossDetent(from: old*100, to: new*100, endpoint: new == 1 || new == 0.88 || new == 1.12)
+                wheel.crossDetent(
+                    from: old * 100,
+                    to: new * 100,
+                    endpoint: abs(new - 1) < 1e-6 || abs(new - activeBounds.lowerBound) < 1e-6 || abs(new - activeBounds.upperBound) < 1e-6
+                )
             }
         if drive.mode == .lock {
             Menu {

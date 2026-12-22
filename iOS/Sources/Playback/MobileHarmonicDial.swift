@@ -15,10 +15,15 @@ public struct MobileHarmonicDial: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     @State private var currentAnalysis: TrackHarmonicAnalysis?
     @State private var analysesByTrackID: [UUID: TrackHarmonicAnalysis] = [:]
+    @State private var analysesRevision: UInt64 = 0
+    @State private var cachedKeyCounts: [HarmonicKey: Int] = [:]
+    @State private var cachedCompatibleTracks: [(track: Track, transition: HarmonicTransition)] = []
+    @State private var recomputeTask: Task<Void, Never>?
     @State private var selectedFilterKey: HarmonicKey?
     @State private var isAnalyzingTrack: Bool = false
     @State private var isScanningLibrary: Bool = false
@@ -61,43 +66,22 @@ public struct MobileHarmonicDial: View {
         selectedFilterKey ?? activeKey
     }
 
-    private var keyCounts: [HarmonicKey: Int] {
-        var counts: [HarmonicKey: Int] = [:]
-        for t in store.tracks {
-            if let key = resolvedKey(for: t) {
-                counts[key, default: 0] += 1
-            }
-        }
-        return counts
+    private struct RecomputeTrigger: Equatable {
+        let trackID: UUID?
+        let focusKey: HarmonicKey?
+        let analysesRevision: UInt64
+        let trackCount: Int
+        let hasCurrentAnalysis: Bool
     }
 
-    private var compatibleTracks: [(track: Track, transition: HarmonicTransition)] {
-        guard let anchorKey = effectiveFocusKey else { return [] }
-        let anchorProfile = HarmonicTrackProfile(
-            trackID: track?.id ?? UUID(),
-            key: anchorKey,
-            keyConfidence: currentAnalysis?.confidence ?? 1.0,
-            tuningCents: currentAnalysis?.tuningCents ?? 0,
-            bpm: currentAnalysis?.bpm ?? track?.bpm.map(Double.init),
-            bpmConfidence: currentAnalysis?.bpmConfidence ?? 1.0
+    private var recomputeTrigger: RecomputeTrigger {
+        RecomputeTrigger(
+            trackID: track?.id,
+            focusKey: effectiveFocusKey,
+            analysesRevision: analysesRevision,
+            trackCount: store.tracks.count,
+            hasCurrentAnalysis: currentAnalysis != nil
         )
-        let compatibleSet = anchorKey.compatibleNeighbors
-        let currentID = track?.id
-
-        var matches: [(track: Track, transition: HarmonicTransition)] = []
-        for candidate in store.tracks where candidate.id != currentID && !candidate.isOffline {
-            guard let candidateKey = resolvedKey(for: candidate),
-                  compatibleSet.contains(candidateKey) else { continue }
-            let profile = harmonicProfile(for: candidate)
-            let transition = HarmonicFlowPlanner.transition(from: anchorProfile, to: profile)
-            matches.append((candidate, transition))
-        }
-        return matches.sorted { lhs, rhs in
-            if abs(lhs.transition.score - rhs.transition.score) > 1e-4 {
-                return lhs.transition.score > rhs.transition.score
-            }
-            return lhs.track.displayTitle.localizedCaseInsensitiveCompare(rhs.track.displayTitle) == .orderedAscending
-        }
     }
 
     private var dialAccessibilitySummary: String {
@@ -110,7 +94,7 @@ public struct MobileHarmonicDial: View {
         } else {
             confText = "from tag"
         }
-        return "Current key \(key.camelotCode), \(key.standardName), confidence \(confText); \(compatibleTracks.count) compatible tracks"
+        return "Current key \(key.camelotCode), \(key.standardName), confidence \(confText); \(cachedCompatibleTracks.count) compatible tracks"
     }
 
     public var body: some View {
@@ -142,7 +126,20 @@ public struct MobileHarmonicDial: View {
         .task(id: track?.id) {
             await reloadAnalyses()
         }
+        .onChange(of: recomputeTrigger, initial: true) { _, _ in
+            scheduleOffMainRecompute()
+        }
+        .onChange(of: scenePhase) { _, next in
+            if next != .active && isScanningLibrary {
+                scanTask?.cancel()
+                scanTask = nil
+                isScanningLibrary = false
+                statusMessage = "Paused while in background."
+            }
+        }
         .onDisappear {
+            recomputeTask?.cancel()
+            recomputeTask = nil
             scanTask?.cancel()
             scanTask = nil
             isScanningLibrary = false
@@ -168,7 +165,7 @@ public struct MobileHarmonicDial: View {
     // MARK: - Dual-Ring Braun Camelot Tuning Dial
 
     private var dialPlate: some View {
-        let counts = keyCounts
+        let counts = cachedKeyCounts
         let maxCount = max(1, counts.values.max() ?? 1)
         let focus = effectiveFocusKey
         let compatible = focus?.compatibleNeighbors ?? []
@@ -254,7 +251,7 @@ public struct MobileHarmonicDial: View {
                 }
                 .contentShape(Circle())
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    SpatialTapGesture()
                         .onEnded { value in
                             let dx = value.location.x - center.x
                             let dy = value.location.y - center.y
@@ -262,7 +259,7 @@ public struct MobileHarmonicDial: View {
                             guard dist >= innerR && dist <= outerR + 12 else {
                                 if dist < innerR {
                                     selectedFilterKey = nil
-                                    MobileHaptics.selectionConfirmed()
+                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 }
                                 return
                             }
@@ -273,7 +270,7 @@ public struct MobileHarmonicDial: View {
                             let number = rawSlot == 0 ? 12 : rawSlot
                             let tapped = HarmonicKey(camelotNumber: number, isMajor: isMajor)
                             selectedFilterKey = (selectedFilterKey == tapped) ? nil : tapped
-                            MobileHaptics.selectionConfirmed()
+                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         }
                 )
 
@@ -436,7 +433,8 @@ public struct MobileHarmonicDial: View {
     // MARK: - Plays Well Next
 
     private var playsWellNextSection: some View {
-        let matches = Array(compatibleTracks.prefix(embedded ? 8 : 25))
+        let allMatches = cachedCompatibleTracks
+        let matches = Array(allMatches.prefix(embedded ? 8 : 25))
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -445,7 +443,7 @@ public struct MobileHarmonicDial: View {
                     .tracking(0.8)
                     .foregroundStyle(dialSecondaryInk)
                 Spacer()
-                Text("\(compatibleTracks.count)")
+                Text("\(allMatches.count)")
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(dialSecondaryInk)
@@ -479,7 +477,7 @@ public struct MobileHarmonicDial: View {
                         if let playback {
                             Button {
                                 playback.enqueueNext([item.track])
-                                MobileHaptics.queueAdded()
+                                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
                             } label: {
                                 Image(systemName: "text.insert")
                                     .font(.subheadline.weight(.semibold))
@@ -566,31 +564,59 @@ public struct MobileHarmonicDial: View {
         return path
     }
 
-    private func resolvedKey(for t: Track) -> HarmonicKey? {
-        if let analyzed = analysesByTrackID[t.id]?.key {
-            return analyzed
-        }
-        return t.musicalKey.flatMap(HarmonicKey.parse)
-    }
+    private func scheduleOffMainRecompute() {
+        recomputeTask?.cancel()
+        let tracks = store.tracks
+        let analyses = analysesByTrackID
+        let anchorKey = effectiveFocusKey
+        let currentTrack = track
+        let currentAnal = currentAnalysis
 
-    private func harmonicProfile(for t: Track) -> HarmonicTrackProfile {
-        if let analysis = analysesByTrackID[t.id] {
-            return HarmonicTrackProfile(analysis: analysis)
-        }
-        return HarmonicTrackProfile(track: t)
-    }
+        recomputeTask = Task.detached(priority: .userInitiated) {
+            var counts: [HarmonicKey: Int] = [:]
+            for t in tracks {
+                if Task.isCancelled { return }
+                if let key = analyses[t.id]?.key ?? t.musicalKey.flatMap(HarmonicKey.parse) {
+                    counts[key, default: 0] += 1
+                }
+            }
 
-    private func confidenceDescription(_ confidence: Double) -> String {
-        if confidence >= 0.65 { return "high" }
-        if confidence >= 0.35 { return "medium" }
-        return "low"
-    }
+            var matches: [(track: Track, transition: HarmonicTransition)] = []
+            if let anchorKey {
+                let anchorProfile = HarmonicTrackProfile(
+                    trackID: currentTrack?.id ?? UUID(),
+                    key: anchorKey,
+                    keyConfidence: currentAnal?.confidence ?? 1.0,
+                    tuningCents: currentAnal?.tuningCents ?? 0,
+                    bpm: currentAnal?.bpm ?? currentTrack?.bpm.map(Double.init),
+                    bpmConfidence: currentAnal?.bpmConfidence ?? 1.0
+                )
+                let compatibleSet = anchorKey.compatibleNeighbors
+                let currentID = currentTrack?.id
+                for candidate in tracks where candidate.id != currentID && !candidate.isOffline {
+                    if Task.isCancelled { return }
+                    guard let candidateKey = analyses[candidate.id]?.key ?? candidate.musicalKey.flatMap(HarmonicKey.parse),
+                          compatibleSet.contains(candidateKey) else { continue }
+                    let profile = analyses[candidate.id].map { HarmonicTrackProfile(analysis: $0) }
+                        ?? HarmonicTrackProfile(track: candidate)
+                    let transition = HarmonicFlowPlanner.transition(from: anchorProfile, to: profile)
+                    matches.append((candidate, transition))
+                }
+                matches.sort { lhs, rhs in
+                    if abs(lhs.transition.score - rhs.transition.score) > 1e-4 {
+                        return lhs.transition.score > rhs.transition.score
+                    }
+                    return lhs.track.displayTitle.localizedCaseInsensitiveCompare(rhs.track.displayTitle) == .orderedAscending
+                }
+            }
 
-    private func gradeColor(_ grade: HarmonicTransitionGrade) -> Color {
-        switch grade {
-        case .smooth: return palette.celadonHigh.color
-        case .workable: return palette.terracottaLow.color
-        case .clash: return palette.oxblood.color
+            guard !Task.isCancelled else { return }
+            let finalCounts = counts
+            let finalMatches = matches
+            await MainActor.run {
+                self.cachedKeyCounts = finalCounts
+                self.cachedCompatibleTracks = finalMatches
+            }
         }
     }
 
@@ -598,6 +624,7 @@ public struct MobileHarmonicDial: View {
         let ids = store.tracks.map(\.id)
         if let map = try? await store.database.fetchHarmonicAnalyses(trackIDs: ids) {
             analysesByTrackID = map
+            analysesRevision &+= 1
         }
         if let track {
             if let cached = analysesByTrackID[track.id] {
@@ -619,11 +646,12 @@ public struct MobileHarmonicDial: View {
             let result = try await HarmonicKeyAnalyzer().analyze(track: target)
             try await store.database.upsertHarmonicAnalysis(result)
             analysesByTrackID[target.id] = result
+            analysesRevision &+= 1
             if track?.id == target.id {
                 currentAnalysis = result
             }
             missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
-            MobileHaptics.selectionConfirmed()
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
             statusMessage = error.localizedDescription
         }
@@ -650,13 +678,38 @@ public struct MobileHarmonicDial: View {
         scanCompleted = 0
         scanTotal = candidates.count
         let db = store.database
+        let currentTrackID = track?.id
 
         scanTask = Task(priority: .background) {
             let analyzer = HarmonicKeyAnalyzer()
             var done = 0
+            var pendingBatch: [UUID: TrackHarmonicAnalysis] = [:]
+            var lastFlushTime = ContinuousClock.now
+
+            func flushBatchIfNeeded(force: Bool) async {
+                let elapsed = lastFlushTime.duration(to: .now)
+                let elapsedSec = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+                guard force || pendingBatch.count >= 10 || elapsedSec >= 0.6 else { return }
+                let batch = pendingBatch
+                pendingBatch.removeAll(keepingCapacity: true)
+                lastFlushTime = .now
+                let doneSnapshot = done
+                await MainActor.run {
+                    if !batch.isEmpty {
+                        self.analysesByTrackID.merge(batch) { _, newer in newer }
+                        self.analysesRevision &+= 1
+                        if let currentTrackID, let match = batch[currentTrackID] {
+                            self.currentAnalysis = match
+                        }
+                    }
+                    self.scanCompleted = doneSnapshot
+                }
+            }
+
             for item in candidates {
                 guard !Task.isCancelled else { break }
                 if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    await flushBatchIfNeeded(force: true)
                     await MainActor.run {
                         self.statusMessage = "Paused automatically in Low Power Mode."
                         self.isScanningLibrary = false
@@ -665,6 +718,7 @@ public struct MobileHarmonicDial: View {
                 }
                 let state = ProcessInfo.processInfo.thermalState
                 if state == .serious || state == .critical {
+                    await flushBatchIfNeeded(force: true)
                     await MainActor.run {
                         self.statusMessage = "Paused automatically due to device thermal state."
                         self.isScanningLibrary = false
@@ -673,23 +727,32 @@ public struct MobileHarmonicDial: View {
                 }
                 if let result = try? await analyzer.analyze(track: item) {
                     try? await db.upsertHarmonicAnalysis(result)
-                    await MainActor.run {
-                        self.analysesByTrackID[item.id] = result
-                        if self.track?.id == item.id {
-                            self.currentAnalysis = result
-                        }
-                    }
+                    pendingBatch[item.id] = result
                 }
                 done += 1
-                let countSnapshot = done
-                await MainActor.run {
-                    self.scanCompleted = countSnapshot
-                }
+                await flushBatchIfNeeded(force: false)
             }
-            await reloadAnalyses()
+            await flushBatchIfNeeded(force: true)
+            if !Task.isCancelled {
+                await reloadAnalyses()
+            }
             await MainActor.run {
                 self.isScanningLibrary = false
             }
+        }
+    }
+
+    private func confidenceDescription(_ confidence: Double) -> String {
+        if confidence >= 0.65 { return "high" }
+        if confidence >= 0.35 { return "medium" }
+        return "low"
+    }
+
+    private func gradeColor(_ grade: HarmonicTransitionGrade) -> Color {
+        switch grade {
+        case .smooth: return palette.celadonHigh.color
+        case .workable: return palette.terracottaLow.color
+        case .clash: return palette.oxblood.color
         }
     }
 }

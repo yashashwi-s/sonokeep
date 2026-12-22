@@ -33,7 +33,7 @@ struct SonoKeepPlaybackControlProvider: ControlValueProvider {
             isPlaying: snapshot.isPlaying,
             isLoved: snapshot.isLoved,
             isEQBypassed: eqBypassed,
-            title: snapshot.hasActiveTrack && !snapshot.hideTrackTitleOnLockScreen ? snapshot.title : "SonoKeep",
+            title: snapshot.hasActiveTrack && !snapshot.isPrivacyRedacted ? snapshot.displayTitle : "SonoKeep",
             hasActiveTrack: snapshot.hasActiveTrack
         )
     }

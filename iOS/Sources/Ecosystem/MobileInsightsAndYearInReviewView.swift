@@ -113,6 +113,11 @@ public struct MobileInsightsAndYearInReviewView: View {
         }
         .task(id: [store.searchIndexVersion, retry]) { await load() }
         .task(id: selection) { await updateReport() }
+        .task(id: year) {
+            let fetched = (try? await store.database.fetchHeardInFullCount(year: year)) ?? 0
+            guard !Task.isCancelled else { return }
+            heardInFullYearCount = fetched
+        }
         .refreshable { await load() }
     }
 
@@ -128,18 +133,30 @@ public struct MobileInsightsAndYearInReviewView: View {
         let revision = store.searchIndexVersion
         do {
             let source = try await MobileListeningHistory(database: store.database, tracks: store.tracks)
-            let report = try await source.insights(.allTime)
+            let allTimeReport = try await source.insights(.allTime)
+            let resolvedPeriod: InsightsTimePeriod
+            if case let .customYear(y) = period, !allTimeReport.availableYears.contains(y) {
+                resolvedPeriod = .allTime
+            } else {
+                resolvedPeriod = period
+            }
+            let activeReport = resolvedPeriod == .allTime
+                ? allTimeReport
+                : try await source.insights(resolvedPeriod)
+            let resolvedYear = allTimeReport.availableYears.contains(year)
+                ? year
+                : (allTimeReport.availableYears.first ?? year)
             let totalFull = (try? await store.database.fetchHeardInFullCount(year: nil)) ?? 0
-            let yearFull = (try? await store.database.fetchHeardInFullCount(year: year)) ?? 0
+            let yearFull = (try? await store.database.fetchHeardInFullCount(year: resolvedYear)) ?? 0
             guard !Task.isCancelled, store.searchIndexVersion == revision else { return }
             history = source
-            hasPlays = report.totalPlays > 0
-            insights = report
+            hasPlays = allTimeReport.totalPlays > 0
+            period = resolvedPeriod
+            year = resolvedYear
+            insights = activeReport
             review = nil
             heardInFullTotalCount = totalFull
             heardInFullYearCount = yearFull
-            if !report.availableYears.contains(year), let latest = report.availableYears.first { year = latest }
-            if case let .customYear(y) = period, !report.availableYears.contains(y) { period = .allTime }
         } catch {
             if !Task.isCancelled { loadError = "Couldn’t read local history. \(error.localizedDescription)" }
         }

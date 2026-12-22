@@ -42,10 +42,11 @@ public struct ArtistsListView: View {
         [GridItem(.adaptive(minimum: 194, maximum: 256), spacing: 20, alignment: .top)]
     }
 
-    private static func computeArtistAnchors(_ artists: [MobileArtistGroup]) -> [AlphabetIndexAnchor] {
+    private nonisolated static func computeArtistAnchors(_ artists: [MobileArtistGroup]) -> [AlphabetIndexAnchor] {
         var seen = Set<String>()
         var result: [AlphabetIndexAnchor] = []
         for (idx, artist) in artists.enumerated() {
+            if Task.isCancelled { return [] }
             let letter = LibraryDatabase.alphabetBucket(for: artist.name)
             if seen.insert(letter).inserted {
                 result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
@@ -75,15 +76,14 @@ public struct ArtistsListView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             LazyVGrid(columns: iPadColumns, spacing: 24) {
-                                ForEach(store.artists.indices, id: \.self) { index in
-                                    let artist = store.artists[index]
+                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
                                     NavigationLink {
                                         ArtistDetailView(artistKey: artist.id, store: store)
                                     } label: {
                                         VStack(spacing: 10) {
                                             MobileArtworkImage(
                                                 artworkHash: artist.artworkHash,
-                                                trackFilePath: artist.tracks.first?.filePath,
+                                                trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
                                                 size: 136,
                                                 cornerRadius: 68,
                                                 cache: store.artworkCache
@@ -144,15 +144,14 @@ public struct ArtistsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     HStack(spacing: 0) {
-                        List(store.artists.indices, id: \.self) { index in
-                            let artist = store.artists[index]
+                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: artist.artworkHash,
-                                        trackFilePath: artist.tracks.first?.filePath,
+                                        trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
                                         size: 46,
                                         cornerRadius: 23,
                                         cache: store.artworkCache
@@ -233,15 +232,23 @@ public struct ArtistsListView: View {
                 }
             }
         }
-        .task(id: "\(store.searchIndexVersion)-\(store.groupArtistsByTrackArtist)-\(store.splitMultiValueArtists)") {
+        .task(id: "\(store.searchIndexVersion)-\(store.artistsVersion)") {
             let snapshot = store.artists
-            let computed = await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 Self.computeArtistAnchors(snapshot)
-            }.value
+            }
+            let computed = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled else { return }
             visibleTracker.reset()
             artistAnchors = computed
-            if alphabetRailState.activeLetter == nil {
+            if let current = alphabetRailState.activeLetter,
+               !computed.contains(where: { $0.letter == current }) {
+                alphabetRailState.activeLetter = computed.first?.letter
+            } else if alphabetRailState.activeLetter == nil {
                 alphabetRailState.activeLetter = computed.first?.letter
             }
         }
@@ -268,6 +275,7 @@ public struct ArtistDetailView: View {
 
     private var artist: MobileArtistGroup? {
         store.artist(byNormalizedKey: artistKey)
+            ?? store.resolvedArtistKey(for: artistKey).flatMap { store.artist(byNormalizedKey: $0) }
     }
 
     public var body: some View {
@@ -306,15 +314,20 @@ public struct ArtistDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store)
-        .task(id: "\(artistKey)-\(store.searchIndexVersion)-\(store.lovedVersion)-\(store.playHistoryStats.totalPlays)") {
+        .task(id: "\(artistKey)-\(store.searchIndexVersion)-\(store.artistsVersion)-\(store.lovedVersion)-\(store.trackStatsVersion)-\(store.playHistoryStats.totalPlays)") {
             guard let currentArtist = artist else {
                 cachedTopSongs = []
                 return
             }
-            let artistTracks = currentArtist.tracks
-            let computed = await Task.detached(priority: .userInitiated) {
+            let artistTracks = currentArtist.tracks.map { store.track(by: $0.id) ?? $0 }
+            let worker = Task.detached(priority: .userInitiated) {
                 Self.computeTopSongs(from: artistTracks)
-            }.value
+            }
+            let computed = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             if !Task.isCancelled {
                 cachedTopSongs = computed
             }
@@ -388,7 +401,7 @@ public struct ArtistDetailView: View {
                                         VStack(alignment: .leading, spacing: 6) {
                                             MobileArtworkImage(
                                                 artworkHash: album.artworkHash,
-                                                trackFilePath: album.tracks.first?.filePath,
+                                                trackFilePath: album.artworkFallbackFilePath,
                                                 size: 220,
                                                 cornerRadius: 8,
                                                 cache: store.artworkCache
@@ -418,8 +431,7 @@ public struct ArtistDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(artist.tracks.indices, id: \.self) { index in
-                            let track = artist.tracks[index]
+                        ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
@@ -470,7 +482,7 @@ public struct ArtistDetailView: View {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: album.artworkHash,
-                                        trackFilePath: album.tracks.first?.filePath,
+                                        trackFilePath: album.artworkFallbackFilePath,
                                         size: 52,
                                         cornerRadius: 6,
                                         cache: store.artworkCache
@@ -515,15 +527,19 @@ public struct ArtistDetailView: View {
         return Array(ranked.prefix(5))
     }
 
-    private func artistTrackRow(index: Int, track: Track, tracks: [Track]) -> some View {
-        MobileRichTrackRow(
+    private func artistTrackRow(index: Int, track snapshot: Track, tracks: [Track]) -> some View {
+        let track = store.track(by: snapshot.id) ?? snapshot
+        return MobileRichTrackRow(
             track: track,
             subtitle: track.album,
             showArtwork: false,
             isPlayingThis: store.nowPlayingTrackID == track.id,
             isPlaybackPlaying: store.isPlaybackPlaying,
             store: store,
-            onPlay: { store.play(tracks: tracks, startingAt: index) },
+            onPlay: {
+                let liveTracks = tracks.map { store.track(by: $0.id) ?? $0 }
+                store.play(tracks: liveTracks, startingAt: index)
+            },
             onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
             onEditTags: { tracksToEditTags = $0 },
             onRequestRemoval: { removal = $0 }

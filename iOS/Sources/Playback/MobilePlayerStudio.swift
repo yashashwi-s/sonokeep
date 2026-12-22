@@ -381,10 +381,14 @@ struct MobilePlayerBadges: View {
                     Text(line)
                         .font(.caption2.monospaced().monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(library == nil)
                 .accessibilityLabel("Harmonic analysis, \(line)")
-                .accessibilityHint("Opens Harmonic Dial")
+                .accessibilityHint(library != nil ? "Opens Harmonic Dial" : "")
             }
             if flags.rating {
                 if palette.studio.ratingGlyph == .numbers {
@@ -392,8 +396,8 @@ struct MobilePlayerBadges: View {
                         applyStarRating((stars + 1) % 6)
                     } label: {
                         Text("\(stars) / 5")
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 10)
+                            .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -401,7 +405,7 @@ struct MobilePlayerBadges: View {
                     .accessibilityHint("Tap to change star rating")
                 } else {
                     let symbol = palette.studio.ratingGlyph == .dots ? "circle" : palette.studio.ratingGlyph == .hearts ? "heart" : "star"
-                    HStack(spacing: 2) {
+                    HStack(spacing: 0) {
                         ForEach(1...5, id: \.self) { star in
                             let filled = star <= stars
                             Button {
@@ -409,7 +413,7 @@ struct MobilePlayerBadges: View {
                             } label: {
                                 Image(systemName: symbol + (filled ? ".fill" : ""))
                                     .foregroundStyle(filled ? palette.playerAccent : palette.secondaryInk)
-                                    .frame(minWidth: 28, minHeight: 28)
+                                    .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -433,7 +437,7 @@ struct MobilePlayerBadges: View {
         }
         .sheet(isPresented: $showingHarmonicDial) {
             if let library {
-                MobileHarmonicDial(track: track, store: library, playback: studio.playback)
+                MobileHarmonicDial(track: track, store: library, playback: playback ?? studio.playback)
                     .mobileSheetTheme()
                     .mobilePresentationSizingPage()
             }
@@ -487,22 +491,26 @@ struct StudioTimeline: View {
     let abLoopEnd: Double?
     let bookmarkPositions: [Double]
     let onEditingChanged: (Bool) -> Void
+    let onCommit: ((Double) -> Void)?
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
     @GestureState private var dragging = false
     @State private var lastX: CGFloat?
+    @State private var initialValue: Double?
     @State private var position = 0.0
     @State private var sensitivity = 1.0
 
     init(value: Binding<Double>, in bounds: ClosedRange<Double>,
          abLoopStart: Double? = nil, abLoopEnd: Double? = nil, bookmarkPositions: [Double] = [],
-         onEditingChanged: @escaping (Bool) -> Void) {
+         onEditingChanged: @escaping (Bool) -> Void,
+         onCommit: ((Double) -> Void)? = nil) {
         _value = value
         self.bounds = bounds
         self.abLoopStart = abLoopStart
         self.abLoopEnd = abLoopEnd
         self.bookmarkPositions = bookmarkPositions
         self.onEditingChanged = onEditingChanged
+        self.onCommit = onCommit
     }
 
     private var duration: Double { max(0.001, bounds.upperBound - bounds.lowerBound) }
@@ -541,7 +549,7 @@ struct StudioTimeline: View {
             .frame(width: width, height: hitHeight, alignment: .leading)
             .padding(.horizontal, 9)
             .contentShape(Rectangle())
-            .gesture(scrub(width: width))
+            .highPriorityGesture(scrub(width: width))
             .overlay {
                 if dragging, let playback = studio.playback {
                     MobileSpectralScrubLoupe(
@@ -557,8 +565,9 @@ struct StudioTimeline: View {
         .accessibilityElement(children: .ignore)
         .accessibilityHint("Drag away from the timeline while scrubbing for finer control.")
         .onChange(of: dragging) { _, active in
-            // A sheet dismissal gesture can cancel a drag without invoking onEnded.
-            if !active { finishEditing() }
+            // A sheet dismissal or scroll takeover cancels the drag without invoking onEnded.
+            // Restore initialValue and cancel without committing an unintended seek.
+            if !active { cancelEditing() }
         }
     }
 
@@ -615,6 +624,7 @@ struct StudioTimeline: View {
                 let distance = abs(drag.translation.height)
                 let scale = distance < 36 ? 1.0 : distance < 80 ? 0.5 : distance < 136 ? 0.25 : 0.1
                 if lastX == nil {
+                    initialValue = value
                     let start = drag.startLocation.x - 9
                     // Grabbing the thumb preserves its exact time even on a long recording.
                     position = abs(start - width * fraction(value)) <= 12
@@ -628,12 +638,27 @@ struct StudioTimeline: View {
                 lastX = drag.location.x
                 sensitivity = scale
             }
-            .onEnded { _ in finishEditing() }
+            .onEnded { _ in commitEditing() }
     }
 
-    private func finishEditing() {
+    private func commitEditing() {
         guard lastX != nil else { return }
+        let committed = position
         lastX = nil
+        initialValue = nil
+        sensitivity = 1
+        onEditingChanged(false)
+        onCommit?(committed)
+    }
+
+    private func cancelEditing() {
+        guard lastX != nil else { return }
+        if let initial = initialValue {
+            value = initial
+            position = initial
+        }
+        lastX = nil
+        initialValue = nil
         sensitivity = 1
         onEditingChanged(false)
     }
@@ -660,12 +685,13 @@ private struct WaveBars: View {
 
 struct MobileSpectrum: View {
     var levels = false
+    var isCovered = false
     @Environment(\.mobileStudio) private var studio
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let controller = studio.playback, !reduceMotion || levels {
-            MobileTelemetryDisplay(controller: controller) { frame in
+            MobileTelemetryDisplay(controller: controller, isCovered: isCovered) { frame in
                 VStack {
                     if !frame.isAvailable {
                         Text(LocalizedStringKey(frame.unavailableReason ?? "Meters unavailable")).font(.caption)
@@ -786,12 +812,13 @@ struct MobileVinylPlatter: View {
     let image: UIImage?
     let diameter: CGFloat
     let playing: Bool
+    var isCovered: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var started: Date?
     @State private var elapsed: TimeInterval = 0
 
-    private var spinning: Bool { playing && !reduceMotion && scenePhase == .active }
+    private var spinning: Bool { playing && !reduceMotion && scenePhase == .active && !isCovered }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !spinning)) { context in
@@ -882,7 +909,7 @@ private struct StagePreviewCard: View {
                                      flags: palette.studio.accessibility)
         let skin = settings.playerSkin
         let stageStyle = settings.look.stageStyle
-        let vertical = expanded || type.isAccessibilitySize || stageStyle == .vinylStage || stageStyle == .reelToReel
+        let vertical = expanded || type.isAccessibilitySize || stageStyle == .vinylStage || stageStyle == .reelToReel || stageStyle == .cassetteDeck || stageStyle == .jogDisc
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
         let edge: CGFloat = expanded ? 148 : 84
         let displayTitle = track?.displayTitle ?? fallbackSample.title
@@ -896,6 +923,18 @@ private struct StagePreviewCard: View {
                 MobileFramedArtwork(style: settings.artworkFrame, slotSize: 60, cleanCornerRadius: 3) {
                     previewCoverImage(image: effectiveImage, theme: theme)
                 }
+            } else if stageStyle == .cassetteDeck {
+                MobileCassetteDeckStage(
+                    controller: activePlayback,
+                    programSeconds: track.flatMap { library?.album(containing: $0.id)?.totalDurationSeconds }
+                )
+                .frame(maxWidth: expanded ? 340 : 248)
+                MobileFramedArtwork(style: settings.artworkFrame, slotSize: 56, cleanCornerRadius: 3) {
+                    previewCoverImage(image: effectiveImage, theme: theme)
+                }
+            } else if stageStyle == .jogDisc {
+                MobileJogDiscStage(controller: activePlayback)
+                    .frame(maxWidth: expanded ? 260 : 210)
             } else if stageStyle == .vinylStage {
                 let stageW: CGFloat = expanded ? 236 : 196
                 MobileVinylStageArtwork(

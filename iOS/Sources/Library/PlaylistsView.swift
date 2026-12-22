@@ -43,6 +43,7 @@ public struct PlaylistsView: View {
     @State private var manualPendingDeletion: ManualPlaylist?
     @State private var smartPendingDeletion: SmartPlaylist?
     @State private var importingM3U = false
+    @State private var isProcessingM3UImport = false
     @State private var m3uImportAlertMessage: String?
 
     private static let m3uContentTypes: [UTType] = {
@@ -130,15 +131,15 @@ public struct PlaylistsView: View {
                     if !store.manualPlaylists.isEmpty {
                         Section("Playlists") {
                             ForEach(store.manualPlaylists) { playlist in
-                                let entries = store.tracks(for: playlist)
+                                let summary = store.manualPlaylistSummary(for: playlist)
                                 NavigationLink {
                                     ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        let coverTrack = entries.first
+                                        let coverTrack = summary.coverTrack
                                         MobileArtworkImage(
                                             artworkHash: coverTrack?.artworkHash,
-                                            trackFilePath: coverTrack?.filePath,
+                                            trackFilePath: coverTrack?.artworkFallbackFilePath,
                                             size: 46,
                                             cornerRadius: 6,
                                             cache: store.artworkCache
@@ -150,7 +151,7 @@ public struct PlaylistsView: View {
                                                 .font(.body)
                                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                             Text(MobileLibraryFormatting.playlistCountSummary(
-                                                localCount: entries.count,
+                                                localCount: summary.localCount,
                                                 totalCount: playlist.trackIDs.count
                                             ))
                                             .font(.caption)
@@ -204,11 +205,26 @@ public struct PlaylistsView: View {
                     } label: {
                         Label("Import M3U / M3U8…", systemImage: "square.and.arrow.down")
                     }
+                    .disabled(isProcessingM3UImport)
                 } label: {
                     Image(systemName: "plus")
                 }
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Create playlist")
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isProcessingM3UImport {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Importing playlist…")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.primaryInk)
+                    Spacer()
+                }
+                .padding(.horizontal, MobileDesignTokens.libraryMargin)
+                .padding(.vertical, 10)
+                .background(.bar)
             }
         }
         .libraryChangeFeedback(change)
@@ -268,6 +284,8 @@ public struct PlaylistsView: View {
         }
         .fileImporter(isPresented: $importingM3U, allowedContentTypes: Self.m3uContentTypes) { result in
             Task { @MainActor in
+                isProcessingM3UImport = true
+                defer { isProcessingM3UImport = false }
                 do {
                     let url = try result.get()
                     let outcome = try await store.importM3UPlaylist(from: url)
@@ -335,8 +353,16 @@ public struct PlaylistsView: View {
 public struct ManualPlaylistDetailView: View {
     private struct VisiblePlaylistEntry: Identifiable {
         let slot: Int
+        let occurrence: Int
         let track: Track
-        var id: String { "\(slot)-\(track.id.uuidString)" }
+        var id: String { "\(track.id.uuidString)#\(occurrence)" }
+    }
+
+    private struct PendingReorderOperation {
+        let source: IndexSet
+        let destination: Int
+        let visibleSlots: [Int]
+        let expectedTrackIDs: [UUID]
     }
 
     public let playlistID: UUID
@@ -347,6 +373,10 @@ public struct ManualPlaylistDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var isReordering = false
+    @State private var optimisticTrackIDs: [UUID]?
+    @State private var reorderQueue: [PendingReorderOperation] = []
+    @State private var isDrainingReorders = false
+    @State private var reorderErrorMessage: String?
     @State private var showingAddSongs = false
     @StateObject private var rename = LibraryChange()
     @State private var showingRenameSheet = false
@@ -377,13 +407,82 @@ public struct ManualPlaylistDetailView: View {
             || draftDescription.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.description
     }
 
+    private static func reorderedTrackIDs(
+        _ trackIDs: [UUID],
+        visibleSlots: [Int],
+        from source: IndexSet,
+        to destination: Int
+    ) -> [UUID] {
+        guard visibleSlots.allSatisfy(trackIDs.indices.contains),
+              source.allSatisfy(visibleSlots.indices.contains),
+              (0...visibleSlots.count).contains(destination) else {
+            return trackIDs
+        }
+        var updated = trackIDs
+        var visible = visibleSlots.map { trackIDs[$0] }
+        visible.move(fromOffsets: source, toOffset: destination)
+        for (index, slot) in visibleSlots.enumerated() {
+            updated[slot] = visible[index]
+        }
+        return updated
+    }
+
+    private func enqueueReorder(
+        source: IndexSet,
+        destination: Int,
+        visibleSlots: [Int],
+        baseTrackIDs: [UUID]
+    ) {
+        let nextTrackIDs = Self.reorderedTrackIDs(baseTrackIDs, visibleSlots: visibleSlots, from: source, to: destination)
+        guard nextTrackIDs != baseTrackIDs else { return }
+        optimisticTrackIDs = nextTrackIDs
+        reorderQueue.append(PendingReorderOperation(
+            source: source,
+            destination: destination,
+            visibleSlots: visibleSlots,
+            expectedTrackIDs: baseTrackIDs
+        ))
+        guard !isDrainingReorders else { return }
+        isDrainingReorders = true
+        Task { @MainActor in
+            defer { isDrainingReorders = false }
+            while !reorderQueue.isEmpty {
+                let op = reorderQueue.removeFirst()
+                do {
+                    try await store.moveTracks(
+                        from: op.source,
+                        to: op.destination,
+                        inManualPlaylist: playlistID,
+                        expectedTrackIDs: op.expectedTrackIDs,
+                        visibleSlots: op.visibleSlots
+                    )
+                } catch {
+                    reorderQueue.removeAll()
+                    optimisticTrackIDs = nil
+                    reorderErrorMessage = error.localizedDescription
+                    return
+                }
+            }
+            optimisticTrackIDs = nil
+        }
+    }
+
     public var body: some View {
         Group {
             if let playlist {
-                let visibleEntries: [VisiblePlaylistEntry] = playlist.trackIDs.enumerated().compactMap { slot, id in
-                    guard let track = store.track(by: id) else { return nil }
-                    return VisiblePlaylistEntry(slot: slot, track: track)
-                }
+                let activeTrackIDs = optimisticTrackIDs ?? playlist.trackIDs
+                let visibleEntries: [VisiblePlaylistEntry] = {
+                    var counts: [UUID: Int] = [:]
+                    var entries: [VisiblePlaylistEntry] = []
+                    entries.reserveCapacity(activeTrackIDs.count)
+                    for (slot, id) in activeTrackIDs.enumerated() {
+                        guard let track = store.track(by: id) else { continue }
+                        let occurrence = counts[id, default: 0]
+                        counts[id] = occurrence + 1
+                        entries.append(VisiblePlaylistEntry(slot: slot, occurrence: occurrence, track: track))
+                    }
+                    return entries
+                }()
                 let playlistTracks = visibleEntries.map(\.track)
                 let visibleSlots = visibleEntries.map(\.slot)
 
@@ -395,14 +494,14 @@ public struct ManualPlaylistDetailView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
-                            let missing = playlist.trackIDs.count - playlistTracks.count
+                            let missing = activeTrackIDs.count - playlistTracks.count
                             if missing > 0 {
                                 Text("\(MobileLibraryFormatting.songCountLabel(missing)) unavailable on this device")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
                             let totalSecs = playlistTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                            Text("\(MobileLibraryFormatting.playlistCountSummary(localCount: playlistTracks.count, totalCount: playlist.trackIDs.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
+                            Text("\(MobileLibraryFormatting.playlistCountSummary(localCount: playlistTracks.count, totalCount: activeTrackIDs.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
@@ -419,11 +518,11 @@ public struct ManualPlaylistDetailView: View {
 
                     if playlistTracks.isEmpty {
                         Section {
-                            if !playlist.trackIDs.isEmpty {
+                            if !activeTrackIDs.isEmpty {
                                 ContentUnavailableView {
                                     Label("No Songs on This Device", systemImage: "music.note.list")
                                 } description: {
-                                    Text("This playlist includes \(MobileLibraryFormatting.songCountLabel(playlist.trackIDs.count)) from your Mac that are not downloaded on this device. Adjust your sync scope in Settings to download them, or add local songs.")
+                                    Text("This playlist includes \(MobileLibraryFormatting.songCountLabel(activeTrackIDs.count)) from your Mac that are not downloaded on this device. Adjust your sync scope in Settings to download them, or add local songs.")
                                 } actions: {
                                     Button("Add Songs") {
                                         showingAddSongs = true
@@ -456,7 +555,7 @@ public struct ManualPlaylistDetailView: View {
                                         if !dynamicTypeSize.isAccessibilitySize {
                                             MobileArtworkImage(
                                                 artworkHash: track.artworkHash,
-                                                trackFilePath: track.filePath,
+                                                trackFilePath: track.artworkFallbackFilePath,
                                                 size: 44,
                                                 cornerRadius: 6,
                                                 cache: store.artworkCache
@@ -495,6 +594,8 @@ public struct ManualPlaylistDetailView: View {
                                 }
                             }
                             .onDelete { offsets in
+                                guard !isDrainingReorders else { return }
+                                optimisticTrackIDs = nil
                                 change.perform("Couldn't remove these songs") {
                                     try await store.removeTracks(
                                         at: offsets,
@@ -505,15 +606,12 @@ public struct ManualPlaylistDetailView: View {
                                 }
                             }
                             .onMove { source, destination in
-                                change.perform("Couldn't reorder these songs") {
-                                    try await store.moveTracks(
-                                        from: source,
-                                        to: destination,
-                                        inManualPlaylist: playlist.id,
-                                        expectedTrackIDs: playlist.trackIDs,
-                                        visibleSlots: visibleSlots
-                                    )
-                                }
+                                enqueueReorder(
+                                    source: source,
+                                    destination: destination,
+                                    visibleSlots: visibleSlots,
+                                    baseTrackIDs: activeTrackIDs
+                                )
                             }
                         }
                     }
@@ -522,6 +620,17 @@ public struct ManualPlaylistDetailView: View {
                 .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                 .navigationTitle(playlist.name)
+                .alert(
+                    "Couldn't Reorder Songs",
+                    isPresented: Binding(
+                        get: { reorderErrorMessage != nil },
+                        set: { if !$0 { reorderErrorMessage = nil } }
+                    )
+                ) {
+                    Button("OK", role: .cancel) { reorderErrorMessage = nil }
+                } message: {
+                    Text(reorderErrorMessage ?? "")
+                }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button(isReordering ? "Done" : "Edit") {
@@ -565,7 +674,10 @@ public struct ManualPlaylistDetailView: View {
                     }
                 }
                 .sheet(isPresented: $showingAddSongs) {
-                    PlaylistTrackPickerSheet(store: store) { selectedIDs in
+                    PlaylistTrackPickerSheet(
+                        store: store,
+                        existingTrackIDs: Set(playlist.trackIDs)
+                    ) { selectedIDs in
                         try await store.addTracks(selectedIDs, toManualPlaylist: playlist.id)
                     }
                     .mobileSheetTheme()
@@ -898,7 +1010,7 @@ public struct AddToPlaylistSheet: View {
                 if !store.manualPlaylists.isEmpty {
                     Section("Existing Playlists") {
                         ForEach(store.manualPlaylists) { playlist in
-                            let localCount = store.tracks(for: playlist).count
+                            let localCount = store.manualPlaylistSummary(for: playlist).localCount
                             Button {
                                 change.perform("Couldn't add these songs") {
                                     try await store.addTracks(trackIDs, toManualPlaylist: playlist.id, at: insertPosition)
@@ -945,40 +1057,86 @@ public struct AddToPlaylistSheet: View {
 
 private struct PlaylistTrackPickerSheet: View {
     @ObservedObject var store: MobileLibraryStore
+    let existingTrackIDs: Set<UUID>
     @StateObject private var change = LibraryChange()
     let onAdd: ([UUID]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var filterText = ""
+    @State private var displayedTracks: [Track] = []
+    @State private var hasFilteredOnce = false
     @State private var selectedIDs: Set<UUID> = []
 
-    private var filteredTracks: [Track] {
-        let q = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return store.tracks }
-        return store.tracks.filter {
-            $0.displayTitle.localizedCaseInsensitiveContains(q)
-                || $0.artistDisplay.localizedCaseInsensitiveContains(q)
-                || $0.album.localizedCaseInsensitiveContains(q)
-        }
+    init(
+        store: MobileLibraryStore,
+        existingTrackIDs: Set<UUID> = [],
+        onAdd: @escaping ([UUID]) async throws -> Void
+    ) {
+        self.store = store
+        self.existingTrackIDs = existingTrackIDs
+        self.onAdd = onAdd
+        self._displayedTracks = State(initialValue: store.tracks)
     }
 
     var body: some View {
         NavigationStack {
-            List(filteredTracks, id: \.id, selection: $selectedIDs) { track in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.displayTitle)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    Text(track.artistDisplay)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            List(displayedTracks, id: \.id, selection: $selectedIDs) { track in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.displayTitle)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        Text(track.artistDisplay)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    }
+                    Spacer(minLength: 6)
+                    if existingTrackIDs.contains(track.id) {
+                        Label("In Playlist", systemImage: "checkmark.circle.fill")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .environment(\.editMode, .constant(.active))
             .searchable(text: $filterText, prompt: "Filter songs")
             .navigationTitle("Add Songs")
             .navigationBarTitleDisplayMode(.inline)
+            .task(id: "\(filterText)|\(store.searchIndexVersion)") {
+                let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if hasFilteredOnce && !query.isEmpty {
+                    try? await Task.sleep(for: .milliseconds(140))
+                    guard !Task.isCancelled else { return }
+                }
+                let library = store.tracks
+                if query.isEmpty {
+                    displayedTracks = library
+                    hasFilteredOnce = true
+                    return
+                }
+                let worker = Task.detached(priority: .userInitiated) { () -> [Track] in
+                    var matches: [Track] = []
+                    for track in library {
+                        if Task.isCancelled { return [] }
+                        if track.displayTitle.localizedCaseInsensitiveContains(query)
+                            || track.artistDisplay.localizedCaseInsensitiveContains(query)
+                            || track.album.localizedCaseInsensitiveContains(query) {
+                            matches.append(track)
+                        }
+                    }
+                    return matches
+                }
+                let computed = await withTaskCancellationHandler {
+                    await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                if !Task.isCancelled {
+                    displayedTracks = computed
+                    hasFilteredOnce = true
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

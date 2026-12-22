@@ -7,9 +7,11 @@ import SonoKeepCore
 struct MobileCassetteDeckStage: View {
     let controller: MobilePlaybackController?
     var programSeconds: Double? = nil
+    var isCovered: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
+    @Environment(\.mobileStudio) private var studio
 
     var body: some View {
         Group {
@@ -19,7 +21,8 @@ struct MobileCassetteDeckStage: View {
                     clock: controller.clock,
                     sessionController: controller.albumSessionController,
                     programSeconds: programSeconds,
-                    active: phase == .active,
+                    active: phase == .active && !isCovered,
+                    metersEnabled: studio.value.meters && !isCovered,
                     reduced: reduceMotion
                 )
             } else {
@@ -46,6 +49,7 @@ private struct CassetteClockStage: View {
     @ObservedObject var sessionController: MobileAlbumSessionController
     let programSeconds: Double?
     let active: Bool
+    let metersEnabled: Bool
     let reduced: Bool
     @State private var origin = Date()
 
@@ -58,7 +62,7 @@ private struct CassetteClockStage: View {
         let sessionSideLabel = sessionController.sessionSideLabel
         let effectiveProgram = sessionController.currentSide?.totalDurationSeconds ?? programSeconds
 
-        MobileTelemetryDisplay(controller: controller) { frame in
+        MobileTelemetryDisplay(controller: controller, isCovered: !metersEnabled) { frame in
             Group {
                 if running && !reduced && duration > 0 {
                     TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in

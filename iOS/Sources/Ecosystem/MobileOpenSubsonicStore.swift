@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import SwiftUI
@@ -162,6 +163,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private static let pinnedFolderName = "Pinned"
     private static let rollingFolderName = "Rolling"
     private static let snapshotFilename = "catalog-snapshot.json"
+    private static let manifestFilename = "cache-manifest.json"
 
     @Published public private(set) var profiles: [MobileOpenSubsonicServerProfile] = []
     @Published public private(set) var activeProfileID: UUID? = nil
@@ -187,13 +189,18 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     private var cachedSongsByAlbumID: [String: [OpenSubsonicSong]] = [:]
     private var cachedSongsByPlaylistID: [String: [OpenSubsonicSong]] = [:]
+    private var stemToSongIDManifest: [String: String] = [:]
 
     private let userDefaults: UserDefaults
     private let cacheDirectory: URL
     private let urlSession: URLSession
+    private let ownsURLSession: Bool
+    private let redirectGuard = OpenSubsonicRedirectGuardDelegate()
     private let networkClassProvider: (@Sendable () -> OpenSubsonicNetworkClass)?
     private var pathMonitor: NWPathMonitor?
     private var observedNetworkClass: OpenSubsonicNetworkClass = .wifi
+    private var prefetchTask: Task<Void, Never>?
+    private var prefetchGeneration: UInt64 = 0
 
     public var activeProfile: MobileOpenSubsonicServerProfile? {
         guard let activeProfileID else { return profiles.first }
@@ -203,11 +210,23 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public init(
         userDefaults: UserDefaults = .standard,
         cacheDirectory: URL? = nil,
-        urlSession: URLSession = .shared,
+        urlSession: URLSession? = nil,
         networkClassProvider: (@Sendable () -> OpenSubsonicNetworkClass)? = nil
     ) {
         self.userDefaults = userDefaults
-        self.urlSession = urlSession
+        if let urlSession {
+            self.urlSession = urlSession
+            self.ownsURLSession = false
+        } else {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.httpCookieStorage = nil
+            config.requestCachePolicy = .reloadIgnoringLocalCacheData
+            config.timeoutIntervalForRequest = 30
+            config.timeoutIntervalForResource = 300
+            self.urlSession = URLSession(configuration: config, delegate: redirectGuard, delegateQueue: nil)
+            self.ownsURLSession = true
+        }
         self.networkClassProvider = networkClassProvider
         self.cacheDirectory = cacheDirectory
             ?? MobileAppGroup.containerURL.appendingPathComponent("OpenSubsonicCache", isDirectory: true)
@@ -217,14 +236,22 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     deinit {
+        prefetchTask?.cancel()
         pathMonitor?.cancel()
+        if ownsURLSession {
+            urlSession.invalidateAndCancel()
+        }
     }
 
     // MARK: - Directory Layout (Pinned vs Rolling LRU)
 
+    public func profileCacheDirectory(for profileID: UUID) -> URL {
+        cacheDirectory.appendingPathComponent(profileID.uuidString, isDirectory: true)
+    }
+
     public var activeServerCacheDirectory: URL {
         guard let id = activeProfile?.id else { return cacheDirectory }
-        return cacheDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
+        return profileCacheDirectory(for: id)
     }
 
     public var pinnedCacheDirectory: URL {
@@ -237,6 +264,28 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     public var offlineCatalogSnapshotURL: URL {
         activeServerCacheDirectory.appendingPathComponent(Self.snapshotFilename)
+    }
+
+    private var cacheManifestURL: URL {
+        activeServerCacheDirectory.appendingPathComponent(Self.manifestFilename)
+    }
+
+    public nonisolated static func isLocalNetworkHost(_ host: String?) -> Bool {
+        guard let rawHost = host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !rawHost.isEmpty else {
+            return false
+        }
+        if rawHost == "localhost" || rawHost == "::1" || rawHost.hasSuffix(".local") {
+            return true
+        }
+        let octets = rawHost.split(separator: ".").compactMap { Int($0) }
+        if octets.count == 4 && octets.allSatisfy({ (0...255).contains($0) }) {
+            if octets[0] == 127 || octets[0] == 10 { return true }
+            if octets[0] == 192 && octets[1] == 168 { return true }
+            if octets[0] == 172 && (16...31).contains(octets[1]) { return true }
+            if octets[0] == 169 && octets[1] == 254 { return true }
+        }
+        return false
     }
 
     // MARK: - Profile CRUD & Transcode Profile Settings (Zero Network)
@@ -357,9 +406,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     public func deleteProfile(_ id: UUID) {
+        cancelPrefetch()
         if let profile = profiles.first(where: { $0.id == id }) {
             KeychainCredentialStore.delete(key: profile.keychainPasswordKey)
         }
+        try? FileManager.default.removeItem(at: profileCacheDirectory(for: id))
         profiles.removeAll { $0.id == id }
         if activeProfileID == id {
             activeProfileID = profiles.first?.id
@@ -370,6 +421,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             serverStatusMessage = nil
             cachedSongsByAlbumID = [:]
             cachedSongsByPlaylistID = [:]
+            stemToSongIDManifest = [:]
             pinnedSongIDs = []
             pinnedAlbumIDs = []
             isUsingOfflineCatalogSnapshot = false
@@ -382,6 +434,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
+        cancelPrefetch()
         activeProfileID = id
         albums = []
         artists = []
@@ -391,6 +444,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         lastError = nil
         cachedSongsByAlbumID = [:]
         cachedSongsByPlaylistID = [:]
+        stemToSongIDManifest = [:]
         pinnedSongIDs = []
         pinnedAlbumIDs = []
         isUsingOfflineCatalogSnapshot = false
@@ -647,20 +701,13 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
         let transcode = effectiveTranscodeProfile(for: network)
         let targetDir = shouldPin ? pinnedCacheDirectory : rollingCacheDirectory
-        let savedURL: URL
-
-        if transcode == .originalLossless {
-            let client = try makeClient()
-            savedURL = try await client.downloadForOfflinePlayback(song: song, toDirectory: targetDir)
-        } else {
-            let url = try streamURL(for: song, network: network)
-            savedURL = try await downloadTranscodedStream(
-                from: url,
-                song: song,
-                transcode: transcode,
-                toDirectory: targetDir
-            )
-        }
+        let url = try streamURL(for: song, network: network)
+        let savedURL = try await downloadAudioStream(
+            from: url,
+            song: song,
+            transcode: transcode,
+            toDirectory: targetDir
+        )
 
         if shouldPin {
             pinnedSongIDs.insert(song.id)
@@ -727,39 +774,74 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         via playback: MobilePlaybackController
     ) async {
         guard songs.indices.contains(index) else { return }
+        cancelPrefetch()
+        let generation = prefetchGeneration
+        let targetProfileID = activeProfile?.id
         lastError = nil
         do {
             let firstTrack = try await downloadSongForOffline(songs[index])
+            guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
             await playback.play(tracks: [firstTrack], startingAt: 0)
 
             // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
             let remaining = Array(songs.dropFirst(index + 1).prefix(12))
             if !remaining.isEmpty {
-                Task { @MainActor [weak self] in
+                prefetchTask = Task { @MainActor [weak self] in
                     guard let self else { return }
                     for song in remaining {
+                        guard !Task.isCancelled,
+                              self.prefetchGeneration == generation,
+                              self.activeProfile?.id == targetProfileID else {
+                            break
+                        }
                         if let track = try? await self.downloadSongForOffline(song) {
+                            guard !Task.isCancelled,
+                                  self.prefetchGeneration == generation,
+                                  self.activeProfile?.id == targetProfileID else {
+                                break
+                            }
                             playback.enqueueLast([track])
                         }
                     }
+                    if self.prefetchGeneration == generation {
+                        self.prefetchTask = nil
+                    }
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Couldn't stream song from server.")
+            if prefetchGeneration == generation {
+                lastError = UserFacingErrorFormatter.format(error, fallback: "Couldn't stream song from server.")
+            }
         }
     }
 
-    /// Clears rolling LRU cache while preserving permanent pinned songs unless `includePinned` is true.
+    private func cancelPrefetch() {
+        prefetchGeneration &+= 1
+        prefetchTask?.cancel()
+        prefetchTask = nil
+    }
+
+    /// Clears rolling LRU cache for the active profile while preserving permanent pinned songs unless `includePinned` is true.
     public func clearOfflineCache(includePinned: Bool = true) {
+        cancelPrefetch()
         let fm = FileManager.default
         if includePinned {
-            try? fm.removeItem(at: cacheDirectory)
+            if let profileID = activeProfile?.id {
+                try? fm.removeItem(at: profileCacheDirectory(for: profileID))
+            } else {
+                try? fm.removeItem(at: activeServerCacheDirectory)
+            }
             cachedSongPathsByID.removeAll()
+            stemToSongIDManifest.removeAll()
             pinnedSongIDs.removeAll()
             pinnedAlbumIDs.removeAll()
             offlineCacheBytes = 0
             pinnedCacheBytes = 0
             rollingCacheBytes = 0
+            isUsingOfflineCatalogSnapshot = false
+            offlineCatalogUpdatedAt = nil
         } else {
             try? fm.removeItem(at: rollingCacheDirectory)
             scanOfflineCacheInventory()
@@ -768,11 +850,13 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     /// Scans both Permanent Pinned (`Pinned/`) and Rolling LRU (`Rolling/` + legacy flat) directories.
     public func scanOfflineCacheInventory() {
+        loadCacheManifest()
         let fm = FileManager.default
         var map: [String: String] = [:]
         var rollingTotal: Int64 = 0
         var pinnedTotal: Int64 = 0
         var discoveredPinnedIDs = pinnedSongIDs
+        var liveStems = Set<String>()
 
         // 1. Scan rolling directory and legacy root audio files
         let rollingDirs = [activeServerCacheDirectory, rollingCacheDirectory]
@@ -786,8 +870,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
-                if lowerName == Self.snapshotFilename || lowerName.hasSuffix(".skpart") { continue }
-                let songID = url.deletingPathExtension().lastPathComponent
+                if lowerName == Self.snapshotFilename
+                    || lowerName == Self.manifestFilename
+                    || lowerName.hasSuffix(".skpart") { continue }
+                let stem = url.deletingPathExtension().lastPathComponent
+                let songID = stemToSongIDManifest[stem] ?? stem
+                liveStems.insert(stem)
                 map[songID] = url.path
                 rollingTotal += Int64(vals?.fileSize ?? 0)
             }
@@ -802,12 +890,21 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             for url in pinnedItems {
                 let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard vals?.isRegularFile == true else { continue }
-                if url.pathExtension.lowercased().hasSuffix("skpart") { continue }
-                let songID = url.deletingPathExtension().lastPathComponent
+                let lowerName = url.lastPathComponent.lowercased()
+                if lowerName == Self.manifestFilename || lowerName.hasSuffix(".skpart") { continue }
+                let stem = url.deletingPathExtension().lastPathComponent
+                let songID = stemToSongIDManifest[stem] ?? stem
+                liveStems.insert(stem)
                 map[songID] = url.path
                 discoveredPinnedIDs.insert(songID)
                 pinnedTotal += Int64(vals?.fileSize ?? 0)
             }
+        }
+
+        let prunedManifest = stemToSongIDManifest.filter { liveStems.contains($0.key) }
+        if prunedManifest.count != stemToSongIDManifest.count {
+            stemToSongIDManifest = prunedManifest
+            saveCacheManifest()
         }
 
         pinnedSongIDs = discoveredPinnedIDs
@@ -820,11 +917,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     /// Enforces `maxOfflineCacheMB` ONLY against Rolling LRU cache files.
     /// Permanent Pinned files under `Pinned/` (and `catalog-snapshot.json`) are strictly protected from LRU eviction.
     public func enforceOfflineCacheBudget(maxBytesOverride: Int64? = nil) {
+        loadCacheManifest()
         let budgetMB = activeProfile?.maxOfflineCacheMB ?? 2048
         let maxBytes = maxBytesOverride ?? (Int64(budgetMB) * 1_048_576)
         let fm = FileManager.default
 
-        var rollingEntries: [(url: URL, size: Int64, date: Date)] = []
+        var rollingEntries: [(url: URL, stem: String, size: Int64, date: Date)] = []
         var rollingTotal: Int64 = 0
 
         let rollingDirs = [rollingCacheDirectory, activeServerCacheDirectory]
@@ -839,13 +937,16 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
-                if lowerName == Self.snapshotFilename || lowerName.hasSuffix(".skpart") { continue }
-                let songID = url.deletingPathExtension().lastPathComponent
+                if lowerName == Self.snapshotFilename
+                    || lowerName == Self.manifestFilename
+                    || lowerName.hasSuffix(".skpart") { continue }
+                let stem = url.deletingPathExtension().lastPathComponent
+                let songID = stemToSongIDManifest[stem] ?? stem
                 // Extra guard: never evict any song marked pinned even if still at legacy path
                 if pinnedSongIDs.contains(songID) { continue }
                 let size = Int64(vals?.fileSize ?? 0)
                 let date = vals?.contentModificationDate ?? .distantPast
-                rollingEntries.append((url, size, date))
+                rollingEntries.append((url, stem, size, date))
                 rollingTotal += size
             }
         }
@@ -854,14 +955,42 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         rollingEntries.sort { $0.date < $1.date }
         for entry in rollingEntries where rollingTotal > maxBytes {
             try? fm.removeItem(at: entry.url)
+            stemToSongIDManifest.removeValue(forKey: entry.stem)
             rollingTotal -= entry.size
         }
+        saveCacheManifest()
         scanOfflineCacheInventory()
     }
 
     // MARK: - Helpers
 
-    private func downloadTranscodedStream(
+    private static func cacheStem(forSongID songID: String) -> String {
+        let digest = SHA256.hash(data: Data(songID.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func loadCacheManifest() {
+        let url = cacheManifestURL
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return
+        }
+        for (stem, songID) in decoded where stemToSongIDManifest[stem] == nil {
+            stemToSongIDManifest[stem] = songID
+        }
+    }
+
+    private func saveCacheManifest() {
+        guard activeProfile != nil else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: activeServerCacheDirectory, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(stemToSongIDManifest) {
+            try? data.write(to: cacheManifestURL, options: .atomic)
+        }
+    }
+
+    private func downloadAudioStream(
         from url: URL,
         song: OpenSubsonicSong,
         transcode: OpenSubsonicTranscodeProfile,
@@ -870,19 +999,25 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let ext = transcode.fileExtensionOverride ?? ((song.suffix?.isEmpty == false) ? song.suffix! : "flac")
-        let safeID = song.id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        let targetURL = directory.appendingPathComponent("\(safeID).\(ext)")
-        let partURL = directory.appendingPathComponent("\(safeID).\(ext).skpart")
+        let stem = Self.cacheStem(forSongID: song.id)
+        let targetURL = directory.appendingPathComponent("\(stem).\(ext)")
+        let partURL = directory.appendingPathComponent("\(stem).\(ext).skpart")
 
-        let (data, response) = try await urlSession.data(from: url)
+        let (tempURL, response) = try await urlSession.download(from: url, delegate: redirectGuard)
+        defer { try? fm.removeItem(at: tempURL) }
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw OpenSubsonicError.httpStatus(http.statusCode)
         }
-        try data.write(to: partURL, options: .atomic)
+        if fm.fileExists(atPath: partURL.path) {
+            try? fm.removeItem(at: partURL)
+        }
+        try fm.moveItem(at: tempURL, to: partURL)
         if fm.fileExists(atPath: targetURL.path) {
             try fm.removeItem(at: targetURL)
         }
         try fm.moveItem(at: partURL, to: targetURL)
+        stemToSongIDManifest[stem] = song.id
+        saveCacheManifest()
         return targetURL
     }
 
@@ -903,23 +1038,34 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         return existingURL
     }
 
+    private nonisolated static func networkClass(for path: NWPath) -> OpenSubsonicNetworkClass {
+        if path.status != .satisfied {
+            return .offline
+        } else if path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.wiredEthernet) {
+            return .cellular
+        } else {
+            return .wifi
+        }
+    }
+
     private func ensurePassivePathMonitorStarted() {
         guard pathMonitor == nil else { return }
         let monitor = NWPathMonitor()
+        let initialPath = monitor.currentPath
+        if initialPath.status == .satisfied || !initialPath.availableInterfaces.isEmpty {
+            observedNetworkClass = Self.networkClass(for: initialPath)
+        }
         monitor.pathUpdateHandler = { [weak self] path in
-            let next: OpenSubsonicNetworkClass
-            if path.status != .satisfied {
-                next = .offline
-            } else if path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.wiredEthernet) {
-                next = .cellular
-            } else {
-                next = .wifi
-            }
+            let next = Self.networkClass(for: path)
             Task { @MainActor [weak self] in
                 self?.observedNetworkClass = next
             }
         }
         monitor.start(queue: DispatchQueue(label: "audio.sonokeep.mobile.opensubsonic.path", qos: .utility))
+        let startedPath = monitor.currentPath
+        if startedPath.status == .satisfied || !startedPath.availableInterfaces.isEmpty {
+            observedNetworkClass = Self.networkClass(for: startedPath)
+        }
         pathMonitor = monitor
     }
 
@@ -1002,6 +1148,30 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             userDefaults.set(data, forKey: DefaultsKey.profiles)
         }
         userDefaults.set(activeProfileID?.uuidString, forKey: DefaultsKey.activeProfileID)
+    }
+}
+
+/// Prevents cross-host credential leakage and HTTPS->HTTP downgrades during redirects.
+private final class OpenSubsonicRedirectGuardDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        guard let originalURL = task.originalRequest?.url,
+              let targetURL = request.url else {
+            completionHandler(nil)
+            return
+        }
+        let originalScheme = originalURL.scheme?.lowercased()
+        let targetScheme = targetURL.scheme?.lowercased()
+        let sameHost = originalURL.host?.lowercased() == targetURL.host?.lowercased()
+        let schemeAllowed = (originalScheme == "https")
+            ? (targetScheme == "https")
+            : (targetScheme == "http" || targetScheme == "https")
+        completionHandler((sameHost && schemeAllowed) ? request : nil)
     }
 }
 

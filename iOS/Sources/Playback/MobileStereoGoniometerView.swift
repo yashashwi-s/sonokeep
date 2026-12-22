@@ -393,7 +393,7 @@ public struct MobileStereoGoniometerPanel: View {
                 Spacer()
                 Text("+1")
             }
-            .font(.system(size: 9, design: .monospaced))
+            .font(.caption2.monospaced())
             .foregroundStyle(style.secondaryInk)
 
             // Stereo balance strip
@@ -422,6 +422,138 @@ public struct MobileStereoGoniometerPanel: View {
 
 // MARK: - Rolling Waterfall Spectrogram Panel (48 Log Bands · 28 Hz – Nyquist/20 kHz)
 
+/// Precomputed static 256-entry RGBA8 lookup tables per palette (zero per-frame heap/CPU work).
+private enum WaterfallRGBALUTCache {
+    struct RGBA: Sendable {
+        let r: UInt8
+        let g: UInt8
+        let b: UInt8
+    }
+
+    private static let tables: [LiveSpectrogramPalette: [RGBA]] = {
+        var result: [LiveSpectrogramPalette: [RGBA]] = [:]
+        for palette in LiveSpectrogramPalette.allCases {
+            result[palette] = buildTable(for: palette)
+        }
+        return result
+    }()
+
+    static func table(for palette: LiveSpectrogramPalette) -> [RGBA] {
+        tables[palette] ?? buildTable(for: palette)
+    }
+
+    private static func buildTable(for palette: LiveSpectrogramPalette) -> [RGBA] {
+        let stops = palette.stops.compactMap { stop -> (Float, Double, Double, Double)? in
+            guard let rgb = StudioSRGB(hex: stop.hex) else { return nil }
+            return (stop.position, Double(rgb.r), Double(rgb.g), Double(rgb.b))
+        }
+        guard !stops.isEmpty else {
+            return Array(repeating: RGBA(r: 0, g: 0, b: 0), count: 256)
+        }
+        return (0..<256).map { i in
+            let t = Float(i) / 255.0
+            if t <= stops[0].0 {
+                return RGBA(
+                    r: UInt8(min(255, max(0, stops[0].1.rounded()))),
+                    g: UInt8(min(255, max(0, stops[0].2.rounded()))),
+                    b: UInt8(min(255, max(0, stops[0].3.rounded())))
+                )
+            }
+            for idx in 1..<stops.count {
+                let prev = stops[idx - 1]
+                let curr = stops[idx]
+                if t <= curr.0 {
+                    let span = max(0.0001, curr.0 - prev.0)
+                    let f = Double((t - prev.0) / span)
+                    return RGBA(
+                        r: UInt8(min(255, max(0, (prev.1 + (curr.1 - prev.1) * f).rounded()))),
+                        g: UInt8(min(255, max(0, (prev.2 + (curr.2 - prev.2) * f).rounded()))),
+                        b: UInt8(min(255, max(0, (prev.3 + (curr.3 - prev.3) * f).rounded())))
+                    )
+                }
+            }
+            let last = stops[stops.count - 1]
+            return RGBA(
+                r: UInt8(min(255, max(0, last.1.rounded()))),
+                g: UInt8(min(255, max(0, last.2.rounded()))),
+                b: UInt8(min(255, max(0, last.3.rounded())))
+            )
+        }
+    }
+}
+
+/// Reusable 64×48 RGBA pixel buffer blitted as a single `CGImage` per frame instead of 3,072 `Path` fills.
+private final class WaterfallBitmapBuffer {
+    private var pixels: [UInt8] = []
+    private let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+    func makeCGImage(
+        frames: [[Float]],
+        maxFrames: Int,
+        bandCount: Int,
+        palette: LiveSpectrogramPalette
+    ) -> CGImage? {
+        let cols = max(1, maxFrames)
+        let rows = max(1, bandCount)
+        let byteCount = cols * rows * 4
+        if pixels.count != byteCount {
+            pixels = [UInt8](repeating: 0, count: byteCount)
+        }
+
+        let lut = WaterfallRGBALUTCache.table(for: palette)
+        let bg = lut[0]
+        // Clear to background color using fast contiguous byte fill
+        pixels.withUnsafeMutableBufferPointer { buf in
+            guard let base = buf.baseAddress else { return }
+            var offset = 0
+            while offset < byteCount {
+                base[offset] = bg.r
+                base[offset + 1] = bg.g
+                base[offset + 2] = bg.b
+                base[offset + 3] = 255
+                offset += 4
+            }
+
+            let frameCount = frames.count
+            guard frameCount > 0 else { return }
+            let startCol = max(0, cols - frameCount)
+            for (rowIndex, bands) in frames.enumerated() {
+                let col = startCol + rowIndex
+                guard col >= 0 && col < cols else { continue }
+                let limit = min(rows, bands.count)
+                for band in 0..<limit {
+                    let mag = bands[band]
+                    guard mag > 0.01 else { continue }
+                    let idx = min(255, max(0, Int((mag * 255).rounded())))
+                    let color = lut[idx]
+                    let y = (rows - 1) - band
+                    let p = (y * cols + col) * 4
+                    base[p] = color.r
+                    base[p + 1] = color.g
+                    base[p + 2] = color.b
+                    base[p + 3] = 255
+                }
+            }
+        }
+
+        let data = Data(pixels)
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(
+            width: cols,
+            height: rows,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: cols * 4,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }
+}
+
 public struct MobileWaterfallSpectrogramPanel: View {
     public let history: SpectrogramHistoryBuffer
     public let palette: LiveSpectrogramPalette
@@ -431,6 +563,7 @@ public struct MobileWaterfallSpectrogramPanel: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
+    @State private var bitmapBuffer = WaterfallBitmapBuffer()
 
     public init(
         history: SpectrogramHistoryBuffer,
@@ -450,16 +583,17 @@ public struct MobileWaterfallSpectrogramPanel: View {
         palette.resolved(hasStudioPass: hasStudioPass)
     }
 
-    private var lut: [Color] {
-        Self.colorLUT(for: activePalette)
-    }
-
     public var body: some View {
         let resolved = activePalette
-        let colors = lut
         let frames = history.orderedFrames
         let maxFrames = history.maxFrames
         let bandCount = history.bandCount
+        let cgImage = bitmapBuffer.makeCGImage(
+            frames: frames,
+            maxFrames: maxFrames,
+            bandCount: bandCount,
+            palette: resolved
+        )
         let isDark = scheme == .dark || resolved != .analyticalMonochrome
         let bg = isDark
             ? (StudioSRGB(hex: "#090B0E")?.color ?? .black)
@@ -473,6 +607,8 @@ public struct MobileWaterfallSpectrogramPanel: View {
                 Text("WATERFALL SPECTROGRAM · 48 BANDS")
                     .font(.caption2.weight(.semibold).monospaced())
                     .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 Text(resolved.displayName)
                     .font(.caption2.monospaced())
@@ -500,27 +636,10 @@ public struct MobileWaterfallSpectrogramPanel: View {
 
                 Canvas { ctx, size in
                     let plotRect = CGRect(origin: .zero, size: size)
-                    ctx.fill(Path(plotRect), with: .color(colors[0]))
-
-                    let frameCount = frames.count
-                    if frameCount > 0 && bandCount > 0 {
-                        let cols = max(1, maxFrames)
-                        let cellW = size.width / CGFloat(cols)
-                        let cellH = size.height / CGFloat(bandCount)
-                        let startCol = cols - frameCount
-
-                        for (rowIndex, bands) in frames.enumerated() {
-                            let x = CGFloat(startCol + rowIndex) * cellW
-                            let limit = min(bandCount, bands.count)
-                            for band in 0..<limit {
-                                let mag = bands[band]
-                                guard mag > 0.01 else { continue }
-                                let idx = min(255, max(0, Int((mag * 255).rounded())))
-                                let y = size.height - CGFloat(band + 1) * cellH
-                                let cell = CGRect(x: x, y: y, width: cellW + 0.3, height: cellH + 0.3)
-                                ctx.fill(Path(cell), with: .color(colors[idx]))
-                            }
-                        }
+                    if let cgImage {
+                        ctx.draw(Image(decorative: cgImage, scale: 1.0), in: plotRect)
+                    } else {
+                        ctx.fill(Path(plotRect), with: .color(.black))
                     }
 
                     // Frequency reference hairlines aligned to the exact tick positions
@@ -539,7 +658,7 @@ public struct MobileWaterfallSpectrogramPanel: View {
 
             HStack(spacing: 8) {
                 Text("-72 dBFS")
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.caption2.monospaced())
                     .foregroundStyle(secondaryInk)
                 LinearGradient(
                     colors: resolved.stops.compactMap { StudioSRGB(hex: $0.hex)?.color },
@@ -549,7 +668,7 @@ public struct MobileWaterfallSpectrogramPanel: View {
                 .frame(height: 6)
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 Text("0 dBFS")
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.caption2.monospaced())
                     .foregroundStyle(secondaryInk)
             }
         }
@@ -563,37 +682,6 @@ public struct MobileWaterfallSpectrogramPanel: View {
         .accessibilityLabel("Waterfall Spectrogram")
         .accessibilityValue("\(resolved.displayName), 28 hertz to \(Int(SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz, \(history.count) frames")
         .accessibilityAddTraits(.updatesFrequently)
-    }
-
-    private static func colorLUT(for palette: LiveSpectrogramPalette) -> [Color] {
-        let stops = palette.stops.compactMap { stop -> (Float, Double, Double, Double)? in
-            guard let rgb = StudioSRGB(hex: stop.hex) else { return nil }
-            return (stop.position, Double(rgb.r) / 255.0, Double(rgb.g) / 255.0, Double(rgb.b) / 255.0)
-        }
-        guard !stops.isEmpty else {
-            return Array(repeating: Color.black, count: 256)
-        }
-        return (0..<256).map { i in
-            let t = Float(i) / 255.0
-            if t <= stops[0].0 {
-                return Color(red: stops[0].1, green: stops[0].2, blue: stops[0].3)
-            }
-            for idx in 1..<stops.count {
-                let prev = stops[idx - 1]
-                let curr = stops[idx]
-                if t <= curr.0 {
-                    let span = max(0.0001, curr.0 - prev.0)
-                    let f = Double((t - prev.0) / span)
-                    return Color(
-                        red: prev.1 + (curr.1 - prev.1) * f,
-                        green: prev.2 + (curr.2 - prev.2) * f,
-                        blue: prev.3 + (curr.3 - prev.3) * f
-                    )
-                }
-            }
-            let last = stops[stops.count - 1]
-            return Color(red: last.1, green: last.2, blue: last.3)
-        }
     }
 }
 
@@ -622,6 +710,7 @@ struct MobileInlineAnalyticalLab: View {
     let face: StudioMeterFace
     let palette: LiveSpectrogramPalette
     let hasStudioPass: Bool
+    var isCovered: Bool = false
     var onOpenReferenceLab: (() -> Void)? = nil
 
     @AppStorage("mobile.meters.instrumentMode.v1") private var modeRaw: String = MobileInlineInstrumentMode.spectrum.rawValue
@@ -629,6 +718,7 @@ struct MobileInlineAnalyticalLab: View {
     @State private var history = SpectrogramHistoryBuffer()
     @State private var loudnessHistory = LoudnessHistoryBuffer()
     @Environment(\.mobileThemePalette) private var themePalette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var mode: Binding<MobileInlineInstrumentMode> {
         Binding(
@@ -648,13 +738,36 @@ struct MobileInlineAnalyticalLab: View {
         let activeMode = mode.wrappedValue
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Picker("Instrument", selection: mode) {
-                    ForEach(MobileInlineInstrumentMode.allCases) { item in
-                        Text(item.title).tag(item)
+                // Scrollable pill selector prevents 4-segment truncation on 375 pt iPhone SE and AX Dynamic Type.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(MobileInlineInstrumentMode.allCases) { item in
+                            let isSelected = activeMode == item
+                            Button {
+                                mode.wrappedValue = item
+                            } label: {
+                                Text(item.title)
+                                    .font(.caption.weight(isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? themePalette.playerAccent : themePalette.secondaryInk)
+                                    .padding(.horizontal, 11)
+                                    .frame(minHeight: typeSize.isAccessibilitySize ? 44 : 36)
+                                    .background(
+                                        isSelected ? themePalette.selectionBackground : themePalette.surfaceBackground,
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            isSelected ? themePalette.selectionBorder : themePalette.separator,
+                                            lineWidth: isSelected ? 1.2 : 0.5
+                                        )
+                                    )
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 36)
 
                 if let onOpenReferenceLab {
                     Button(action: onOpenReferenceLab) {
@@ -670,9 +783,9 @@ struct MobileInlineAnalyticalLab: View {
             }
 
             if activeMode == .spectrum {
-                MobileSpectrum(levels: true)
+                MobileSpectrum(levels: true, isCovered: isCovered)
             } else {
-                MobileTelemetryDisplay(controller: controller) { frame in
+                MobileTelemetryDisplay(controller: controller, isCovered: isCovered) { frame in
                     Group {
                         switch activeMode {
                         case .spectrum:

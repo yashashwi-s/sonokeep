@@ -1,5 +1,7 @@
+import CoreTransferable
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepMetadata
 
@@ -40,20 +42,6 @@ public struct MobileAnnotatedFolioView: View {
     private var isSelectedTrackPlaying: Bool {
         guard let selectedTrack else { return false }
         return playback.currentTrack?.id == selectedTrack.id
-    }
-
-    private var markdownExport: String {
-        guard let selectedTrack else { return "" }
-        return MarginaliaExporter.markdown(track: selectedTrack, items: marginalia)
-    }
-
-    private var jsonExportText: String {
-        guard let selectedTrack,
-              let data = try? MarginaliaExporter.jsonData(track: selectedTrack, items: marginalia),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
     }
 
     public var body: some View {
@@ -132,14 +120,14 @@ public struct MobileAnnotatedFolioView: View {
                 )
             }
         }
-        .task {
+        .task(id: selectedTrack?.id) {
             if selectedTrack == nil {
                 selectedTrack = playback.currentTrack ?? store.tracks.first
+                if selectedTrack != nil {
+                    return
+                }
             }
             await reloadSelectedTrackData()
-        }
-        .onChange(of: selectedTrack?.id) { _, _ in
-            Task { await reloadSelectedTrackData() }
         }
     }
 
@@ -197,11 +185,14 @@ public struct MobileAnnotatedFolioView: View {
 
         return instrumentCard(
             title: "MARGINALIA TIMELINE",
-            trailing: "\(marginalia.count) \(marginalia.count == 1 ? "PIN" : "PINS")"
+            trailing: "\(marginalia.count) \(marginalia.count == 1 ? "PIN" : "PINS")",
+            infoTitle: "Marginalia Timeline",
+            infoMessage: "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
                     let width = max(1.0, geo.size.width)
+                    let stemWidth = max(1.5, hairline * 2)
                     ZStack(alignment: .leading) {
                         // Baseline rule
                         Rectangle()
@@ -219,26 +210,37 @@ public struct MobileAnnotatedFolioView: View {
                             )
                         }
 
-                        // Hairline pins for each marginalia entry
+                        // Hairline pins for each marginalia entry:
+                        // Stem stays at exact timestamp x; only the cap badge & 44pt tap target clamp inside bounds.
                         ForEach(marginalia) { item in
                             let ratio = min(1.0, max(0.0, item.timestampSeconds / duration))
+                            let exactX = width * ratio
+                            let stemX = max(0, min(max(0, width - stemWidth), exactX - stemWidth / 2))
+                            let badgeX = max(0, min(max(0, width - 8), exactX - 4))
+                            let hitX = max(0, min(max(0, width - 44), exactX - 22))
                             let pinColor = categoryColor(item.category)
+
+                            Rectangle()
+                                .fill(pinColor)
+                                .frame(width: stemWidth, height: 22)
+                                .offset(x: stemX, y: 6)
+                                .allowsHitTesting(false)
+
+                            Circle()
+                                .fill(pinColor)
+                                .frame(width: 8, height: 8)
+                                .offset(x: badgeX, y: -10)
+                                .allowsHitTesting(false)
+
                             Button {
                                 jumpTo(item, in: track)
                             } label: {
-                                VStack(spacing: 2) {
-                                    Circle()
-                                        .fill(pinColor)
-                                        .frame(width: 8, height: 8)
-                                    Rectangle()
-                                        .fill(pinColor)
-                                        .frame(width: max(1.5, hairline * 2), height: 22)
-                                }
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                                Color.clear
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .offset(x: max(0, min(max(0, width - 44), width * ratio - 22)))
+                            .offset(x: hitX)
                             .accessibilityLabel("\(categoryTitle(item.category)) note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds)): \(item.note)")
                             .accessibilityHint("Jumps playback to this timestamp")
                         }
@@ -357,12 +359,19 @@ public struct MobileAnnotatedFolioView: View {
     // MARK: - Open Export
 
     private func exportCard(track: Track) -> some View {
-        instrumentCard(title: "OPEN ARCHIVAL EXPORT", trailing: "ZERO LOCK-IN") {
+        let markdownPayload = LazyMarginaliaMarkdownExport(track: track, items: marginalia)
+        let jsonPayload = LazyMarginaliaJSONExport(track: track, items: marginalia)
+        return instrumentCard(
+            title: "OPEN ARCHIVAL EXPORT",
+            trailing: "ZERO LOCK-IN",
+            infoTitle: "Open Archival Export",
+            infoMessage: "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in."
+        ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     ShareLink(
-                        item: markdownExport,
-                        subject: Text("\(track.displayTitle) Marginalia (Markdown)")
+                        item: markdownPayload,
+                        preview: SharePreview("\(track.displayTitle) Marginalia.md")
                     ) {
                         Label("Share Markdown", systemImage: "doc.richtext")
                             .font(.caption.weight(.semibold))
@@ -373,8 +382,8 @@ public struct MobileAnnotatedFolioView: View {
                     .buttonStyle(.plain)
 
                     ShareLink(
-                        item: jsonExportText,
-                        subject: Text("\(track.displayTitle) Marginalia (JSON)")
+                        item: jsonPayload,
+                        preview: SharePreview("\(track.displayTitle) Marginalia.json")
                     ) {
                         Label("Share JSON", systemImage: "curlybraces")
                             .font(.caption.weight(.semibold))
@@ -442,8 +451,12 @@ public struct MobileAnnotatedFolioView: View {
             playback.seek(to: item.timestampSeconds)
         } else {
             Task {
-                await playback.play(tracks: [track], startingAt: 0)
-                playback.seek(to: item.timestampSeconds)
+                await playback.play(
+                    tracks: [track],
+                    startingAt: 0,
+                    sourceLabel: "Annotated Folio",
+                    elapsedSeconds: item.timestampSeconds
+                )
             }
         }
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
@@ -470,18 +483,31 @@ public struct MobileAnnotatedFolioView: View {
     private func instrumentCard<Content: View>(
         title: String,
         trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))
@@ -493,6 +519,30 @@ public struct MobileAnnotatedFolioView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
         )
+    }
+}
+
+private struct LazyMarginaliaMarkdownExport: Transferable {
+    let track: Track
+    let items: [TrackMarginalia]
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { payload in
+            Data(MarginaliaExporter.markdown(track: payload.track, items: payload.items).utf8)
+        }
+        .suggestedFileName("SonoKeep-Marginalia.md")
+    }
+}
+
+private struct LazyMarginaliaJSONExport: Transferable {
+    let track: Track
+    let items: [TrackMarginalia]
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { payload in
+            (try? MarginaliaExporter.jsonData(track: payload.track, items: payload.items)) ?? Data("{}".utf8)
+        }
+        .suggestedFileName("SonoKeep-Marginalia.json")
     }
 }
 
@@ -581,13 +631,13 @@ private struct MarginaliaEditorSheet: View {
                 }
 
                 Section("Category") {
-                    Picker("Tag", selection: $category) {
-                        Text("Listening").tag(MarginaliaCategory.listening)
-                        Text("Mastering").tag(MarginaliaCategory.mastering)
-                        Text("Score Cue").tag(MarginaliaCategory.scoreCue)
-                        Text("Booklet Anchor").tag(MarginaliaCategory.bookletAnchor)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        categoryPill(.listening, title: "Listening")
+                        categoryPill(.mastering, title: "Mastering")
+                        categoryPill(.scoreCue, title: "Score Cue")
+                        categoryPill(.bookletAnchor, title: "Booklet Anchor")
                     }
-                    .pickerStyle(.segmented)
+                    .padding(.vertical, 4)
                 }
 
                 Section("Note") {
@@ -631,6 +681,22 @@ private struct MarginaliaEditorSheet: View {
             }
         }
         .mobilePresentationSizingForm()
+    }
+
+    private func categoryPill(_ value: MarginaliaCategory, title: String) -> some View {
+        let selected = category == value
+        return Button {
+            category = value
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+                .background(selected ? Color.accentColor : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

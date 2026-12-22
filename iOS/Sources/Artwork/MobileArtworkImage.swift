@@ -47,9 +47,10 @@ public struct MobileArtworkImage: View {
     }
 
     public var body: some View {
-        let cornerRadius = self.cornerRadius == 0 ? 0 : palette.radius
+        let isCircular = self.cornerRadius >= targetPointSize / 2
+        let resolvedCornerRadius = self.cornerRadius == 0 ? 0 : (isCircular ? targetPointSize / 2 : palette.radius)
         let currentTaskID = loadTaskID
-        let cached = cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize)
+        let cached = cache.cachedImage(forHash: artworkHash, trackFilePath: trackFilePath, maxPixelSize: maxPixelSize)
         let displayImage = (loadedTaskID == currentTaskID ? loadedImage : nil) ?? cached
 
         let baseImage = Group {
@@ -71,19 +72,30 @@ public struct MobileArtworkImage: View {
         Group {
             if isRawFrameContent {
                 baseImage
-            } else {
+            } else if isCircular {
                 baseImage
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .clipShape(Circle())
                     .overlay {
                         if showsBorder {
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            Circle()
+                                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+                        }
+                    }
+            } else {
+                baseImage
+                    .clipShape(RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous))
+                    .overlay {
+                        if showsBorder {
+                            RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous)
                                 .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
                         }
                     }
             }
         }
         .task(id: currentTaskID) {
-            if cache.cachedImage(forHash: artworkHash, maxPixelSize: maxPixelSize) != nil {
+            if let hit = cache.cachedImage(forHash: artworkHash, trackFilePath: trackFilePath, maxPixelSize: maxPixelSize) {
+                loadedImage = hit
+                loadedTaskID = currentTaskID
                 return
             }
             let image = await cache.loadImage(

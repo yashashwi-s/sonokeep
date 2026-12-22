@@ -42,6 +42,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var activeFlowShape: HarmonicFlowShape? = nil
     @State private var isArrangingFlow = false
     @State private var flowArrangeTask: Task<Void, Never>?
+    @State private var harmonicRefreshTask: Task<Void, Never>?
     @State private var undoToastLabel: String? = nil
     @State private var undoToastTask: Task<Void, Never>?
 
@@ -267,9 +268,23 @@ public struct QueueAndSavedQueuesSheet: View {
                 await controller.refreshSavedQueues()
                 await refreshHarmonicAnalyses()
             }
+            .task(id: savedPlaylistConfirmation) {
+                guard savedPlaylistConfirmation != nil else { return }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                savedPlaylistConfirmation = nil
+            }
             .onChange(of: controller.queue.map(\.id)) { _, _ in
                 recomputeQueueDisplayCache()
-                Task { await refreshHarmonicAnalyses() }
+                harmonicRefreshTask?.cancel()
+                harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
+            }
+            .onDisappear {
+                flowArrangeTask?.cancel()
+                flowArrangeTask = nil
+                harmonicRefreshTask?.cancel()
+                harmonicRefreshTask = nil
+                undoToastTask?.cancel()
+                undoToastTask = nil
             }
             .onChange(of: controller.currentQueueIndex) { _, _ in
                 recomputeQueueDisplayCache()
@@ -301,7 +316,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.accentColor)
-                        .frame(minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 44)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -437,8 +452,14 @@ public struct QueueAndSavedQueuesSheet: View {
                                         .font(.caption)
                                         .textCase(nil)
                                 }
-                                QueueTimeRemaining(clock: controller.clock,
-                                                   total: controller.remainingQueueDurationSeconds + controller.currentTime)
+                                let upcomingDuration = tracks.dropFirst(currentIdx + 1).reduce(0.0) {
+                                    $0 + max(0, $1.effectiveDurationSeconds)
+                                }
+                                QueueTimeRemaining(
+                                    clock: controller.clock,
+                                    fallbackCurrentTrackDuration: tracks[currentIdx].effectiveDurationSeconds,
+                                    upcomingDuration: upcomingDuration
+                                )
                                 let source = controller.queueSourceLabel ?? tracks[currentIdx].album
                                 if !source.isEmpty {
                                     Text("Playing from: \(source)")
@@ -794,11 +815,14 @@ public struct QueueAndSavedQueuesSheet: View {
             return
         }
         if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
+            guard !Task.isCancelled else { return }
             harmonicAnalyses = fetched
         }
         if let fetchedEnergies = try? await library.database.fetchSonicEnergies(trackIDs: ids) {
+            guard !Task.isCancelled else { return }
             sonicEnergies = fetchedEnergies
         }
+        guard !Task.isCancelled else { return }
         recomputeQueueDisplayCache()
     }
 
@@ -851,10 +875,13 @@ public struct QueueAndSavedQueuesSheet: View {
 
 private struct QueueTimeRemaining: View {
     @ObservedObject var clock: MobilePlaybackClock
-    let total: Double
+    let fallbackCurrentTrackDuration: Double
+    let upcomingDuration: Double
 
     var body: some View {
-        let seconds = max(0, total - clock.currentTime)
+        let currentTrackTotal = clock.duration > 0 ? clock.duration : fallbackCurrentTrackDuration
+        let currentRemaining = max(0, currentTrackTotal - clock.currentTime)
+        let seconds = max(0, currentRemaining + upcomingDuration)
         Text("\(Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond))) remaining")
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)

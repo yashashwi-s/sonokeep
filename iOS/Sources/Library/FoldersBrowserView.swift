@@ -79,17 +79,31 @@ public struct FoldersBrowserView: View {
         )
     }
 
+    private nonisolated static func flattenFolders(_ roots: [MobileFolderNode]) -> [MobileFolderNode] {
+        var result: [MobileFolderNode] = []
+        func collect(_ nodes: [MobileFolderNode]) {
+            for node in nodes {
+                if Task.isCancelled { return }
+                result.append(node)
+                collect(node.subfolders)
+            }
+        }
+        collect(roots)
+        return result
+    }
+
     private nonisolated static func computeFolders(
         roots: [MobileFolderNode],
-        flattened: [MobileFolderNode]?,
         browseMode: MobileFolderBrowseMode,
         sortOption: MobileFolderSortOption,
         searchText: String
     ) -> [MobileFolderNode] {
+        guard !Task.isCancelled else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let base: [MobileFolderNode]
         if browseMode == .flat || !query.isEmpty {
-            let allFlat = flattened ?? roots
+            let allFlat = flattenFolders(roots)
+            guard !Task.isCancelled else { return [] }
             let nonEmpty = browseMode == .flat
                 ? allFlat.filter { !$0.tracks.isEmpty }
                 : allFlat
@@ -104,6 +118,7 @@ public struct FoldersBrowserView: View {
         } else {
             base = roots
         }
+        guard !Task.isCancelled else { return [] }
 
         switch sortOption {
         case .name:
@@ -118,6 +133,7 @@ public struct FoldersBrowserView: View {
         case .date:
             var latestByPath: [String: Date] = Dictionary(minimumCapacity: base.count)
             for folder in base {
+                if Task.isCancelled { return [] }
                 let sample = browseMode == .flat ? folder.tracks : folder.allTracksRecursive
                 var latest = Date.distantPast
                 for track in sample where track.dateAdded > latest { latest = track.dateAdded }
@@ -134,6 +150,7 @@ public struct FoldersBrowserView: View {
 
     public var body: some View {
         let visible = cachedFolders
+        let trimmedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         Group {
             if store.folders.isEmpty {
                 ContentUnavailableView(
@@ -142,7 +159,15 @@ public struct FoldersBrowserView: View {
                     description: Text("Folders appear once local audio files are imported or linked.")
                 )
             } else if visible.isEmpty && hasComputedFolders {
-                ContentUnavailableView.search(text: searchText)
+                if !trimmedSearch.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    ContentUnavailableView(
+                        "No Folders With Songs",
+                        systemImage: "folder",
+                        description: Text("No folders directly contain songs in Flat mode. Switch to Hierarchical view to browse subfolders.")
+                    )
+                }
             } else {
                 List(visible) { folder in
                     NavigationLink {
@@ -166,18 +191,19 @@ public struct FoldersBrowserView: View {
                 guard !Task.isCancelled else { return }
             }
             let roots = store.folders
-            let flattened: [MobileFolderNode]? = (key.browseMode == .flat || !key.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                ? store.allFlattenedFolders()
-                : nil
-            let computed = await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 Self.computeFolders(
                     roots: roots,
-                    flattened: flattened,
                     browseMode: key.browseMode,
                     sortOption: key.sortOption,
                     searchText: key.searchText
                 )
-            }.value
+            }
+            let computed = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled else { return }
             cachedFolders = computed
             hasComputedFolders = true
@@ -263,15 +289,22 @@ public struct FolderNodeDetailView: View {
     public var body: some View {
         Group {
             if let current = liveNode {
-                let allRecursive = current.allTracksRecursive
                 List {
-                    if !allRecursive.isEmpty {
+                    if current.totalTrackCount > 0 {
                         Section {
                             MobilePlayShuffleBar(
                                 playTitle: "Play Folder",
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: allRecursive, startingAt: 0) },
-                                onShuffle: { store.play(tracks: allRecursive.shuffled(), startingAt: 0) }
+                                onPlay: {
+                                    let tracks = current.allTracksRecursive
+                                    guard !tracks.isEmpty else { return }
+                                    store.play(tracks: tracks, startingAt: 0)
+                                },
+                                onShuffle: {
+                                    let tracks = current.allTracksRecursive
+                                    guard !tracks.isEmpty else { return }
+                                    store.play(tracks: tracks.shuffled(), startingAt: 0)
+                                }
                             )
                             .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                         }

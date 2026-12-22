@@ -152,7 +152,7 @@ public struct MobileLibraryView: View {
                 }
             }
 
-            if store.isEmpty && !store.isLoading {
+            if store.hasCompletedInitialLoad && store.isEmpty && !store.isLoading {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("No music on this device yet")
@@ -207,7 +207,7 @@ public struct MobileLibraryView: View {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: album.artworkHash,
-                                        trackFilePath: album.tracks.first?.filePath,
+                                        trackFilePath: album.artworkFallbackFilePath,
                                         size: 48,
                                         cornerRadius: 6,
                                         cache: store.artworkCache

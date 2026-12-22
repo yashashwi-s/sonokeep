@@ -27,6 +27,8 @@ struct MobileStudioSettings: Codable, Equatable {
     var activeProfileID: UUID? = nil
     var timeline = StudioSeekbarStyle.classicBar
     var lastFreeTimeline = StudioSeekbarStyle.classicBar
+    var lastFreeArtworkMatching: StudioArtworkMatchingMode? = nil
+    var lastFreeAccentScope: StudioAccentScope? = nil
     var badges = MobileBadges()
     var shelf = StudioHomeShelfStyle.standard
     var smart = SmartShelfVisibility.automatic
@@ -41,7 +43,7 @@ struct MobileStudioSettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case look, listening, playerSkin, lastFreePlayerSkin, artworkFrame, widgetSkin, lastFreeWidgetSkin, oledPureBlackAccessibility
         case savedProfiles, deletedProfileTombstones, activeProfileID
-        case timeline, lastFreeTimeline, badges, shelf, smart, meters, spectrogramPalette
+        case timeline, lastFreeTimeline, lastFreeArtworkMatching, lastFreeAccentScope, badges, shelf, smart, meters, spectrogramPalette
         case metadataTemplate, showAlphabetIndex, iPadThumbnailFacets, iPadThumbnailSize, updatedAt
     }
 
@@ -59,6 +61,8 @@ struct MobileStudioSettings: Codable, Equatable {
         activeProfileID: UUID? = nil,
         timeline: StudioSeekbarStyle = .classicBar,
         lastFreeTimeline: StudioSeekbarStyle? = nil,
+        lastFreeArtworkMatching: StudioArtworkMatchingMode? = nil,
+        lastFreeAccentScope: StudioAccentScope? = nil,
         badges: MobileBadges = MobileBadges(),
         shelf: StudioHomeShelfStyle = .standard,
         smart: SmartShelfVisibility = .automatic,
@@ -84,6 +88,8 @@ struct MobileStudioSettings: Codable, Equatable {
         self.timeline = timeline
         let resolvedFreeTimeline = lastFreeTimeline ?? (timeline.isStudioPass ? .classicBar : timeline)
         self.lastFreeTimeline = resolvedFreeTimeline.isStudioPass ? .classicBar : resolvedFreeTimeline
+        self.lastFreeArtworkMatching = lastFreeArtworkMatching.flatMap { $0 == .fullAtmosphere ? nil : $0 }
+        self.lastFreeAccentScope = lastFreeAccentScope.flatMap { $0 == .fullAtmosphere ? nil : $0 }
         self.badges = badges
         self.shelf = shelf
         self.smart = smart
@@ -122,6 +128,10 @@ struct MobileStudioSettings: Codable, Equatable {
         let decodedLastFreeTimeline = try c.decodeIfPresent(StudioSeekbarStyle.self, forKey: .lastFreeTimeline)
             ?? (decodedTimeline.isStudioPass ? .classicBar : decodedTimeline)
         self.lastFreeTimeline = decodedLastFreeTimeline.isStudioPass ? .classicBar : decodedLastFreeTimeline
+        let decodedLastFreeMatching = try c.decodeIfPresent(StudioArtworkMatchingMode.self, forKey: .lastFreeArtworkMatching)
+        self.lastFreeArtworkMatching = decodedLastFreeMatching.flatMap { $0 == .fullAtmosphere ? nil : $0 }
+        let decodedLastFreeScope = try c.decodeIfPresent(StudioAccentScope.self, forKey: .lastFreeAccentScope)
+        self.lastFreeAccentScope = decodedLastFreeScope.flatMap { $0 == .fullAtmosphere ? nil : $0 }
         self.badges = try c.decodeIfPresent(MobileBadges.self, forKey: .badges) ?? MobileBadges()
         self.shelf = try c.decodeIfPresent(StudioHomeShelfStyle.self, forKey: .shelf) ?? .standard
         self.smart = try c.decodeIfPresent(SmartShelfVisibility.self, forKey: .smart) ?? .automatic
@@ -151,6 +161,16 @@ struct MobileStudioSettings: Codable, Equatable {
     var free: Self {
         var copy = self
         copy.look = look.resolvedForEntitlement(hasStudioPass: false, isMobile: true)
+        if look.artworkMatching == .fullAtmosphere,
+           let fallback = lastFreeArtworkMatching,
+           fallback != .fullAtmosphere {
+            copy.look.artworkMatching = fallback
+        }
+        if look.accentScope == .fullAtmosphere,
+           let fallback = lastFreeAccentScope,
+           fallback != .fullAtmosphere {
+            copy.look.accentScope = fallback
+        }
         if listening.mobileStage.isStudioPass { copy.listening.mobileStage = .standard }
         if playerSkin.isStudioPass {
             copy.playerSkin = lastFreePlayerSkin.isStudioPass ? .editorial : lastFreePlayerSkin
@@ -165,6 +185,71 @@ struct MobileStudioSettings: Codable, Equatable {
         if shelf.isStudioPass { copy.shelf = .standard }
         if spectrogramPalette.isStudioPass { copy.spectrogramPalette = .analyticalMonochrome }
         return copy
+    }
+
+    /// Resolves the active Studio accent into a widget/Live-Activity-compatible raw value.
+    func resolvedWidgetAccentRawValue(owned: Bool) -> String {
+        let effectiveLook = owned ? look : free.look
+        if owned {
+            let overrideHex: String? = {
+                switch effectiveLook.scheme {
+                case .dark: return effectiveLook.themeOverrides.dark.accentHex ?? effectiveLook.themeOverrides.light.accentHex
+                case .light: return effectiveLook.themeOverrides.light.accentHex ?? effectiveLook.themeOverrides.dark.accentHex
+                case .automatic: return effectiveLook.themeOverrides.light.accentHex ?? effectiveLook.themeOverrides.dark.accentHex
+                }
+            }()
+            if let overrideHex, let mapped = Self.widgetAccentRawValue(forHex: overrideHex) {
+                return mapped
+            }
+        }
+        return Self.widgetAccentRawValue(for: effectiveLook.accentSource, owned: owned)
+    }
+
+    private static func widgetAccentRawValue(for source: StudioAccentSource, owned: Bool) -> String {
+        switch source {
+        case .system:
+            return SKAccentColor.system.rawValue
+        case .ink:
+            return SKAccentColor.graphite.rawValue
+        case .preset(let preset):
+            if let freeMatch = SKAccentColor(rawValue: preset.rawValue) {
+                return freeMatch.rawValue
+            }
+            guard owned else { return preset.legacyFreeAccent.rawValue }
+            if let supporterMatch = SupporterAccentColor(rawValue: preset.rawValue) {
+                return "supporter:\(supporterMatch.rawValue)"
+            }
+            switch preset {
+            case .prussianInk, .indigoCarbon: return "supporter:\(SupporterAccentColor.cobalt.rawValue)"
+            case .terracotta: return "supporter:\(SupporterAccentColor.copper.rawValue)"
+            case .burnishedBrass: return "supporter:\(SupporterAccentColor.amber.rawValue)"
+            case .pineSlate, .oliveDrab: return "supporter:\(SupporterAccentColor.sage.rawValue)"
+            case .oxblood: return "supporter:\(SupporterAccentColor.rosewood.rawValue)"
+            case .machinedTitanium: return SKAccentColor.graphite.rawValue
+            default: return preset.legacyFreeAccent.rawValue
+            }
+        case .custom(let hex):
+            guard owned else { return SKAccentColor.system.rawValue }
+            return widgetAccentRawValue(forHex: hex) ?? SKAccentColor.system.rawValue
+        }
+    }
+
+    private static func widgetAccentRawValue(forHex hex: String) -> String? {
+        guard let rgb = StudioSRGB(hex: hex) else { return nil }
+        let oklch = rgb.oklch
+        if oklch.c < 0.04 {
+            return SKAccentColor.graphite.rawValue
+        }
+        let hueDegrees = ((oklch.h * 180.0 / .pi).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        switch hueDegrees {
+        case 0..<35: return SKAccentColor.vermilion.rawValue
+        case 35..<60: return "supporter:\(SupporterAccentColor.copper.rawValue)"
+        case 60..<105: return "supporter:\(SupporterAccentColor.amber.rawValue)"
+        case 105..<175: return "supporter:\(SupporterAccentColor.sage.rawValue)"
+        case 175..<265: return "supporter:\(SupporterAccentColor.cobalt.rawValue)"
+        case 265..<335: return "supporter:\(SupporterAccentColor.plum.rawValue)"
+        default: return "supporter:\(SupporterAccentColor.rosewood.rawValue)"
+        }
     }
 
     var patch: StudioPreviewPatch {
@@ -274,9 +359,15 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
     init(_ saved: MobileStudioSettings = .init()) { self.saved = saved }
 
     func configure(_ saved: MobileStudioSettings, owned: Bool, playback: MobilePlaybackController) {
-        self.saved = saved
-        self.owned = owned
-        self.playback = playback
+        if self.saved != saved {
+            self.saved = saved
+        }
+        if self.owned != owned {
+            self.owned = owned
+        }
+        if self.playback !== playback {
+            self.playback = playback
+        }
     }
 
     func reconcile(_ entitled: Bool) {
@@ -315,6 +406,31 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
         })
     }
 
+    private static func cosmeticsEqual(_ lhs: MobileStudioSettings, _ rhs: MobileStudioSettings) -> Bool {
+        lhs.look == rhs.look
+            && lhs.playerSkin == rhs.playerSkin
+            && lhs.listening.mobileStage == rhs.listening.mobileStage
+            && lhs.artworkFrame == rhs.artworkFrame
+            && lhs.widgetSkin == rhs.widgetSkin
+            && lhs.timeline == rhs.timeline
+            && lhs.shelf == rhs.shelf
+            && lhs.spectrogramPalette == rhs.spectrogramPalette
+    }
+
+    private static func applyFunctionalFields(from source: MobileStudioSettings, onto target: inout MobileStudioSettings) {
+        target.oledPureBlackAccessibility = source.oledPureBlackAccessibility
+        target.listening.iPadArrangement = source.listening.iPadArrangement
+        target.listening.iPadSplitRatio = source.listening.iPadSplitRatio
+        target.listening.iPadDockHeight = source.listening.iPadDockHeight
+        target.iPadThumbnailFacets = source.iPadThumbnailFacets
+        target.iPadThumbnailSize = source.iPadThumbnailSize
+        target.badges = source.badges
+        target.meters = source.meters
+        target.metadataTemplate = source.metadataTemplate
+        target.smart = source.smart
+        target.showAlphabetIndex = source.showAlphabetIndex
+    }
+
     func edit(
         _ change: (inout MobileStudioSettings) -> Void,
         forcePreview: Bool = false,
@@ -325,21 +441,29 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
         var next = previous
         change(&next)
         guard next != previous || forcePreview else { return }
+
+        // While previewing a look, purely functional/accessibility/layout edits commit immediately
+        // to saved AND update the live draft so tapping Revert never wipes free user controls.
+        if !forcePreview, var currentDraft = draft, Self.cosmeticsEqual(previous, next) {
+            var updatedSaved = saved
+            Self.applyFunctionalFields(from: next, onto: &updatedSaved)
+            saved = updatedSaved
+            Self.applyFunctionalFields(from: next, onto: &currentDraft)
+            currentDraft = withCurrentProfileCatalog(currentDraft)
+            draft = currentDraft
+            preview = currentDraft.patch
+            return
+        }
+
         if !preservesActiveProfile {
-            let cosmeticsDiverged = next.look != previous.look
-                || next.playerSkin != previous.playerSkin
-                || next.listening.mobileStage != previous.listening.mobileStage
-                || next.artworkFrame != previous.artworkFrame
-                || next.widgetSkin != previous.widgetSkin
-                || next.timeline != previous.timeline
-                || next.shelf != previous.shelf
-                || next.spectrogramPalette != previous.spectrogramPalette
-            if cosmeticsDiverged {
+            if !Self.cosmeticsEqual(previous, next) {
                 next.activeProfileID = nil
             }
         }
         if !next.look.skin.isStudioPass { next.look.lastFreeSkin = next.look.skin }
         if !next.look.accentSource.isStudioPass { next.look.lastFreeAccent = next.look.accentSource }
+        if next.look.artworkMatching != .fullAtmosphere { next.lastFreeArtworkMatching = next.look.artworkMatching }
+        if next.look.accentScope != .fullAtmosphere { next.lastFreeAccentScope = next.look.accentScope }
         if !next.playerSkin.isStudioPass { next.lastFreePlayerSkin = next.playerSkin }
         if !next.widgetSkin.isStudioPass { next.lastFreeWidgetSkin = next.widgetSkin }
         if !next.timeline.isStudioPass { next.lastFreeTimeline = next.timeline }
@@ -382,8 +506,16 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
             let baseFree = saved.free
             let editedFree = normalized.free
             merged.look = saved.look.mergingFreeChanges(from: editedFree.look, baselineFree: baseFree.look)
+            if editedFree.look.artworkMatching != baseFree.look.artworkMatching,
+               editedFree.look.artworkMatching != .fullAtmosphere {
+                merged.lastFreeArtworkMatching = editedFree.look.artworkMatching
+            }
             if saved.look.artworkMatching != .fullAtmosphere {
                 merged.look.artworkMatching = editedFree.look.artworkMatching
+            }
+            if editedFree.look.accentScope != baseFree.look.accentScope,
+               editedFree.look.accentScope != .fullAtmosphere {
+                merged.lastFreeAccentScope = editedFree.look.accentScope
             }
             if saved.look.accentScope != .fullAtmosphere {
                 merged.look.accentScope = editedFree.look.accentScope
@@ -636,6 +768,61 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
             draft = activeDraft
         }
     }
+    /// Imports a validated `.sonokeeptheme` or `.sonokeeplayout` document file URL through the coordinator
+    /// so Studio Pass preview and free-tier boundaries apply identically to Settings import.
+    func importStudioDocument(from url: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let maxLen = max(StudioThemeDocument.maxBytes, StudioLayoutDocument.maxBytes) + 1
+        let data = try handle.read(upToCount: maxLen) ?? Data()
+        try importStudioDocument(data: data, pathExtension: url.pathExtension.lowercased())
+    }
+
+    func importStudioDocument(data: Data, pathExtension: String) throws {
+        if pathExtension == StudioThemeDocument.kindIdentifier {
+            let theme = try StudioThemeDocument.decodeValidated(from: data)
+            edit({ $0.look = theme.toAppearancePreferences() }, label: theme.name)
+        } else {
+            let layout = try StudioLayoutDocument.decodeValidated(from: data)
+            struct ImportedMobileExtras: Decodable {
+                struct Options: Decodable {
+                    let stage: StudioMobileStage
+                    let playerSkin: StudioMobilePlayerSkin?
+                    let artworkFrame: StudioArtworkFrameStyle?
+                    let widgetSkin: StudioWidgetSkinStyle?
+                    let arrangement: StudioIPadArrangement
+                    let ratio: Double
+                    let badges: MobileBadges
+                    let shelf: StudioHomeShelfStyle
+                    let smart: SmartShelfVisibility
+                    let meters: Bool
+                }
+                let mobile: Options?
+            }
+            let mobile = try? JSONDecoder().decode(ImportedMobileExtras.self, from: data)
+            edit({
+                $0.timeline = layout.extensions.seekbarStyle
+                $0.metadataTemplate = layout.extensions.transportMetadata
+                $0.showAlphabetIndex = layout.extensions.showAlphabetIndex
+                $0.listening.iPadDockHeight = layout.extensions.transportHeight
+                if let extra = mobile?.mobile {
+                    $0.playerSkin = extra.playerSkin ?? StudioMobilePlayerSkin(legacyStage: extra.stage)
+                    $0.listening.mobileStage = extra.stage == .lyrics || extra.stage == .linerNotes
+                        ? extra.stage : $0.playerSkin.mappedLegacyStage
+                    if let frame = extra.artworkFrame { $0.artworkFrame = frame }
+                    if let widget = extra.widgetSkin { $0.widgetSkin = widget }
+                    $0.listening.iPadArrangement = extra.arrangement
+                    $0.listening.iPadSplitRatio = min(0.65, max(0.35, extra.ratio))
+                    $0.badges = extra.badges
+                    $0.shelf = extra.shelf
+                    $0.smart = extra.smart
+                    $0.meters = extra.meters
+                }
+            }, label: layout.name)
+        }
+    }
 }
 
 private struct StudioSceneKey: EnvironmentKey {
@@ -652,8 +839,10 @@ struct StudioSceneModifier: ViewModifier {
     @ObservedObject var library: MobileLibraryStore
     @ObservedObject var store: SupporterStoreManager
     let playback: MobilePlaybackController
+    var handlesStudioDocumentImports: Bool = false
     @State private var studio = MobileAppearanceCoordinator()
-    @State private var artworkSeed: ArtworkColorSeed?
+    @State private var lastWrittenCommittedData: Data?
+    @State private var studioDocumentImportError: String?
     @SceneStorage("mobile.studio.window.v1") private var window: Data?
     @AppStorage("mobile.studio.preferences.v1") private var committed: Data?
 
@@ -663,6 +852,9 @@ struct StudioSceneModifier: ViewModifier {
             .environment(\.mobileStudio, studio)
             .environmentObject(library).environmentObject(store)
             .onChange(of: committed, initial: true) { _, data in
+                if let data, data == lastWrittenCommittedData {
+                    return
+                }
                 var saved = data.flatMap { try? JSONDecoder().decode(MobileStudioSettings.self, from: $0) } ?? .migrated(library.cosmetics)
                 if let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
                     saved.listening.iPadArrangement = local.iPadArrangement
@@ -685,22 +877,52 @@ struct StudioSceneModifier: ViewModifier {
                     && settings.updatedAt == oldSettings.updatedAt {
                     shared.updatedAt = Date()
                 }
-                publishWidgetSkinDefaults(settings: settings, owned: store.isSupporter, reloadTimelines: settings.widgetSkin != oldSettings.widgetSkin || settings.lastFreeWidgetSkin != oldSettings.lastFreeWidgetSkin)
+                let widgetVisualsChanged = settings.widgetSkin != oldSettings.widgetSkin
+                    || settings.lastFreeWidgetSkin != oldSettings.lastFreeWidgetSkin
+                    || settings.look.accentSource != oldSettings.look.accentSource
+                    || settings.look.lastFreeAccent != oldSettings.look.lastFreeAccent
+                    || settings.look.themeOverrides != oldSettings.look.themeOverrides
+                publishWidgetSkinDefaults(settings: settings, owned: store.isSupporter, reloadTimelines: widgetVisualsChanged)
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = .sortedKeys
-                committed = try? encoder.encode(shared)
+                if let encoded = try? encoder.encode(shared), encoded != committed {
+                    lastWrittenCommittedData = encoded
+                    committed = encoded
+                }
             }
             .onChange(of: store.isSupporter) { _, owned in
                 studio.reconcile(owned)
                 publishWidgetSkinDefaults(settings: studio.saved, owned: owned, reloadTimelines: true)
             }
             .onReceive(playback.$artworkSeed) { seed in
-                if artworkSeed != seed {
-                    artworkSeed = seed
-                }
                 if studio.seed != seed {
                     studio.seed = seed
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileImportStudioDocument)) { note in
+                guard handlesStudioDocumentImports else { return }
+                let url = (note.object as? StudioDocumentImportRequest)?.consume()
+                    ?? (note.object as? URL)
+                guard let url else { return }
+                do {
+                    try studio.importStudioDocument(from: url)
+                } catch {
+                    studioDocumentImportError = UserFacingErrorFormatter.format(
+                        error,
+                        fallback: "Couldn't import the SonoKeep theme or layout file."
+                    )
+                }
+            }
+            .alert(
+                "Couldn't Import Theme or Layout",
+                isPresented: Binding(
+                    get: { studioDocumentImportError != nil },
+                    set: { if !$0 { studioDocumentImportError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { studioDocumentImportError = nil }
+            } message: {
+                Text(studioDocumentImportError ?? "")
             }
     }
 
@@ -708,14 +930,50 @@ struct StudioSceneModifier: ViewModifier {
         let defaults = UserDefaults(suiteName: MobileAppGroup.identifier)
         let effectiveWidgetSkin = owned ? settings.widgetSkin : settings.free.widgetSkin
         let freeFallback = settings.lastFreeWidgetSkin.isStudioPass ? .standard : settings.lastFreeWidgetSkin
-        let changed = defaults?.string(forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey) != effectiveWidgetSkin.rawValue
+        let activeAccentRaw = settings.resolvedWidgetAccentRawValue(owned: owned)
+
+        let skinChanged = defaults?.string(forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey) != effectiveWidgetSkin.rawValue
             || defaults?.string(forKey: WidgetNowPlayingSnapshot.lastFreeWidgetSkinDefaultsKey) != freeFallback.rawValue
+        let accentChanged = defaults?.string(forKey: WidgetNowPlayingSnapshot.widgetAccentDefaultsKey) != activeAccentRaw
+
         defaults?.set(effectiveWidgetSkin.rawValue, forKey: WidgetNowPlayingSnapshot.widgetSkinDefaultsKey)
         defaults?.set(freeFallback.rawValue, forKey: WidgetNowPlayingSnapshot.lastFreeWidgetSkinDefaultsKey)
-        if (reloadTimelines || changed) && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        defaults?.set(activeAccentRaw, forKey: WidgetNowPlayingSnapshot.widgetAccentDefaultsKey)
+
+        if skinChanged || accentChanged {
+            let updatedAt = Date()
+            WidgetNowPlayingSnapshot.updatePreservingQueueIdentity { snapshot in
+                snapshot.widgetSkinRawValue = effectiveWidgetSkin.rawValue
+                snapshot.accentRawValue = activeAccentRaw
+                snapshot.updatedAt = updatedAt
+            }
+        }
+        if (reloadTimelines || skinChanged || accentChanged) && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
+}
+
+/// One-shot token carrying an incoming `.sonokeeptheme` or `.sonokeeplayout` file URL so at most
+/// one main scene imports it when multiple iPadOS windows are open.
+@MainActor
+final class StudioDocumentImportRequest {
+    private let url: URL
+    private var isConsumed = false
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    func consume() -> URL? {
+        guard !isConsumed else { return nil }
+        isConsumed = true
+        return url
+    }
+}
+
+extension Notification.Name {
+    static let sonoKeepMobileImportStudioDocument = Notification.Name("audio.sonokeep.mobile.importStudioDocument")
 }
 
 struct MobilePreviewBar: View {
@@ -765,6 +1023,8 @@ struct MobilePreviewBar: View {
             }
             .sheet(isPresented: $unlock) {
                 NavigationStack { SupporterView(libraryStore: library, supporterManager: store, showsDoneButton: true) }
+                    .mobilePresentationSizingPage()
+                    .mobileSheetTheme()
             }
         }
     }

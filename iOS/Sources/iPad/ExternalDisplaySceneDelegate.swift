@@ -12,18 +12,28 @@ public final class MobileExternalDisplayCoordinator: ObservableObject {
     @Published public private(set) var isExternalDisplayConnected: Bool = false
     @Published public private(set) var resolutionDescription: String = ""
 
+    private var activeResolutionsBySceneID: [String: String] = [:]
+
     public init() {}
 
-    public func didConnect(bounds: CGRect, scale: CGFloat) {
+    public func didConnect(sceneID: String = "default", bounds: CGRect, scale: CGFloat) {
         let pxW = Int((bounds.width * scale).rounded())
         let pxH = Int((bounds.height * scale).rounded())
-        resolutionDescription = pxW > 0 && pxH > 0 ? "\(pxW) × \(pxH)" : "External Display"
+        let description = pxW > 0 && pxH > 0 ? "\(pxW) × \(pxH)" : "External Display"
+        activeResolutionsBySceneID[sceneID] = description
+        resolutionDescription = description
         isExternalDisplayConnected = true
     }
 
-    public func didDisconnect() {
-        isExternalDisplayConnected = false
-        resolutionDescription = ""
+    public func didDisconnect(sceneID: String = "default") {
+        activeResolutionsBySceneID.removeValue(forKey: sceneID)
+        if let remaining = activeResolutionsBySceneID.values.first {
+            resolutionDescription = remaining
+            isExternalDisplayConnected = true
+        } else {
+            isExternalDisplayConnected = false
+            resolutionDescription = ""
+        }
     }
 }
 
@@ -35,6 +45,7 @@ public final class MobileExternalDisplayCoordinator: ObservableObject {
 @MainActor
 public final class SonoKeepExternalDisplaySceneDelegate: UIResponder, UIWindowSceneDelegate {
     public var window: UIWindow?
+    private var connectedSceneID: String?
 
     public func scene(
         _ scene: UIScene,
@@ -54,7 +65,10 @@ public final class SonoKeepExternalDisplaySceneDelegate: UIResponder, UIWindowSc
         externalWindow.isHidden = false
         self.window = externalWindow
 
+        let sceneID = session.persistentIdentifier
+        connectedSceneID = sceneID
         MobileExternalDisplayCoordinator.shared.didConnect(
+            sceneID: sceneID,
             bounds: windowScene.screen.bounds,
             scale: windowScene.screen.scale
         )
@@ -64,34 +78,72 @@ public final class SonoKeepExternalDisplaySceneDelegate: UIResponder, UIWindowSc
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
-        MobileExternalDisplayCoordinator.shared.didDisconnect()
+        let sceneID = connectedSceneID ?? scene.session.persistentIdentifier
+        connectedSceneID = nil
+        MobileExternalDisplayCoordinator.shared.didDisconnect(sceneID: sceneID)
+    }
+}
+
+/// Outer container keyed on `container.containerGeneration` so durable DB recovery cleanly rebuilds
+/// `StudioSceneModifier` and binds to the recovered library/playback controller.
+private struct ExternalDisplayLivingRoomStageView: View {
+    @ObservedObject var container: MobileAppContainer
+
+    var body: some View {
+        Group {
+            if container.databaseOpenError == nil, let libraryStore = container.libraryStore {
+                ExternalDisplayLivingRoomContent(
+                    libraryStore: libraryStore,
+                    playback: container.playbackController,
+                    supporter: container.supporterManager
+                )
+                .modifier(
+                    StudioSceneModifier(
+                        library: libraryStore,
+                        store: container.supporterManager,
+                        playback: container.playbackController
+                    )
+                )
+            } else {
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 44, weight: .light))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text("SonoKeep")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .id(container.containerGeneration)
     }
 }
 
 /// Full-bleed 4K non-interactive external display stage composing `MobileLivingRoomDisplayView`
-/// (artwork, metadata, synced lyrics, colophon) with always-visible live dual VU meters,
-/// Signal Path verdict badge, and a precision wall clock.
-private struct ExternalDisplayLivingRoomStageView: View {
-    @ObservedObject var container: MobileAppContainer
-    @ObservedObject private var libraryStore: MobileLibraryStore
-    @ObservedObject private var playback: MobilePlaybackController
-    @ObservedObject private var supporter: SupporterStoreManager
-
-    init(container: MobileAppContainer) {
-        self.container = container
-        self._libraryStore = ObservedObject(wrappedValue: container.libraryStore)
-        self._playback = ObservedObject(wrappedValue: container.playbackController)
-        self._supporter = ObservedObject(wrappedValue: container.supporterManager)
-    }
+/// (artwork, metadata, synced lyrics, colophon) with subtle perimeter HUD pills positioned clear
+/// of artwork and bottom synced lyrics.
+private struct ExternalDisplayLivingRoomContent: View {
+    @ObservedObject var libraryStore: MobileLibraryStore
+    @ObservedObject var playback: MobilePlaybackController
+    @ObservedObject var supporter: SupporterStoreManager
 
     var body: some View {
         ZStack {
-            MobileLivingRoomDisplayView(controller: playback)
+            MobileLivingRoomDisplayView(controller: playback, isExternalDisplay: true)
                 .allowsHitTesting(false)
 
-            // Non-interactive 4K TV / Monitor HUD: subtle live clock (top-right) + live VU & Signal Path strip (bottom-right)
+            // Non-interactive 4K TV / Monitor HUD: top-leading Signal Path, top-trailing Clock,
+            // and compact bottom-trailing VU strip kept clear of centered artwork and lyrics.
             VStack {
-                HStack {
+                HStack(alignment: .center, spacing: 16) {
+                    if playback.currentTrack != nil {
+                        ExternalDisplaySignalPathPill(telemetry: playback.telemetry)
+                    }
                     Spacer()
                     ExternalDisplayClockPill()
                 }
@@ -101,18 +153,17 @@ private struct ExternalDisplayLivingRoomStageView: View {
                 Spacer()
 
                 if playback.currentTrack != nil {
-                    HStack(alignment: .bottom, spacing: 20) {
-                        ExternalDisplaySignalPathPill(telemetry: playback.telemetry)
+                    HStack {
                         Spacer()
                         ExternalDisplayLiveVUStrip(controller: playback)
                     }
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 20)
                     .padding(.horizontal, 36)
                 }
             }
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .modifier(StudioSceneModifier(library: libraryStore, store: supporter, playback: playback))
         .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.nowPlayingLibrary, libraryStore)
@@ -121,7 +172,7 @@ private struct ExternalDisplayLivingRoomStageView: View {
 
 private struct ExternalDisplayClockPill: View {
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+        TimelineView(.everyMinute) { context in
             Text(context.date.formatted(date: .omitted, time: .shortened))
                 .font(.system(.title3, design: .monospaced, weight: .medium))
                 .monospacedDigit()
@@ -158,15 +209,63 @@ private struct ExternalDisplaySignalPathPill: View {
     }
 }
 
+/// Reference-backed telemetry observer whose `deinit` unconditionally removes the 30 Hz
+/// `AudioTelemetryDistributor` registration even if the external `UIWindow` tears down without `onDisappear`.
+@MainActor
+private final class ExternalDisplayVUObserver: ObservableObject {
+    @Published private(set) var frame: AudioTelemetryFrame = .silent
+
+    private final class SubscriptionTokenBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var active: (distributor: AudioTelemetryDistributor, token: UUID)?
+
+        func replace(with next: (AudioTelemetryDistributor, UUID)?) {
+            let previous: (AudioTelemetryDistributor, UUID)? = lock.withLock {
+                let old = active
+                active = next
+                return old
+            }
+            if let (distributor, token) = previous {
+                distributor.removeObserver(token)
+            }
+        }
+
+        deinit {
+            replace(with: nil)
+        }
+    }
+
+    private let tokenBox = SubscriptionTokenBox()
+
+    func update(controller: MobilePlaybackController, isVisible: Bool) {
+        guard isVisible && controller.isPlaying else {
+            stop()
+            return
+        }
+        let distributor = controller.engine.telemetryTap.distributor
+        let token = distributor.addObserver { [weak self] snapshot in
+            self?.frame = snapshot
+        }
+        tokenBox.replace(with: (distributor, token))
+    }
+
+    func stop() {
+        tokenBox.replace(with: nil)
+        if frame.isAvailable {
+            frame = .silent
+        }
+    }
+}
+
 /// Subscribes directly to `AudioTelemetryTap.distributor` so calibrated dual VU bars animate
 /// smoothly on non-interactive external displays even when SwiftUI's `scenePhase` is `.inactive`.
 private struct ExternalDisplayLiveVUStrip: View {
     @ObservedObject var controller: MobilePlaybackController
-    @State private var frame: AudioTelemetryFrame = .silent
-    @State private var subscription: (AudioTelemetryDistributor, UUID)?
+    @StateObject private var observer = ExternalDisplayVUObserver()
     @State private var isVisible = false
 
     var body: some View {
+        let frame = observer.frame
         let leftLevel = controller.isPlaying && frame.isAvailable
             ? CGFloat(AudioTelemetryFrame.vuNormalized(fromRMSdBFS: frame.leftRMSdBFS))
             : 0.0
@@ -194,14 +293,14 @@ private struct ExternalDisplayLiveVUStrip: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onAppear {
             isVisible = true
-            updateSubscription()
+            observer.update(controller: controller, isVisible: true)
         }
         .onChange(of: controller.isPlaying) { _, _ in
-            updateSubscription()
+            observer.update(controller: controller, isVisible: isVisible)
         }
         .onDisappear {
             isVisible = false
-            stopSubscription()
+            observer.stop()
         }
     }
 
@@ -222,23 +321,5 @@ private struct ExternalDisplayLiveVUStrip: View {
             }
             .frame(height: 6)
         }
-    }
-
-    private func updateSubscription() {
-        stopSubscription()
-        guard isVisible && controller.isPlaying else { return }
-        let distributor = controller.engine.telemetryTap.distributor
-        let token = distributor.addObserver { snapshot in
-            frame = snapshot
-        }
-        subscription = (distributor, token)
-    }
-
-    private func stopSubscription() {
-        if let (distributor, token) = subscription {
-            distributor.removeObserver(token)
-        }
-        subscription = nil
-        frame = .silent
     }
 }

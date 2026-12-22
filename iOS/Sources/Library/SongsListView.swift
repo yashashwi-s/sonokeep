@@ -1,5 +1,6 @@
 import SonoKeepCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 public enum MobileSongSortOption: String, CaseIterable, Identifiable, Sendable {
     case title
@@ -49,23 +50,106 @@ struct SongListQuery: Hashable, Sendable {
     let sort: MobileSongSortOption
     let ascending: Bool
     let version: Int
+    let artistFacetKey: String?
+    let statsVersion: Int
+    let lovedVersion: Int
+
+    init(
+        filter: MobileSongFilterOption,
+        sort: MobileSongSortOption,
+        ascending: Bool,
+        version: Int,
+        artistFacetKey: String? = nil,
+        statsVersion: Int = 0,
+        lovedVersion: Int = 0
+    ) {
+        self.filter = filter
+        self.sort = sort
+        self.ascending = ascending
+        self.version = version
+        self.artistFacetKey = artistFacetKey
+        self.statsVersion = statsVersion
+        self.lovedVersion = lovedVersion
+    }
+
+    nonisolated static func alphabetKey(for track: Track, sort: MobileSongSortOption) -> String {
+        switch sort {
+        case .artist:
+            return track.artistDisplay
+        case .album:
+            return AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
+        default:
+            return track.displayTitle
+        }
+    }
+
+    nonisolated static func trackMatchesArtistFacet(_ track: Track, normalizedFacetKey: String) -> Bool {
+        if AlbumGrouper.normalizeGroupingToken(track.albumArtistDisplay) == normalizedFacetKey {
+            return true
+        }
+        if AlbumGrouper.normalizeGroupingToken(track.artistDisplay) == normalizedFacetKey {
+            return true
+        }
+        if AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: track)) == normalizedFacetKey {
+            return true
+        }
+        for raw in track.albumArtists {
+            if AlbumGrouper.normalizeGroupingToken(raw) == normalizedFacetKey {
+                return true
+            }
+            for token in MobileLibraryStore.splitArtistTokens(raw) {
+                if AlbumGrouper.normalizeGroupingToken(token) == normalizedFacetKey {
+                    return true
+                }
+            }
+        }
+        for raw in track.artists {
+            if AlbumGrouper.normalizeGroupingToken(raw) == normalizedFacetKey {
+                return true
+            }
+            for token in MobileLibraryStore.splitArtistTokens(raw) {
+                if AlbumGrouper.normalizeGroupingToken(token) == normalizedFacetKey {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     func rows(in tracks: [Track]) -> [Track] {
-        let filtered: [Track]
+        guard !Task.isCancelled else { return [] }
+        let filterMatched: [Track]
         switch filter {
-        case .all: filtered = tracks
-        case .loved: filtered = tracks.filter(\.isLoved)
-        case .lossless: filtered = tracks.filter { $0.isLossless || $0.format.isLossless }
+        case .all: filterMatched = tracks
+        case .loved: filterMatched = tracks.filter(\.isLoved)
+        case .lossless: filterMatched = tracks.filter { $0.isLossless || $0.format.isLossless }
         }
-        guard filtered.count > 1 else { return filtered }
+        guard !Task.isCancelled else { return [] }
+
+        let filtered: [Track]
+        if let facetKey = artistFacetKey {
+            var matched: [Track] = []
+            for track in filterMatched {
+                if Task.isCancelled { return [] }
+                if Self.trackMatchesArtistFacet(track, normalizedFacetKey: facetKey) {
+                    matched.append(track)
+                }
+            }
+            filtered = matched
+        } else {
+            filtered = filterMatched
+        }
+        guard !Task.isCancelled, filtered.count > 1 else { return Task.isCancelled ? [] : filtered }
 
         switch sort {
         case .title:
             var keyed: [(title: String, artist: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.displayTitle, track.artistDisplay, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -81,8 +165,10 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [(artist: String, title: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.artistDisplay, track.displayTitle, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -107,6 +193,7 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [AlbumSortKey] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 let stripped = AlbumGrouper.stripDiscSuffix(from: track.album)
                 let disc = (track.discNumber ?? 0) > 0 ? track.discNumber! : (stripped.inferredDisc ?? 1)
                 keyed.append(AlbumSortKey(
@@ -119,6 +206,7 @@ struct SongListQuery: Hashable, Sendable {
                     track: track
                 ))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -138,8 +226,10 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [(date: Date, title: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.dateAdded, track.displayTitle, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -154,8 +244,10 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [(plays: Int, title: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.playCount, track.displayTitle, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -170,8 +262,10 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [(rating: Int, title: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.rating, track.displayTitle, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -186,8 +280,10 @@ struct SongListQuery: Hashable, Sendable {
             var keyed: [(duration: Double, title: String, id: String, track: Track)] = []
             keyed.reserveCapacity(filtered.count)
             for track in filtered {
+                if Task.isCancelled { return [] }
                 keyed.append((track.effectiveDurationSeconds, track.displayTitle, track.id.uuidString, track))
             }
+            guard !Task.isCancelled else { return [] }
             keyed.sort { lhs, rhs in
                 let a = ascending ? lhs : rhs
                 let b = ascending ? rhs : lhs
@@ -197,6 +293,45 @@ struct SongListQuery: Hashable, Sendable {
                 return a.id < b.id
             }
             return keyed.map(\.track)
+        }
+    }
+}
+
+/// Defers multi-selection filtering until a drag actually starts so `Table` rows stay O(1) in `body`.
+private struct LazySongDragPayload: Transferable, Sendable {
+    let leadTrack: Track
+    let selectedIDs: Set<UUID>
+    let orderedTracks: [Track]
+
+    private struct WirePayload: Codable {
+        let trackID: UUID
+        let title: String
+        let artist: String
+        let additionalTrackIDs: [UUID]?
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .sonoKeepDraggableTrack) { payload in
+            if payload.selectedIDs.contains(payload.leadTrack.id) && payload.selectedIDs.count > 1 {
+                let ordered = payload.orderedTracks.filter { payload.selectedIDs.contains($0.id) }
+                if let first = ordered.first {
+                    let rest = ordered.dropFirst().map(\.id)
+                    let wire = WirePayload(
+                        trackID: first.id,
+                        title: MobileDesignTokens.trackDisplayTitle(for: first),
+                        artist: MobileDesignTokens.artistDisplayName(for: first),
+                        additionalTrackIDs: rest.isEmpty ? nil : rest
+                    )
+                    return try JSONEncoder().encode(wire)
+                }
+            }
+            let wire = WirePayload(
+                trackID: payload.leadTrack.id,
+                title: MobileDesignTokens.trackDisplayTitle(for: payload.leadTrack),
+                artist: MobileDesignTokens.artistDisplayName(for: payload.leadTrack),
+                additionalTrackIDs: nil
+            )
+            return try JSONEncoder().encode(wire)
         }
     }
 }
@@ -234,7 +369,8 @@ public struct SongsListView: View {
     @State private var displayedTracks: [Track] = []
     @State private var displayedIndexByID: [UUID: Int] = [:]
     @State private var loadedQuery: SongListQuery?
-    @State private var selectedArtistFacet: String? = nil
+    @State private var selectedArtistFacetKey: String? = nil
+    @State private var selectedArtistFacetLabel: String? = nil
     @State private var alphabetAnchors: [AlphabetIndexAnchor] = []
     @State private var alphabetRailState = AlphabetRailState()
     @State private var pendingScrollTrackID: UUID? = nil
@@ -277,8 +413,39 @@ public struct SongsListView: View {
     }
 
     private var query: SongListQuery {
-        SongListQuery(filter: filterOption, sort: sortOption, ascending: sortAscending,
-                      version: store.searchIndexVersion &+ (filterOption == .loved ? store.lovedVersion : 0))
+        SongListQuery(
+            filter: filterOption,
+            sort: sortOption,
+            ascending: sortAscending,
+            version: store.searchIndexVersion,
+            artistFacetKey: selectedArtistFacetKey,
+            statsVersion: (sortOption == .rating || sortOption == .mostPlayed) ? store.trackStatsVersion : 0,
+            lovedVersion: filterOption == .loved ? store.lovedVersion : 0
+        )
+    }
+
+    private var activeArtistFacetDisplayName: String? {
+        guard let key = selectedArtistFacetKey else { return nil }
+        return store.artist(byNormalizedKey: key)?.name ?? selectedArtistFacetLabel ?? key
+    }
+
+    private func expectedTableSortOrder(for option: MobileSongSortOption, ascending: Bool) -> [KeyPathComparator<Track>] {
+        let order: SortOrder = ascending ? .forward : .reverse
+        switch option {
+        case .title: return [KeyPathComparator(\Track.displayTitle, order: order)]
+        case .artist: return [KeyPathComparator(\Track.artistDisplay, order: order)]
+        case .album: return [KeyPathComparator(\Track.album, order: order)]
+        case .rating: return [KeyPathComparator(\Track.rating, order: order)]
+        case .duration: return [KeyPathComparator(\Track.effectiveDurationSeconds, order: order)]
+        case .recentlyAdded, .mostPlayed: return []
+        }
+    }
+
+    private func syncTableSortOrderFromToolbar() {
+        let target = expectedTableSortOrder(for: sortOption, ascending: sortAscending)
+        if tableSortOrder != target {
+            tableSortOrder = target
+        }
     }
 
     private var effectiveWidth: CGFloat {
@@ -304,7 +471,7 @@ public struct SongsListView: View {
         return "Songs"
     }
 
-    private static func computeAlphabetAnchors(
+    private nonisolated static func computeAlphabetAnchors(
         tracks: [Track],
         sort: MobileSongSortOption
     ) -> [AlphabetIndexAnchor] {
@@ -312,15 +479,8 @@ public struct SongsListView: View {
         var seen = Set<String>()
         var result: [AlphabetIndexAnchor] = []
         for (idx, track) in tracks.enumerated() {
-            let value: String
-            switch sort {
-            case .artist:
-                value = (track.sortArtist?.isEmpty == false ? track.sortArtist! : track.artistDisplay)
-            case .album:
-                value = (track.sortAlbum?.isEmpty == false ? track.sortAlbum! : track.album)
-            default:
-                value = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
-            }
+            if Task.isCancelled { return [] }
+            let value = SongListQuery.alphabetKey(for: track, sort: sort)
             let letter = LibraryDatabase.alphabetBucket(for: value)
             if seen.insert(letter).inserted {
                 result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
@@ -337,9 +497,10 @@ public struct SongsListView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     Button {
-                        selectedArtistFacet = nil
+                        selectedArtistFacetKey = nil
+                        selectedArtistFacetLabel = nil
                     } label: {
-                        let isAll = selectedArtistFacet == nil
+                        let isAll = selectedArtistFacetKey == nil
                         VStack(spacing: 4) {
                             ZStack {
                                 Circle().fill(isAll ? palette.accentSoftFill : palette.surfaceBackground)
@@ -357,17 +518,23 @@ public struct SongsListView: View {
                         .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(selectedArtistFacet == nil ? .isSelected : [])
+                    .accessibilityAddTraits(selectedArtistFacetKey == nil ? .isSelected : [])
 
                     ForEach(artists) { artist in
-                        let isSelected = selectedArtistFacet == artist.name
+                        let isSelected = selectedArtistFacetKey == artist.id
                         Button {
-                            selectedArtistFacet = isSelected ? nil : artist.name
+                            if isSelected {
+                                selectedArtistFacetKey = nil
+                                selectedArtistFacetLabel = nil
+                            } else {
+                                selectedArtistFacetKey = artist.id
+                                selectedArtistFacetLabel = artist.name
+                            }
                         } label: {
                             VStack(spacing: 4) {
                                 MobileArtworkImage(
                                     artworkHash: artist.artworkHash,
-                                    trackFilePath: artist.tracks.first?.filePath,
+                                    trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
                                     size: thumbPt,
                                     cornerRadius: thumbPt / 2,
                                     cache: store.artworkCache
@@ -401,16 +568,7 @@ public struct SongsListView: View {
     private func updateScrollActiveSongLetter(topIndex: Int?, items: [Track]) {
         guard let topIdx = topIndex, items.indices.contains(topIdx) else { return }
         guard sortOption == .title || sortOption == .artist || sortOption == .album else { return }
-        let track = items[topIdx]
-        let value: String
-        switch sortOption {
-        case .artist:
-            value = (track.sortArtist?.isEmpty == false ? track.sortArtist! : track.artistDisplay)
-        case .album:
-            value = (track.sortAlbum?.isEmpty == false ? track.sortAlbum! : track.album)
-        default:
-            value = (track.sortTitle?.isEmpty == false ? track.sortTitle! : track.displayTitle)
-        }
+        let value = SongListQuery.alphabetKey(for: items[topIdx], sort: sortOption)
         let letter = LibraryDatabase.alphabetBucket(for: value)
         if alphabetRailState.activeLetter != letter {
             alphabetRailState.activeLetter = letter
@@ -418,21 +576,13 @@ public struct SongsListView: View {
     }
 
     public var body: some View {
-        let items: [Track] = {
-            guard let facet = selectedArtistFacet else { return displayedTracks }
-            return displayedTracks.filter {
-                $0.albumArtistDisplay.caseInsensitiveCompare(facet) == .orderedSame
-                || $0.artistDisplay.caseInsensitiveCompare(facet) == .orderedSame
-            }
-        }()
-        let effectiveAnchors: [AlphabetIndexAnchor] = selectedArtistFacet == nil
-            ? alphabetAnchors
-            : Self.computeAlphabetAnchors(tracks: items, sort: sortOption)
+        let items = displayedTracks
+        let effectiveAnchors = alphabetAnchors
 
         VStack(spacing: 0) {
             if showsThumbnailFacetStrip {
                 iPadThumbnailFacetStrip
-            } else if let activeFacet = selectedArtistFacet {
+            } else if let activeFacet = activeArtistFacetDisplayName {
                 HStack(spacing: 10) {
                     Label("Filtered by \(activeFacet)", systemImage: "line.3.horizontal.decrease.circle.fill")
                         .font(palette.captionFont(.subheadline, baseSize: 14).weight(.medium))
@@ -441,7 +591,8 @@ public struct SongsListView: View {
                         .truncationMode(.tail)
                     Spacer()
                     Button {
-                        selectedArtistFacet = nil
+                        selectedArtistFacetKey = nil
+                        selectedArtistFacetLabel = nil
                     } label: {
                         Text("Clear")
                             .font(palette.captionFont(.subheadline, baseSize: 14).weight(.semibold))
@@ -462,16 +613,17 @@ public struct SongsListView: View {
                     ProgressView("Loading songs...")
                 } else if items.isEmpty {
                     ContentUnavailableView {
-                        Label(filterOption == .all ? "No Songs" : "No Matching Songs", systemImage: "music.note")
+                        Label(filterOption == .all && selectedArtistFacetKey == nil ? "No Songs" : "No Matching Songs", systemImage: "music.note")
                     } description: {
-                        Text(filterOption == .all
+                        Text(filterOption == .all && selectedArtistFacetKey == nil
                             ? "Songs you sync or import will appear here."
                             : "No songs match the current filter.")
                     } actions: {
-                        if filterOption != .all || selectedArtistFacet != nil {
+                        if filterOption != .all || selectedArtistFacetKey != nil {
                             Button("Show All Songs") {
                                 filterOption = .all
-                                selectedArtistFacet = nil
+                                selectedArtistFacetKey = nil
+                                selectedArtistFacetLabel = nil
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()
@@ -493,8 +645,7 @@ public struct SongsListView: View {
                                     .listRowSeparator(.hidden)
                                 }
 
-                                ForEach(items.indices, id: \.self) { index in
-                                    let track = items[index]
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
                                     songRow(track: track, index: index, list: items)
                                         .listRowInsets(EdgeInsets(top: 8, leading: MobileDesignTokens.libraryMargin,
                                                                   bottom: 8, trailing: MobileDesignTokens.libraryMargin))
@@ -545,6 +696,12 @@ public struct SongsListView: View {
             }
         )
         .navigationTitle(navigationTitleText)
+        .onChange(of: sortOption) { _, _ in
+            syncTableSortOrderFromToolbar()
+        }
+        .onChange(of: sortAscending) { _, _ in
+            syncTableSortOrderFromToolbar()
+        }
         .task(id: query) {
             let request = query
             if let hit = store.cachedSongListResult, hit.query == request {
@@ -563,14 +720,24 @@ public struct SongsListView: View {
                 return
             }
             let library = store.tracks
-            let (updated, anchors, indexMap) = await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 let rows = request.rows(in: library)
+                guard !Task.isCancelled else { return ([Track](), [AlphabetIndexAnchor](), [UUID: Int]()) }
                 let computedAnchors = Self.computeAlphabetAnchors(tracks: rows, sort: request.sort)
+                guard !Task.isCancelled else { return ([Track](), [AlphabetIndexAnchor](), [UUID: Int]()) }
                 var map: [UUID: Int] = [:]
                 map.reserveCapacity(rows.count)
-                for (i, t) in rows.enumerated() { map[t.id] = i }
+                for (i, t) in rows.enumerated() {
+                    if Task.isCancelled { return ([Track](), [AlphabetIndexAnchor](), [UUID: Int]()) }
+                    map[t.id] = i
+                }
                 return (rows, computedAnchors, map)
-            }.value
+            }
+            let (updated, anchors, indexMap) = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled else { return }
             store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(
                 query: request,
@@ -851,9 +1018,7 @@ public struct SongsListView: View {
             Divider()
 
             ScrollViewReader { proxy in
-                let indexByID: [UUID: Int] = selectedArtistFacet == nil
-                    ? displayedIndexByID
-                    : Dictionary(items.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+                let indexByID = displayedIndexByID
                 HStack(spacing: 0) {
                     Group {
                         if #available(iOS 17.4, *) {
@@ -919,14 +1084,21 @@ public struct SongsListView: View {
             }
             .onChange(of: tableSortOrder) { _, nextOrder in
                 guard let primary = nextOrder.first else { return }
-                sortAscending = (primary.order == .forward)
+                let nextAscending = (primary.order == .forward)
+                let nextSort: MobileSongSortOption
                 switch primary.keyPath {
-                case \Track.displayTitle: sortOption = .title
-                case \Track.artistDisplay: sortOption = .artist
-                case \Track.album: sortOption = .album
-                case \Track.rating: sortOption = .rating
-                case \Track.effectiveDurationSeconds: sortOption = .duration
-                default: break
+                case \Track.displayTitle: nextSort = .title
+                case \Track.artistDisplay: nextSort = .artist
+                case \Track.album: nextSort = .album
+                case \Track.rating: nextSort = .rating
+                case \Track.effectiveDurationSeconds: nextSort = .duration
+                default: return
+                }
+                if sortOption != nextSort {
+                    sortOption = nextSort
+                }
+                if sortAscending != nextAscending {
+                    sortAscending = nextAscending
                 }
             }
         }
@@ -1071,13 +1243,6 @@ public struct SongsListView: View {
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
-    private func draggedTracks(for track: Track, in items: [Track]) -> [Track] {
-        if selectedTrackIDs.contains(track.id) && selectedTrackIDs.count > 1 {
-            return items.filter { selectedTrackIDs.contains($0.id) }
-        }
-        return [track]
-    }
-
     private func tableMonoCell(_ value: String, track: Track, items: [Track]) -> some View {
         Text(value)
             .font(.caption.monospacedDigit())
@@ -1091,14 +1256,21 @@ public struct SongsListView: View {
     private func tableTitleCell(track snapshot: Track, rowIndex: Int?, items: [Track]) -> some View {
         let track = store.track(by: snapshot.id) ?? snapshot
         let isPlayingThis = store.nowPlayingTrackID == track.id
-        let content = HStack(spacing: 10) {
+        let isMultiDrag = selectedTrackIDs.contains(track.id) && selectedTrackIDs.count > 1
+        let dragCount = isMultiDrag ? selectedTrackIDs.count : 1
+        let dragPayload = LazySongDragPayload(
+            leadTrack: track,
+            selectedIDs: isMultiDrag ? selectedTrackIDs : [],
+            orderedTracks: isMultiDrag ? items : []
+        )
+        let content = HStack(spacing: 6) {
             Button {
                 playTrackFromTable(track, in: items)
             } label: {
                 ZStack {
                     MobileArtworkImage(
                         artworkHash: track.artworkHash,
-                        trackFilePath: track.filePath,
+                        trackFilePath: track.artworkFallbackFilePath,
                         size: 32,
                         cornerRadius: 4,
                         cache: store.artworkCache
@@ -1114,6 +1286,8 @@ public struct SongsListView: View {
                             .foregroundStyle(.white)
                     }
                 }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)
@@ -1138,7 +1312,28 @@ public struct SongsListView: View {
 
         content
             .mobilePointerHover(.highlight)
-            .mobileDraggableTracks(draggedTracks(for: track, in: items))
+            .draggable(dragPayload) {
+                MobileDraggableTrackPreview(item: MobileDraggableTrack(track: track), artworkTrack: track)
+                    .frame(maxWidth: 260)
+                    .background {
+                        if dragCount > 1 {
+                            RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius)
+                                .fill(.regularMaterial)
+                                .rotationEffect(.degrees(-4))
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if dragCount > 1 {
+                            Text("+\(dragCount - 1)")
+                                .font(.caption.bold().monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(6)
+                                .background(Color.indigo, in: Capsule())
+                                .offset(x: 10, y: -10)
+                        }
+                    }
+                    .padding(12)
+            }
             .modifier(swipeAccessibility(for: track))
             .onAppear {
                 if let rowIndex {
@@ -1269,7 +1464,7 @@ public struct SongsListView: View {
                 ZStack {
                     MobileArtworkImage(
                         artworkHash: track.artworkHash,
-                        trackFilePath: track.filePath,
+                        trackFilePath: track.artworkFallbackFilePath,
                         size: 46,
                         cornerRadius: 6,
                         cache: store.artworkCache

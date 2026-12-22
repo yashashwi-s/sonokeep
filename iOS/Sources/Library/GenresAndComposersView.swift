@@ -15,8 +15,18 @@ public struct GenresListView: View {
 public struct ComposersListView: View {
     @ObservedObject private var store: MobileLibraryStore
     @State private var composers: [ClassicalComposerNode]?
+    @State private var loadedVersion: Int = -1
 
     public init(store: MobileLibraryStore) { self.store = store }
+
+    private func fallbackFilePath(for composer: ClassicalComposerNode) -> String? {
+        for id in composer.trackIDs {
+            if let path = store.track(by: id)?.artworkFallbackFilePath {
+                return path
+            }
+        }
+        return nil
+    }
 
     public var body: some View {
         Group {
@@ -27,12 +37,22 @@ public struct ComposersListView: View {
                 } else {
                     List(composers) { composer in
                         NavigationLink {
-                            ComposerWorks(composer: composer, store: store)
+                            ComposerWorks(
+                                composerID: composer.id,
+                                initialComposer: composer,
+                                initialVersion: loadedVersion,
+                                store: store
+                            )
                         } label: {
                             HStack(spacing: 12) {
-                                MobileArtworkImage(artworkHash: composer.artworkHash, trackFilePath: nil,
-                                                   size: 48, cornerRadius: 8, cache: store.artworkCache)
-                                    .frame(width: 48, height: 48).accessibilityHidden(true)
+                                MobileArtworkImage(
+                                    artworkHash: composer.artworkHash,
+                                    trackFilePath: fallbackFilePath(for: composer),
+                                    size: 48,
+                                    cornerRadius: 8,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: 48, height: 48).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(composer.composer).font(.headline)
                                     let works = composer.works.count
@@ -50,11 +70,21 @@ public struct ComposersListView: View {
         .navigationTitle("Composers")
         .iPadNowPlayingToolbarItem()
         .task(id: store.searchIndexVersion) {
+            let version = store.searchIndexVersion
             let tracks = store.tracks
-            let index = await Task.detached(priority: .userInitiated) {
-                ClassicalRepertoireIndex.build(from: tracks)
-            }.value
-            if !Task.isCancelled { composers = index }
+            let worker = Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return [ClassicalComposerNode]() }
+                return ClassicalRepertoireIndex.build(from: tracks)
+            }
+            let index = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            if !Task.isCancelled {
+                composers = index
+                loadedVersion = version
+            }
         }
     }
 }
@@ -64,84 +94,202 @@ private func recordingSummary(_ count: Int, _ duration: Double) -> String {
 }
 
 private struct ComposerWorks: View {
-    let composer: ClassicalComposerNode
+    let composerID: String
+    let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
+    @State private var composer: ClassicalComposerNode?
+    @State private var resolvedVersion: Int
+
+    init(
+        composerID: String,
+        initialComposer: ClassicalComposerNode,
+        initialVersion: Int,
+        store: MobileLibraryStore
+    ) {
+        self.composerID = composerID
+        self.fallbackTitle = initialComposer.composer
+        self.store = store
+        self._composer = State(initialValue: initialComposer)
+        self._resolvedVersion = State(initialValue: initialVersion)
+    }
 
     var body: some View {
-        let tracks = composer.trackIDs.compactMap { store.track(by: $0) }
-        let untagged = tracks.filter {
-            ($0.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            ($0.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        List {
-            MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
-                                 onPlay: { store.play(tracks: tracks) },
-                                 onShuffle: { store.play(tracks: tracks.shuffled()) })
-            Section("Works") {
-                ForEach(composer.works) { work in
-                    NavigationLink {
-                        WorkRecordings(work: work, store: store)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(work.workTitle).font(.headline)
-                            Text(recordingSummary(work.recordings.count, work.totalDurationSeconds))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }.frame(minHeight: 44)
-                    }
+        Group {
+            if let composer {
+                let tracks = composer.trackIDs.compactMap { store.track(by: $0) }
+                let untagged = tracks.filter {
+                    ($0.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                    ($0.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 }
-            }
-            if !untagged.isEmpty {
-                Section {
-                    ForEach(untagged.indices, id: \.self) { index in
-                        Button { store.play(tracks: untagged, startingAt: index) } label: {
-                            Label(untagged[index].displayTitle, systemImage: "play.fill").frame(minHeight: 44)
+                List {
+                    MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
+                                         onPlay: { store.play(tracks: tracks) },
+                                         onShuffle: { store.play(tracks: tracks.shuffled()) })
+                    Section("Works") {
+                        ForEach(composer.works) { work in
+                            NavigationLink {
+                                WorkRecordings(
+                                    composerID: composerID,
+                                    workID: work.id,
+                                    initialWork: work,
+                                    initialVersion: resolvedVersion,
+                                    store: store
+                                )
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(work.workTitle).font(.headline)
+                                    Text(recordingSummary(work.recordings.count, work.totalDurationSeconds))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }.frame(minHeight: 44)
+                            }
                         }
                     }
-                } header: {
-                    Text("Tracks without work tags")
-                } footer: {
-                    Text("These tracks also appear under their album or song title in Works.")
+                    if !untagged.isEmpty {
+                        Section {
+                            ForEach(Array(untagged.enumerated()), id: \.element.id) { index, track in
+                                Button { store.play(tracks: untagged, startingAt: index) } label: {
+                                    Label(track.displayTitle, systemImage: "play.fill").frame(minHeight: 44)
+                                }
+                            }
+                        } header: {
+                            Text("Tracks without work tags")
+                        } footer: {
+                            Text("These tracks also appear under their album or song title in Works.")
+                        }
+                    }
                 }
+                .mobileGroupedListSurface()
+                .navigationTitle(composer.composer)
+            } else {
+                ContentUnavailableView(
+                    "Composer Not Found",
+                    systemImage: "music.quarternote.3",
+                    description: Text("No recordings by this composer remain in your library.")
+                )
+                .navigationTitle(fallbackTitle)
             }
         }
-        .mobileGroupedListSurface()
-        .navigationTitle(composer.composer)
         .iPadNowPlayingToolbarItem()
+        .task(id: store.searchIndexVersion) {
+            let version = store.searchIndexVersion
+            guard resolvedVersion != version else { return }
+            let tracks = store.tracks
+            let targetID = composerID
+            let worker = Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return Optional<ClassicalComposerNode>.none }
+                return ClassicalRepertoireIndex.build(from: tracks).first { $0.id == targetID }
+            }
+            let updated = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            if !Task.isCancelled {
+                composer = updated
+                resolvedVersion = version
+            }
+        }
     }
 }
 
 private struct WorkRecordings: View {
-    let work: ClassicalWorkNode
+    let composerID: String
+    let workID: String
+    let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
+    @State private var work: ClassicalWorkNode?
+    @State private var resolvedVersion: Int
+
+    init(
+        composerID: String,
+        workID: String,
+        initialWork: ClassicalWorkNode,
+        initialVersion: Int,
+        store: MobileLibraryStore
+    ) {
+        self.composerID = composerID
+        self.workID = workID
+        self.fallbackTitle = initialWork.workTitle
+        self.store = store
+        self._work = State(initialValue: initialWork)
+        self._resolvedVersion = State(initialValue: initialVersion)
+    }
 
     var body: some View {
-        List {
-            Section("Recordings") {
-                ForEach(work.recordings) { recording in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(recording.album.isEmpty ? work.workTitle : recording.album).font(.headline)
-                        if !recording.conductor.isEmpty { Text(recording.conductor) }
-                        if !recording.orchestra.isEmpty { Text(recording.orchestra).foregroundStyle(.secondary) }
-                        HStack {
-                            if let year = recording.year { Text(String(year)) }
-                            if recording.isHiRes { badge("Hi-Res") }
-                            if recording.isLossless { badge("Lossless") }
-                        }.font(.caption)
-                        NavigationLink {
-                            RecordingMovements(recording: recording, store: store)
-                        } label: {
-                            let count = recording.movements.count
-                            Text("\(count) \(count == 1 ? "movement" : "movements") · \(MobileLibraryFormatting.totalDurationSummary(recording.totalDurationSeconds))")
-                                .font(.subheadline).frame(minHeight: 44)
+        Group {
+            if let work {
+                List {
+                    ForEach(work.recordings) { recording in
+                        Section {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(recording.album.isEmpty ? work.workTitle : recording.album).font(.headline)
+                                if !recording.conductor.isEmpty { Text(recording.conductor) }
+                                if !recording.orchestra.isEmpty { Text(recording.orchestra).foregroundStyle(.secondary) }
+                                HStack {
+                                    if let year = recording.year { Text(String(year)) }
+                                    if recording.isHiRes {
+                                        badge("Hi-Res")
+                                    } else if recording.isLossless {
+                                        badge("Lossless")
+                                    }
+                                }.font(.caption)
+                            }
+                            .padding(.vertical, 4)
+
+                            NavigationLink {
+                                RecordingMovements(
+                                    composerID: composerID,
+                                    workID: workID,
+                                    recordingID: recording.id,
+                                    initialRecording: recording,
+                                    initialVersion: resolvedVersion,
+                                    store: store
+                                )
+                            } label: {
+                                let count = recording.movements.count
+                                Text("\(count) \(count == 1 ? "movement" : "movements") · \(MobileLibraryFormatting.totalDurationSummary(recording.totalDurationSeconds))")
+                                    .font(.subheadline)
+                                    .frame(minHeight: 44)
+                            }
+
+                            RecordingActions(recording: recording, store: store)
                         }
-                        RecordingActions(recording: recording, store: store)
-                    }.padding(.vertical, 5)
+                    }
                 }
+                .mobileGroupedListSurface()
+                .navigationTitle(work.workTitle)
+            } else {
+                ContentUnavailableView(
+                    "Work Not Found",
+                    systemImage: "music.quarternote.3",
+                    description: Text("No recordings of this work remain in your library.")
+                )
+                .navigationTitle(fallbackTitle)
             }
         }
-        .mobileGroupedListSurface()
-        .navigationTitle(work.workTitle)
         .iPadNowPlayingToolbarItem()
+        .task(id: store.searchIndexVersion) {
+            let version = store.searchIndexVersion
+            guard resolvedVersion != version else { return }
+            let tracks = store.tracks
+            let targetComposerID = composerID
+            let targetWorkID = workID
+            let worker = Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return Optional<ClassicalWorkNode>.none }
+                return ClassicalRepertoireIndex.build(from: tracks)
+                    .first { $0.id == targetComposerID }?
+                    .works.first { $0.id == targetWorkID }
+            }
+            let updated = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            if !Task.isCancelled {
+                work = updated
+                resolvedVersion = version
+            }
+        }
     }
 
     private func badge(_ title: String) -> some View {
@@ -156,7 +304,7 @@ private struct RecordingActions: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 16))
         layout {
             Button {
                 store.play(tracks: recording.trackIDs.compactMap { store.track(by: $0) })
@@ -174,47 +322,104 @@ private struct RecordingActions: View {
 }
 
 private struct RecordingMovements: View {
-    let recording: ClassicalRecordingNode
+    let composerID: String
+    let workID: String
+    let recordingID: String
+    let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
+    @State private var recording: ClassicalRecordingNode?
+    @State private var resolvedVersion: Int
+
+    init(
+        composerID: String,
+        workID: String,
+        recordingID: String,
+        initialRecording: ClassicalRecordingNode,
+        initialVersion: Int,
+        store: MobileLibraryStore
+    ) {
+        self.composerID = composerID
+        self.workID = workID
+        self.recordingID = recordingID
+        self.fallbackTitle = initialRecording.album.isEmpty ? initialRecording.workTitle : initialRecording.album
+        self.store = store
+        self._recording = State(initialValue: initialRecording)
+        self._resolvedVersion = State(initialValue: initialVersion)
+    }
 
     var body: some View {
-        List {
-            Section {
-                RecordingActions(recording: recording, store: store)
-            } header: {
-                Text(recording.subtitle).textCase(nil)
-            }
-            Section("Movements") {
-                ForEach(recording.movements) { item in
-                    Button {
-                        let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
-                        if let index = tracks.firstIndex(where: { $0.id == item.trackID }) {
-                            store.play(tracks: tracks, startingAt: index)
+        Group {
+            if let recording {
+                List {
+                    Section {
+                        RecordingActions(recording: recording, store: store)
+                    } header: {
+                        Text(recording.subtitle).textCase(nil)
+                    }
+                    Section("Movements") {
+                        ForEach(recording.movements) { item in
+                            Button {
+                                let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
+                                if let index = tracks.firstIndex(where: { $0.id == item.trackID }) {
+                                    store.play(tracks: tracks, startingAt: index)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if let number = item.movementNumber ?? item.trackNumber {
+                                        Text(String(number)).monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(item.title)
+                                        HStack {
+                                            if let disc = item.discNumber { Text("Disc \(disc)") }
+                                            Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
+                                                .background(Color.secondary.opacity(0.1), in: Capsule())
+                                        }.font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
+                                        .font(.caption.monospacedDigit())
+                                }.frame(minHeight: 44).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                         }
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let number = item.movementNumber ?? item.trackNumber {
-                                Text(String(number)).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(item.title)
-                                HStack {
-                                    if let disc = item.discNumber { Text("Disc \(disc)") }
-                                    Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
-                                        .background(Color.secondary.opacity(0.1), in: Capsule())
-                                }.font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
-                                .font(.caption.monospacedDigit())
-                        }.frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }
                 }
+                .mobileGroupedListSurface()
+                .navigationTitle(recording.album.isEmpty ? recording.workTitle : recording.album)
+            } else {
+                ContentUnavailableView(
+                    "Recording Not Found",
+                    systemImage: "music.quarternote.3",
+                    description: Text("This recording is no longer in your library.")
+                )
+                .navigationTitle(fallbackTitle)
             }
         }
-        .mobileGroupedListSurface()
-        .navigationTitle(recording.album.isEmpty ? recording.workTitle : recording.album)
         .iPadNowPlayingToolbarItem()
+        .task(id: store.searchIndexVersion) {
+            let version = store.searchIndexVersion
+            guard resolvedVersion != version else { return }
+            let tracks = store.tracks
+            let targetComposerID = composerID
+            let targetWorkID = workID
+            let targetRecordingID = recordingID
+            let worker = Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return Optional<ClassicalRecordingNode>.none }
+                return ClassicalRepertoireIndex.build(from: tracks)
+                    .first { $0.id == targetComposerID }?
+                    .works.first { $0.id == targetWorkID }?
+                    .recordings.first { $0.id == targetRecordingID }
+            }
+            let updated = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            if !Task.isCancelled {
+                recording = updated
+                resolvedVersion = version
+            }
+        }
     }
 }
 
@@ -279,8 +484,13 @@ private struct CategoryBrowser: View {
     private func row(for group: MobileCategoryGroup, artSize: CGFloat) -> some View {
         HStack(spacing: 12) {
             if !typeSize.isAccessibilitySize {
-                MobileArtworkImage(artworkHash: group.artworkHash, trackFilePath: group.tracks.first?.filePath,
-                                   size: artSize, cornerRadius: 8, cache: store.artworkCache)
+                MobileArtworkImage(
+                    artworkHash: group.artworkHash,
+                    trackFilePath: group.albums.first?.artworkFallbackFilePath ?? group.tracks.first?.artworkFallbackFilePath,
+                    size: artSize,
+                    cornerRadius: 8,
+                    cache: store.artworkCache
+                )
                     .frame(width: artSize, height: artSize)
                     .accessibilityHidden(true)
             }
@@ -311,6 +521,7 @@ public struct MobileCategoryDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.mobileLayoutMetrics) private var metrics
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
@@ -340,104 +551,13 @@ public struct MobileCategoryDetailView: View {
     public var body: some View {
         Group {
             if let current = liveGroup {
-                List {
-                    Section {
-                        MobilePlayShuffleBar(
-                            playTitle: "Play All",
-                            isDisabled: current.tracks.isEmpty,
-                            regularMaxWidth: 380,
-                            onPlay: { store.play(tracks: current.tracks, startingAt: 0) },
-                            onShuffle: { store.play(tracks: current.tracks.shuffled(), startingAt: 0) }
-                        )
-                        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                    }
-
-                    if !current.albums.isEmpty {
-                        Section("Albums") {
-                            if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
-                                LazyVGrid(
-                                    columns: [GridItem(.adaptive(minimum: 156, maximum: 210), spacing: 16, alignment: .top)],
-                                    spacing: 18
-                                ) {
-                                    ForEach(current.albums) { album in
-                                        NavigationLink {
-                                            AlbumDetailView(albumID: album.id, store: store)
-                                        } label: {
-                                            VStack(alignment: .leading, spacing: 6) {
-                                                MobileArtworkImage(
-                                                    artworkHash: album.artworkHash,
-                                                    trackFilePath: album.tracks.first?.filePath,
-                                                    size: 200,
-                                                    cornerRadius: 8,
-                                                    cache: store.artworkCache
-                                                )
-                                                Text(album.title)
-                                                    .font(.subheadline.weight(.medium))
-                                                    .foregroundStyle(palette.primaryInk)
-                                                    .lineLimit(1)
-                                                Text(album.albumArtist)
-                                                    .font(.caption)
-                                                    .foregroundStyle(palette.secondaryInk)
-                                                    .lineLimit(1)
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .mobilePointerHover(.lift)
-                                    }
-                                }
-                                .padding(.vertical, 6)
-                            } else {
-                                ForEach(current.albums) { album in
-                                    NavigationLink {
-                                        AlbumDetailView(albumID: album.id, store: store)
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            MobileArtworkImage(
-                                                artworkHash: album.artworkHash,
-                                                trackFilePath: album.tracks.first?.filePath,
-                                                size: 48,
-                                                cornerRadius: 6,
-                                                cache: store.artworkCache
-                                            )
-                                            .frame(width: 48, height: 48)
-
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(album.title)
-                                                    .font(.body)
-                                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                                Text(album.albumArtist)
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                            }
-                                        }
-                                    }
-                                    .mobilePointerHover(.highlight)
-                                }
-                            }
-                        }
-                    }
-
-                    Section("Songs") {
-                        ForEach(Array(current.tracks.enumerated()), id: \.element.id) { index, track in
-                            MobileRichTrackRow(
-                                track: track,
-                                subtitle: track.artistDisplay,
-                                showArtwork: false,
-                                isPlayingThis: store.nowPlayingTrackID == track.id,
-                                isPlaybackPlaying: store.isPlaybackPlaying,
-                                store: store,
-                                onPlay: { store.play(tracks: current.tracks, startingAt: index) },
-                                onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
-                                onEditTags: { tracksToEditTags = $0 },
-                                onRequestRemoval: { removal = $0 }
-                            )
-                        }
+                Group {
+                    if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+                        iPadCategoryDetailBody(current)
+                    } else {
+                        compactCategoryDetailBody(current)
                     }
                 }
-                .listStyle(.insetGrouped)
-                .mobileGroupedListSurface()
                 .navigationTitle(current.name)
                 .toolbar {
                     if allowPinGenreToHome {
@@ -493,5 +613,166 @@ public struct MobileCategoryDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store)
+    }
+
+    private func iPadCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
+        let liveTracks = current.tracks.map { store.track(by: $0.id) ?? $0 }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(spacing: 12) {
+                    MobilePlayShuffleBar(
+                        playTitle: "Play All",
+                        isDisabled: liveTracks.isEmpty,
+                        regularMaxWidth: 380,
+                        onPlay: { store.play(tracks: liveTracks, startingAt: 0) },
+                        onShuffle: { store.play(tracks: liveTracks.shuffled(), startingAt: 0) }
+                    )
+                    Spacer()
+                    Text("\(MobileLibraryFormatting.albumCountLabel(current.albums.count)) · \(MobileLibraryFormatting.songCountLabel(liveTracks.count))")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryInk)
+                }
+
+                if !current.albums.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Albums")
+                            .font(.title3.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 156, maximum: 210), spacing: 16, alignment: .top)],
+                            spacing: 18
+                        ) {
+                            ForEach(current.albums) { album in
+                                NavigationLink {
+                                    AlbumDetailView(albumID: album.id, store: store)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        MobileArtworkImage(
+                                            artworkHash: album.artworkHash,
+                                            trackFilePath: album.artworkFallbackFilePath,
+                                            size: 200,
+                                            cornerRadius: 8,
+                                            cache: store.artworkCache
+                                        )
+                                        Text(album.title)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(palette.primaryInk)
+                                            .lineLimit(1)
+                                        Text(album.albumArtist)
+                                            .font(.caption)
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                                .mobilePointerHover(.lift)
+                            }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Songs")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(liveTracks.enumerated()), id: \.element.id) { index, track in
+                            MobileRichTrackRow(
+                                track: track,
+                                subtitle: track.artistDisplay,
+                                showArtwork: false,
+                                isPlayingThis: store.nowPlayingTrackID == track.id,
+                                isPlaybackPlaying: store.isPlaybackPlaying,
+                                store: store,
+                                onPlay: { store.play(tracks: liveTracks, startingAt: index) },
+                                onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                onEditTags: { tracksToEditTags = $0 },
+                                onRequestRemoval: { removal = $0 }
+                            )
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 14)
+
+                            if index < liveTracks.count - 1 {
+                                Divider()
+                                    .padding(.leading, 14)
+                            }
+                        }
+                    }
+                    .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+            .padding(metrics.horizontalMargin)
+        }
+        .background(palette.canvasBackground)
+    }
+
+    private func compactCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
+        let liveTracks = current.tracks.map { store.track(by: $0.id) ?? $0 }
+        return List {
+            Section {
+                MobilePlayShuffleBar(
+                    playTitle: "Play All",
+                    isDisabled: liveTracks.isEmpty,
+                    regularMaxWidth: 380,
+                    onPlay: { store.play(tracks: liveTracks, startingAt: 0) },
+                    onShuffle: { store.play(tracks: liveTracks.shuffled(), startingAt: 0) }
+                )
+                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+            }
+
+            if !current.albums.isEmpty {
+                Section("Albums") {
+                    ForEach(current.albums) { album in
+                        NavigationLink {
+                            AlbumDetailView(albumID: album.id, store: store)
+                        } label: {
+                            HStack(spacing: 12) {
+                                MobileArtworkImage(
+                                    artworkHash: album.artworkHash,
+                                    trackFilePath: album.artworkFallbackFilePath,
+                                    size: 48,
+                                    cornerRadius: 6,
+                                    cache: store.artworkCache
+                                )
+                                .frame(width: 48, height: 48)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(album.title)
+                                        .font(.body)
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                    Text(album.albumArtist)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                }
+                            }
+                        }
+                        .mobilePointerHover(.highlight)
+                    }
+                }
+            }
+
+            Section("Songs") {
+                ForEach(Array(liveTracks.enumerated()), id: \.element.id) { index, track in
+                    MobileRichTrackRow(
+                        track: track,
+                        subtitle: track.artistDisplay,
+                        showArtwork: false,
+                        isPlayingThis: store.nowPlayingTrackID == track.id,
+                        isPlaybackPlaying: store.isPlaybackPlaying,
+                        store: store,
+                        onPlay: { store.play(tracks: liveTracks, startingAt: index) },
+                        onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                        onEditTags: { tracksToEditTags = $0 },
+                        onRequestRemoval: { removal = $0 }
+                    )
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
     }
 }

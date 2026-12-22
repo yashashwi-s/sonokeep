@@ -2,6 +2,14 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepSync
 
+/// Isolated 30 Hz live meter publisher so high-frequency VU/LUFS/time updates
+/// only invalidate meter-reading cards rather than the entire Studio Link or Remote view hierarchy.
+@MainActor
+public final class StudioLinkMetersState: ObservableObject {
+    @Published public fileprivate(set) var payload: StudioLinkMeterPayload = StudioLinkMeterPayload()
+    public init() {}
+}
+
 /// Persistent `@MainActor` controller managing an encrypted SKS2 TLS-PSK Studio Link connection
 /// to a paired Mac (`SyncClientSession`) with viewer- and scene-gated 30 Hz live meter polling,
 /// real Mac HAL output selection (`uid`/`name`), confirmed EQ bypass toggle, and exact cross-device handoff.
@@ -21,8 +29,14 @@ public final class StudioLinkSessionController: ObservableObject {
         }
     }
 
+    public let metersState = StudioLinkMetersState()
+
+    /// Non-`@Published` accessor backed by `metersState` so 30 Hz frames never trigger broad invalidation on this controller.
+    public var meters: StudioLinkMeterPayload {
+        metersState.payload
+    }
+
     @Published public private(set) var connectionState: ConnectionState = .disconnected
-    @Published public private(set) var meters: StudioLinkMeterPayload = StudioLinkMeterPayload()
     @Published public private(set) var selectedPeerID: String?
     @Published public private(set) var eqBypassed: Bool = false
     /// Strictly populated from live `StudioLinkMeterPayload.availableOutputs` reported by the paired Mac.
@@ -47,7 +61,7 @@ public final class StudioLinkSessionController: ObservableObject {
         return !activeSceneViewerTokens.isEmpty
     }
 
-    private static let legacyDefaultViewerID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    private static let legacyDefaultViewerID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
     private var legacySceneActive: Bool = true
     private var session: SyncClientSession?
     private var meterPollTask: Task<Void, Never>?
@@ -243,7 +257,12 @@ public final class StudioLinkSessionController: ObservableObject {
             guard let resolved = Self.resolveHandoffQueue(
                 remoteTrackIDs: remote.queueTrackIDs,
                 remoteCurrentIndex: remote.currentIndex,
-                resolveTrack: { library.track(by: $0) }
+                resolveTrack: { id in
+                    guard let track = library.track(by: id), !track.isOffline, !track.isCorrupt else {
+                        return nil
+                    }
+                    return track
+                }
             ) else {
                 handoffStatus = "No matching synced tracks found on this device for Mac's active queue."
                 return
@@ -428,11 +447,18 @@ public final class StudioLinkSessionController: ObservableObject {
     }
 
     private func applyIncomingMeters(_ frame: StudioLinkMeterPayload) {
-        meters = frame
-        availableOutputDevices = frame.availableOutputs
-        currentOutputUID = frame.currentOutputUID
+        metersState.payload = frame
+        if availableOutputDevices != frame.availableOutputs {
+            availableOutputDevices = frame.availableOutputs
+        }
+        let resolvedUID = frame.currentOutputUID
             ?? frame.availableOutputs.first(where: { $0.isActive })?.uid
-        eqBypassed = frame.isEQBypassed
+        if currentOutputUID != resolvedUID {
+            currentOutputUID = resolvedUID
+        }
+        if eqBypassed != frame.isEQBypassed {
+            eqBypassed = frame.isEQBypassed
+        }
     }
 
     private static func hasTelemetryData(_ payload: StudioLinkMeterPayload) -> Bool {
@@ -440,7 +466,10 @@ public final class StudioLinkSessionController: ObservableObject {
             || !payload.outputDeviceName.isEmpty
             || !payload.trackTitle.isEmpty
             || payload.currentOutputUID != nil
-            || payload.updatedAt.timeIntervalSince1970 > 0
+            || payload.durationSeconds > 0
+            || payload.isPlaying
+            || payload.leftPeakdBFS > -119.5
+            || payload.rightPeakdBFS > -119.5
     }
 }
 
@@ -458,12 +487,6 @@ public struct StudioLinkConsoleView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var viewerID = UUID()
-    @State private var isScrubbing = false
-    @State private var draftSeekSeconds: Double = 0
-    @State private var seekCommitToken: UUID?
-    @State private var isDraggingVolume = false
-    @State private var draftVolume: Double = 1.0
-    @State private var volumeCommitToken: UUID?
 
     public init(console: StudioLinkSessionController = .shared) {
         self.console = console
@@ -481,26 +504,18 @@ public struct StudioLinkConsoleView: View {
         palette.oxblood.color
     }
 
-    private var activeOutputDisplayName: String {
-        if let uid = console.currentOutputUID,
-           let matched = console.availableOutputDevices.first(where: { $0.uid == uid }) {
-            return matched.name
-        }
-        if let active = console.availableOutputDevices.first(where: { $0.isActive }) {
-            return active.name
-        }
-        return console.meters.outputDeviceName
-    }
-
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 connectionHeaderCard
                 if console.connectionState.isConnected {
-                    nowPlayingAndTransportCard
-                    liveVUMetersCard
-                    loudnessAndPhaseCard
-                    signalPathAndHALCard
+                    StudioLinkLiveTelemetrySection(
+                        console: console,
+                        metersState: console.metersState,
+                        palette: palette,
+                        hairline: hairline,
+                        reduceMotion: reduceMotion
+                    )
                     handoffCard
                 }
             }
@@ -514,28 +529,19 @@ public struct StudioLinkConsoleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             console.beginViewing(viewerID: viewerID, scenePhase: scenePhase)
-            if !isDraggingVolume, volumeCommitToken == nil {
-                draftVolume = console.meters.volumeLinear
-            }
             syncManager?.startDiscovery()
         }
         .onDisappear {
             console.endViewing(viewerID: viewerID)
+            syncManager?.stopDiscovery()
         }
         .onChange(of: scenePhase) { _, phase in
             console.setScenePhase(phase, for: viewerID)
-        }
-        .onChange(of: console.connectionState) { _, state in
-            if !state.isConnected {
-                isScrubbing = false
-                seekCommitToken = nil
-                isDraggingVolume = false
-                volumeCommitToken = nil
+            if phase == .active {
+                syncManager?.startDiscovery()
+            } else {
+                syncManager?.stopDiscovery()
             }
-        }
-        .onChange(of: console.meters.volumeLinear) { _, nextVolume in
-            guard !isDraggingVolume, volumeCommitToken == nil else { return }
-            draftVolume = nextVolume
         }
     }
 
@@ -546,12 +552,14 @@ public struct StudioLinkConsoleView: View {
             title: "STUDIO LINK · TLS 1.2 PSK",
             trailing: console.connectionState.isConnected
                 ? (console.isPollingActive ? "ENCRYPTED · 30 Hz" : "ENCRYPTED · PAUSED")
-                : "STANDBY"
+                : "STANDBY",
+            infoTitle: "Encrypted Studio Link",
+            infoMessage: "Pair with SonoKeep on your Mac in Mac Sync to unlock encrypted TLS-PSK remote control, 30 Hz live meters, HAL output switching, and one-tap handoff."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if let syncManager {
                     if syncManager.pairedPeers.isEmpty {
-                        Text("Pair with SonoKeep on your Mac in Mac Sync to unlock encrypted TLS-PSK remote control, 30 Hz live meters, HAL output switching, and one-tap handoff.")
+                        Text("No paired Mac yet. Pair in Mac Sync first.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                     } else {
@@ -623,10 +631,153 @@ public struct StudioLinkConsoleView: View {
         }
     }
 
+    // MARK: - One-Tap Handoff Card
+
+    private var handoffCard: some View {
+        consoleCard(
+            title: "SEAMLESS PLAYBACK HANDOFF",
+            trailing: "QUEUE + PLAYHEAD",
+            infoTitle: "Playback Handoff",
+            infoMessage: "Transfers your exact queue order and playhead position over encrypted TLS-PSK between your Mac and this device."
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        handOffFromMacButton
+                        sendQueueToMacButton
+                    }
+                    VStack(spacing: 10) {
+                        handOffFromMacButton
+                        sendQueueToMacButton
+                    }
+                }
+
+                if let handoffStatus = console.handoffStatus {
+                    Text(handoffStatus)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+            }
+        }
+    }
+
+    private var handOffFromMacButton: some View {
+        Button {
+            guard let playback, let library, let syncManager else { return }
+            Task {
+                await console.handOffFromMac(to: playback, library: library, syncManager: syncManager)
+            }
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } label: {
+            Label("Hand Off to This Device", systemImage: "iphone.and.arrow.forward")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.instrumentPaper.color)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+                .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .disabled(console.isHandingOff || playback == nil || library == nil || syncManager == nil)
+    }
+
+    private var sendQueueToMacButton: some View {
+        Button {
+            guard let playback, let syncManager else { return }
+            Task {
+                await console.sendQueueToMac(from: playback, syncManager: syncManager)
+            }
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } label: {
+            Label("Send Queue to Mac", systemImage: "laptopcomputer")
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
+        }
+        .buttonStyle(.plain)
+        .disabled(console.isHandingOff || playback == nil || syncManager == nil || (playback?.queue.isEmpty ?? true))
+    }
+
+    private func consoleCard<Content: View>(
+        title: String,
+        trailing: String,
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        StudioLinkConsoleCard(
+            title: title,
+            trailing: trailing,
+            infoTitle: infoTitle,
+            infoMessage: infoMessage,
+            palette: palette,
+            hairline: hairline,
+            content: content
+        )
+    }
+}
+
+// MARK: - Isolated 30 Hz Live Telemetry Cards
+
+private struct StudioLinkLiveTelemetrySection: View {
+    @ObservedObject var console: StudioLinkSessionController
+    @ObservedObject var metersState: StudioLinkMetersState
+    let palette: WaveKReferencePalette
+    let hairline: CGFloat
+    let reduceMotion: Bool
+
+    @State private var isScrubbing = false
+    @State private var draftSeekSeconds: Double = 0
+    @State private var seekCommitToken: UUID?
+    @State private var isDraggingVolume = false
+    @State private var draftVolume: Double = 1.0
+    @State private var volumeCommitToken: UUID?
+
+    private var criticalAlertColor: Color {
+        palette.oxblood.color
+    }
+
+    private var activeOutputDisplayName: String {
+        if let uid = console.currentOutputUID,
+           let matched = console.availableOutputDevices.first(where: { $0.uid == uid }) {
+            return matched.name
+        }
+        if let active = console.availableOutputDevices.first(where: { $0.isActive }) {
+            return active.name
+        }
+        return metersState.payload.outputDeviceName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            nowPlayingAndTransportCard
+            liveVUMetersCard
+            loudnessAndPhaseCard
+            signalPathAndHALCard
+        }
+        .onAppear {
+            if !isDraggingVolume, volumeCommitToken == nil {
+                draftVolume = metersState.payload.volumeLinear
+            }
+        }
+        .onChange(of: console.connectionState) { _, state in
+            if !state.isConnected {
+                isScrubbing = false
+                seekCommitToken = nil
+                isDraggingVolume = false
+                volumeCommitToken = nil
+            }
+        }
+        .onChange(of: metersState.payload.volumeLinear) { _, nextVolume in
+            guard !isDraggingVolume, volumeCommitToken == nil else { return }
+            draftVolume = nextVolume
+        }
+    }
+
     // MARK: - Now Playing & Interactive Transport
 
     private var nowPlayingAndTransportCard: some View {
-        let m = console.meters
+        let m = metersState.payload
         let duration = max(1.0, m.durationSeconds)
         let displayedTime = (isScrubbing || seekCommitToken != nil)
             ? draftSeekSeconds
@@ -729,7 +880,7 @@ public struct StudioLinkConsoleView: View {
     // MARK: - 30 Hz Dual VU & Peak Bars
 
     private var liveVUMetersCard: some View {
-        let m = console.meters
+        let m = metersState.payload
         return consoleCard(
             title: "LIVE VU & PEAK METERS (30 Hz)",
             trailing: m.clippedSampleCount > 0 ? "CLIP \(m.clippedSampleCount)" : "HEADROOM OK"
@@ -792,7 +943,7 @@ public struct StudioLinkConsoleView: View {
     // MARK: - LUFS & Stereo Phase Correlation
 
     private var loudnessAndPhaseCard: some View {
-        let m = console.meters
+        let m = metersState.payload
         let corr = max(-1.0, min(1.0, m.correlation.isFinite ? m.correlation : 0.0))
 
         return consoleCard(
@@ -843,7 +994,7 @@ public struct StudioLinkConsoleView: View {
     // MARK: - Signal Path, HAL Output Switcher & EQ Bypass
 
     private var signalPathAndHALCard: some View {
-        let m = console.meters
+        let m = metersState.payload
         let rateStr = m.sampleRateHz >= 1_000
             ? String(format: "%.1f kHz", m.sampleRateHz / 1_000.0)
             : "\(Int(m.sampleRateHz)) Hz"
@@ -936,58 +1087,6 @@ public struct StudioLinkConsoleView: View {
         }
     }
 
-    // MARK: - One-Tap Handoff Card
-
-    private var handoffCard: some View {
-        consoleCard(
-            title: "SEAMLESS PLAYBACK HANDOFF",
-            trailing: "QUEUE + PLAYHEAD"
-        ) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Button {
-                        guard let playback, let library, let syncManager else { return }
-                        Task {
-                            await console.handOffFromMac(to: playback, library: library, syncManager: syncManager)
-                        }
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Hand Off to This Device", systemImage: "iphone.and.arrow.forward")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.instrumentPaper.color)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
-                            .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(console.isHandingOff || playback == nil || library == nil || syncManager == nil)
-
-                    Button {
-                        guard let playback, let syncManager else { return }
-                        Task {
-                            await console.sendQueueToMac(from: playback, syncManager: syncManager)
-                        }
-                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                    } label: {
-                        Label("Send Queue to Mac", systemImage: "laptopcomputer")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(console.isHandingOff || playback == nil || syncManager == nil || (playback?.queue.isEmpty ?? true))
-                }
-
-                if let handoffStatus = console.handoffStatus {
-                    Text(handoffStatus)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk.color)
-                }
-            }
-        }
-    }
-
     // MARK: - Helpers
 
     private func commitSeek(_ target: Double) {
@@ -1013,7 +1112,7 @@ public struct StudioLinkConsoleView: View {
             if volumeCommitToken == token {
                 volumeCommitToken = nil
                 if !isDraggingVolume {
-                    draftVolume = console.meters.volumeLinear
+                    draftVolume = metersState.payload.volumeLinear
                 }
             }
         }
@@ -1068,18 +1167,53 @@ public struct StudioLinkConsoleView: View {
     private func consoleCard<Content: View>(
         title: String,
         trailing: String,
-        @ViewBuilder content: () -> Content
+        infoTitle: String? = nil,
+        infoMessage: String? = nil,
+        @ViewBuilder content: @escaping () -> Content
     ) -> some View {
+        StudioLinkConsoleCard(
+            title: title,
+            trailing: trailing,
+            infoTitle: infoTitle,
+            infoMessage: infoMessage,
+            palette: palette,
+            hairline: hairline,
+            content: content
+        )
+    }
+}
+
+private struct StudioLinkConsoleCard<Content: View>: View {
+    let title: String
+    let trailing: String
+    let infoTitle: String?
+    let infoMessage: String?
+    let palette: WaveKReferencePalette
+    let hairline: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let infoTitle, let infoMessage {
+                    MobileInfoPopoverButton(
+                        title: infoTitle,
+                        message: infoMessage,
+                        tint: palette.secondaryInk.color
+                    )
+                }
+                Spacer(minLength: 8)
                 Text(trailing)
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))

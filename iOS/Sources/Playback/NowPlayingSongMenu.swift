@@ -18,6 +18,7 @@ struct NowPlayingSongMenu: View {
     let track: Track
     @ObservedObject var store: MobileLibraryStore
     @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.mobileStudio) private var studio
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customizing = false
     @State private var destination: Destination?
@@ -119,11 +120,11 @@ struct NowPlayingSongMenu: View {
                 case .tags(let song):
                     MobileTagEditorSheet(tracks: [song], store: store)
                 case .harmonicDial(let song):
-                    MobileHarmonicDial(track: song, store: store)
+                    MobileHarmonicDial(track: song, store: store, playback: playback ?? studio.playback)
                 case .editionCompare(let song):
-                    MobileEditionCompareView(trackA: song, store: store)
+                    MobileEditionCompareView(trackA: song, store: store, playback: playback ?? studio.playback)
                 case .blindABX(let song):
-                    MobileABXView(trackA: song, store: store)
+                    MobileABXView(trackA: song, store: store, playback: playback ?? studio.playback)
                 }
             }
             .mobileSheetTheme()

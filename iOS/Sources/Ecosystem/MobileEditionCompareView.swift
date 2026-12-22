@@ -44,9 +44,12 @@ public struct MobileEditionCompareView: View {
     @State private var auditionPositionA: Double = 0.0
     @State private var auditionTask: Task<Void, Never>?
     @State private var auditionClockTask: Task<Void, Never>?
+    @State private var auditionGeneration: UInt64 = 0
     @State private var auditionToken: UUID? = nil
     @State private var auditionStartWallTime: Date?
     @State private var auditionBasePosA: Double = 0.0
+    @GestureState private var isScrubbingWaveform: Bool = false
+    @State private var waveformScrubActive: Bool = false
 
     @State private var histogramLogScale: Bool = false
     @State private var showEditionPicker: Bool = false
@@ -203,6 +206,13 @@ public struct MobileEditionCompareView: View {
             }
             .onChange(of: diff != nil) { _, _ in
                 updateKeyboardCompareBridge()
+            }
+            .onChange(of: isScrubbingWaveform) { _, active in
+                waveformScrubActive = active
+                if !active && isAuditioning {
+                    auditionBasePosA = auditionPositionA
+                    auditionStartWallTime = Date()
+                }
             }
             .onDisappear {
                 MobileEditionCompareKeyboardBridge.shared.unregister(token: keyboardBridgeToken)
@@ -855,44 +865,76 @@ public struct MobileEditionCompareView: View {
 
     // MARK: - Panel 5: Aligned K1 Spectral Waveform
 
+    /// Attenuates ONLY the louder edition (`<= 0 dB`) so dynamic masters are never boosted into a limiter.
+    private func auditionTrimDb(for position: EditionRockerPosition, diff: EditionDiff?) -> Double {
+        let rawGainForB = diff?.loudnessMatchGainDbForB ?? 0.0
+        guard rawGainForB.isFinite else { return 0.0 }
+        switch position {
+        case .a:
+            return rawGainForB > 0 ? -rawGainForB : 0.0
+        case .b:
+            return rawGainForB < 0 ? rawGainForB : 0.0
+        }
+    }
+
+    private func loudnessTrimBadgeText(for diff: EditionDiff?) -> String {
+        let trimA = auditionTrimDb(for: .a, diff: diff)
+        let trimB = auditionTrimDb(for: .b, diff: diff)
+        if trimA < -0.05 {
+            return String(format: "A %@ dB", EditionVerdictFormat.signed(trimA))
+        }
+        if trimB < -0.05 {
+            return String(format: "B %@ dB", EditionVerdictFormat.signed(trimB))
+        }
+        return "0.0 dB"
+    }
+
     private func spectralWaveformPanel(
         fpA: MasterFingerprint,
         fpB: MasterFingerprint
     ) -> some View {
         let span = sharedDurationSeconds
-        let fractionA = max(0, min(1, auditionPositionA / span))
+        let durA = max(1.0, envelopeA?.durationSeconds ?? fpA.durationSeconds)
+        let durB = max(1.0, envelopeB?.durationSeconds ?? fpB.durationSeconds)
+        let fractionA = max(0, min(1, auditionPositionA / durA))
+        let posB = effectiveAlignment?.mappedPositionInB(fromA: auditionPositionA) ?? auditionPositionA
+        let fractionB = max(0, min(1, posB / durB))
 
         return panelCard(
             title: "ALIGNED K1 SPECTRAL WAVEFORM",
             trailing: HeardInFullIndexEntry.formatDuration(auditionPositionA)
         ) {
-            VStack(spacing: 8) {
-                spectralStripRow(label: "A", envelope: envelopeA, playheadFraction: fractionA, offsetSeconds: 0)
-                spectralStripRow(
-                    label: "B",
-                    envelope: envelopeB,
-                    playheadFraction: {
-                        let posB = effectiveAlignment?.mappedPositionInB(fromA: auditionPositionA) ?? auditionPositionA
-                        let durB = max(1.0, fpB.durationSeconds)
-                        return max(0, min(1, posB / durB))
-                    }(),
-                    offsetSeconds: effectiveAlignment?.offsetSeconds ?? 0
+            GeometryReader { geo in
+                let labelGutter: CGFloat = 24
+                let stripWidth = max(1.0, geo.size.width - labelGutter)
+                VStack(spacing: 8) {
+                    spectralStripRow(label: "A", envelope: envelopeA, playheadFraction: fractionA, offsetSeconds: 0)
+                    spectralStripRow(
+                        label: "B",
+                        envelope: envelopeB,
+                        playheadFraction: fractionB,
+                        offsetSeconds: effectiveAlignment?.offsetSeconds ?? 0
+                    )
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isScrubbingWaveform) { _, state, _ in
+                            state = true
+                        }
+                        .onChanged { value in
+                            let localX = Double(value.location.x - labelGutter)
+                            let frac = max(0, min(1, localX / Double(stripWidth)))
+                            auditionPositionA = frac * span
+                        }
+                        .onEnded { _ in
+                            if isAuditioning {
+                                triggerAuditionSwitch(to: rockerPosition)
+                            }
+                        }
                 )
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let width = max(1.0, horizontalSizeClass == .regular ? 360.0 : 300.0)
-                        let frac = max(0, min(1, Double(value.location.x / width)))
-                        auditionPositionA = frac * span
-                    }
-                    .onEnded { _ in
-                        if isAuditioning {
-                            triggerAuditionSwitch(to: rockerPosition)
-                        }
-                    }
-            )
+            .frame(height: 96)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Aligned K1 spectral waveforms for editions A and B at \(HeardInFullIndexEntry.formatDuration(auditionPositionA))")
         }
@@ -921,6 +963,7 @@ public struct MobileEditionCompareView: View {
                 mid.addLine(to: CGPoint(x: w, y: h * 0.5))
                 ctx.stroke(mid, with: .color(inks.toleranceBand.color.opacity(0.3)), lineWidth: hairline)
 
+                var shiftX: CGFloat = 0
                 if let envelope, !envelope.peaks.isEmpty {
                     let colCount = max(24, min(220, Int(w / 2.0)))
                     let cols = SpectralWaveformLayout.columns(
@@ -931,7 +974,7 @@ public struct MobileEditionCompareView: View {
                     )
                     let step = w / CGFloat(max(1, cols.count))
                     let shiftFraction = envelope.durationSeconds > 0 ? (-offsetSeconds / envelope.durationSeconds) : 0
-                    let shiftX = CGFloat(shiftFraction) * w
+                    shiftX = CGFloat(shiftFraction) * w
 
                     for (idx, col) in cols.enumerated() {
                         let x = CGFloat(idx) * step + shiftX
@@ -952,7 +995,8 @@ public struct MobileEditionCompareView: View {
                     }
                 }
 
-                let px = CGFloat(max(0, min(1, playheadFraction))) * w
+                // Apply the same horizontal alignment shiftX to Row B's playhead so it sits on the exact aligned transient.
+                let px = max(0, min(w, CGFloat(max(0, min(1, playheadFraction))) * w + shiftX))
                 var play = Path()
                 play.move(to: CGPoint(x: px, y: 0))
                 play.addLine(to: CGPoint(x: px, y: h))
@@ -965,7 +1009,7 @@ public struct MobileEditionCompareView: View {
     // MARK: - Braun A | B Rocker Controls
 
     private var phoneBottomRockerDock: some View {
-        let trim = diff?.loudnessMatchGainDbForB ?? 0.0
+        let trimLabel = loudnessTrimBadgeText(for: diff)
         return VStack(spacing: 6) {
             Rectangle()
                 .fill(inks.toleranceBand.color.opacity(0.45))
@@ -990,7 +1034,7 @@ public struct MobileEditionCompareView: View {
                     Text(HeardInFullIndexEntry.formatDuration(auditionPositionA))
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
-                    Text(String(format: "B %@ dB", EditionVerdictFormat.signed(trim)))
+                    Text(trimLabel)
                         .font(.system(.caption2, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(inks.secondary.color)
@@ -1004,7 +1048,8 @@ public struct MobileEditionCompareView: View {
     }
 
     private func iPadRockerBar(diff: EditionDiff) -> some View {
-        HStack(spacing: 14) {
+        let trimLabel = loudnessTrimBadgeText(for: diff)
+        return HStack(spacing: 14) {
             Button {
                 toggleAudition()
             } label: {
@@ -1019,7 +1064,7 @@ public struct MobileEditionCompareView: View {
             braunRocker(metrics: .pad)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Loudness-Matched Audition (B trim \(EditionVerdictFormat.signed(diff.loudnessMatchGainDbForB)) dB)")
+                Text("Loudness-Matched Audition (\(trimLabel) attenuation)")
                     .font(.system(.caption, design: .monospaced, weight: .medium))
                     .monospacedDigit()
                 Text("Shortcuts: A · B · Tab")
@@ -1189,54 +1234,18 @@ public struct MobileEditionCompareView: View {
     // MARK: - Sheets
 
     private var editionPickerSheet: some View {
-        NavigationStack {
-            List {
-                if !candidates.isEmpty {
-                    Section("Matched Editions") {
-                        ForEach(candidates) { candidate in
-                            Button {
-                                trackB = candidate.track
-                                showEditionPicker = false
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(candidate.track.displayTitle)
-                                        .font(.body.weight(.medium))
-                                    Text("\(candidate.track.album) · \(candidate.confidence.displayName)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(minHeight: 44, alignment: .leading)
-                            }
-                        }
-                    }
-                }
-
-                Section("All Library Songs") {
-                    ForEach(store.tracks.filter { $0.id != trackA.id }.prefix(200), id: \.id) { candidate in
-                        Button {
-                            trackB = candidate
-                            showEditionPicker = false
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(candidate.displayTitle)
-                                    .font(.body)
-                                Text("\(candidate.artistDisplay) · \(candidate.album)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(minHeight: 44, alignment: .leading)
-                        }
-                    }
-                }
+        EditionCompareTrackPickerSheet(
+            excludeTrackID: trackA.id,
+            candidates: candidates,
+            allTracks: store.tracks,
+            onSelect: { selected in
+                trackB = selected
+                showEditionPicker = false
+            },
+            onCancel: {
+                showEditionPicker = false
             }
-            .navigationTitle("Choose Edition B")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showEditionPicker = false }
-                }
-            }
-        }
+        )
     }
 
     private var cosmeticFinishSheet: some View {
@@ -1275,7 +1284,12 @@ public struct MobileEditionCompareView: View {
 
     private func loadCandidatesAndDefaultPartner() async {
         let library = store.tracks
-        let matched = EditionMatcher.findCandidates(for: trackA, in: library)
+        let referenceTrack = trackA
+        let matched = await Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return [EditionCandidate]() }
+            return EditionMatcher.findCandidates(for: referenceTrack, in: library)
+        }.value
+        guard !Task.isCancelled else { return }
         candidates = matched
         if trackB == nil, let first = matched.first {
             trackB = first.track
@@ -1378,23 +1392,23 @@ public struct MobileEditionCompareView: View {
             auditionToken = playback.beginPrivateAudition()
         }
         let engine = playback.engine
+        auditionGeneration &+= 1
+        let generation = auditionGeneration
         auditionTask?.cancel()
         auditionClockTask?.cancel()
+        auditionClockTask = nil
+        auditionStartWallTime = nil
 
         let startA = max(0, min(sharedDurationSeconds - 0.1, auditionPositionA))
         let targetTrack = position == .a ? trackA : resolvedB
         let startSeconds: Double
-        let trimDb: Double
         if position == .a {
             startSeconds = startA
-            trimDb = 0.0
         } else {
             startSeconds = max(0.0, effectiveAlignment?.mappedPositionInB(fromA: startA) ?? startA)
-            trimDb = diff?.loudnessMatchGainDbForB ?? 0.0
         }
-
-        auditionBasePosA = startA
-        auditionStartWallTime = Date()
+        // Attenuate ONLY the louder edition so dynamic masters are never boosted into the limiter.
+        let trimDb = auditionTrimDb(for: position, diff: diff)
 
         auditionTask = Task { @MainActor in
             do {
@@ -1406,29 +1420,40 @@ public struct MobileEditionCompareView: View {
                     privateAudition: true,
                     auditionGainTrimDb: trimDb
                 )
+                guard !Task.isCancelled, auditionGeneration == generation, isAuditioning else { return }
+                auditionBasePosA = startA
+                auditionStartWallTime = Date()
+                startAuditionClock(generation: generation)
+            } catch is CancellationError {
+                return
             } catch {
+                guard !Task.isCancelled, auditionGeneration == generation else { return }
                 self.isAuditioning = false
                 self.analysisError = error.localizedDescription
             }
         }
+    }
 
+    private func startAuditionClock(generation: UInt64) {
+        auditionClockTask?.cancel()
         auditionClockTask = Task { @MainActor in
-            while !Task.isCancelled && isAuditioning {
+            while !Task.isCancelled && isAuditioning && auditionGeneration == generation {
                 try? await Task.sleep(nanoseconds: 100_000_000)
-                if let start = auditionStartWallTime {
-                    let nextPos = auditionBasePosA + Date().timeIntervalSince(start)
-                    if nextPos >= sharedDurationSeconds {
-                        auditionPositionA = 0
-                        stopAudition()
-                        break
-                    }
-                    auditionPositionA = nextPos
+                guard !Task.isCancelled, isAuditioning, auditionGeneration == generation else { break }
+                guard !waveformScrubActive, let start = auditionStartWallTime else { continue }
+                let nextPos = auditionBasePosA + Date().timeIntervalSince(start)
+                if nextPos >= sharedDurationSeconds {
+                    auditionPositionA = 0
+                    stopAudition()
+                    break
                 }
+                auditionPositionA = nextPos
             }
         }
     }
 
     private func stopAudition() {
+        auditionGeneration &+= 1
         auditionTask?.cancel()
         auditionTask = nil
         auditionClockTask?.cancel()
@@ -1458,6 +1483,96 @@ public struct MobileEditionCompareView: View {
             return palette.prussian.color
         case .phosphorScope:
             return palette.celadonHigh.color
+        }
+    }
+}
+
+private struct EditionCompareTrackPickerSheet: View {
+    let excludeTrackID: UUID
+    let candidates: [EditionCandidate]
+    let allTracks: [Track]
+    let onSelect: (Track) -> Void
+    let onCancel: () -> Void
+
+    @State private var searchText = ""
+
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredCandidates: [EditionCandidate] {
+        guard !trimmedQuery.isEmpty else { return candidates }
+        return candidates.filter { matchesQuery($0.track) }
+    }
+
+    private var filteredLibraryTracks: [Track] {
+        let eligible = allTracks.filter { $0.id != excludeTrackID }
+        guard !trimmedQuery.isEmpty else { return eligible }
+        return eligible.filter(matchesQuery)
+    }
+
+    private func matchesQuery(_ track: Track) -> Bool {
+        track.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.artistDisplay.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.album.localizedCaseInsensitiveContains(trimmedQuery)
+            || track.format.displayName.localizedCaseInsensitiveContains(trimmedQuery)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if !trimmedQuery.isEmpty && filteredCandidates.isEmpty && filteredLibraryTracks.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    List {
+                        if !filteredCandidates.isEmpty {
+                            Section("Matched Editions") {
+                                ForEach(filteredCandidates) { candidate in
+                                    Button {
+                                        onSelect(candidate.track)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(candidate.track.displayTitle)
+                                                .font(.body.weight(.medium))
+                                            Text("\(candidate.track.album) · \(candidate.confidence.displayName)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                }
+                            }
+                        }
+
+                        Section("All Library Songs") {
+                            ForEach(filteredLibraryTracks, id: \.id) { candidate in
+                                Button {
+                                    onSelect(candidate)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(candidate.displayTitle)
+                                            .font(.body)
+                                        Text("\(candidate.artistDisplay) · \(candidate.album)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
+            .navigationTitle("Choose Edition B")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onCancel() }
+                }
+            }
         }
     }
 }

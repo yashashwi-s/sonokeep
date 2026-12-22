@@ -280,7 +280,7 @@ public struct MobileMasteringAtlasView: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    SpatialTapGesture()
                         .onEnded { value in
                             let tap = value.location
                             var best: (point: MasteringAtlasAlbumPoint, dist: CGFloat)?
@@ -412,6 +412,13 @@ public struct MobileMasteringAtlasView: View {
                     .fill(palette.steelReference.color.opacity(0.25))
                     .frame(height: hairline)
             }
+
+            if summary.points.count > 60 {
+                Text("Showing 60 of \(summary.points.count) measured albums. Tap any dot on the plot above to inspect others.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+                    .padding(.top, 4)
+            }
         }
     }
 
@@ -437,7 +444,7 @@ public struct MobileMasteringAtlasView: View {
     private func loadSummary() async {
         isLoading = true
         defer { isLoading = false }
-        if let fetched = try? await store.database.fetchMasteringAtlasSummary() {
+        if let fetched = try? await store.database.fetchMasteringAtlasSummary(), !Task.isCancelled {
             summary = fetched
         }
     }
@@ -446,8 +453,11 @@ public struct MobileMasteringAtlasView: View {
         scanTask?.cancel()
         scanPauseReason = nil
 
-        let pending = store.tracks.filter { !$0.isOffline && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
-        guard !pending.isEmpty else { return }
+        let pending = store.tracks.filter { !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
+        guard !pending.isEmpty else {
+            scanPauseReason = "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped)."
+            return
+        }
 
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
             scanPauseReason = "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums."
@@ -466,16 +476,21 @@ public struct MobileMasteringAtlasView: View {
         let db = store.database
         let cache = MasterFingerprintCache()
         scanTask = Task(priority: .background) {
+            defer {
+                Task { @MainActor in
+                    self.isScanning = false
+                    self.scanTask = nil
+                }
+            }
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
             for track in pending {
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled else { return }
 
                 // Respect Low Power Mode & thermal headroom between files
                 if ProcessInfo.processInfo.isLowPowerModeEnabled {
                     await MainActor.run {
                         self.scanPauseReason = "Paused automatically in Low Power Mode."
-                        self.isScanning = false
                     }
                     break
                 }
@@ -483,13 +498,13 @@ public struct MobileMasteringAtlasView: View {
                 if state == .serious || state == .critical {
                     await MainActor.run {
                         self.scanPauseReason = "Paused automatically due to device thermal state."
-                        self.isScanning = false
                     }
                     break
                 }
 
                 if let fp = try? await analyzer.analyze(track: track, cache: cache),
                    fp.dynamicRangeDR > 0 {
+                    guard !Task.isCancelled else { return }
                     var updated = (try? await db.fetchTrack(id: track.id)) ?? track
                     updated.dynamicRangeDR = max(1, Int(fp.dynamicRangeDR.rounded()))
                     updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
@@ -501,16 +516,15 @@ public struct MobileMasteringAtlasView: View {
                 await MainActor.run {
                     self.scanCompleted = countSnapshot
                 }
-                if countSnapshot % 4 == 0 {
+                if !Task.isCancelled && countSnapshot % 4 == 0 {
                     await loadSummary()
                 }
             }
 
+            guard !Task.isCancelled else { return }
             await loadSummary()
+            guard !Task.isCancelled else { return }
             await store.reload()
-            await MainActor.run {
-                self.isScanning = false
-            }
         }
     }
 }

@@ -80,16 +80,24 @@ struct MobileLookbookSample: Equatable {
 
         // 2. Highest-play-count locally available album with artwork, then 3. First available album with artwork
         if let library, !library.groupedAlbums.isEmpty {
-            let albumsWithArt = library.groupedAlbums.filter { album in
-                (album.artworkHash?.isEmpty == false) || (album.tracks.first?.filePath.isEmpty == false)
-            }
-            let byPlayCount = albumsWithArt.sorted { lhs, rhs in
-                let lp = lhs.tracks.reduce(0) { $0 + $1.playCount }
-                let rp = rhs.tracks.reduce(0) { $0 + $1.playCount }
-                if lp != rp { return lp > rp }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
-            for album in byPlayCount.prefix(12) {
+            let albumsSnapshot = library.groupedAlbums
+            let topCandidates = await Task.detached(priority: .utility) { () -> [GroupedAlbum] in
+                guard !Task.isCancelled else { return [] }
+                let scored: [(album: GroupedAlbum, plays: Int)] = albumsSnapshot.compactMap { album in
+                    let hasArtSource = (album.artworkHash?.isEmpty == false) || (album.tracks.first?.filePath.isEmpty == false)
+                    guard hasArtSource else { return nil }
+                    let plays = album.tracks.reduce(0) { $0 + $1.playCount }
+                    return (album, plays)
+                }
+                let sorted = scored.sorted { lhs, rhs in
+                    if lhs.plays != rhs.plays { return lhs.plays > rhs.plays }
+                    return lhs.album.title.localizedStandardCompare(rhs.album.title) == .orderedAscending
+                }
+                return Array(sorted.prefix(12).map(\.album))
+            }.value
+
+            for album in topCandidates {
+                if Task.isCancelled { return .empty }
                 if let img = await cache.loadImage(
                     artworkHash: album.artworkHash,
                     trackFilePath: album.tracks.first?.filePath,
@@ -135,6 +143,7 @@ public struct MobileCollectionGallery: View {
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.displayScale) private var displayScale
 
     @State private var measuredWidth: CGFloat = 390
@@ -158,8 +167,9 @@ public struct MobileCollectionGallery: View {
     }
 
     private var cardWidth: CGFloat {
-        if isPad { return 288 }
-        return min(280, max(220, measuredWidth - 32))
+        let cap: CGFloat = isPad ? 288 : 280
+        let maxFitting = max(220, measuredWidth - 32)
+        return min(cap, maxFitting)
     }
 
     private var artworkSlot: CGFloat {
@@ -239,12 +249,16 @@ public struct MobileCollectionGallery: View {
 
         let titleFont: Font = {
             switch recipe.typography {
-            case .editorialSerif: return .system(size: 14, weight: .semibold, design: .serif)
-            case .technicalMono:  return .system(size: 13, weight: .semibold, design: .default)
-            case .rounded:        return .system(size: 14, weight: .semibold, design: .rounded)
-            case .system:         return .system(size: 14, weight: .semibold, design: .default)
+            case .editorialSerif: return .system(.subheadline, design: .serif, weight: .semibold)
+            case .technicalMono:  return .system(.footnote, design: .default, weight: .semibold)
+            case .rounded:        return .system(.subheadline, design: .rounded, weight: .semibold)
+            case .system:         return .system(.subheadline, design: .default, weight: .semibold)
             }
         }()
+
+        let miniatureLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
 
         return Button {
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
@@ -258,7 +272,7 @@ public struct MobileCollectionGallery: View {
                 // Header strip: catalogue index + selection / preview state
                 HStack(spacing: 6) {
                     Text(recipe.catalogueIndex)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(.system(.caption2, design: .monospaced, weight: .semibold))
                         .foregroundStyle(detailInk)
                         .monospacedDigit()
 
@@ -266,18 +280,18 @@ public struct MobileCollectionGallery: View {
 
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(accentInk)
                             .accessibilityHidden(true)
                     } else if !studio.owned && recipe.isStudioPass {
                         Text("Preview")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .font(.system(.caption2, design: .monospaced, weight: .medium))
                             .foregroundStyle(detailInk)
                     }
                 }
 
                 // Miniature listening surface: real framed cover beside miniature title, artist & spec
-                HStack(alignment: .center, spacing: 12) {
+                miniatureLayout {
                     MobileFramedArtwork(
                         style: recipe.artworkFrame,
                         slotSize: artworkSlot,
@@ -310,20 +324,22 @@ public struct MobileCollectionGallery: View {
                             .font(titleFont)
                             .tracking(recipe.collectionID == .braunArchive ? -0.35 : 0)
                             .foregroundStyle(textInk)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                             .multilineTextAlignment(.leading)
 
                         Text(sample.artist)
-                            .font(.system(size: 12, weight: .regular))
+                            .font(.caption)
                             .foregroundStyle(detailInk)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-                        Spacer(minLength: 2)
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Spacer(minLength: 2)
+                        }
 
                         Text(sample.technicalLine)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .font(.system(.caption2, design: .monospaced, weight: .medium))
                             .foregroundStyle(accentInk)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -336,14 +352,14 @@ public struct MobileCollectionGallery: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(LocalizedStringKey(recipe.displayName))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(textInk)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                     Text(LocalizedStringKey(recipe.materialSummary))
-                        .font(.system(size: 11, weight: .regular))
+                        .font(.caption)
                         .foregroundStyle(detailInk)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .padding(16)

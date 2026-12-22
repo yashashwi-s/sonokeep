@@ -162,6 +162,7 @@ public struct AlbumsGridView: View {
     @State private var albumToEditTags: GroupedAlbum?
     @State private var albumToAddToPlaylist: GroupedAlbum?
     @State private var removal: SongRemoval?
+    @State private var rackOwnedPhysicallyOnly = false
     @AppStorage("audio.sonokeep.albumsGrid.columnCount.v1") private var pinnedColumnCount: Int = 0
     @State private var pinchStartColumnCount: Int? = nil
 
@@ -206,15 +207,21 @@ public struct AlbumsGridView: View {
         studio.value.look.coverCornerOverride != nil ? palette.radius : 3
     }
 
+    private var maxAllowedColumns: Int {
+        let spacing = gridSpacing
+        let usable = max(240, metrics.containerWidth - metrics.horizontalMargin * 2)
+        return min(6, max(2, Int((usable + spacing) / (100 + spacing))))
+    }
+
     private var automaticColumnCount: Int {
         let spacing = gridSpacing
-        let usable = max(320, metrics.containerWidth - metrics.horizontalMargin * 2)
-        return min(6, max(2, Int((usable + spacing) / (154 + spacing))))
+        let usable = max(240, metrics.containerWidth - metrics.horizontalMargin * 2)
+        return min(maxAllowedColumns, max(2, Int((usable + spacing) / (154 + spacing))))
     }
 
     private var effectiveColumnCount: Int {
         if (2...6).contains(pinnedColumnCount) {
-            return pinnedColumnCount
+            return min(maxAllowedColumns, max(2, pinnedColumnCount))
         }
         return automaticColumnCount
     }
@@ -224,7 +231,7 @@ public struct AlbumsGridView: View {
             return [GridItem(.adaptive(minimum: 220, maximum: 280), spacing: gridSpacing, alignment: .top)]
         }
         if (2...6).contains(pinnedColumnCount) {
-            return Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: pinnedColumnCount)
+            return Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: effectiveColumnCount)
         }
         return [GridItem(.adaptive(minimum: 154, maximum: 240), spacing: gridSpacing, alignment: .top)]
     }
@@ -279,7 +286,8 @@ public struct AlbumsGridView: View {
                     releaseTypeFilterBar
                     MobileRecordRackView(albums: items, store: store, revision: archiveRevision,
                                          anchors: studio.value.showAlphabetIndex ? albumAnchors : [],
-                                         railState: alphabetRailState, pendingID: $pendingScrollAlbumID)
+                                         railState: alphabetRailState, pendingID: $pendingScrollAlbumID,
+                                         ownedPhysicallyOnly: $rackOwnedPhysicallyOnly)
                 }
             case .grid:
                 grid(items)
@@ -349,9 +357,12 @@ public struct AlbumsGridView: View {
                     }
                     if presentation == .grid {
                         Divider()
-                        Picker("Columns", selection: $pinnedColumnCount) {
+                        Picker("Columns", selection: Binding(
+                            get: { pinnedColumnCount == 0 ? 0 : min(maxAllowedColumns, max(2, pinnedColumnCount)) },
+                            set: { pinnedColumnCount = $0 }
+                        )) {
                             Text("Automatic").tag(0)
-                            ForEach(2...6, id: \.self) { count in
+                            ForEach(2...maxAllowedColumns, id: \.self) { count in
                                 Text("\(count) Columns").tag(count)
                             }
                         }
@@ -374,7 +385,12 @@ public struct AlbumsGridView: View {
                     }
                     .disabled(items.isEmpty)
                 }
-                if presentation != .archive && studio.value.showAlphabetIndex && dynamicTypeSize.isAccessibilitySize && !albumAnchors.isEmpty {
+                if presentation != .archive
+                    && !(presentation == .rack && rackOwnedPhysicallyOnly)
+                    && studio.value.showAlphabetIndex
+                    && dynamicTypeSize.isAccessibilitySize
+                    && !albumAnchors.isEmpty
+                    && !items.isEmpty {
                     MobileAlphabetJumpMenu(
                         anchors: albumAnchors,
                         railState: alphabetRailState
@@ -438,8 +454,7 @@ public struct AlbumsGridView: View {
                         } else {
                             let artSize = cellArtworkPointSize
                             LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
-                                ForEach(items.indices, id: \.self) { index in
-                                    let album = items[index]
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, album in
                                     albumGridCell(album, artworkSize: artSize)
                                         .id(album.id)
                                         .onAppear {
@@ -478,7 +493,7 @@ public struct AlbumsGridView: View {
                             } else {
                                 delta = 0
                             }
-                            let target = min(6, max(2, base + delta))
+                            let target = min(maxAllowedColumns, max(2, base + delta))
                             if target != effectiveColumnCount {
                                 if reduceMotion {
                                     pinnedColumnCount = target
@@ -495,7 +510,7 @@ public struct AlbumsGridView: View {
                         }
                 )
 
-                if studio.value.showAlphabetIndex && !albumAnchors.isEmpty {
+                if studio.value.showAlphabetIndex && !albumAnchors.isEmpty && !items.isEmpty {
                     MobileAlphabetIndexRail(
                         anchors: albumAnchors,
                         railState: alphabetRailState
@@ -575,7 +590,7 @@ public struct AlbumsGridView: View {
                     .overlay {
                         MobileCatalogSleeveView(
                             artworkHash: album.artworkHash,
-                            trackFilePath: album.tracks.first?.filePath,
+                            trackFilePath: album.artworkFallbackFilePath,
                             title: album.title,
                             subtitle: album.albumArtist,
                             targetPointSize: artworkSize,

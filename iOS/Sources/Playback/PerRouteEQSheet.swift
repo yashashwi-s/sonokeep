@@ -154,7 +154,16 @@ public struct PerRouteEQSheet: View {
                     }
                     .padding(20)
                 }
-                .onChange(of: profile) { _, _ in cancelEdit() }
+                .onChange(of: profile) { old, new in
+                    cancelEdit()
+                    if old.output != new.output || old.outputName != new.outputName || old.route != new.route {
+                        if controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
+                    }
+                }
+                .onDisappear {
+                    endEdit()
+                    if controller.isEQBypassedForCompare { controller.isEQBypassedForCompare = false }
+                }
                 .navigationTitle("Mastering EQ")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -204,9 +213,11 @@ public struct PerRouteEQSheet: View {
 
     private var responseSection: some View {
         let settings = currentSettings
+        let toneConsoleActive = selectedRoute == activeRoute && controller.toneConsoleSettings.isEffectivelyActive
+        let effectiveForHeadroom = toneConsoleActive ? controller.effectiveEQSettings(for: settings) : settings
         // The deck evaluates the live curve off the main actor. Revisit headroom on commit.
         let advice = draft == nil && !bypassed
-            ? EqualizerDSP.peakBoostAndRecommendedPreamp(for: settings, sampleRate: rate) : nil
+            ? EqualizerDSP.peakBoostAndRecommendedPreamp(for: effectiveForHeadroom, sampleRate: rate) : nil
         return Section {
             VStack(spacing: 6) {
                 comparison
@@ -227,10 +238,12 @@ public struct PerRouteEQSheet: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
             if let advice, advice.peakPositiveDb > 0.4 {
                 // The DSP recommendation covers the user filters. Account for residual
-                // positive gain from a headphone profile without ever increasing the level.
+                // positive gain from a headphone profile or Tone Console without ever increasing the level.
                 let preamp = settings.isEnabled ? settings.preampDb : 0
+                let macroPreamp = toneConsoleActive ? ToneConsoleMapper.recommendedPreampDb(for: controller.toneConsoleSettings) : 0
+                let userSafePreamp = ((advice.recommendedPreampDb - macroPreamp) * 2).rounded(.down) / 2
                 let netLimit = ((preamp - advice.peakPositiveDb) * 2).rounded(.down) / 2
-                let recommended = max(-18, min(advice.recommendedPreampDb, netLimit))
+                let recommended = max(-18, min(userSafePreamp, netLimit))
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(formatDb(advice.peakPositiveDb)) peak boost may engage the limiter.",
                           systemImage: "exclamationmark.triangle")
@@ -267,10 +280,12 @@ public struct PerRouteEQSheet: View {
             .accessibilityAddTraits(bypassed ? .isSelected : [])
             .accessibilityHint(bypassed ? "Restore equalization" : "Bypass EQ, headphone correction and crossfeed")
             Spacer()
-            Button { controller.undoLastEQChange() } label: {
+            Button {
+                controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
+            } label: {
                 Label("Undo", systemImage: "arrow.uturn.backward").frame(minHeight: 44)
             }
-            .disabled(!controller.canUndoEQChange || editingProfile != nil)
+            .disabled(!controller.canUndoEQChange(for: selectedRoute, deviceName: activeDeviceName) || editingProfile != nil)
         }
         .font(.subheadline.weight(.medium))
         .buttonStyle(.plain)
@@ -533,7 +548,7 @@ public struct PerRouteEQSheet: View {
                 previewTask = nil
                 guard self.editingProfile == editingProfile, editingProfile == profile, let draft,
                       !controller.isEQBypassedForCompare else { return }
-                controller.engine.applyEQSettings(draft)
+                controller.previewActiveRouteEQ(draft)
             }
         } else {
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
@@ -549,7 +564,7 @@ public struct PerRouteEQSheet: View {
         previewTask?.cancel()
         previewTask = nil
         if draft != nil {
-            controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+            controller.restoreRouteEQ()
         }
         draft = nil
         editingProfile = nil
@@ -564,11 +579,11 @@ public struct PerRouteEQSheet: View {
             if draft != controller.perRouteEQ.settings(for: selectedRoute, deviceName: activeDeviceName) {
                 controller.updateEQSettings(draft, for: selectedRoute, deviceName: activeDeviceName)
             } else {
-                controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+                controller.restoreRouteEQ()
             }
         } else {
             // An output change interrupted the drag. Never write its preview into another profile.
-            controller.engine.applyEQSettings(controller.isEQBypassedForCompare ? .flat : controller.activeEQSettings)
+            controller.restoreRouteEQ()
         }
     }
 }
@@ -622,6 +637,83 @@ private struct SoundSlider: View {
     }
 }
 
+private struct BufferedSoundSlider: View {
+    let title: String
+    let committedValue: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+    let onPreview: ((Double) -> Void)?
+    let onCommit: (Double) -> Void
+
+    @State private var draftValue: Double
+    @State private var isEditing = false
+
+    init(
+        _ title: String,
+        value: Double,
+        in range: ClosedRange<Double>,
+        step: Double,
+        format: @escaping (Double) -> String,
+        onPreview: ((Double) -> Void)? = nil,
+        onCommit: @escaping (Double) -> Void
+    ) {
+        self.title = title
+        self.committedValue = value
+        self.range = range
+        self.step = step
+        self.format = format
+        self.onPreview = onPreview
+        self.onCommit = onCommit
+        _draftValue = State(initialValue: value)
+    }
+
+    var body: some View {
+        SoundSlider(
+            title,
+            value: Binding(
+                get: { isEditing ? draftValue : committedValue },
+                set: { next in
+                    let clamped = min(range.upperBound, max(range.lowerBound, next))
+                    draftValue = clamped
+                    if isEditing {
+                        onPreview?(clamped)
+                    } else {
+                        onCommit(clamped)
+                    }
+                }
+            ),
+            in: range,
+            step: step,
+            format: format,
+            onEdit: { editing in
+                if editing {
+                    draftValue = committedValue
+                    isEditing = true
+                } else {
+                    isEditing = false
+                    if abs(draftValue - committedValue) > 1e-6 {
+                        onCommit(draftValue)
+                    }
+                }
+            }
+        )
+        .onChange(of: committedValue) { _, newValue in
+            if !isEditing {
+                draftValue = newValue
+            }
+        }
+        .onDisappear {
+            if isEditing {
+                isEditing = false
+                if abs(draftValue - committedValue) > 1e-6 {
+                    onCommit(draftValue)
+                }
+            }
+        }
+    }
+}
+
 struct ParametricFilterRow: View {
     @Binding var band: EQBand
     let sampleRate: Double
@@ -663,7 +755,14 @@ public struct MobileAutoEQBrowserView: View {
     @State private var formFactor: AutoEQFormFactor? = nil
     @State private var entries: [AutoEQCatalogEntry] = []
     @State private var totalMatchingCount: Int = 0
+    @State private var catalogCount: Int = 0
     @State private var suggested: AutoEQCatalogEntry? = nil
+    @State private var isSearching: Bool = false
+
+    private struct SearchQuery: Equatable {
+        let text: String
+        let formFactor: AutoEQFormFactor?
+    }
 
     public init(
         selectedProfileID: String?,
@@ -754,7 +853,13 @@ public struct MobileAutoEQBrowserView: View {
                     }
                 }
             } header: {
-                Text("\(AutoEQCatalog.shared.count.formatted()) Offline AutoEQ Profiles")
+                if isSearching && entries.isEmpty {
+                    Text("Searching Offline AutoEQ Profiles…")
+                } else if catalogCount > 0 {
+                    Text("\(catalogCount.formatted()) Offline AutoEQ Profiles")
+                } else {
+                    Text("Offline AutoEQ Profiles")
+                }
             } footer: {
                 if totalMatchingCount > entries.count {
                     Text("Showing \(entries.count.formatted()) of \(totalMatchingCount.formatted()) — search to narrow.")
@@ -765,20 +870,41 @@ public struct MobileAutoEQBrowserView: View {
         .navigationTitle("AutoEQ Profiles")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search headphone or IEM")
-        .onAppear {
-            if let route = connectedRouteName, !route.isEmpty {
-                suggested = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: route)
-            }
-            refresh()
+        .task(id: connectedRouteName) {
+            let route = connectedRouteName
+            let result: (count: Int, match: AutoEQCatalogEntry?) = await Task.detached(priority: .userInitiated) {
+                let catalog = AutoEQCatalog.shared
+                let match: AutoEQCatalogEntry?
+                if let route, !route.isEmpty {
+                    match = catalog.bestMatch(forOutputDeviceName: route)
+                } else {
+                    match = nil
+                }
+                return (catalog.count, match)
+            }.value
+            guard !Task.isCancelled else { return }
+            catalogCount = result.count
+            suggested = result.match
         }
-        .onChange(of: searchText) { _, _ in refresh() }
-        .onChange(of: formFactor) { _, _ in refresh() }
-    }
-
-    private func refresh() {
-        let allMatches = AutoEQCatalog.shared.search(query: searchText, formFactor: formFactor, limit: AutoEQCatalog.shared.count)
-        totalMatchingCount = allMatches.count
-        entries = Array(allMatches.prefix(100))
+        .task(id: SearchQuery(text: searchText, formFactor: formFactor)) {
+            let query = searchText
+            let factor = formFactor
+            if !query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            }
+            isSearching = true
+            defer { isSearching = false }
+            let result: (total: Int, top: [AutoEQCatalogEntry], catalogCount: Int) = await Task.detached(priority: .userInitiated) {
+                let catalog = AutoEQCatalog.shared
+                let count = catalog.count
+                let allMatches = catalog.search(query: query, formFactor: factor, limit: count)
+                return (allMatches.count, Array(allMatches.prefix(100)), count)
+            }.value
+            guard !Task.isCancelled else { return }
+            catalogCount = result.catalogCount
+            totalMatchingCount = result.total
+            entries = result.top
+        }
     }
 }
 
@@ -922,6 +1048,7 @@ private struct EqualizerAPOTransferDocument: Transferable {
 
 private struct ToneConsoleSection: View {
     @ObservedObject var controller: MobilePlaybackController
+    @State private var previewDraft: ToneConsoleSettings?
 
     private func formatMacro(_ value: Double) -> String {
         let db = value * 0.6
@@ -929,28 +1056,55 @@ private struct ToneConsoleSection: View {
         return String(format: "%+.1f (%+.1f dB)", value, db)
     }
 
+    private func previewMacro(_ keyPath: WritableKeyPath<ToneConsoleSettings, Double>, value: Double) {
+        var next = previewDraft ?? controller.toneConsoleSettings
+        next[keyPath: keyPath] = value
+        previewDraft = next
+        controller.previewToneConsole(next)
+    }
+
+    private func commitMacro(_ keyPath: WritableKeyPath<ToneConsoleSettings, Double>, value: Double) {
+        previewDraft = nil
+        var next = controller.toneConsoleSettings
+        next[keyPath: keyPath] = value
+        controller.toneConsoleSettings = next
+    }
+
     var body: some View {
-        Section {
+        let displayedTone = previewDraft ?? controller.toneConsoleSettings
+        return Section {
             Toggle("Enable Tone Console", isOn: $controller.toneConsoleSettings.isEnabled)
             if controller.toneConsoleSettings.isEnabled {
-                SoundSlider("Sub-Bass (55 Hz)", value: $controller.toneConsoleSettings.subBass,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
-                SoundSlider("Warmth (180 Hz)", value: $controller.toneConsoleSettings.warmth,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
-                SoundSlider("Vocal Presence (2.4 kHz)", value: $controller.toneConsoleSettings.vocalPresence,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
-                SoundSlider("Sibilance De-Ess (6.8 kHz)", value: $controller.toneConsoleSettings.sibilanceDeEss,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: { value in
-                                let db = -value * 0.6
-                                if abs(value) < 0.05 { return "0 (0.0 dB)" }
-                                return String(format: "%+.1f (%+.1f dB)", value, db)
-                            })
-                SoundSlider("Treble Sparkle (9.5 kHz)", value: $controller.toneConsoleSettings.trebleSparkle,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
-                SoundSlider("Air (14.5 kHz)", value: $controller.toneConsoleSettings.air,
-                            in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro)
+                BufferedSoundSlider("Sub-Bass (55 Hz)", value: controller.toneConsoleSettings.subBass,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
+                                    onPreview: { previewMacro(\.subBass, value: $0) },
+                                    onCommit: { commitMacro(\.subBass, value: $0) })
+                BufferedSoundSlider("Warmth (180 Hz)", value: controller.toneConsoleSettings.warmth,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
+                                    onPreview: { previewMacro(\.warmth, value: $0) },
+                                    onCommit: { commitMacro(\.warmth, value: $0) })
+                BufferedSoundSlider("Vocal Presence (2.4 kHz)", value: controller.toneConsoleSettings.vocalPresence,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
+                                    onPreview: { previewMacro(\.vocalPresence, value: $0) },
+                                    onCommit: { commitMacro(\.vocalPresence, value: $0) })
+                BufferedSoundSlider("Sibilance De-Ess (6.8 kHz)", value: controller.toneConsoleSettings.sibilanceDeEss,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: { value in
+                                        let db = -value * 0.6
+                                        if abs(value) < 0.05 { return "0 (0.0 dB)" }
+                                        return String(format: "%+.1f (%+.1f dB)", value, db)
+                                    },
+                                    onPreview: { previewMacro(\.sibilanceDeEss, value: $0) },
+                                    onCommit: { commitMacro(\.sibilanceDeEss, value: $0) })
+                BufferedSoundSlider("Treble Sparkle (9.5 kHz)", value: controller.toneConsoleSettings.trebleSparkle,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
+                                    onPreview: { previewMacro(\.trebleSparkle, value: $0) },
+                                    onCommit: { commitMacro(\.trebleSparkle, value: $0) })
+                BufferedSoundSlider("Air (14.5 kHz)", value: controller.toneConsoleSettings.air,
+                                    in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
+                                    onPreview: { previewMacro(\.air, value: $0) },
+                                    onCommit: { commitMacro(\.air, value: $0) })
 
-                let recPreamp = ToneConsoleMapper.recommendedPreampDb(for: controller.toneConsoleSettings)
+                let recPreamp = ToneConsoleMapper.recommendedPreampDb(for: displayedTone)
                 if recPreamp < -0.05 {
                     LabeledContent("Auto Headroom Trim", value: formatDb(recPreamp))
                         .font(.caption.monospacedDigit())
@@ -958,9 +1112,10 @@ private struct ToneConsoleSection: View {
                 }
 
                 Button("Reset Tone Console") {
+                    previewDraft = nil
                     controller.toneConsoleSettings = ToneConsoleSettings(isEnabled: true)
                 }
-                .disabled(!controller.toneConsoleSettings.isEffectivelyActive)
+                .disabled(!displayedTone.isEffectivelyActive)
             }
         } header: {
             HStack(spacing: 6) {
@@ -971,6 +1126,9 @@ private struct ToneConsoleSection: View {
                 )
             }
         }
+        .onChange(of: controller.toneConsoleSettings) { _, _ in
+            previewDraft = nil
+        }
     }
 }
 
@@ -980,6 +1138,7 @@ private struct AudioLabSections: View {
     @State private var importing = false
     @State private var loading = false
     @State private var loadError: String?
+    @State private var nightContourPreview: NightContourSettings?
 
     init(controller: MobilePlaybackController) {
         self.controller = controller
@@ -996,8 +1155,14 @@ private struct AudioLabSections: View {
             Toggle("Preserve Gapless Albums", isOn: $controller.transitionSettings.preserveGaplessAlbums)
             Toggle("Silence Trimmer", isOn: $controller.transitionSettings.skipSilenceEnabled)
             if controller.transitionSettings.skipSilenceEnabled {
-                SoundSlider("Silence Threshold", value: $controller.transitionSettings.silenceThresholdDb,
-                            in: -60...(-28), step: 1, format: { String(format: "%.0f dBFS", $0) })
+                BufferedSoundSlider(
+                    "Silence Threshold",
+                    value: controller.transitionSettings.silenceThresholdDb,
+                    in: -60...(-28),
+                    step: 1,
+                    format: { String(format: "%.0f dBFS", $0) },
+                    onCommit: { controller.transitionSettings.silenceThresholdDb = $0 }
+                )
             }
             Toggle("Loudness Levelling", isOn: $controller.loudnessLevellingEnabled)
         }
@@ -1041,9 +1206,15 @@ private struct AudioLabSections: View {
                 .frame(minHeight: 44)
             }
 
-            SoundSlider("Fine Trim (\(controller.telemetry.outputRouteName))",
-                        value: $controller.fineDigitalTrimDb,
-                        in: -24...0, step: 0.5, format: formatDb)
+            BufferedSoundSlider(
+                "Fine Trim (\(controller.telemetry.outputRouteName))",
+                value: controller.fineDigitalTrimDb,
+                in: -24...0,
+                step: 0.5,
+                format: formatDb,
+                onPreview: { controller.engine.fineDigitalTrimDb = $0 },
+                onCommit: { controller.fineDigitalTrimDb = $0 }
+            )
         } header: {
             HStack(spacing: 6) {
                 Text("Clip Guard & Fine Trim")
@@ -1056,14 +1227,27 @@ private struct AudioLabSections: View {
     }
 
     private var nightContourSection: some View {
-        let nc = controller.nightContourSettings
+        let nc = nightContourPreview ?? controller.nightContourSettings
         return Section {
             Toggle("Equal-Loudness Contour", isOn: $controller.nightContourSettings.isEnabled)
-            if nc.isEnabled {
-                SoundSlider("Reference SPL",
-                            value: $controller.nightContourSettings.referenceSPLdB,
-                            in: 65...90, step: 1,
-                            format: { String(format: "%.0f dB SPL", $0) })
+            if controller.nightContourSettings.isEnabled {
+                BufferedSoundSlider(
+                    "Reference SPL",
+                    value: controller.nightContourSettings.referenceSPLdB,
+                    in: 65...90,
+                    step: 1,
+                    format: { String(format: "%.0f dB SPL", $0) },
+                    onPreview: { value in
+                        var draft = controller.nightContourSettings
+                        draft.referenceSPLdB = value
+                        nightContourPreview = draft
+                        controller.engine.applyNightContourSettings(draft)
+                    },
+                    onCommit: { value in
+                        nightContourPreview = nil
+                        controller.nightContourSettings.referenceSPLdB = value
+                    }
+                )
                 LabeledContent("Active Compensation") {
                     Text(String(format: "Bass %+.1f dB · Treble %+.1f dB", nc.computedBassBoostDb, nc.computedTrebleBoostDb))
                         .font(.caption.monospacedDigit())
@@ -1084,19 +1268,56 @@ private struct AudioLabSections: View {
                 )
             }
         }
+        .onChange(of: controller.nightContourSettings) { _, _ in
+            nightContourPreview = nil
+        }
     }
 
     private var matrix: some View {
         Section("Stereo Channel Matrix") {
             Toggle("Enable Matrix", isOn: $controller.stereoMatrixSettings.isEnabled)
-            SoundSlider("Balance", value: $controller.stereoMatrixSettings.balance, in: -1...1, step: 0.01, format: { value in
-                if abs(value) < 0.005 { return "Center" }
-                return (value < 0 ? "L " : "R ") + percent(abs(value))
-            })
-            SoundSlider("Stereo Width", value: $controller.stereoMatrixSettings.stereoWidth,
-                        in: 0...1.5, step: 0.01, format: percent)
-            SoundSlider("Digital Headroom", value: $controller.stereoMatrixSettings.headroomDb,
-                        in: -12...0, step: 0.5, format: formatDb)
+            BufferedSoundSlider(
+                "Balance",
+                value: controller.stereoMatrixSettings.balance,
+                in: -1...1,
+                step: 0.01,
+                format: { value in
+                    if abs(value) < 0.005 { return "Center" }
+                    return (value < 0 ? "L " : "R ") + percent(abs(value))
+                },
+                onPreview: { value in
+                    var draft = controller.stereoMatrixSettings
+                    draft.balance = value
+                    controller.engine.applyStereoMatrixSettings(draft)
+                },
+                onCommit: { controller.stereoMatrixSettings.balance = $0 }
+            )
+            BufferedSoundSlider(
+                "Stereo Width",
+                value: controller.stereoMatrixSettings.stereoWidth,
+                in: 0...1.5,
+                step: 0.01,
+                format: percent,
+                onPreview: { value in
+                    var draft = controller.stereoMatrixSettings
+                    draft.stereoWidth = value
+                    controller.engine.applyStereoMatrixSettings(draft)
+                },
+                onCommit: { controller.stereoMatrixSettings.stereoWidth = $0 }
+            )
+            BufferedSoundSlider(
+                "Digital Headroom",
+                value: controller.stereoMatrixSettings.headroomDb,
+                in: -12...0,
+                step: 0.5,
+                format: formatDb,
+                onPreview: { value in
+                    var draft = controller.stereoMatrixSettings
+                    draft.headroomDb = value
+                    controller.engine.applyStereoMatrixSettings(draft)
+                },
+                onCommit: { controller.stereoMatrixSettings.headroomDb = $0 }
+            )
             Toggle("Mono Fold-Down", isOn: $controller.stereoMatrixSettings.monoDownmix)
             Toggle("Swap Left / Right", isOn: $controller.stereoMatrixSettings.swapChannels)
             Toggle("Invert Left Polarity", isOn: $controller.stereoMatrixSettings.invertPolarityLeft)
@@ -1141,10 +1362,32 @@ private struct AudioLabSections: View {
             }
             Toggle("Enable Convolution", isOn: $controller.convolutionSettings.isEnabled)
                 .disabled(controller.loadedImpulseInfo == nil)
-            SoundSlider("Wet / Dry Mix", value: $controller.convolutionSettings.wetDryMix,
-                        in: 0...1, step: 0.01, format: { "\(percent($0)) wet" })
-            SoundSlider("Trim Gain", value: $controller.convolutionSettings.gainDb,
-                        in: -18...12, step: 0.5, format: formatDb)
+            BufferedSoundSlider(
+                "Wet / Dry Mix",
+                value: controller.convolutionSettings.wetDryMix,
+                in: 0...1,
+                step: 0.01,
+                format: { "\(percent($0)) wet" },
+                onPreview: { value in
+                    var draft = controller.convolutionSettings
+                    draft.wetDryMix = value
+                    controller.engine.applyConvolutionSettings(draft)
+                },
+                onCommit: { controller.convolutionSettings.wetDryMix = $0 }
+            )
+            BufferedSoundSlider(
+                "Trim Gain",
+                value: controller.convolutionSettings.gainDb,
+                in: -18...12,
+                step: 0.5,
+                format: formatDb,
+                onPreview: { value in
+                    var draft = controller.convolutionSettings
+                    draft.gainDb = value
+                    controller.engine.applyConvolutionSettings(draft)
+                },
+                onCommit: { controller.convolutionSettings.gainDb = $0 }
+            )
             Toggle("Auto-Normalize", isOn: $controller.convolutionSettings.autoNormalizeGain)
             if controller.convolutionSettings.impulseFilePath != nil {
                 Button("Clear Impulse Response", role: .destructive) { controller.clearImpulseResponse() }

@@ -522,17 +522,26 @@ public final class MobileSyncScheduler: Sendable {
         let transferStartTime = CFAbsoluteTimeGetCurrent()
         let laneCount = transportMode.clampedLaneCount
 
+        // O(1) incremental byte tracking across Music/ + SyncStaging/ when a space limit is configured,
+        // avoiding an O(N^2) full directory walk on every track.
+        let hasSpaceLimit = (scope.spaceLimitBytes ?? 0) > 0
+        var trackedUsedBytes: Int64 = hasSpaceLimit
+            ? (Self.directorySizeBytes(at: musicDirectoryURL) + Self.directorySizeBytes(at: stagingDirectoryURL))
+            : 0
+
         for (index, item) in plan.tracks.enumerated() {
             try Task.checkCancellation()
 
             let completedBefore = index
             let remainingIDs = Array(plan.tracks.dropFirst(index).map(\.id))
+            let existingLocalTrack = try? await database.fetchTrack(id: item.track.id)
 
             // Case A: Audio bytes already exist locally (tag-only update or duplicate contentSHA256).
             if !item.requiresAudioDownload, let existingPath = item.reusedLocalFilePath,
                FileManager.default.fileExists(atPath: existingPath) {
                 let committedTrack = makeCommittedLocalTrack(
                     from: item.track,
+                    existingLocalTrack: existingLocalTrack,
                     contentSHA256: item.contentSHA256,
                     localFileURL: URL(fileURLWithPath: existingPath),
                     isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
@@ -573,7 +582,13 @@ public final class MobileSyncScheduler: Sendable {
                 contentSHA256: item.contentSHA256,
                 preferAAC256: preferAAC
             )
-            let initialPartOffset = partialFileByteOffset(forContentSHA256: item.contentSHA256)
+            let initialPartOffset = partialFileByteOffset(
+                forContentSHA256: item.contentSHA256,
+                preferAAC256: preferAAC
+            )
+            let priorDestSize: Int64 = hasSpaceLimit
+                ? ((try? FileManager.default.attributesOfItem(atPath: destURL.path)[.size] as? NSNumber)?.int64Value ?? 0)
+                : 0
 
             // Emit initial progress for this track before chunk transfer begins.
             do {
@@ -589,7 +604,10 @@ public final class MobileSyncScheduler: Sendable {
                 ))
             }
 
-            let storageGuard = computeEffectiveStorageGuard(spaceLimitBytes: scope.spaceLimitBytes)
+            let storageGuard = computeEffectiveStorageGuard(
+                spaceLimitBytes: scope.spaceLimitBytes,
+                trackedUsedBytes: trackedUsedBytes
+            )
             let progressState = TransferByteAccumulator(
                 baseTransferred: totalBytesTransferred,
                 initialOffset: initialPartOffset
@@ -628,8 +646,14 @@ public final class MobileSyncScheduler: Sendable {
                 )
 
                 totalBytesTransferred = progressState.currentTotalTransferred()
+                if hasSpaceLimit {
+                    let committedSize = (try? FileManager.default.attributesOfItem(atPath: committedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                    trackedUsedBytes = max(0, trackedUsedBytes + committedSize - priorDestSize - initialPartOffset)
+                }
+
                 let committedTrack = makeCommittedLocalTrack(
                     from: item.track,
+                    existingLocalTrack: existingLocalTrack,
                     contentSHA256: item.contentSHA256,
                     localFileURL: committedURL,
                     isTranscodedAAC256: preferAAC
@@ -637,6 +661,18 @@ public final class MobileSyncScheduler: Sendable {
 
                 // Commit immediately to SQLite and post library change notification so playback works right away.
                 try await database.upsertTrack(committedTrack, originDeviceID: peerID)
+
+                // Clean up superseded AAC-256 copy if this track just upgraded back to lossless and no other row uses it.
+                if let priorPath = existingLocalTrack?.filePath,
+                   priorPath != committedURL.path,
+                   priorPath.hasSuffix("-aac256.m4a"),
+                   (try? await database.fetchTrack(filePath: priorPath)) == nil {
+                    let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
+                    if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
+                        trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
+                    }
+                }
+
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
 
@@ -664,7 +700,13 @@ public final class MobileSyncScheduler: Sendable {
                 ))
             } catch {
                 // Save exact `.skpart` byte offset checkpoint before propagating cancellation or storageFull.
-                let latestOffset = partialFileByteOffset(forContentSHA256: item.contentSHA256)
+                let latestOffset = partialFileByteOffset(
+                    forContentSHA256: item.contentSHA256,
+                    preferAAC256: preferAAC
+                )
+                if hasSpaceLimit {
+                    trackedUsedBytes = max(0, trackedUsedBytes + latestOffset - initialPartOffset)
+                }
                 await onCheckpoint?(MobileSyncCheckpoint(
                     peerID: peerID,
                     completedTracks: completedBefore,
@@ -699,13 +741,14 @@ public final class MobileSyncScheduler: Sendable {
         return musicDirectoryURL.appendingPathComponent("\(sanitized).\(ext)")
     }
 
-    public func partFileURL(forContentSHA256 sha: String) -> URL {
+    public func partFileURL(forContentSHA256 sha: String, preferAAC256: Bool = false) -> URL {
         let sanitized = Self.sanitizeHashToken(sha)
-        return stagingDirectoryURL.appendingPathComponent("\(sanitized).skpart")
+        let suffix = preferAAC256 ? "-aac256.skpart" : ".skpart"
+        return stagingDirectoryURL.appendingPathComponent("\(sanitized)\(suffix)")
     }
 
-    public func partialFileByteOffset(forContentSHA256 sha: String) -> Int64 {
-        let url = partFileURL(forContentSHA256: sha)
+    public func partialFileByteOffset(forContentSHA256 sha: String, preferAAC256: Bool = false) -> Int64 {
+        let url = partFileURL(forContentSHA256: sha, preferAAC256: preferAAC256)
         guard FileManager.default.fileExists(atPath: url.path),
               let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attrs[.size] as? NSNumber else {
@@ -763,7 +806,10 @@ public final class MobileSyncScheduler: Sendable {
         let availableBytesProvider: @Sendable () -> Int64?
     }
 
-    private func computeEffectiveStorageGuard(spaceLimitBytes: Int64?) -> StorageGuardConfig {
+    private func computeEffectiveStorageGuard(
+        spaceLimitBytes: Int64?,
+        trackedUsedBytes: Int64
+    ) -> StorageGuardConfig {
         let volumeProvider: @Sendable () -> Int64? = { [availableBytesProvider, musicDirectoryURL] in
             if let provider = availableBytesProvider {
                 return provider()
@@ -778,8 +824,7 @@ public final class MobileSyncScheduler: Sendable {
             )
         }
 
-        let usedMusicBytes = Self.directorySizeBytes(at: musicDirectoryURL)
-        let remainingBudget = max(0, limit - usedMusicBytes)
+        let remainingBudget = max(0, limit - trackedUsedBytes)
         let volumeAvailable = volumeProvider()
         let volumeUsable = volumeAvailable.map { $0 - safetyReserveBytes } ?? Int64.max
 
@@ -799,6 +844,7 @@ public final class MobileSyncScheduler: Sendable {
 
     private func makeCommittedLocalTrack(
         from remoteTrack: Track,
+        existingLocalTrack: Track?,
         contentSHA256: String,
         localFileURL: URL,
         isTranscodedAAC256: Bool
@@ -818,11 +864,25 @@ public final class MobileSyncScheduler: Sendable {
             local.isHiRes = false
             local.bitrateKbps = 256
         }
-        local.playCountSyncedBaseline = local.playCount
+        if let existing = existingLocalTrack {
+            let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
+            let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
+                && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
+            if remotePreservedPending && (remoteTrack.playCountSyncedBaseline > 0 || existingPending > 0) {
+                local.playCount = max(remoteTrack.playCount, existing.playCount)
+                local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
+            } else {
+                let remoteIncrease = max(0, remoteTrack.playCount - existing.playCountSyncedBaseline)
+                local.playCount = max(remoteTrack.playCount, existing.playCountSyncedBaseline + remoteIncrease) + existingPending
+                local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
+            }
+        } else {
+            local.playCountSyncedBaseline = local.playCount
+        }
         return local
     }
 
-    private static func localFileMatchesTranscodePreference(
+    public static func localFileMatchesTranscodePreference(
         filePath: String,
         sourceTrack: Track,
         preferAAC256: Bool

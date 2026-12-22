@@ -189,6 +189,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var scopeUpdatedAt: Date?
     var hasUnpushedScopeChange: Bool = false
     var lastSyncedScope: SyncScopeConfiguration?
+    var needsLosslessUpgrade: Bool = false
     var pendingOutboundBatchID: UUID?
     var pendingOutboundBatch: MobilePendingOutboundBatch?
     var pendingOutboundQueue: [MobilePendingOutboundBatch] = []
@@ -198,7 +199,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope
+        case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
         case syncedTrackIDs, lastSyncedStudioAppearanceAt
     }
@@ -208,6 +209,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         scopeUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .scopeUpdatedAt)
         hasUnpushedScopeChange = try c.decodeIfPresent(Bool.self, forKey: .hasUnpushedScopeChange) ?? false
         lastSyncedScope = try c.decodeIfPresent(SyncScopeConfiguration.self, forKey: .lastSyncedScope)
+        needsLosslessUpgrade = try c.decodeIfPresent(Bool.self, forKey: .needsLosslessUpgrade) ?? false
         pendingOutboundBatchID = try c.decodeIfPresent(UUID.self, forKey: .pendingOutboundBatchID)
         pendingOutboundBatch = try c.decodeIfPresent(MobilePendingOutboundBatch.self, forKey: .pendingOutboundBatch)
         pendingOutboundQueue = try c.decodeIfPresent([MobilePendingOutboundBatch].self, forKey: .pendingOutboundQueue) ?? []
@@ -245,6 +247,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         didSet {
             guard scope != oldValue else { return }
             updateForegroundKeepAwake()
+        }
+    }
+    /// Active peer targeted by the scope editor and options UI when multiple Macs are paired.
+    @Published public var selectedScopePeerID: String? {
+        didSet {
+            guard selectedScopePeerID != oldValue else { return }
+            if let peerID = selectedScopePeerID,
+               let peer = pairedPeers.first(where: { $0.peerID == peerID }) {
+                scope = peer.scope
+            }
         }
     }
     @Published public private(set) var lastSyncDate: Date?
@@ -431,7 +443,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - One-Time 6-Digit Pairing
 
     public func pair(with mac: SyncDiscoveredMac, sixDigitCode: String) async throws {
-        let digits = sixDigitCode.filter(\.isNumber)
+        let digits = sixDigitCode.filter { $0.isASCII && $0.isNumber }
         guard digits.count == SyncPairingManager.codeLength else {
             throw MobileSyncClientError.invalidSixDigitCode
         }
@@ -527,54 +539,74 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     // MARK: - Bidirectional Scope Editing
 
+    public func scope(forPeerID peerID: String?) -> SyncScopeConfiguration {
+        let resolvedID = peerID ?? selectedScopePeerID ?? pairedPeers.first?.peerID
+        if let resolvedID,
+           let matched = pairedPeers.first(where: { $0.peerID == resolvedID }) {
+            return matched.scope
+        }
+        return scope
+    }
+
     public func updateScope(_ newScope: SyncScopeConfiguration) async {
-        scope = newScope
+        await updateScope(newScope, forPeerID: selectedScopePeerID)
+    }
+
+    public func updateScope(_ newScope: SyncScopeConfiguration, forPeerID peerID: String?) async {
+        let targetPeerID = peerID ?? selectedScopePeerID ?? pairedPeers.first?.peerID
+        if targetPeerID == nil || targetPeerID == (selectedScopePeerID ?? pairedPeers.first?.peerID) {
+            scope = newScope
+        }
         if case .storageFull = phase {
             phase = .idle
         }
-        await backgroundTasks.updateOvernightTopUpSchedule(enabled: newScope.allowOvernightChargingTopUp)
         updateForegroundKeepAwake()
 
-        guard !pairedPeers.isEmpty else {
+        guard let targetPeerID,
+              var targetPeer = pairedPeers.first(where: { $0.peerID == targetPeerID }) else {
+            await backgroundTasks.updateOvernightTopUpSchedule(enabled: newScope.allowOvernightChargingTopUp)
             return
         }
 
-        let targetPeers = pairedPeers
-        for var peer in targetPeers {
-            peer.scope = newScope
-            try? await database.upsertSyncPeer(peer)
-            var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
-            meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
-            meta.hasUnpushedScopeChange = true
-            persistedState.peerMetadata[peer.peerID] = meta
+        let previousAAC = targetPeer.scope.saveSpaceTranscodeAAC256
+        targetPeer.scope = newScope
+        try? await database.upsertSyncPeer(targetPeer)
+        var meta = persistedState.peerMetadata[targetPeer.peerID] ?? MobilePeerSyncMetadata()
+        meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
+        meta.hasUnpushedScopeChange = true
+        if previousAAC && !newScope.saveSpaceTranscodeAAC256 {
+            meta.needsLosslessUpgrade = true
         }
+        persistedState.peerMetadata[targetPeer.peerID] = meta
+
         try? await reloadPairedPeers()
         savePersistedState()
+        await refreshOvernightScheduleFromPairedPeers()
 
-        // Push scope immediately to any reachable paired Macs while idle.
-        guard !isActivelySyncing else {
+        // Push scope immediately to the target paired Mac if reachable while idle.
+        guard !isActivelySyncing,
+              let endpoint = resolveSyncEndpoint(forPeerID: targetPeer.peerID) else {
             return
         }
-
-        for peer in targetPeers {
-            guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
-                continue
-            }
-            let session = SyncClientSession(
-                endpoint: endpoint,
-                serverPeerID: peer.peerID,
-                clientPeerID: localPeerID,
-                pskStore: pskStore
-            )
-            do {
-                try await session.connect(timeoutSeconds: 8.0)
-                defer { Task { await session.disconnect() } }
-                let resp = try await session.updateScope(newScope)
-                applyScopeResponse(resp, forPeerID: peer.peerID, markSynced: true)
-            } catch {
-                // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
-            }
+        let session = SyncClientSession(
+            endpoint: endpoint,
+            serverPeerID: targetPeer.peerID,
+            clientPeerID: localPeerID,
+            pskStore: pskStore
+        )
+        do {
+            try await session.connect(timeoutSeconds: 8.0)
+            defer { Task { await session.disconnect() } }
+            let resp = try await session.updateScope(newScope)
+            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true)
+        } catch {
+            // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
+    }
+
+    private func refreshOvernightScheduleFromPairedPeers() async {
+        let anyOvernight = pairedPeers.contains { $0.scope.allowOvernightChargingTopUp }
+        await backgroundTasks.updateOvernightTopUpSchedule(enabled: anyOvernight)
     }
 
     // MARK: - Sync Orchestration
@@ -721,7 +753,17 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync
+            let priorAACPreference = persistedState.peerMetadata[peer.peerID]?.lastSyncedScope?.saveSpaceTranscodeAAC256
+                ?? peer.scope.saveSpaceTranscodeAAC256
             let negotiatedScope = try await reconcileScope(session: session, peer: &peer)
+            if priorAACPreference && !negotiatedScope.saveSpaceTranscodeAAC256 {
+                var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
+                meta.needsLosslessUpgrade = true
+                persistedState.peerMetadata[peer.peerID] = meta
+                savePersistedState()
+            }
+            let forceLosslessUpgradePull = !negotiatedScope.saveSpaceTranscodeAAC256
+                && (persistedState.peerMetadata[peer.peerID]?.needsLosslessUpgrade == true)
             try Task.checkCancellation()
 
             // 3. Push mobile changes since lastOutSeq (paginated + exact-payload idempotent batchID)
@@ -732,8 +774,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let pushedCount = pushStats.totalApplied
             try Task.checkCancellation()
 
-            // 4. Pull Mac change_log deltas since lastInSeq
-            let pullOutcome = try await pullRemoteChanges(session: session, peer: &peer)
+            // 4. Pull Mac change_log deltas since lastInSeq (or full scoped catalog when upgrading AAC-256 back to lossless)
+            let pullOutcome = try await pullRemoteChanges(
+                session: session,
+                peer: &peer,
+                forceFullCatalogSync: forceLosslessUpgradePull
+            )
             try Task.checkCancellation()
 
             // 5. Execute prioritized play-as-it-arrives audio & artwork transfer
@@ -850,6 +896,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             activeCheckpoint = nil
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
+            if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
+                persistedState.peerMetadata[peerID]?.needsLosslessUpgrade = false
+            }
             savePersistedState()
             try await reloadPairedPeers()
             await refreshScopeCatalog()
@@ -960,6 +1009,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - App Lifecycle & Background Processing Hooks
 
     public func handleAppDidEnterBackground() {
+        guard isAppInForeground else { return }
         isAppInForeground = false
         backgroundTasks.restoreIdleTimer()
 
@@ -982,7 +1032,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             #endif
         }
 
-        if scope.allowOvernightChargingTopUp && !pairedPeers.isEmpty {
+        let anyOvernightEnabled = pairedPeers.contains { $0.scope.allowOvernightChargingTopUp }
+            || (pairedPeers.isEmpty && scope.allowOvernightChargingTopUp)
+        if anyOvernightEnabled && !pairedPeers.isEmpty {
             Task { [weak self] in
                 await self?.backgroundTasks.updateOvernightTopUpSchedule(enabled: true)
             }
@@ -1005,33 +1057,61 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     /// Attaches a launched iOS 26 `BGContinuedProcessingTask` (or mock in tests) to the active transfer.
+    /// Finishes immediately when sync already completed so the background task never hangs until OS timeout.
     public func handleContinuedTaskLaunched(_ handle: any MobileContinuedTaskHandle) {
-        let completed: Int
-        let total: Int
-        let currentTitle: String?
-        let checkpoint = activeCheckpoint ?? backgroundTasks.checkpointStore.load()
-        if case .syncing(let c, let t, _, let title) = phase {
-            completed = c
-            total = t
-            currentTitle = title
-        } else if let cp = checkpoint {
-            completed = cp.completedTracks
-            total = cp.totalTracks
-            currentTitle = nil
-        } else {
-            completed = 0
-            total = 0
-            currentTitle = nil
+        if case .syncing(let completed, let total, _, let currentTitle) = phase {
+            backgroundTasks.attachContinuedTask(
+                handle,
+                completed: completed,
+                total: total,
+                currentTrackTitle: currentTitle
+            ) { [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+            return
         }
 
-        backgroundTasks.attachContinuedTask(
-            handle,
-            completed: completed,
-            total: total,
-            currentTrackTitle: currentTitle
-        ) { [weak self] in
-            self?.handleBackgroundTaskExpiration()
+        let checkpoint = activeCheckpoint ?? backgroundTasks.checkpointStore.load()
+        if case .pausedBackground = phase,
+           let cp = checkpoint,
+           !cp.remainingTrackIDs.isEmpty {
+            backgroundTasks.attachContinuedTask(
+                handle,
+                completed: cp.completedTracks,
+                total: cp.totalTracks,
+                currentTrackTitle: nil
+            ) { [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.syncNow(preferredPeerIDString: cp.peerID)
+                if self.backgroundTasks.isContinuedTaskActive {
+                    let succeeded: Bool
+                    if case .idle = self.phase { succeeded = true } else { succeeded = false }
+                    self.backgroundTasks.finishContinuedTask(success: succeeded)
+                }
+            }
+            return
         }
+
+        if case .idle = phase,
+           let cp = checkpoint,
+           !cp.remainingTrackIDs.isEmpty {
+            backgroundTasks.attachContinuedTask(
+                handle,
+                completed: cp.completedTracks,
+                total: cp.totalTracks,
+                currentTrackTitle: nil
+            ) { [weak self] in
+                self?.handleBackgroundTaskExpiration()
+            }
+            return
+        }
+
+        let succeeded: Bool
+        if case .idle = phase { succeeded = true } else { succeeded = false }
+        handle.finish(success: succeeded)
     }
 
     /// Called by the `BGContinuedProcessingTask` expiration handler: cancels gracefully without removing
@@ -1138,7 +1218,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         forPeerID peerID: String,
         markSynced: Bool
     ) {
-        scope = resp.scope
+        let selectedID = selectedScopePeerID ?? pairedPeers.first?.peerID
+        if selectedID == nil || selectedID == peerID || pairedPeers.count <= 1 {
+            scope = resp.scope
+        }
         matchedTrackCount = resp.matchedTrackCount
         estimatedTransferBytes = resp.estimatedTransferBytes
         if resp.skippedUnsupportedCount > 0 {
@@ -1148,14 +1231,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         if markSynced {
             var meta = persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
+            if meta.lastSyncedScope?.saveSpaceTranscodeAAC256 == true && !resp.scope.saveSpaceTranscodeAAC256 {
+                meta.needsLosslessUpgrade = true
+            }
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
             savePersistedState()
         }
 
+        let anyOvernight = resp.scope.allowOvernightChargingTopUp
+            || pairedPeers.contains { $0.peerID != peerID && $0.scope.allowOvernightChargingTopUp }
         Task { [weak self] in
-            await self?.backgroundTasks.updateOvernightTopUpSchedule(enabled: resp.scope.allowOvernightChargingTopUp)
+            await self?.backgroundTasks.updateOvernightTopUpSchedule(enabled: anyOvernight)
         }
     }
 
@@ -1937,9 +2025,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private func pullRemoteChanges(
         session: SyncClientSession,
-        peer: inout SyncPeerRecord
+        peer: inout SyncPeerRecord,
+        forceFullCatalogSync: Bool = false
     ) async throws -> RemotePullOutcome {
-        var cursor = peer.lastInSeq
+        var cursor: Int64 = forceFullCatalogSync ? 0 : peer.lastInSeq
         var highestSeq = peer.lastInSeq
         var allEntries: [ChangeLogEntry] = []
         var remoteTracksByID: [UUID: Track] = [:]
@@ -2017,16 +2106,35 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 let merged = mergeRemoteTrackIntoLocal(local: local, remote: remoteTrack, remoteOrigin: peer.peerID)
                 let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
                 let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
+                let transcodeMatches = MobileSyncScheduler.localFileMatchesTranscodePreference(
+                    filePath: local.filePath,
+                    sourceTrack: remoteTrack,
+                    preferAAC256: peer.scope.saveSpaceTranscodeAAC256
+                )
                 let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
                     && !local.filePath.isEmpty
                     && fm.fileExists(atPath: local.filePath)
+                    && transcodeMatches
 
                 if audioAlreadyMatches {
                     // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
                     metadataUpdatesToUpsert.append(merged)
                     localTracksByID[merged.id] = merged
                 } else {
-                    tracksNeedingTransfer.append(merged)
+                    // Restore source audio format attributes so upgrading from AAC-256 back to lossless
+                    // resolves the true lossless destination extension and records lossless metadata.
+                    var transferTrack = merged
+                    transferTrack.format = remoteTrack.format
+                    transferTrack.codecName = remoteTrack.codecName
+                    transferTrack.isLossless = remoteTrack.isLossless
+                    transferTrack.isHiRes = remoteTrack.isHiRes
+                    transferTrack.bitrateKbps = remoteTrack.bitrateKbps
+                    transferTrack.sampleRate = remoteTrack.sampleRate
+                    transferTrack.bitDepth = remoteTrack.bitDepth
+                    transferTrack.channels = remoteTrack.channels
+                    transferTrack.fileSize = remoteTrack.fileSize
+                    transferTrack.durationSeconds = remoteTrack.durationSeconds
+                    tracksNeedingTransfer.append(transferTrack)
                 }
             } else {
                 tracksNeedingTransfer.append(remoteTrack)
@@ -2620,13 +2728,46 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             },
             onOvernightTopUp: { [weak self] in
                 guard let self else { return false }
-                guard self.scope.allowOvernightChargingTopUp, !self.pairedPeers.isEmpty else { return true }
-                await self.syncNow()
-                await self.backgroundTasks.updateOvernightTopUpSchedule(enabled: self.scope.allowOvernightChargingTopUp)
-                if case .idle = self.phase {
-                    return true
+                try? await self.reloadPairedPeers()
+                let overnightPeers = self.pairedPeers.filter { $0.scope.allowOvernightChargingTopUp }
+                guard !overnightPeers.isEmpty else { return true }
+
+                let alreadyReachable = overnightPeers.contains { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }
+                var startedDiscovery = false
+                if !alreadyReachable {
+                    startedDiscovery = true
+                    self.peerBrowser.start()
+                    let deadline = Date().addingTimeInterval(6.0)
+                    while Date() < deadline && !Task.isCancelled && !self.isBackgroundExpirationActive {
+                        if overnightPeers.contains(where: { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }) {
+                            break
+                        }
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                    }
                 }
-                return false
+                defer {
+                    if startedDiscovery && !self.isAppInForeground {
+                        self.peerBrowser.stop()
+                    }
+                }
+
+                var allSucceeded = true
+                for peer in overnightPeers {
+                    guard !Task.isCancelled && !self.isBackgroundExpirationActive else {
+                        allSucceeded = false
+                        break
+                    }
+                    guard self.resolveSyncEndpoint(forPeerID: peer.peerID) != nil else { continue }
+                    await self.syncNow(preferredPeerIDString: peer.peerID)
+                    if case .idle = self.phase {
+                        continue
+                    } else {
+                        allSucceeded = false
+                    }
+                }
+
+                await self.refreshOvernightScheduleFromPairedPeers()
+                return allSucceeded
             },
             onExpiration: { [weak self] in
                 self?.handleBackgroundTaskExpiration()
@@ -2638,18 +2779,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         try? await reloadPairedPeers()
         // Defer refreshScopeCatalog() until MobileSyncScopeEditorView opens so cold launch
         // never triggers a duplicate 50k-track load + AlbumGrouper pass (E-P0-2).
-        if let first = pairedPeers.first {
-            await backgroundTasks.updateOvernightTopUpSchedule(enabled: first.scope.allowOvernightChargingTopUp)
-        }
+        await refreshOvernightScheduleFromPairedPeers()
     }
 
     public func reloadPairedPeers() async throws {
         let peers = try await database.fetchSyncPeers()
         pairedPeers = peers
-        if let first = peers.first {
+        if let activeID = selectedScopePeerID,
+           let matched = peers.first(where: { $0.peerID == activeID }) {
+            scope = matched.scope
+            lastSyncDate = peers.compactMap(\.lastSyncAt).max()
+        } else if let first = peers.first {
+            selectedScopePeerID = first.peerID
             scope = first.scope
             lastSyncDate = peers.compactMap(\.lastSyncAt).max()
         } else {
+            selectedScopePeerID = nil
             lastSyncDate = nil
         }
     }

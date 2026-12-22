@@ -64,6 +64,26 @@ public struct MobileHeardInFullView: View {
         Array((max(2020, currentYear - 5)...currentYear).reversed())
     }
 
+    private struct ExportRenderKey: Equatable {
+        let year: Int
+        let recordIDs: [UUID]
+        let treatment: StudioLinerTreatment
+        let format: ArchiveEditionFormat
+        let owned: Bool
+        let isLoading: Bool
+    }
+
+    private var exportRenderKey: ExportRenderKey {
+        ExportRenderKey(
+            year: selectedYear,
+            recordIDs: records.map(\.id),
+            treatment: studio.value.look.linerTreatment,
+            format: exportFormat,
+            owned: studio.owned,
+            isLoading: isLoading
+        )
+    }
+
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -77,17 +97,13 @@ public struct MobileHeardInFullView: View {
         .foregroundStyle(palette.primaryInk.color)
         .navigationTitle("Heard in Full")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            MobilePreviewBar()
-        }
         .task(id: selectedYear) {
             await loadYear()
         }
-        .onChange(of: studio.value.look.linerTreatment) { _, _ in
-            Task { await renderExportPNG() }
-        }
-        .onChange(of: exportFormat) { _, _ in
-            Task { await renderExportPNG() }
+        .task(id: exportRenderKey) {
+            guard !isLoading else { return }
+            renderedPNGData = nil
+            await renderExportPNG()
         }
     }
 
@@ -128,40 +144,60 @@ public struct MobileHeardInFullView: View {
         }
     }
 
+    private var paperPicker: some View {
+        Picker("Paper", selection: studio.listeningChoice(\.linerTreatment)) {
+            ForEach(StudioLinerTreatment.allCases, id: \.self) { finish in
+                mobileChoiceLabel(finish.displayName, paid: finish.isStudioPass, owned: studio.owned).tag(finish)
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
+    }
+
+    private var formatPicker: some View {
+        Picker("Format", selection: $exportFormat) {
+            Text("Portrait").tag(ArchiveEditionFormat.portrait)
+            Text("Square").tag(ArchiveEditionFormat.square)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    @ViewBuilder
+    private var exportControl: some View {
+        if let data = renderedPNGData {
+            ShareLink(
+                item: HeardInFullPNGExport(pngData: data),
+                preview: SharePreview("Heard in Full · \(selectedYear)")
+            ) {
+                Label("Export PNG", systemImage: "square.and.arrow.up")
+                    .font(.system(.caption, design: .monospaced, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+            }
+            .buttonStyle(.plain)
+        } else if isRenderingPNG {
+            ProgressView()
+                .frame(width: 44, height: 44)
+        }
+    }
+
     private var controlsBar: some View {
-        HStack(spacing: 10) {
-            Picker("Paper", selection: studio.listeningChoice(\.linerTreatment)) {
-                ForEach(StudioLinerTreatment.allCases, id: \.self) { finish in
-                    Text(finish.displayName).tag(finish)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                paperPicker
+                formatPicker
+                    .frame(maxWidth: 160)
+                Spacer(minLength: 4)
+                exportControl
             }
-            .pickerStyle(.menu)
-            .frame(minHeight: 44)
-
-            Picker("Format", selection: $exportFormat) {
-                Text("Portrait").tag(ArchiveEditionFormat.portrait)
-                Text("Square").tag(ArchiveEditionFormat.square)
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 160)
-
-            Spacer(minLength: 4)
-
-            if let data = renderedPNGData {
-                ShareLink(
-                    item: HeardInFullPNGExport(pngData: data),
-                    preview: SharePreview("Heard in Full · \(selectedYear)")
-                ) {
-                    Label("Export PNG", systemImage: "square.and.arrow.up")
-                        .font(.system(.caption, design: .monospaced, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    paperPicker
+                    Spacer(minLength: 4)
+                    exportControl
                 }
-                .buttonStyle(.plain)
-            } else if isRenderingPNG {
-                ProgressView()
-                    .frame(width: 44, height: 44)
+                formatPicker
             }
         }
     }
@@ -263,12 +299,9 @@ public struct MobileHeardInFullView: View {
     private func loadYear() async {
         isLoading = true
         defer { isLoading = false }
-        if let fetched = try? await store.database.fetchAlbumSessions(year: selectedYear, heardInFullOnly: true) {
-            records = fetched
-        } else {
-            records = []
-        }
-        await renderExportPNG()
+        let fetched = (try? await store.database.fetchAlbumSessions(year: selectedYear, heardInFullOnly: true)) ?? []
+        guard !Task.isCancelled else { return }
+        records = fetched
     }
 
     private func renderExportPNG() async {

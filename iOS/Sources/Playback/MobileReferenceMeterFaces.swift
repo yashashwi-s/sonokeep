@@ -6,6 +6,7 @@ import SonoKeepAudio
 /// never reduces the sample rate at which the detector measures overloads or held peaks.
 struct MobileTelemetryDisplay<Content: View>: View {
     @ObservedObject var controller: MobilePlaybackController
+    var isCovered: Bool = false
     @ViewBuilder let content: (AudioMeterSnapshot) -> Content
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -20,7 +21,7 @@ struct MobileTelemetryDisplay<Content: View>: View {
     }
 
     private var source: Source? {
-        guard visible && controller.isPlaying && phase == .active else { return nil }
+        guard visible && !isCovered && controller.isPlaying && phase == .active else { return nil }
         return Source(id: ObjectIdentifier(controller.engine.telemetryTap), reduced: reduced)
     }
 
@@ -63,6 +64,7 @@ enum MobileReferenceInstrumentTab: String, CaseIterable, Identifiable {
 struct MobileReferenceMeterFaces: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var themePalette
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab: MobileReferenceInstrumentTab = .all
     @State private var spectrogramHistory = SpectrogramHistoryBuffer()
@@ -83,84 +85,105 @@ struct MobileReferenceMeterFaces: View {
                 VStack(alignment: .leading, spacing: 18) {
                     MusicEntry(surface: .bench, track: controller.currentTrack)
                     VStack(alignment: .leading, spacing: 4) {
-                        MobileMeterFacePicker()
+                        HStack(spacing: 8) {
+                            MobileMeterFacePicker()
+                            Spacer(minLength: 4)
+                            MobileInfoPopoverButton(
+                                title: "Meter Calibration",
+                                message: "0 VU = −18 dBFS RMS (sine wave reference). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP)."
+                            )
+                        }
                         Text(LocalizedStringKey(face.summary))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
 
-                    Picker("Instrument", selection: $selectedTab) {
-                        ForEach(MobileReferenceInstrumentTab.allCases) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
-
-                    if selectedTab == .all || selectedTab == .vuAndPeak {
-                        MobileMeterPanel(controller: controller, face: face)
-                        Button {
-                            controller.engine.telemetryTap.distributor.resetPeaks()
-                        } label: {
-                            Label("Reset Peaks", systemImage: "arrow.counterclockwise")
-                                .frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                    }
-
-                    if selectedTab == .all || selectedTab == .goniometer || selectedTab == .waterfall || selectedTab == .loudness {
-                        MobileTelemetryDisplay(controller: controller) { frame in
-                            VStack(alignment: .leading, spacing: 14) {
-                                if selectedTab == .all || selectedTab == .goniometer {
-                                    MobileStereoGoniometerPanel(frame: frame, face: face, compact: false)
+                    // Horizontally scrollable pill selector prevents 5-segment clipping at 375 pt & AX Dynamic Type.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(MobileReferenceInstrumentTab.allCases) { tab in
+                                let isSelected = selectedTab == tab
+                                Button {
+                                    selectedTab = tab
+                                } label: {
+                                    Text(tab.rawValue)
+                                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                        .foregroundStyle(isSelected ? themePalette.accentColor : themePalette.primaryInk)
+                                        .padding(.horizontal, 14)
+                                        .frame(minHeight: 44)
+                                        .background(
+                                            isSelected ? themePalette.selectionBackground : themePalette.surfaceBackground,
+                                            in: Capsule()
+                                        )
+                                        .overlay(
+                                            Capsule().strokeBorder(
+                                                isSelected ? themePalette.selectionBorder : themePalette.separator,
+                                                lineWidth: isSelected ? 1.5 : 0.5
+                                            )
+                                        )
+                                        .contentShape(Capsule())
                                 }
-                                if selectedTab == .all || selectedTab == .loudness {
-                                    MobileBroadcastLoudnessPanel(
-                                        frame: frame,
-                                        history: loudnessHistory,
-                                        target: loudnessTarget,
-                                        face: face,
-                                        onResetIntegrated: {
-                                            controller.engine.telemetryTap.resetLoudness()
-                                            loudnessHistory.reset()
-                                        },
-                                        compact: false
-                                    )
-                                }
-                                if selectedTab == .all || selectedTab == .waterfall {
-                                    waterfallPalettePicker
-                                    MobileWaterfallSpectrogramPanel(
-                                        history: spectrogramHistory,
-                                        palette: studio.value.spectrogramPalette,
-                                        hasStudioPass: studio.owned || studio.isLockedPreview,
-                                        compact: false,
-                                        sampleRate: frame.sampleRate
-                                    )
-                                }
-                            }
-                            .onChange(of: frame) { _, next in
-                                if next.isAvailable && controller.isPlaying {
-                                    spectrogramHistory.append(bands: next.spectrum48)
-                                    loudnessHistory.append(LoudnessTelemetrySample(
-                                        momentaryLUFS: next.momentaryLUFS,
-                                        shortTermLUFS: next.shortTermLUFS,
-                                        truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
-                                    ))
-                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
+                        .padding(.vertical, 2)
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("0 VU = −18 dBFS RMS · sine wave, unit sample reference")
-                            .font(.footnote)
-                        Text("Sample Peak · 1 s hold · 20 dB/s decay · OVER ≥ −0.1 dBFS")
-                            .font(.footnote)
-                        Text("Goniometer · 45° M/S vectorscope · Pearson phase correlation (−1 to +1)")
-                            .font(.footnote)
-                        Text("Loudness · ITU-R BS.1770-4 / EBU R128 · 4× oversampled True Peak (dBTP)")
-                            .font(.footnote)
+                    // Single shared MobileTelemetryDisplay observer feeds all active reference instruments.
+                    MobileTelemetryDisplay(controller: controller) { frame in
+                        VStack(alignment: .leading, spacing: 14) {
+                            if selectedTab == .all || selectedTab == .vuAndPeak {
+                                MobileMeterPanelContent(
+                                    frame: frame,
+                                    isPlaying: controller.isPlaying,
+                                    face: face
+                                )
+                                Button {
+                                    controller.engine.telemetryTap.distributor.resetPeaks()
+                                } label: {
+                                    Label("Reset Peaks", systemImage: "arrow.counterclockwise")
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
+                            }
+                            if selectedTab == .all || selectedTab == .goniometer {
+                                MobileStereoGoniometerPanel(frame: frame, face: face, compact: false)
+                            }
+                            if selectedTab == .all || selectedTab == .loudness {
+                                MobileBroadcastLoudnessPanel(
+                                    frame: frame,
+                                    history: loudnessHistory,
+                                    target: loudnessTarget,
+                                    face: face,
+                                    onResetIntegrated: {
+                                        controller.engine.telemetryTap.resetLoudness()
+                                        loudnessHistory.reset()
+                                    },
+                                    compact: false
+                                )
+                            }
+                            if selectedTab == .all || selectedTab == .waterfall {
+                                waterfallPalettePicker
+                                MobileWaterfallSpectrogramPanel(
+                                    history: spectrogramHistory,
+                                    palette: studio.value.spectrogramPalette,
+                                    hasStudioPass: studio.owned || studio.isLockedPreview,
+                                    compact: false,
+                                    sampleRate: frame.sampleRate
+                                )
+                            }
+                        }
+                        .onChange(of: frame) { _, next in
+                            if next.isAvailable && controller.isPlaying {
+                                spectrogramHistory.append(bands: next.spectrum48)
+                                loudnessHistory.append(LoudnessTelemetrySample(
+                                    momentaryLUFS: next.momentaryLUFS,
+                                    shortTermLUFS: next.shortTermLUFS,
+                                    truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
+                                ))
+                            }
+                        }
                     }
-                    .foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity).padding()
             }
             .navigationTitle("Reference Instruments")
@@ -291,6 +314,19 @@ private struct InstrumentInk: Equatable {
 struct MobileMeterPanel: View {
     @ObservedObject var controller: MobilePlaybackController
     let face: StudioMeterFace
+    var isCovered: Bool = false
+
+    var body: some View {
+        MobileTelemetryDisplay(controller: controller, isCovered: isCovered) { frame in
+            MobileMeterPanelContent(frame: frame, isPlaying: controller.isPlaying, face: face)
+        }
+    }
+}
+
+struct MobileMeterPanelContent: View {
+    let frame: AudioMeterSnapshot
+    let isPlaying: Bool
+    let face: StudioMeterFace
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.colorScheme) private var scheme
@@ -299,48 +335,46 @@ struct MobileMeterPanel: View {
 
     var body: some View {
         let ink = InstrumentInk(face, dark: scheme == .dark)
-        MobileTelemetryDisplay(controller: controller) { frame in
-            VStack(spacing: 14) {
-                if !frame.isAvailable {
-                    Text(LocalizedStringKey(frame.unavailableReason ?? "Meters unavailable"))
-                } else {
-                    let layout = type >= .xxLarge
-                        ? AnyLayout(VStackLayout(spacing: 12))
-                        : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                    layout {
-                        channel("L", vu: frame.leftVU, rms: frame.leftRMSdBFS,
-                                peak: frame.leftSamplePeakDB, held: frame.leftHeldSamplePeakDB,
-                                over: frame.leftOverload, ink: ink)
-                        channel("R", vu: frame.rightVU, rms: frame.rightRMSdBFS,
-                                peak: frame.rightSamplePeakDB, held: frame.rightHeldSamplePeakDB,
-                                over: frame.rightOverload, ink: ink)
-                    }
-                    Text("Sample Peak").font(.headline)
-                    VStack(spacing: 6) {
-                        HStack {
-                            Text("L")
-                            PeakStrip(peak: frame.leftSamplePeakDB, held: frame.leftHeldSamplePeakDB, ink: ink)
-                        }
-                        HStack {
-                            Text("R")
-                            PeakStrip(peak: frame.rightSamplePeakDB, held: frame.rightHeldSamplePeakDB, ink: ink)
-                        }
-                        HStack {
-                            Text("R").hidden()
-                            PeakScale(ink: ink).equatable()
-                        }
-                    }
-                    .font(.caption.monospaced())
-                    .environment(\.layoutDirection, .leftToRight)
-                    .accessibilityHidden(true)
-                    if !controller.isPlaying { Text("Playback paused").font(.footnote) }
+        VStack(spacing: 14) {
+            if !frame.isAvailable {
+                Text(LocalizedStringKey(frame.unavailableReason ?? "Meters unavailable"))
+            } else {
+                let layout = type >= .xxLarge
+                    ? AnyLayout(VStackLayout(spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
+                    channel("L", vu: frame.leftVU, rms: frame.leftRMSdBFS,
+                            peak: frame.leftSamplePeakDB, held: frame.leftHeldSamplePeakDB,
+                            over: frame.leftOverload, ink: ink)
+                    channel("R", vu: frame.rightVU, rms: frame.rightRMSdBFS,
+                            peak: frame.rightSamplePeakDB, held: frame.rightHeldSamplePeakDB,
+                            over: frame.rightOverload, ink: ink)
                 }
+                Text("Sample Peak").font(.headline)
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("L")
+                        PeakStrip(peak: frame.leftSamplePeakDB, held: frame.leftHeldSamplePeakDB, ink: ink)
+                    }
+                    HStack {
+                        Text("R")
+                        PeakStrip(peak: frame.rightSamplePeakDB, held: frame.rightHeldSamplePeakDB, ink: ink)
+                    }
+                    HStack {
+                        Text("R").hidden()
+                        PeakScale(ink: ink).equatable()
+                    }
+                }
+                .font(.caption.monospaced())
+                .environment(\.layoutDirection, .leftToRight)
+                .accessibilityHidden(true)
+                if !isPlaying { Text("Playback paused").font(.footnote) }
             }
-            .padding(12)
-            .foregroundStyle(ink.primary)
-            .background(ink.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ink.border, lineWidth: 1 / scale))
         }
+        .padding(12)
+        .foregroundStyle(ink.primary)
+        .background(ink.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ink.border, lineWidth: 1 / scale))
     }
 
     private func channel(_ label: String, vu: Float, rms: Float, peak: Float,
@@ -370,7 +404,7 @@ struct MobileMeterPanel: View {
     }
 
     private func reading(_ value: Float, floor: Float) -> String {
-        guard controller.isPlaying else { return "—" }
+        guard isPlaying else { return "—" }
         return value <= floor ? String(format: "≤%.0f", floor) : String(format: "%.1f", value)
     }
 }

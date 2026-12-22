@@ -98,14 +98,17 @@ private struct ServerBrowser: View {
             tab = .albums
             order = .newest
         }
-        .confirmationDialog("Clear all cached server music?", isPresented: $clearing, titleVisibility: .visible) {
+        .confirmationDialog("Clear cached music for this server?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Clear Cache", role: .destructive) {
+                let targetProfileID = servers.activeProfile?.id
                 servers.clearOfflineCache()
-                ServerDownloads.clear()
+                if let targetProfileID {
+                    ServerDownloads.remove(profileID: targetProfileID)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes offline copies from this device. Files on your servers stay intact.")
+            Text("This removes offline copies for the selected server from this device. Other saved servers and remote files stay intact.")
         }
     }
 
@@ -405,8 +408,14 @@ private struct AddServerSheet: View {
                 } footer: {
                     if !address.isEmpty && url == nil {
                         Text("Enter a server address without credentials, queries or fragments.")
-                    } else if url?.scheme?.lowercased() == "http" {
-                        Text("HTTP is unencrypted. Use HTTPS whenever possible.")
+                    } else if let parsed = url, parsed.scheme?.lowercased() == "http" {
+                        if MobileOpenSubsonicStore.isLocalNetworkHost(parsed.host) {
+                            Label("Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible.", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Label("Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                        }
                     } else {
                         Text("Use an OpenSubsonic endpoint. The password is saved in Keychain when you tap Save.")
                     }
@@ -613,6 +622,10 @@ private struct ServerSongRows: View {
 private enum ServerDownloads {
     private static let key = "audio.sonokeep.mobile.opensubsonic.downloads.v1"
 
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: MobileAppGroup.identifier) ?? .standard
+    }
+
     private struct Entry: Codable {
         let song: OpenSubsonicSong
         let profileID: UUID
@@ -620,18 +633,30 @@ private enum ServerDownloads {
 
     private static var entries: [Entry] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
-            return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+            let store = defaults
+            if let data = store.data(forKey: key) {
+                return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+            }
+            // Migrate legacy standard defaults into App Group defaults on first read.
+            if let legacy = UserDefaults.standard.data(forKey: key) {
+                store.set(legacy, forKey: key)
+                return (try? JSONDecoder().decode([Entry].self, from: legacy)) ?? []
+            }
+            return []
         }
         set {
             if let data = try? JSONEncoder().encode(newValue) {
-                UserDefaults.standard.set(data, forKey: key)
+                defaults.set(data, forKey: key)
             }
         }
     }
 
     static func record(_ song: OpenSubsonicSong, profileID: UUID, paths: [String: String]) {
-        let remaining = entries.filter { paths[$0.song.id] != nil && $0.song.id != song.id }
+        // Filter only entries belonging to the active profile; preserve all other profiles' records.
+        let remaining = entries.filter { entry in
+            if entry.profileID != profileID { return true }
+            return paths[entry.song.id] != nil && entry.song.id != song.id
+        }
         entries = [Entry(song: song, profileID: profileID)] + remaining
     }
 
@@ -643,7 +668,10 @@ private enum ServerDownloads {
         entries = entries.filter { $0.profileID != profileID }
     }
 
-    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+    static func clear() {
+        defaults.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+    }
 }
 
 private struct ServerDownloadsView: View {

@@ -38,6 +38,7 @@ public struct MobileSearchView: View {
         var filter: MobileSearchFilter
         var lovedVersion: Int
         var smartMembershipVersion: Int
+        var playlistMutationVersion: Int
     }
 
     private struct SearchRequest: Hashable {
@@ -59,9 +60,14 @@ public struct MobileSearchView: View {
 
     private var request: SearchRequest {
         SearchRequest(
-            criteria: SearchCriteria(query: trimmedQuery, indexVersion: store.searchIndexVersion,
-                                     filter: filter, lovedVersion: filter == .loved ? store.lovedVersion : 0,
-                                     smartMembershipVersion: filter == .all ? 0 : store.smartMembershipVersion),
+            criteria: SearchCriteria(
+                query: trimmedQuery,
+                indexVersion: store.searchIndexVersion,
+                filter: filter,
+                lovedVersion: filter == .loved ? store.lovedVersion : 0,
+                smartMembershipVersion: filter == .all ? 0 : store.smartMembershipVersion,
+                playlistMutationVersion: store.playlistMutationVersion
+            ),
             limit: activeExpansion?.limit ?? 25
         )
     }
@@ -92,12 +98,27 @@ public struct MobileSearchView: View {
         measuredWidth > 0 ? measuredWidth : metrics.containerWidth
     }
 
+    private func resolvedArtistKey(for match: FuzzyNameMatch) -> String? {
+        if let exact = store.artist(byNormalizedKey: match.normalizedKey) {
+            return exact.id
+        }
+        return store.resolvedArtistKey(for: match.name)
+    }
+
+    private var resolvableArtists: [FuzzyNameMatch] {
+        results.artists.filter { resolvedArtistKey(for: $0) != nil }
+    }
+
+    private var resolvableComposers: [FuzzyNameMatch] {
+        results.composers.filter { store.composer(byNormalizedKey: $0.normalizedKey) != nil }
+    }
+
     private var populatedSections: [ResultSectionKind] {
         var sections: [ResultSectionKind] = []
         if !results.songs.isEmpty { sections.append(.songs) }
         if !results.albums.isEmpty { sections.append(.albums) }
-        if !results.artists.isEmpty { sections.append(.artists) }
-        if !results.composers.isEmpty { sections.append(.composers) }
+        if !resolvableArtists.isEmpty { sections.append(.artists) }
+        if !resolvableComposers.isEmpty { sections.append(.composers) }
         if !results.playlists.isEmpty { sections.append(.playlists) }
         if !results.lyricsMatches.isEmpty { sections.append(.lyrics) }
         return sections
@@ -112,17 +133,30 @@ public struct MobileSearchView: View {
 
     public var body: some View {
         let current = request
+        let isRefreshing = loadedRequest?.criteria != current.criteria
+        let hasRenderableResults = !populatedSections.isEmpty
         Group {
             if trimmedQuery.isEmpty {
                 emptyQueryView
-            } else if loadedRequest?.criteria != current.criteria {
+            } else if hasRenderableResults {
+                resultsListView
+                    .overlay(alignment: .topTrailing) {
+                        if isRefreshing && showDelayedSpinner {
+                            ProgressView()
+                                .padding(8)
+                                .background(.regularMaterial, in: Circle())
+                                .padding(12)
+                                .accessibilityLabel("Updating search results")
+                        }
+                    }
+            } else if isRefreshing {
                 if showDelayedSpinner {
                     ProgressView("Searching…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Color.clear
                 }
-            } else if results.isEmpty {
+            } else {
                 if filter == .all {
                     ContentUnavailableView.search(text: trimmedQuery)
                 } else {
@@ -135,8 +169,6 @@ public struct MobileSearchView: View {
                             .frame(minHeight: 44)
                     }
                 }
-            } else {
-                resultsListView
             }
         }
         .background(palette.canvasBackground)
@@ -173,9 +205,6 @@ public struct MobileSearchView: View {
         )
         .onSubmit(of: .search) {
             store.recordRecentSearch(trimmedQuery)
-        }
-        .onDisappear {
-            searchPresentation?.wrappedValue = false
         }
         .navigationDestination(item: $albumKeyForNavigation) { albumKey in
             AlbumDetailView(albumID: albumKey, store: store)
@@ -303,15 +332,14 @@ public struct MobileSearchView: View {
                 best = .album(album)
             }
         }
-        if let artist = results.artists.first {
+        if let artist = resolvableArtists.first {
             let candidateScore = artist.score + 20.0
             if candidateScore > bestScore {
                 bestScore = candidateScore
                 best = .artist(artist)
             }
         }
-        if let composer = results.composers.first,
-           store.composer(byNormalizedKey: composer.normalizedKey) != nil {
+        if let composer = resolvableComposers.first {
             let candidateScore = composer.score + 15.0
             if candidateScore > bestScore {
                 bestScore = candidateScore
@@ -391,9 +419,9 @@ public struct MobileSearchView: View {
         case .albums:
             resultSection("Albums", matches: results.albums, row: albumResultLink)
         case .artists:
-            resultSection("Artists", matches: results.artists, row: artistResultLink)
+            resultSection("Artists", matches: resolvableArtists, row: artistResultLink)
         case .composers:
-            resultSection("Composers", matches: results.composers, row: composerResultLink)
+            resultSection("Composers", matches: resolvableComposers, row: composerResultLink)
         case .playlists:
             resultSection("Playlists", matches: results.playlists, row: playlistResultLink)
         case .lyrics:
@@ -482,15 +510,17 @@ public struct MobileSearchView: View {
 
     @ViewBuilder
     private func topResultRow(_ item: TopResultItem) -> some View {
+        let querySnapshot = trimmedQuery
         switch item {
         case .album(let match):
             NavigationLink {
                 AlbumDetailView(albumID: match.albumKey, store: store)
+                    .onAppear { store.recordRecentSearch(querySnapshot) }
             } label: {
                 HStack(spacing: 14) {
                     MobileArtworkImage(
                         artworkHash: match.artworkHash,
-                        trackFilePath: store.album(by: match.albumKey)?.tracks.first?.filePath,
+                        trackFilePath: store.album(by: match.albumKey)?.artworkFallbackFilePath,
                         size: 56,
                         cornerRadius: 8,
                         cache: store.artworkCache
@@ -513,16 +543,15 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
-            .simultaneousGesture(TapGesture().onEnded {
-                store.recordRecentSearch(trimmedQuery)
-            })
             .contextMenu {
                 albumContextMenuContent(for: match.albumKey)
             }
 
         case .artist(let match):
+            let destinationKey = resolvedArtistKey(for: match) ?? match.normalizedKey
             NavigationLink {
-                ArtistDetailView(artistKey: match.normalizedKey, store: store)
+                ArtistDetailView(artistKey: destinationKey, store: store)
+                    .onAppear { store.recordRecentSearch(querySnapshot) }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "music.mic")
@@ -547,14 +576,12 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
-            .simultaneousGesture(TapGesture().onEnded {
-                store.recordRecentSearch(trimmedQuery)
-            })
 
         case .composer(let match):
             if let composer = store.composer(byNormalizedKey: match.normalizedKey) {
                 NavigationLink {
                     MobileCategoryDetailView(group: composer, store: store)
+                        .onAppear { store.recordRecentSearch(querySnapshot) }
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "music.quarternote.3")
@@ -579,18 +606,18 @@ public struct MobileSearchView: View {
                 }
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
-                .simultaneousGesture(TapGesture().onEnded {
-                    store.recordRecentSearch(trimmedQuery)
-                })
             }
 
         case .playlist(let match):
             NavigationLink {
-                if match.isSmart {
-                    SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
-                } else {
-                    ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+                Group {
+                    if match.isSmart {
+                        SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
+                    } else {
+                        ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+                    }
                 }
+                .onAppear { store.recordRecentSearch(querySnapshot) }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: match.isSmart ? "gearshape.2" : "list.bullet")
@@ -614,9 +641,6 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
-            .simultaneousGesture(TapGesture().onEnded {
-                store.recordRecentSearch(trimmedQuery)
-            })
 
         case .song(let match):
             let resolvedTrack = store.track(by: match.trackID)
@@ -630,7 +654,7 @@ public struct MobileSearchView: View {
                 HStack(spacing: 14) {
                     MobileArtworkImage(
                         artworkHash: match.artworkHash,
-                        trackFilePath: resolvedTrack?.filePath,
+                        trackFilePath: resolvedTrack?.artworkFallbackFilePath,
                         size: 56,
                         cornerRadius: 8,
                         cache: store.artworkCache
@@ -681,7 +705,7 @@ public struct MobileSearchView: View {
                     HStack(spacing: 14) {
                         MobileArtworkImage(
                             artworkHash: match.artworkHash,
-                            trackFilePath: resolvedTrack?.filePath,
+                            trackFilePath: resolvedTrack?.artworkFallbackFilePath,
                             size: 56,
                             cornerRadius: 8,
                             cache: store.artworkCache
@@ -748,7 +772,7 @@ public struct MobileSearchView: View {
                     ZStack {
                         MobileArtworkImage(
                             artworkHash: match.artworkHash,
-                            trackFilePath: resolvedTrack?.filePath,
+                            trackFilePath: resolvedTrack?.artworkFallbackFilePath,
                             size: 44,
                             cornerRadius: 6,
                             cache: store.artworkCache
@@ -797,13 +821,15 @@ public struct MobileSearchView: View {
     }
 
     private func albumResultLink(_ match: FuzzyAlbumMatch) -> some View {
-        NavigationLink {
+        let querySnapshot = trimmedQuery
+        return NavigationLink {
             AlbumDetailView(albumID: match.albumKey, store: store)
+                .onAppear { store.recordRecentSearch(querySnapshot) }
         } label: {
             HStack(spacing: 12) {
                 MobileArtworkImage(
                     artworkHash: match.artworkHash,
-                    trackFilePath: store.album(by: match.albumKey)?.tracks.first?.filePath,
+                    trackFilePath: store.album(by: match.albumKey)?.artworkFallbackFilePath,
                     size: 46,
                     cornerRadius: 6,
                     cache: store.artworkCache
@@ -826,25 +852,22 @@ public struct MobileSearchView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
-        .simultaneousGesture(TapGesture().onEnded {
-            store.recordRecentSearch(trimmedQuery)
-        })
         .contextMenu {
             albumContextMenuContent(for: match.albumKey)
         }
     }
 
     private func artistResultLink(_ match: FuzzyNameMatch) -> some View {
-        NavigationLink {
-            ArtistDetailView(artistKey: match.normalizedKey, store: store)
+        let querySnapshot = trimmedQuery
+        let destinationKey = resolvedArtistKey(for: match) ?? match.normalizedKey
+        return NavigationLink {
+            ArtistDetailView(artistKey: destinationKey, store: store)
+                .onAppear { store.recordRecentSearch(querySnapshot) }
         } label: {
             nameRow(match.name, icon: "music.mic", detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
-        .simultaneousGesture(TapGesture().onEnded {
-            store.recordRecentSearch(trimmedQuery)
-        })
     }
 
     @ViewBuilder
@@ -864,7 +887,7 @@ public struct MobileSearchView: View {
                     if !dynamicTypeSize.isAccessibilitySize {
                         MobileArtworkImage(
                             artworkHash: match.artworkHash,
-                            trackFilePath: resolvedTrack?.filePath,
+                            trackFilePath: resolvedTrack?.artworkFallbackFilePath,
                             size: 38,
                             cornerRadius: 6,
                             cache: store.artworkCache
@@ -931,37 +954,37 @@ public struct MobileSearchView: View {
 
     @ViewBuilder
     private func composerResultLink(_ match: FuzzyNameMatch) -> some View {
+        let querySnapshot = trimmedQuery
         if let composer = store.composer(byNormalizedKey: match.normalizedKey) {
             NavigationLink {
                 MobileCategoryDetailView(group: composer, store: store)
+                    .onAppear { store.recordRecentSearch(querySnapshot) }
             } label: {
                 nameRow(match.name, icon: "music.quarternote.3",
                         detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
-            .simultaneousGesture(TapGesture().onEnded {
-                store.recordRecentSearch(trimmedQuery)
-            })
         }
     }
 
     private func playlistResultLink(_ match: FuzzyPlaylistMatch) -> some View {
-        NavigationLink {
-            if match.isSmart {
-                SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
-            } else {
-                ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+        let querySnapshot = trimmedQuery
+        return NavigationLink {
+            Group {
+                if match.isSmart {
+                    SmartPlaylistDetailView(playlistID: match.playlistID, store: store)
+                } else {
+                    ManualPlaylistDetailView(playlistID: match.playlistID, store: store)
+                }
             }
+            .onAppear { store.recordRecentSearch(querySnapshot) }
         } label: {
             nameRow(match.name, icon: match.isSmart ? "gearshape.2" : "list.bullet",
                     detail: match.isSmart ? "Smart Playlist" : "Playlist")
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
-        .simultaneousGesture(TapGesture().onEnded {
-            store.recordRecentSearch(trimmedQuery)
-        })
     }
 
     @ViewBuilder

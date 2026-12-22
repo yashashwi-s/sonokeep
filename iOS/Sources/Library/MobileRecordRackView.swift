@@ -70,12 +70,14 @@ struct MobileRecordRackView: View {
     let anchors: [AlphabetIndexAnchor]
     let railState: AlphabetRailState
     @Binding var pendingID: String?
+    @Binding var ownedPhysicallyOnly: Bool
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.displayScale) private var scale
     @Environment(\.mobileLayoutMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var layout = RackLayout()
     @State private var loaded: RackLayoutKey?
     @State private var visibleTracker = RackVisibleRowsTracker()
@@ -84,7 +86,6 @@ struct MobileRecordRackView: View {
     @State private var selection: String?
     @State private var destination: String?
     @State private var reverse: GroupedAlbum?
-    @State private var ownedPhysicallyOnly = false
     @State private var physicalFormatByAlbumID: [String: PhysicalMediaFormat] = [:]
     @GestureState private var browsing = false
 
@@ -93,7 +94,9 @@ struct MobileRecordRackView: View {
         return albums.filter { physicalFormatByAlbumID[$0.id] != nil }
     }
 
-    private var surface: RecordRackSurface { UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone }
+    private var surface: RecordRackSurface {
+        (horizontalSizeClass == .regular && metrics.containerWidth >= 560) ? .iPad : .iPhone
+    }
     private var finish: RecordRackShelfFinish {
         .resolved(treatment: studio.value.look.linerTreatment,
                   hasStudioPass: studio.owned || studio.preview != nil, isDark: theme.studio.isDark)
@@ -136,7 +139,7 @@ struct MobileRecordRackView: View {
                         width: max(1, Int(space.size.width) - 24),
                         surface: surface,
                         ownedOnly: ownedPhysicallyOnly,
-                        ownedCount: physicalFormatByAlbumID.count
+                        ownedCount: ownedPhysicallyOnly ? physicalFormatByAlbumID.count : 0
                     )
                     shelves
                         .task(id: key) {
@@ -179,7 +182,10 @@ struct MobileRecordRackView: View {
             if let selection, let album = store.album(by: selection) { inspection(album) }
         }
         .navigationDestination(item: $destination) { AlbumDetailView(albumID: $0, store: store) }
-        .sheet(item: $reverse) { MobileReverseSleeveView(album: $0, store: store) }
+        .sheet(item: $reverse) {
+            MobileReverseSleeveView(album: $0, store: store)
+                .mobileSheetTheme()
+        }
     }
 
     private var shelves: some View {
@@ -374,6 +380,11 @@ struct MobileRecordRackView: View {
         let liftOffset: CGFloat = (selected && !reduced) ? -CGFloat(surface.selectedLift) : 0
         let borderColor: Color = selected ? ink : palette.edgeBorder.color
         let borderWidth: CGFloat = selected ? 2 : hairline
+        let showsStatusDot = item.isLossless || item.isHiRes
+        let topInset: CGFloat = physicalGlyph != nil ? 20 : 8
+        let bottomInset: CGFloat = showsStatusDot ? 22 : 8
+        let textLength = max(20, h - topInset - bottomInset)
+        let textThickness = max(14, w - 6)
 
         ZStack {
             Rectangle().fill(palette.paper.color)
@@ -385,6 +396,7 @@ struct MobileRecordRackView: View {
                         .foregroundStyle(ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 2)
                         .padding(.top, 5)
                     Spacer()
                 }
@@ -400,11 +412,12 @@ struct MobileRecordRackView: View {
             }
             .lineLimit(1)
             .dynamicTypeSize(...DynamicTypeSize.large)
-            .frame(width: max(20, h - 38), height: w, alignment: .leading)
+            .frame(width: textLength, height: textThickness, alignment: .leading)
+            .clipped()
             .rotationEffect(.degrees(90))
-            .offset(y: -6)
+            .offset(y: (topInset - bottomInset) / 2)
 
-            if item.isLossless || item.isHiRes {
+            if showsStatusDot {
                 VStack {
                     Spacer()
                     Circle()
@@ -422,6 +435,7 @@ struct MobileRecordRackView: View {
             }
         }
         .frame(width: w, height: h)
+        .clipped()
         .offset(y: liftOffset)
         .animation(reduced ? nil : .easeOut(duration: 0.16), value: selected)
         .frame(minWidth: 44)
@@ -434,7 +448,7 @@ struct MobileRecordRackView: View {
         let details = [album.year.map(String.init), summary].compactMap { $0 }.filter { !$0.isEmpty }
         return HStack(spacing: 12) {
             Button { destination = album.id } label: {
-                MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath,
+                MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.artworkFallbackFilePath,
                                    size: size, cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                     .frame(width: size, height: size).clipped()
             }

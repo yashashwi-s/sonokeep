@@ -21,6 +21,9 @@ public struct MobileHomeView: View {
     private enum DiscoveryDestination: Hashable { case sonic, insights, journal, radio }
     @State private var discovery: DiscoveryDestination?
     @State private var bookmarks: [TrackBookmark] = []
+    @State private var bookmarkRefreshTick: Int = 0
+    @State private var hasHiResTracks: Bool = false
+    @State private var mixBuildTask: Task<Void, Never>?
     @State private var showingSectionEditor = false
     @State private var queuePendingDeletion: SavedQueue?
     @State private var trackIDsForPlaylistPicker: [UUID] = []
@@ -75,10 +78,16 @@ public struct MobileHomeView: View {
                     Button("Insights & Year in Review", systemImage: "chart.bar") { discovery = .insights }
                     Button("Listening Journal", systemImage: "chart.line.uptrend.xyaxis") { discovery = .journal }
                     Button("Internet Radio", systemImage: "antenna.radiowaves.left.and.right") { discovery = .radio }
+                    if horizontalSizeClass == .compact {
+                        Divider()
+                        Button("Customize Home", systemImage: "slider.horizontal.3") { showingSectionEditor = true }
+                    }
                 } label: {
                     Label("Listen & Discover", systemImage: "headphones.circle")
                 }
-                Button("Edit") { showingSectionEditor = true }
+                if horizontalSizeClass != .compact {
+                    Button("Edit") { showingSectionEditor = true }
+                }
             }
         }
         .navigationDestination(item: $discovery) { destination in
@@ -125,8 +134,40 @@ public struct MobileHomeView: View {
         } message: {
             Text("This removes the saved queue from this device. Your songs remain in your library.")
         }
-        .task(id: showsBookmarks) {
-            if showsBookmarks { bookmarks = await store.fetchAllBookmarks() }
+        .task(id: "\(showsBookmarks)-\(store.searchIndexVersion)-\(bookmarkRefreshTick)") {
+            if showsBookmarks {
+                bookmarks = await store.fetchAllBookmarks()
+            }
+        }
+        .task(id: store.searchIndexVersion) {
+            let tracksSnapshot = store.tracks
+            let foundHiRes = await Task.detached(priority: .utility) {
+                tracksSnapshot.contains { $0.computedIsHiRes || $0.format.isDSD }
+            }.value
+            if !Task.isCancelled && hasHiResTracks != foundHiRes {
+                hasHiResTracks = foundHiRes
+            }
+        }
+        .onAppear {
+            if showsBookmarks {
+                bookmarkRefreshTick &+= 1
+            }
+        }
+        .onDisappear {
+            mixBuildTask?.cancel()
+            mixBuildTask = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileLibraryDidChange)) { _ in
+            if showsBookmarks {
+                bookmarkRefreshTick &+= 1
+            }
+        }
+        .background {
+            if showsBookmarks, let playback {
+                HomeBookmarkChangeObserver(playback: playback) {
+                    bookmarkRefreshTick &+= 1
+                }
+            }
         }
         .task {
             if !store.hasCompletedInitialLoad && !store.isLoading {
@@ -283,7 +324,9 @@ public struct MobileHomeView: View {
                     footerLayout {
                         if !store.tracks.isEmpty {
                             Button {
-                                playMix(store.tracks.shuffled(), title: "Shuffle Library")
+                                runOffMainMix(title: "Shuffle Library") { tracks in
+                                    tracks.shuffled()
+                                }
                             } label: {
                                 Label("Shuffle Library", systemImage: "shuffle")
                                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
@@ -420,8 +463,8 @@ public struct MobileHomeView: View {
         case .manualPlaylist(let playlistID):
             if let playlist = store.manualPlaylist(by: playlistID) {
                 let allTracks = store.tracks(for: playlist)
-                let tracks = Array(allTracks.prefix(16))
-                if !tracks.isEmpty {
+                let previewTracks = Array(allTracks.prefix(16))
+                if !previewTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(allTracks.count)) {
                             NavigationLink {
@@ -430,16 +473,16 @@ public struct MobileHomeView: View {
                                 Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
                             }
                         }
-                        renderTracks(tracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            playMix(Array(tracks.dropFirst(index)) + Array(tracks.prefix(index)), title: pinned.title)
+                        renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            playQueue(allTracks, startingAt: index, title: pinned.title)
                         }
                     }
                 }
             }
         case .folder(let path, _):
             if let node = store.folderNode(atPath: path) {
-                let tracks = Array(node.allTracksRecursive.prefix(16))
-                if !tracks.isEmpty {
+                let previewTracks = Self.firstTracks(in: node, limit: 16)
+                if !previewTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
                             NavigationLink {
@@ -448,8 +491,17 @@ public struct MobileHomeView: View {
                                 Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
                             }
                         }
-                        renderTracks(tracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            store.play(tracks: tracks, startingAt: index)
+                        renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            mixBuildTask?.cancel()
+                            let targetNode = node
+                            let title = pinned.title
+                            mixBuildTask = Task {
+                                let allFolderTracks = await Task.detached(priority: .userInitiated) {
+                                    targetNode.allTracksRecursive
+                                }.value
+                                guard !Task.isCancelled, !allFolderTracks.isEmpty else { return }
+                                playQueue(allFolderTracks, startingAt: min(index, allFolderTracks.count - 1), title: title)
+                            }
                         }
                     }
                 }
@@ -516,12 +568,47 @@ public struct MobileHomeView: View {
         }
     }
 
-    private func playMix(_ tracks: [Track], title: String) {
+    private static func firstTracks(in node: MobileFolderNode, limit: Int) -> [Track] {
+        guard limit > 0 else { return [] }
+        var result: [Track] = []
+        result.reserveCapacity(limit)
+        func collect(_ current: MobileFolderNode) {
+            if result.count >= limit { return }
+            let remaining = limit - result.count
+            result.append(contentsOf: current.tracks.prefix(remaining))
+            for child in current.subfolders {
+                if result.count >= limit { return }
+                collect(child)
+            }
+        }
+        collect(node)
+        return result
+    }
+
+    private func playQueue(_ tracks: [Track], startingAt index: Int, title: String) {
+        guard tracks.indices.contains(index) else { return }
         guard let playback else {
-            store.play(tracks: tracks)
+            store.play(tracks: tracks, startingAt: index)
             return
         }
-        Task { await playback.play(tracks: tracks, startingAt: 0, sourceLabel: title) }
+        Task { await playback.play(tracks: tracks, startingAt: index, sourceLabel: title) }
+    }
+
+    private func playMix(_ tracks: [Track], title: String) {
+        playQueue(tracks, startingAt: 0, title: title)
+    }
+
+    private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
+        mixBuildTask?.cancel()
+        let snapshot = store.tracks
+        mixBuildTask = Task {
+            let picks = await Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return [Track]() }
+                return build(snapshot)
+            }.value
+            guard !Task.isCancelled, !picks.isEmpty else { return }
+            playMix(picks, title: title)
+        }
     }
 
     private func play(_ tracks: [Track], index: Int, section: HomeSectionItem) {
@@ -589,10 +676,12 @@ public struct MobileHomeView: View {
                         Button {
                             guard let playback else { return }
                             Task {
-                                await playback.play(tracks: [track], startingAt: 0)
-                                if playback.currentTrack?.id == track.id {
-                                    playback.seek(to: bookmark.positionSeconds)
-                                }
+                                await playback.play(
+                                    tracks: [track],
+                                    startingAt: 0,
+                                    sourceLabel: item.displayTitle,
+                                    elapsedSeconds: bookmark.positionSeconds
+                                )
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -882,18 +971,9 @@ public struct MobileHomeView: View {
         displayStyle: MobileHomeSectionDisplayStyle = .shelf
     ) -> some View {
         if displayStyle == .compactList {
-            LazyVStack(alignment: .leading) {
+            LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(albums) { album in
-                    NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
-                        HStack {
-                            MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath, size: 44)
-                                .frame(width: 44, height: 44)
-                            VStack(alignment: .leading) {
-                                Text(album.title).font(.headline)
-                                Text(album.albumArtist).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.buttonStyle(.plain)
+                    compactAlbumRow(album)
                 }
             }.padding(.horizontal, horizontalMargin)
         } else if displayStyle == .largeCover {
@@ -915,18 +995,9 @@ public struct MobileHomeView: View {
                     }.padding(.horizontal, horizontalMargin)
                 }
             case .compactRows:
-                LazyVStack(alignment: .leading) {
+                LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(albums) { album in
-                        NavigationLink { AlbumDetailView(albumID: album.id, store: store) } label: {
-                            HStack {
-                                MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.tracks.first?.filePath, size: 44)
-                                    .frame(width: 44, height: 44)
-                                VStack(alignment: .leading) {
-                                    Text(album.title).font(.headline)
-                                    Text(album.albumArtist).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }.buttonStyle(.plain)
+                        compactAlbumRow(album)
                     }
                 }.padding(.horizontal, horizontalMargin)
             case .sleeveGrid:
@@ -945,6 +1016,43 @@ public struct MobileHomeView: View {
                 }
             }
         }
+    }
+
+    private func compactAlbumRow(_ album: GroupedAlbum) -> some View {
+        NavigationLink {
+            AlbumDetailView(albumID: album.id, store: store)
+        } label: {
+            HStack(spacing: 12) {
+                MobileArtworkImage(
+                    artworkHash: album.artworkHash,
+                    trackFilePath: album.tracks.first?.filePath,
+                    size: 44,
+                    cornerRadius: 6,
+                    cache: store.artworkCache
+                )
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    Text(album.albumArtist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
     }
 
     private func albumShelfCard(_ album: GroupedAlbum, width: CGFloat? = nil) -> some View {
@@ -1137,6 +1245,7 @@ public struct MobileHomeView: View {
 
                 instantMixChip(title: mobileTimeOfDayTitle, icon: mobileTimeOfDayIcon) {
                     let hour = Calendar.current.component(.hour, from: Date())
+                    let title = mobileTimeOfDayTitle
                     let (energy, warmth): (Double, Double) = {
                         switch hour {
                         case 5..<11: return (0.55, 0.35)
@@ -1145,32 +1254,45 @@ public struct MobileHomeView: View {
                         default: return (0.22, 0.25)
                         }
                     }()
-                    let mix = SonicJourneyEngine.moodQuadrantTracks(in: store.tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
-                    if !mix.isEmpty { playMix(mix, title: mobileTimeOfDayTitle) }
+                    runOffMainMix(title: title) { tracks in
+                        SonicJourneyEngine.moodQuadrantTracks(in: tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
+                    }
                 }
 
                 instantMixChip(title: "Rediscover", icon: "diamond") {
                     let cutoff = Date().addingTimeInterval(-30 * 86_400)
-                    var picks = store.tracks.filter {
-                        ($0.lastPlayed == nil || $0.lastPlayed! < cutoff) && ($0.isLoved || $0.rating >= 60 || $0.playCount >= 2)
+                    runOffMainMix(title: "Rediscover") { tracks in
+                        var picks = tracks.filter {
+                            ($0.lastPlayed == nil || ($0.lastPlayed ?? .distantFuture) < cutoff)
+                                && ($0.isLoved || $0.rating >= 60 || $0.playCount >= 2)
+                        }
+                        if picks.count < 8 {
+                            picks = SonicJourneyEngine.deepCuts(in: tracks, limit: 30)
+                        }
+                        if picks.isEmpty {
+                            picks = Array(tracks.shuffled().prefix(25))
+                        }
+                        return Array(picks.shuffled().prefix(30))
                     }
-                    if picks.count < 8 {
-                        picks = SonicJourneyEngine.deepCuts(in: store.tracks, limit: 30)
-                    }
-                    if picks.isEmpty { picks = Array(store.tracks.shuffled().prefix(25)) }
-                    if !picks.isEmpty { playMix(Array(picks.shuffled().prefix(30)), title: "Rediscover") }
                 }
 
                 instantMixChip(title: "Heavy Rotation", icon: "flame") {
-                    let top = Array(store.tracks.filter { $0.playCount > 0 }.sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }.prefix(35))
-                    let picks = top.isEmpty ? Array(store.tracks.prefix(25)) : top
-                    if !picks.isEmpty { playMix(picks, title: "Heavy Rotation") }
+                    runOffMainMix(title: "Heavy Rotation") { tracks in
+                        let top = Array(
+                            tracks
+                                .filter { $0.playCount > 0 }
+                                .sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }
+                                .prefix(35)
+                        )
+                        return top.isEmpty ? Array(tracks.prefix(25)) : top
+                    }
                 }
 
-                if store.tracks.contains(where: { $0.computedIsHiRes || $0.format.isDSD }) {
+                if hasHiResTracks {
                     instantMixChip(title: "Hi-Res Masters", icon: "hifispeaker") {
-                        let hiRes = store.tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled()
-                        if !hiRes.isEmpty { playMix(Array(hiRes.prefix(35)), title: "Hi-Res Masters") }
+                        runOffMainMix(title: "Hi-Res Masters") { tracks in
+                            Array(tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled().prefix(35))
+                        }
                     }
                 }
             }
@@ -1193,5 +1315,18 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+private struct HomeBookmarkChangeObserver: View {
+    let playback: MobilePlaybackController
+    let onChange: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onReceive(playback.$currentTrackBookmarks.dropFirst()) { _ in
+                onChange()
+            }
     }
 }
