@@ -53,139 +53,94 @@ public struct QueueAndSavedQueuesSheet: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if let message = controller.queueError ?? controller.lastPlaybackError, !message.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(palette.cautionColor)
-                            .accessibilityHidden(true)
-                        Text(message)
-                            .font(.callout)
-                            .foregroundStyle(palette.primaryInk)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Dismiss") {
-                            controller.clearQueueError()
-                            controller.clearPlaybackError()
-                        }
+            queueScreenWithQuestions
+                .task {
+                    recomputeQueueDisplayCache()
+                    await controller.refreshSavedQueues()
+                    await refreshHarmonicAnalyses()
+                }
+                .task(id: savedPlaylistConfirmation) {
+                    guard savedPlaylistConfirmation != nil else { return }
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    savedPlaylistConfirmation = nil
+                }
+                .onChange(of: controller.queue.map(\.id)) { _, _ in
+                    recomputeQueueDisplayCache()
+                    harmonicRefreshTask?.cancel()
+                    harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
+                }
+                .onDisappear {
+                    flowArrangeTask?.cancel()
+                    flowArrangeTask = nil
+                    harmonicRefreshTask?.cancel()
+                    harmonicRefreshTask = nil
+                    undoToastTask?.cancel()
+                    undoToastTask = nil
+                }
+                .onChange(of: controller.currentQueueIndex) { _, _ in
+                    recomputeQueueDisplayCache()
+                }
+                .onChange(of: queueSearch) { _, _ in
+                    recomputeQueueDisplayCache()
+                }
+                .onChange(of: controller.queueUndoRevision) { _, _ in
+                    guard controller.canUndoQueueMutation,
+                          let label = controller.queueUndoDescription,
+                          label.hasPrefix("Clear") || label.hasPrefix("Remove") || label.hasPrefix("Move") else {
+                        return
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(palette.surfaceBackground)
+                    showFloatingUndoToast(label: label)
                 }
-                Picker("Queue View", selection: $selectedTab) {
-                    ForEach(Tab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .onChange(of: selectedTab) { _, _ in
-                    editMode?.wrappedValue = .inactive
-                    queueSearch = ""
-                }
+                .overlay(alignment: .bottom) { undoToast }
+        }
+        .presentationBackground(.regularMaterial)
+    }
 
-                if controller.canUndoQueueMutation || controller.canRedoQueueMutation {
-                    HStack(spacing: 8) {
-                        if controller.canUndoQueueMutation {
-                            Button {
-                                controller.undoLastQueueMutation()
-                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                            } label: {
-                                Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
-                                    .font(.subheadline.weight(.medium))
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .disabled(transferring || isArrangingFlow)
-                        }
-                        if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
-                            Divider()
-                                .frame(height: 24)
-                        }
-                        if controller.canRedoQueueMutation {
-                            Button {
-                                controller.redoLastQueueMutation()
-                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                            } label: {
-                                Label("Redo \(controller.queueRedoDescription ?? "Change")", systemImage: "arrow.uturn.forward")
-                                    .font(.subheadline.weight(.medium))
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .disabled(transferring || isArrangingFlow)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .background(palette.accentColor.opacity(0.10))
-                }
-                if selectedTab == .upNext {
-                    if !controller.savedQueues.isEmpty { sessionStrip }
-                    if !controller.queue.isEmpty {
-                        TextField("Search upcoming songs", text: $queueSearch)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 4)
-                    }
-                    upNextList
-                } else {
-                    savedQueuesList
+    // The screen is built from small parts: older compilers cannot check it in one piece.
+
+    private var queueScreen: some View {
+        VStack(spacing: 0) {
+            messageBanner
+            Picker("Queue View", selection: $selectedTab) {
+                ForEach(Tab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
                 }
             }
-            .disabled(transferring)
-            .sheet(item: $previewQueue) { queue in
-                SavedQueuePreview(controller: controller, queue: queue)
-                    .mobileSheetTheme()
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .onChange(of: selectedTab) { _, _ in
+                editMode?.wrappedValue = .inactive
+                queueSearch = ""
             }
-            .navigationTitle("Queue")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if selectedTab == .upNext && !controller.queue.isEmpty {
-                        EditButton()
-                    }
+
+            undoRedoBar
+            if selectedTab == .upNext {
+                if !controller.savedQueues.isEmpty { sessionStrip }
+                if !controller.queue.isEmpty {
+                    TextField("Search upcoming songs", text: $queueSearch)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !controller.queue.isEmpty {
-                        Menu {
-                            Menu("Arrange by Flow", systemImage: "dial.medium") {
-                                ForEach(HarmonicFlowShape.allCases) { shape in
-                                    Button(shape.displayName) {
-                                        arrangeUpcomingByFlow(shape: shape)
-                                    }
-                                }
-                            }
-                            .disabled(isArrangingFlow || controller.currentQueueIndex + 2 >= controller.queue.count)
-                            Divider()
-                            Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
-                                controller.clearUpcoming()
-                                queueSearch = ""
-                            }
-                            .disabled(controller.currentQueueIndex + 1 >= controller.queue.count)
-                            Divider()
-                            Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
-                                newQueueName = defaultNewQueueName()
-                                isShowingSaveAlert = true
-                            }
-                            if library != nil {
-                                Button("Save Queue as Playlist…", systemImage: "music.note.list") {
-                                    newPlaylistName = defaultNewQueueName()
-                                    isShowingSaveAsPlaylistAlert = true
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                        .accessibilityLabel("Queue actions")
-                    }
-                    Button("Done") {
-                        dismiss()
-                    }
-                }
+                upNextList
+            } else {
+                savedQueuesList
             }
+        }
+        .disabled(transferring)
+        .sheet(item: $previewQueue) { queue in
+            SavedQueuePreview(controller: controller, queue: queue)
+                .mobileSheetTheme()
+        }
+        .navigationTitle("Queue")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { queueToolbar }
+    }
+
+    private var queueScreenWithQuestions: some View {
+        queueScreen
             .confirmationDialog("Clear the queue and stop playback?", isPresented: $confirmingClear, titleVisibility: .visible) {
                 Button("Clear Queue", role: .destructive) { controller.clearQueue() }
                 Button("Cancel", role: .cancel) {}
@@ -263,77 +218,144 @@ public struct QueueAndSavedQueuesSheet: View {
             } message: {
                 Text("Your audio files remain in your library. Only the saved queue list is removed.")
             }
-            .task {
-                recomputeQueueDisplayCache()
-                await controller.refreshSavedQueues()
-                await refreshHarmonicAnalyses()
-            }
-            .task(id: savedPlaylistConfirmation) {
-                guard savedPlaylistConfirmation != nil else { return }
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                savedPlaylistConfirmation = nil
-            }
-            .onChange(of: controller.queue.map(\.id)) { _, _ in
-                recomputeQueueDisplayCache()
-                harmonicRefreshTask?.cancel()
-                harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
-            }
-            .onDisappear {
-                flowArrangeTask?.cancel()
-                flowArrangeTask = nil
-                harmonicRefreshTask?.cancel()
-                harmonicRefreshTask = nil
-                undoToastTask?.cancel()
-                undoToastTask = nil
-            }
-            .onChange(of: controller.currentQueueIndex) { _, _ in
-                recomputeQueueDisplayCache()
-            }
-            .onChange(of: queueSearch) { _, _ in
-                recomputeQueueDisplayCache()
-            }
-            .onChange(of: controller.queueUndoRevision) { _, _ in
-                guard controller.canUndoQueueMutation,
-                      let label = controller.queueUndoDescription,
-                      label.hasPrefix("Clear") || label.hasPrefix("Remove") || label.hasPrefix("Move") else {
-                    return
+    }
+
+    @ViewBuilder private var messageBanner: some View {
+        if let message = controller.queueError ?? controller.lastPlaybackError, !message.isEmpty {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(palette.cautionColor)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(palette.primaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Dismiss") {
+                    controller.clearQueueError()
+                    controller.clearPlaybackError()
                 }
-                showFloatingUndoToast(label: label)
             }
-            .overlay(alignment: .bottom) {
-                if let toastLabel = undoToastLabel, controller.canUndoQueueMutation {
-                    HStack(spacing: 12) {
-                        Text(toastLabel)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(palette.surfaceBackground)
+        }
+    }
+
+    @ViewBuilder private var undoRedoBar: some View {
+        if controller.canUndoQueueMutation || controller.canRedoQueueMutation {
+            HStack(spacing: 8) {
+                if controller.canUndoQueueMutation {
+                    Button {
+                        controller.undoLastQueueMutation()
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Label("Undo \(controller.queueUndoDescription ?? "Change")", systemImage: "arrow.uturn.backward")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(palette.primaryInk)
                             .lineLimit(1)
-                        Spacer(minLength: 8)
-                        Button("Undo") {
-                            undoToastTask?.cancel()
-                            undoToastLabel = nil
-                            controller.undoLastQueueMutation()
-                            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.accentColor)
-                        .frame(minWidth: 44, minHeight: 44)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(palette.separator.opacity(0.4), lineWidth: 0.5)
-                    )
-                    .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityElement(children: .contain)
+                    .disabled(transferring || isArrangingFlow)
                 }
+                if controller.canUndoQueueMutation && controller.canRedoQueueMutation {
+                    Divider()
+                        .frame(height: 24)
+                }
+                if controller.canRedoQueueMutation {
+                    Button {
+                        controller.redoLastQueueMutation()
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Label("Redo \(controller.queueRedoDescription ?? "Change")", systemImage: "arrow.uturn.forward")
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(transferring || isArrangingFlow)
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(palette.accentColor.opacity(0.10))
+        }
+    }
+
+    @ToolbarContentBuilder private var queueToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            if selectedTab == .upNext && !controller.queue.isEmpty {
+                EditButton()
             }
         }
-        .presentationBackground(.regularMaterial)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if !controller.queue.isEmpty {
+                Menu {
+                    Menu("Arrange by Flow", systemImage: "dial.medium") {
+                        ForEach(HarmonicFlowShape.allCases) { shape in
+                            Button(shape.displayName) {
+                                arrangeUpcomingByFlow(shape: shape)
+                            }
+                        }
+                    }
+                    .disabled(isArrangingFlow || controller.currentQueueIndex + 2 >= controller.queue.count)
+                    Divider()
+                    Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
+                        controller.clearUpcoming()
+                        queueSearch = ""
+                    }
+                    .disabled(controller.currentQueueIndex + 1 >= controller.queue.count)
+                    Divider()
+                    Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
+                        newQueueName = defaultNewQueueName()
+                        isShowingSaveAlert = true
+                    }
+                    if library != nil {
+                        Button("Save Queue as Playlist…", systemImage: "music.note.list") {
+                            newPlaylistName = defaultNewQueueName()
+                            isShowingSaveAsPlaylistAlert = true
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Queue actions")
+            }
+            Button("Done") {
+                dismiss()
+            }
+        }
+    }
+
+    @ViewBuilder private var undoToast: some View {
+        if let toastLabel = undoToastLabel, controller.canUndoQueueMutation {
+            HStack(spacing: 12) {
+                Text(toastLabel)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.primaryInk)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button("Undo") {
+                    undoToastTask?.cancel()
+                    undoToastLabel = nil
+                    controller.undoLastQueueMutation()
+                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.accentColor)
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(palette.separator.opacity(0.4), lineWidth: 0.5)
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .accessibilityElement(children: .contain)
+        }
     }
 
     private func showFloatingUndoToast(label: String) {

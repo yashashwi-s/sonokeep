@@ -5,6 +5,9 @@ import XCTest
 import SonoKeepCore
 import SonoKeepMetadata
 
+/// Puts pieces of a file together. Long `+` chains take older compilers too long.
+private func joined(_ parts: [UInt8]...) -> [UInt8] { parts.flatMap { $0 } }
+
 /// Playing, seeking in and analysing a damaged song must fail politely. A crash here would take the music, the
 /// queue and any unsaved edit with it.
 ///
@@ -50,28 +53,40 @@ final class DamagedPlaybackTests: XCTestCase {
             let value = Int16(12_000 * sin(2 * Double.pi * 440 * Double(frame) / Double(sampleRate)))
             for _ in 0..<channels { pcm += little(UInt64(UInt16(bitPattern: value)), 2) }
         }
-        let format = little(1, 2) + little(UInt64(channels), 2) + little(UInt64(sampleRate), 4)
-            + little(UInt64(sampleRate * channels * 2), 4) + little(UInt64(channels * 2), 2) + little(16, 2)
-        let body = Array("WAVEfmt ".utf8) + little(16, 4) + format + Array("data".utf8) + little(UInt64(pcm.count), 4) + pcm
-        return Data(Array("RIFF".utf8) + little(UInt64(body.count), 4) + body)
+        let format = joined(
+            little(1, 2), little(UInt64(channels), 2), little(UInt64(sampleRate), 4),
+            little(UInt64(sampleRate * channels * 2), 4), little(UInt64(channels * 2), 2), little(16, 2)
+        )
+        let body = joined(
+            Array("WAVEfmt ".utf8), little(16, 4), format, Array("data".utf8), little(UInt64(pcm.count), 4), pcm
+        )
+        return Data(joined(Array("RIFF".utf8), little(UInt64(body.count), 4), body))
     }
 
     private static func dsf(blocks: Int = 6) -> Data {
         let audio = [UInt8](repeating: 0x69, count: blocks * 4_096 * 2)
-        let format = Array("fmt ".utf8) + little(52, 8) + little(1, 4) + little(0, 4) + little(2, 4) + little(2, 4)
-            + little(2_822_400, 4) + little(1, 4) + little(UInt64(blocks * 4_096 * 8), 8) + little(4_096, 4) + little(0, 4)
-        let data = Array("data".utf8) + little(UInt64(audio.count + 12), 8) + audio
-        return Data(Array("DSD ".utf8) + little(28, 8) + little(UInt64(28 + format.count + data.count), 8) + little(0, 8)
-            + format + data)
+        let format = joined(
+            Array("fmt ".utf8), little(52, 8), little(1, 4), little(0, 4), little(2, 4), little(2, 4),
+            little(2_822_400, 4), little(1, 4), little(UInt64(blocks * 4_096 * 8), 8), little(4_096, 4), little(0, 4)
+        )
+        let data = joined(Array("data".utf8), little(UInt64(audio.count + 12), 8), audio)
+        let total = UInt64(28 + format.count + data.count)
+        return Data(joined(Array("DSD ".utf8), little(28, 8), little(total, 8), little(0, 8), format, data))
     }
 
     private static func dff(bytesPerChannel: Int = 24_000) -> Data {
-        func chunk(_ id: String, _ payload: [UInt8]) -> [UInt8] { Array(id.utf8) + big(UInt64(payload.count), 8) + payload }
-        let properties = Array("SND ".utf8) + chunk("FS  ", big(2_822_400, 4))
-            + chunk("CHNL", big(2, 2) + Array("SLFTSRGT".utf8)) + chunk("CMPR", Array("DSD ".utf8) + [0, 0])
-        let body = Array("DSD ".utf8) + chunk("FVER", big(0x0105_0000, 4)) + chunk("PROP", properties)
-            + chunk("DSD ", [UInt8](repeating: 0x69, count: bytesPerChannel * 2))
-        return Data(Array("FRM8".utf8) + big(UInt64(body.count), 8) + body)
+        func chunk(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), big(UInt64(payload.count), 8), payload)
+        }
+        let properties = joined(
+            Array("SND ".utf8), chunk("FS  ", big(2_822_400, 4)),
+            chunk("CHNL", joined(big(2, 2), Array("SLFTSRGT".utf8))), chunk("CMPR", joined(Array("DSD ".utf8), [0, 0]))
+        )
+        let body = joined(
+            Array("DSD ".utf8), chunk("FVER", big(0x0105_0000, 4)), chunk("PROP", properties),
+            chunk("DSD ", [UInt8](repeating: 0x69, count: bytesPerChannel * 2))
+        )
+        return Data(joined(Array("FRM8".utf8), big(UInt64(body.count), 8), body))
     }
 
     private func goodFiles() throws -> [(name: String, data: Data)] {

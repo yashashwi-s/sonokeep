@@ -141,6 +141,7 @@ jobs:
           xcrun simctl list runtimes
 
       - name: Generate iOS Xcode project and verify generic iOS Simulator build-for-testing
+        id: iosbuild
         run: |
           xcodegen generate --spec iOS/project.yml
           xcodebuild \
@@ -148,7 +149,8 @@ jobs:
             -scheme SonoKeepMobile \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath .build/ios-derived \
-            CODE_SIGNING_ALLOWED=NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             build-for-testing
 
       - name: Run every iPhone and iPad test
@@ -165,7 +167,7 @@ jobs:
               -parallel-testing-enabled NO \
               -only-testing:SonoKeepMobileTests \
               -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests \
-              CODE_SIGNING_ALLOWED=NO \
+              ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
               test-without-building > "tests-${device// /-}.log" 2>&1 || status=1
             grep -E "error: -\[|Fatal error|Executed [0-9]+ tests|crash" "tests-${device// /-}.log" | sort -u | head -80
             xcrun simctl shutdown "$udid" || true
@@ -182,7 +184,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Run Sync, Fault-Injection, Throughput & Section 6 Performance Budget Gate (>10% slip fails CI)
-        if: always()
+        if: ${{ !cancelled() && steps.iosbuild.outcome == 'success' }}
         env:
           DERIVED_DATA: .build/ios-derived
         run: ./scripts/ci-ios-bench.sh

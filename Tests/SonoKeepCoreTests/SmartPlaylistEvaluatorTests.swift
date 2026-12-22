@@ -18,9 +18,10 @@ final class SmartPlaylistEvaluatorTests: XCTestCase {
         isOffline: Bool = false,
         lastPlayedDaysAgo: Double? = nil
     ) -> [Track] {
-        let lastPlayed = lastPlayedDaysAgo.map { refDate.addingTimeInterval(-$0 * 86400.0) }
-        return (1...trackCount).map { num in
-            Track(
+        let lastPlayed: Date? = lastPlayedDaysAgo.map { refDate.addingTimeInterval(-$0 * 86400.0) }
+        var tracks: [Track] = []
+        for num in 1...trackCount {
+            let track = Track(
                 filePath: "/music/\(artist)/\(album)/\(num).flac",
                 isOffline: isOffline,
                 fileSize: fileSizeMB * 1_048_576,
@@ -42,7 +43,9 @@ final class SmartPlaylistEvaluatorTests: XCTestCase {
                 playCount: num == 1 ? 10 : 1,
                 lastPlayed: lastPlayed
             )
+            tracks.append(track)
         }
+        return tracks
     }
 
     func testNestedBooleanRulesDatesAndVirtualTags() {

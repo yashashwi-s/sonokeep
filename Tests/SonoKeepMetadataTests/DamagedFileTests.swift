@@ -4,6 +4,9 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
+/// Puts pieces of a file together. Long `+` chains take older compilers too long.
+private func joined(_ parts: [UInt8]...) -> [UInt8] { parts.flatMap { $0 } }
+
 /// A damaged song must never crash, freeze or fill the memory of the app: one bad file in a music folder would
 /// otherwise stop SonoKeep on every launch. Takes good files in each format, damages them in repeatable ways, and
 /// runs every reader over the result.
@@ -156,14 +159,18 @@ final class DamagedFileTests: XCTestCase {
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
         func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
-            Array(id.utf8) + [0, 0, 0, UInt8(payload.count), 0, 0] + payload
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
         }
         func mp3(bpm: String, count: [UInt8]) -> Data {
-            let frames = frame("TIT2", [3] + Array("Song".utf8)) + frame("TBPM", [3] + Array(bpm.utf8))
-                + frame("POPM", Array("a".utf8) + [0, 255] + count)
+            let frames = joined(
+                frame("TIT2", joined([3], Array("Song".utf8))), frame("TBPM", joined([3], Array(bpm.utf8))),
+                frame("POPM", joined(Array("a".utf8), [0, 255], count))
+            )
             let audio = [UInt8](repeating: 0, count: 413)
-            return Data(Array("ID3".utf8) + [4, 0, 0, 0, 0, 0, UInt8(frames.count)] + frames
-                + (0..<20).flatMap { _ in [0xFF, 0xFB, 0x90, 0x64] + audio })
+            let audioFrame = joined([0xFF, 0xFB, 0x90, 0x64], audio)
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += audioFrame }
+            return Data(file)
         }
         let database = try LibraryDatabase(inMemory: true)
         for (index, bpm) in ["nan", "inf", "-inf", "1e99", "-5", "123.4"].enumerated() {
@@ -192,11 +199,11 @@ final class DamagedFileTests: XCTestCase {
 
         // An AIFF header whose sample rate is infinite, then one far beyond any real rate.
         for rate: [UInt8] in [[0x7F, 0xFF, 0x80, 0, 0, 0, 0, 0, 0, 0], [0x60, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0]] {
-            let common = Array("COMM".utf8) + [0, 0, 0, 18, 0, 2, 0, 1, 0, 0, 0, 16] + rate
-            let sound = Array("SSND".utf8) + [0, 0, 0, 16] + [UInt8](repeating: 0, count: 16)
-            let body = Array("AIFF".utf8) + common + sound
+            let common = joined(Array("COMM".utf8), [0, 0, 0, 18, 0, 2, 0, 1, 0, 0, 0, 16], rate)
+            let sound = joined(Array("SSND".utf8), [0, 0, 0, 16], [UInt8](repeating: 0, count: 16))
+            let body = joined(Array("AIFF".utf8), common, sound)
             let url = tempDir.appendingPathComponent("rate.aiff")
-            try Data(Array("FORM".utf8) + [0, 0, 0, UInt8(body.count)] + body).write(to: url)
+            try Data(joined(Array("FORM".utf8), [0, 0, 0, UInt8(body.count)], body)).write(to: url)
             let track = try? MetadataIO.readTrack(at: url).track
             XCTAssertLessThanOrEqual(track?.sampleRate ?? 0, 100_000_000)
             XCTAssertTrue(track?.durationSeconds.isFinite ?? true)

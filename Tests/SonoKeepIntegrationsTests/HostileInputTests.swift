@@ -5,6 +5,9 @@ import XCTest
 @testable import SonoKeepIntegrations
 @testable import SonoKeepMetadata
 
+/// Puts pieces of a file together. Long `+` chains take older compilers too long.
+private func joined(_ parts: [UInt8]...) -> [UInt8] { parts.flatMap { $0 } }
+
 /// Text and databases from other apps can hold anything: "nan" as a play count, a year of 99999999999, half a file.
 /// None of it may stop the app. Each sample is damaged in repeatable ways and then read, saved, searched and exported.
 ///
@@ -262,13 +265,13 @@ final class HostileInputTests: XCTestCase {
 
     /// Rules of Apple Music smart playlists are stored as numbers in a binary list.
     func testDamagedAppleSmartPlaylistRulesNeverCrash() {
-        var good = [UInt8]("SLst".utf8) + [0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0] + [UInt8](repeating: 0, count: 120)
+        var good = joined([UInt8]("SLst".utf8), [0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0], [UInt8](repeating: 0, count: 120))
         // One "in the last 14 days" rule on the date added.
-        good += [0, 0, 0, 0x10, 0, 0, 2, 0] + [UInt8](repeating: 0, count: 44) + [0, 0, 0, 68]
+        good += joined([0, 0, 0, 0x10, 0, 0, 2, 0], [UInt8](repeating: 0, count: 44), [0, 0, 0, 68])
         func number(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> (56 - 8 * $0)) } }
-        good += number(0x2dae_2dae_2dae_2dae) + number(UInt64(bitPattern: -14)) + number(86_400)
-        good += number(0x2dae_2dae_2dae_2dae) + number(0) + number(1) + [UInt8](repeating: 0, count: 20)
-        let info: [UInt8] = [1, 1, 5, 0x15, 0, 0, 0, 0, 0, 0, 0, 25] + [UInt8](repeating: 0, count: 100)
+        good += joined(number(0x2dae_2dae_2dae_2dae), number(UInt64(bitPattern: -14)), number(86_400))
+        good += joined(number(0x2dae_2dae_2dae_2dae), number(0), number(1), [UInt8](repeating: 0, count: 20))
+        let info = joined([1, 1, 5, 0x15, 0, 0, 0, 0, 0, 0, 0, 25], [UInt8](repeating: 0, count: 100))
 
         // The undamaged sample has to be understood, or the damaged ones below would test nothing.
         let intact = ITunesLibraryImporter.decodeSmartPlaylist(

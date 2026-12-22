@@ -258,9 +258,12 @@ final class SoundQualityRegressionTests: XCTestCase {
         let channels = tones.count
         func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
         let dataSize = UInt32(frames * channels * 2)
-        var wav = Data("RIFF".utf8) + bytes(36 + dataSize) + Data("WAVEfmt ".utf8) + bytes(UInt32(16))
-        wav += bytes(UInt16(1)) + bytes(UInt16(channels)) + bytes(UInt32(48_000)) + bytes(UInt32(48_000 * channels * 2))
-        wav += bytes(UInt16(channels * 2)) + bytes(UInt16(16)) + Data("data".utf8) + bytes(dataSize)
+        let header: [Data] = [
+            Data("RIFF".utf8), bytes(36 + dataSize), Data("WAVEfmt ".utf8), bytes(UInt32(16)),
+            bytes(UInt16(1)), bytes(UInt16(channels)), bytes(UInt32(48_000)), bytes(UInt32(48_000 * channels * 2)),
+            bytes(UInt16(channels * 2)), bytes(UInt16(16)), Data("data".utf8), bytes(dataSize),
+        ]
+        var wav = Data(header.joined())
         for frame in 0..<frames {
             for hz in tones { wav += bytes(Int16(6_000 * sin(2 * .pi * hz * Double(frame) / 48_000))) }
         }

@@ -168,7 +168,8 @@ final class TagPreservationTests: XCTestCase {
         func popularimeter(_ owner: String, _ rating: UInt8) -> Data {
             id3Frame("POPM", Data("\(owner)\0".utf8) + Data([rating, 0, 0, 0, 5]))
         }
-        let illustration = Data([0x03]) + Data("image/png\0".utf8) + Data([0x12]) + Data("Drawing\0".utf8) + picture
+        let pieces: [Data] = [Data([0x03]), Data("image/png\0".utf8), Data([0x12]), Data("Drawing\0".utf8), picture]
+        let illustration = Data(pieces.joined())
         let kept = [
             comment("COMM", "deu", "", "Hauptkommentar"),
             comment("COMM", "eng", "Ripper", "Second comment"),
@@ -284,7 +285,8 @@ final class TagPreservationTests: XCTestCase {
         try TestAudioFixtures.writeSineWAV(to: url, durationSeconds: 0.1)
         let artist = riffChunk("IART", Data([0x42, 0x6A, 0xF6, 0x72, 0x6B, 0x00])) // "Björk" in Windows-1252
         let software = riffChunk("ISFT", Data("Old Ripper\0".utf8))
-        let info = riffChunk("LIST", Data("INFO".utf8) + riffChunk("INAM", Data("Old\0".utf8)) + artist + software)
+        let title = riffChunk("INAM", Data("Old\0".utf8))
+        let info = riffChunk("LIST", Data([Data("INFO".utf8), title, artist, software].joined()))
         var wav = try Data(contentsOf: url) + info
         wav.replaceSubrange(4..<8, with: TestAudioFixtures.uint32LE(UInt32(wav.count - 8)))
         try wav.write(to: url)
@@ -432,7 +434,8 @@ final class TagPreservationTests: XCTestCase {
 
     private func id3Frame(_ id: String, _ payload: Data) -> Data {
         // Below 128 bytes the size reads the same in ID3v2.3 and v2.4; larger frames here are v2.4 only.
-        Data(id.utf8) + BinaryEncode.syncsafe32(UInt32(payload.count)) + Data([0, 0]) + payload
+        let parts: [Data] = [Data(id.utf8), BinaryEncode.syncsafe32(UInt32(payload.count)), Data([0, 0]), payload]
+        return Data(parts.joined())
     }
 
     private func writeMP3(version: UInt8, frames: [Data], to url: URL) throws {
